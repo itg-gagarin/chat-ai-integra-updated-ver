@@ -187,7 +187,16 @@ dividers; sender, label and delivery status share one line, and "Resend forward"
 failed still says why in red; other explanations are on hover and in Details. Settings starts with one
 summary of what needs attention, each line opening its tab; the PIC registry no longer repeats a warning per team.
 
-- 11: background job, super admin only, date and department filters, audit row, file that expires.
+**Item 11 built (2026-12-22), migration `033`.** Settings has a tab "Exports", super admin only.
+
+- Filters: first and last day (Jakarta, by when a conversation started) and categories. Whole conversations go
+  in: one sheet with a row per conversation, one with every message.
+- Confidential categories and misconduct reports are left out, and counted, unless switched on.
+- At most 5,000 conversations or 50,000 messages; more is refused, never cut. One export runs at a time, in the
+  API process, streamed in batches (measured at the limit: 6 seconds, longest pause of the process 86 ms).
+- Only the person who asked can download it, for 24 hours. The `bulk_exports` row stays as the audit record, and
+  every conversation in the file gets its own `conversation_exports` row.
+- The same migration adds the missing index on messages by conversation, which also speeds up opening a thread.
 
 ### Item 3: email
 

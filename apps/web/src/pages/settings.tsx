@@ -6,6 +6,7 @@ import { useAuth, type AdminUser } from '../auth';
 import { limitOf } from '../departments';
 import { cn } from '../lib';
 import { AlertRecipientsCard } from './settings/alert-recipients-card';
+import { BulkExportsCard } from './settings/bulk-exports-card';
 import { CareerLinkCard } from './settings/career-link-card';
 import { SessionWindowsCard } from './settings/session-windows-card';
 import { ForwardRecipientsCard } from './settings/forward-recipients-card';
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'pic', label: 'PIC registry' },
   { id: 'email', label: 'Email sender' },
   { id: 'users', label: 'Users', superAdmin: true },
+  { id: 'exports', label: 'Exports', superAdmin: true },
   { id: 'account', label: 'Account' },
 ] as const;
 type TabId = typeof TABS[number]['id'];
@@ -93,6 +95,7 @@ export function SettingsPage() {
         <AlertRecipientsCard/>
       </>}
       {tab === 'users' && <UsersCard/>}
+      {tab === 'exports' && <BulkExportsCard/>}
       {tab === 'account' && <AccountCard/>}
     </div>
   </div>;
