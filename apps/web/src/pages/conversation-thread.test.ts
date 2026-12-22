@@ -250,7 +250,7 @@ describe('small labels', () => {
       assert.equal(canResendForward(status), false, String(status));
       assert.equal(forwardAttention(status), null, String(status));
     }
-    assert.match(forwardAttention('UNROUTED')!, /General PIC/);
+    assert.match(forwardAttention('UNROUTED')!, /no active PIC with an email on any desk/);
   });
 
   it('previews the last message without inventing content', () => {
