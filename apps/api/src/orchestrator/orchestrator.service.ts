@@ -15,7 +15,7 @@ import { PromptService, UNCLEAR_REPLY_MAX_CHARACTERS, type PicContactDetails, ty
 import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
-import { MISCONDUCT_CATEGORY, misconductReplyProblems, reportsMisconduct } from './misconduct-report';
+import { misconductReplyProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
 export interface ProcessInput {
@@ -124,7 +124,7 @@ export interface ProcessResult {
     product_group: { code: string; label: string } | null;
     /** Why the general Sales desk was used instead of a product desk. Null when one was used. */
     product_fallback_reason: CategoryRoute['product_fallback_reason'];
-    /** Why a report of misconduct went to the ordinary HR desk instead of HR_MISCONDUCT. */
+    /** Set when nobody active staffs the desk reports of misconduct go to. */
     desk_fallback_reason?: CategoryRoute['desk_fallback_reason'];
   };
   plan: DeliveryPlan;
@@ -258,7 +258,7 @@ export class OrchestratorService {
       history: input.history,
       ...(background ? { background } : {}),
       knowledge_context: knowledge.context,
-    }));
+    }), this.router.reportDesk());
 
     const newMatter = changesMatter(session, classified);
     // The customer explained what an OTHERS conversation was about: no relay, no new conversation,
@@ -742,7 +742,7 @@ export class OrchestratorService {
   ): CategoryClassification {
     if (newMatter || session?.status !== SESSION_STATUS.intake) return classification;
     // A report of misconduct is never an answer to the intake's question, however unsure the model
-    // was: it stays HR (conversation-rules makes it a new matter, so this is only a second lock).
+    // was: it keeps its own category (conversation-rules makes it a new matter, so this is only a second lock).
     const current = intakeCategory(session.intake);
     if (classification.category === current || reportsMisconduct(classification.flags)) return classification;
     if (classification.category !== 'OTHERS' && classification.confidence !== 'low') return classification;
@@ -1122,14 +1122,14 @@ export class OrchestratorService {
 }
 
 /**
- * A report of misconduct is HR (2026-12-11). ClassifierService.settle already files it so; this
+ * A report of misconduct is filed with its own desk (misconductDeskFor). ClassifierService.settle already does so; this
  * holds the pipeline to it for any classification that did not come through settle, so neither
  * the intake nor the product desks ever see a report.
  */
-function filedAsReport<T extends CategoryClassification>(classification: T): T {
-  if (!reportsMisconduct(classification.flags) || classification.category === MISCONDUCT_CATEGORY) return classification;
+function filedAsReport<T extends CategoryClassification>(classification: T, desk: MisconductDesk): T {
+  if (!reportsMisconduct(classification.flags) || classification.category === desk.category) return classification;
   return {
-    ...classification, category: MISCONDUCT_CATEGORY, others_reason: null,
+    ...classification, category: desk.category, others_reason: null,
     product_category: null, product_confidence: 'unknown', product_reason: '',
   };
 }

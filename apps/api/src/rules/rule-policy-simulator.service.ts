@@ -5,7 +5,7 @@ import {
 } from '@integra/shared';
 import { ClassifierService } from '../classifier/classifier.service';
 import { replyFlag } from '../orchestrator/category-router.service';
-import { MISCONDUCT_ROUTING_KEY, categoryForFlags } from '../orchestrator/misconduct-report';
+import { AUDIT_CATEGORY, categoryForFlags, misconductDeskFor } from '../orchestrator/misconduct-report';
 import { SalesIntakeService } from '../intake/sales-intake.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import type { RetrievalHit } from '../rag/retrieval.service';
@@ -62,7 +62,7 @@ export interface SimulateInput {
   others_reason?: OthersReason | null;
   /**
    * Warning labels. `employee_inquiry` limits the reply to the approved wording, without a PIC
-   * number. `misconduct_report` files the message as HR, sends it to HR_MISCONDUCT, and has the
+   * number. `misconduct_report` files the message with the desk reports go to, and has the
    * reply written by the AI without a PIC number; it beats `employee_inquiry`.
    */
   flags?: MessageFlag[];
@@ -97,7 +97,7 @@ export interface SimulationOutcome {
   include_pic_contact: boolean;
   forward: boolean;
   pic_category: MessageCategory;
-  /** Set when the desk is not the category's own: HR_MISCONDUCT for a report of misconduct. */
+  /** Set when the desk is not the category's own: the reports desk for a report of misconduct. */
   routing_key?: string;
   reply_language: ReplyLanguage;
   tone: string;
@@ -244,9 +244,9 @@ export class RulePolicySimulatorService {
     product: { code: string | null; confidence: ProductConfidence; reason: string } = { code: null, confidence: 'unknown', reason: '' },
     signal: ReplySignalPreview = {},
   ): SimulationResult {
-    // A report of misconduct is HR whichever category was picked, exactly as the classifier and the
+    // A report of misconduct has its own category whichever was picked, exactly as the classifier and the
     // router file it, so the product and intake halves must not run for the category picked either.
-    const category = categoryForFlags(chosen, signal.flags);
+    const category = categoryForFlags(chosen, signal.flags, misconductDeskFor(snapshot.categories));
     return {
       mode: 'policy_preview',
       mode_reason_id: reasonId,
@@ -366,7 +366,7 @@ export class RulePolicySimulatorService {
         ? !this.othersForwardWithheld(snapshot, signal)
         : (routing?.forward.enabled ?? true) || misconduct || this.needsPerson(signal),
       pic_category: (routing?.forward.pic_category ?? category) as MessageCategory,
-      ...(misconduct ? { routing_key: MISCONDUCT_ROUTING_KEY } : {}),
+      ...(misconduct ? { routing_key: misconductDeskFor(snapshot.categories).routing_key } : {}),
       reply_language: language,
       tone: entry?.tone ?? '',
       reply_mode: routing?.reply_mode ?? 'ai',
@@ -484,7 +484,9 @@ export class RulePolicySimulatorService {
     blanketAck: boolean; configuredAutoReply: boolean; signal: ReplySignalPreview;
   }): string {
     if (input.misconduct) {
-      return 'Laporan pelanggaran oleh karyawan: selalu HR, diteruskan ke PIC pelanggaran (HR_MISCONDUCT), atau ke PIC HR bila belum ada. '
+      return (input.category === AUDIT_CATEGORY
+        ? 'Laporan pelanggaran oleh karyawan: selalu INTERNAL_AUDIT dan hanya diteruskan ke PIC-nya. Bila belum ada, tidak dikirim ke tim lain dan muncul peringatan. '
+        : 'Laporan pelanggaran oleh karyawan: masuk HR karena kategori INTERNAL_AUDIT belum aktif, diteruskan ke PIC pelanggaran (HR_MISCONDUCT), atau ke PIC HR bila belum ada. ')
         + 'Balasan ditulis AI mengikuti teks baku di bawah, tanpa nomor PIC: terima kasih, laporan diterima dan akan ditangani, tim terkait akan menghubungi pelapor. '
         + 'AI boleh menambah satu kalimat singkat kepedulian, tanpa berlebihan, dan tidak meminta tambahan data. '
         + 'Bila tulisannya gagal pemeriksaan, teks baku di bawah yang dikirim.';

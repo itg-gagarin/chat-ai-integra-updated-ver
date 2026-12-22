@@ -14,7 +14,7 @@ import {
 } from '../rules/rule-policy.schema';
 import { ProductRouterService, type ProductConfidence, type ProductFallbackReason, type ProductGroup } from '../rules/product-router.service';
 import {
-  MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY, categoryForFlags, reportsMisconduct, type DeskFallbackReason,
+  AUDIT_CATEGORY, categoryForFlags, misconductDeskFor, reportsMisconduct, type DeskFallbackReason, type MisconductDesk,
 } from './misconduct-report';
 
 export type SpecialAction = 'MANUAL_REVIEW';
@@ -94,9 +94,9 @@ export interface CategoryRoute {
    */
   misconduct_reply: boolean;
   /**
-   * Set when a report went to the ordinary HR desk because nobody active staffs HR_MISCONDUCT.
-   * `routing_key` still names HR_MISCONDUCT: that is the desk of record, which the conversation
-   * keeps and the forward email names.
+   * Set when nobody active staffs the desk reports go to. An HR_MISCONDUCT report then goes to the
+   * ordinary HR desk; an Internal Audit one goes to nobody (`pic` is null) and raises an alert.
+   * `routing_key` names the desk of record either way, which the conversation keeps.
    */
   desk_fallback_reason: DeskFallbackReason | null;
   /**
@@ -185,10 +185,11 @@ export class CategoryRouterService {
    * general Sales desk rather than going nowhere.
    */
   async route(requested: MessageCategory, product?: ProductSignal, reply?: ReplySignal): Promise<CategoryRoute> {
-    // A report of misconduct is HR whatever the model called it. The classifier already files it
+    // A report of misconduct has a category of its own whatever the model called it. The classifier already files it
     // so; this holds for every other caller too, so no path can deliver a report to the
     // department of the person it is about.
-    const category = categoryForFlags(requested, reply?.flags);
+    const desk = this.reportDesk();
+    const category = categoryForFlags(requested, reply?.flags, desk);
     const misconduct = reportsMisconduct(reply?.flags);
     const configured = this.fromRules(category) ?? defaultsFor(category);
     const othersReply = category === 'OTHERS' ? this.othersReply(reply) : null;
@@ -207,12 +208,12 @@ export class CategoryRouterService {
     // `others_replies`, so the same rule would have been locked at one door and open at another.
     // It now only reaches the reasons that may be answered at all.
     const blanketAck = category === 'OTHERS' && this.othersAutoAck() && this.repliable(reply?.others_reason);
-    // Someone who reports misconduct is always answered, even with the HR auto-reply switched off.
+    // Someone who reports misconduct is always answered, even with that category's auto-reply switched off.
     const autoReply = configured.auto_reply || misconduct || Boolean(othersReply) || blanketAck;
     // No contact line for a privacy reply or a report, but the message is still forwarded, so the
     // PIC still has to be resolved.
     const includePicContact = privacy || misconduct ? false : configured.include_pic_contact;
-    // HR always forwards by schema, so a report of misconduct can never be withheld here.
+    // A report is always forwarded, whatever the category's own switch says.
     const withheld = category === 'OTHERS'
       ? configured.forward && this.othersForwardWithheld(reply)
       : !configured.forward && !misconduct && !this.needsPerson(reply);
@@ -236,7 +237,7 @@ export class CategoryRouterService {
       desk_fallback_reason: null as DeskFallbackReason | null,
       others_reply: othersReply,
     };
-    if (misconduct) return this.misconductDesk(base, needsPic, autoReply);
+    if (misconduct) return this.misconductDesk(base, desk, needsPic, autoReply);
     if (!needsPic) return { ...base, pic: null, auto_reply: autoReply };
 
     // Non-SALES resolves against its configured category desk, exactly as before.
@@ -283,21 +284,31 @@ export class CategoryRouterService {
   }
 
   /**
-   * The confidential desk for a report of misconduct, then the HR desk when nobody active staffs
-   * it. The forward chain (pic-forwarding forwardDesks) widens the same way, HR_MISCONDUCT -> HR ->
-   * General PIC, so the PIC named here is the one the forward tries first. The desk of record stays
-   * HR_MISCONDUCT either way: the conversation keeps it for its follow-ups and the email is marked
-   * by it.
+   * Where reports of misconduct go under the live policy: Internal Audit once that category exists
+   * and is active, HR until then.
+   */
+  reportDesk(): MisconductDesk {
+    return misconductDeskFor(this.rules.getPolicy('CATEGORY_POLICY'));
+  }
+
+  /**
+   * The PIC for a report: on the reports desk itself, then on its category's own desk. The forward
+   * chain (pic-forwarding forwardDesks) widens the same way, so the PIC named here is the one the
+   * forward tries first; past that an HR report may still reach the General PIC, an Internal Audit
+   * one nobody. The desk of record never changes: the conversation keeps it for its follow-ups and
+   * the email is marked by it.
    */
   private async misconductDesk(
-    base: Omit<CategoryRoute, 'pic' | 'auto_reply'>, needsPic: boolean, autoReply: boolean,
+    base: Omit<CategoryRoute, 'pic' | 'auto_reply'>, desk: MisconductDesk, needsPic: boolean, autoReply: boolean,
   ): Promise<CategoryRoute> {
-    const route = { ...base, routing_key: MISCONDUCT_ROUTING_KEY, auto_reply: autoReply };
+    const route = { ...base, routing_key: desk.routing_key, auto_reply: autoReply };
     if (!needsPic) return { ...route, pic: null };
-    const own = (await this.picRegistry.resolveChainByKey(MISCONDUCT_ROUTING_KEY))[0] ?? null;
+    const own = (await this.picRegistry.resolveChainByKey(desk.routing_key))[0] ?? null;
     if (own) return { ...route, pic: own };
-    const hr = (await this.picRegistry.resolveChainByKey(this.picCategory(MISCONDUCT_CATEGORY))).at(0) ?? null;
-    return { ...route, pic: hr, desk_fallback_reason: 'no_active_pic_in_misconduct_desk' };
+    // Internal Audit's own desk whatever its messages are pointed at: that PIC could be in any department.
+    const audit = desk.category === AUDIT_CATEGORY;
+    const pic = (await this.picRegistry.resolveChainByKey(audit ? desk.category : this.picCategory(desk.category))).at(0) ?? null;
+    return { ...route, pic, desk_fallback_reason: audit && pic ? null : 'no_active_pic_in_misconduct_desk' };
   }
 
   /**

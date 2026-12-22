@@ -23,7 +23,7 @@ import {
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { ProductRouterService, type ProductGroup } from '../rules/product-router.service';
 import { activeCategoryCodes } from '../rules/category-list';
-import { MISCONDUCT_CATEGORY, reportsMisconduct } from '../orchestrator/misconduct-report';
+import { misconductDeskFor, reportsMisconduct, type MisconductDesk } from '../orchestrator/misconduct-report';
 
 export interface MessageAttachment {
   /** Inbound message type from the gateway: text | image | document | audio | video | location | sticker. */
@@ -278,7 +278,7 @@ export class ClassifierService {
         (value) => CategoryClassificationSchema.refine((parsed) => codes.includes(parsed.category), { path: ['category'], message: 'unknown category' }).parse(value),
         { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes), max_tokens: 512 },
       );
-      category = { ...this.settle(result.content, hasCv), labelled_examples: usedExamples(examples) };
+      category = { ...this.settle(result.content, hasCv, misconductDeskFor(input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY'))), labelled_examples: usedExamples(examples) };
     } catch (error) {
       logEvent(this.logger, 'error', 'classification_unavailable', { error: errorText(error) });
       if (input.strict) throw error;
@@ -434,24 +434,26 @@ export class ClassifierService {
   }
 
   /** Low confidence is not a category — it is a hand-off to a human. */
-  private settle(classification: CategoryClassification, hasCv: boolean): SettledClassification {
+  private settle(classification: CategoryClassification, hasCv: boolean, desk: MisconductDesk): SettledClassification {
     const flags = this.settleFlags(classification.flags);
-    // A report of misconduct by an employee is HR whoever sent it and whatever category the model
-    // chose (2026-12-11): a customer reporting a salesperson must not reach Sales. Filed here, so
+    // A report of misconduct by an employee goes to Internal Audit (HR until that category is live),
+    // whoever sent it and whatever category the model chose: a customer reporting a salesperson must
+    // not reach Sales. Filed here, so
     // every reader downstream (routing, the conversation's matter, the reports, the department a
-    // dashboard user may see) agrees. A low-confidence report stays HR as well, flagged for review:
+    // dashboard user may see) agrees. A low-confidence report goes there as well, flagged for review:
     // filing it as OTHERS would put it in front of the General PIC and the clarifying questions.
     if (reportsMisconduct(flags)) {
       return {
         ...classification,
-        category: MISCONDUCT_CATEGORY,
+        category: desk.category,
         others_reason: null,
         has_cv: hasCv,
         needs_manual_review: classification.needs_manual_review || classification.confidence === 'low',
         flags,
-        summary: this.clamp(classification.category === MISCONDUCT_CATEGORY
+        // The policy texts call a report HR, so the model saying HR is no correction worth a note.
+        summary: this.clamp(classification.category === desk.category || classification.category === 'HR'
           ? classification.summary
-          : `${classification.summary} (Misconduct report: filed as HR instead of ${classification.category}.)`.trim()),
+          : `${classification.summary} (Misconduct report: filed as ${desk.category} instead of ${classification.category}.)`.trim()),
         low_confidence_guess: null,
       };
     }
@@ -626,6 +628,7 @@ export class ClassifierService {
     const document = override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY');
     const policy = document?.categories;
     const codes = activeCategoryCodes(document);
+    const report = misconductDeskFor(document).category;
     const sections: string[] = [
       'You route one inbound WhatsApp message for Integra Group, an Indonesian manufacturer of furniture and wood products, into exactly one category. You classify only; you never write a reply to the sender.',
       `Categories: ${codes.join(', ')}.`,
@@ -636,7 +639,7 @@ export class ClassifierService {
       'needs_manual_review is true when you are not confident enough for the message to be acted on automatically.',
       `others_reason is required when category is OTHERS and must be null otherwise. One of: ${OTHERS_REASONS.join(', ')}.`,
       'Answer out_of_scope only at high confidence. A genuine customer whose request is wrongly declined never comes back, so when in doubt answer unclear: that is forwarded to a person instead.',
-      `flags is a list, empty when nothing applies, drawn from: ${MESSAGE_FLAGS.join(', ')}. A flag never changes the category; it only tells a human to look sooner. The one exception is misconduct_report: a report of misconduct by an Integra employee is always HR, whoever sends it and whichever department the person reported works in.`,
+      `flags is a list, empty when nothing applies, drawn from: ${MESSAGE_FLAGS.join(', ')}. A flag never changes the category; it only tells a human to look sooner. The one exception is misconduct_report: a report of misconduct by an Integra employee is always ${report}, whoever sends it and whichever department the person reported works in.${report === 'HR' ? '' : ` Where a rule or an example below files such a report under HR, answer ${report}; every other HR matter stays HR.`}`,
       'is_complaint is true when the sender is unhappy about something already delivered, ordered, or invoiced.',
     ];
 

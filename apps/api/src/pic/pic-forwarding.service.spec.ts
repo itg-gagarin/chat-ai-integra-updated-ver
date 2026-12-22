@@ -337,6 +337,29 @@ describe('PicForwardingService', () => {
         expect(sentMail(direct)).toMatchObject({ cc: [], bcc: [] });
       });
 
+      describe('sent to Internal Audit (2026-12-22)', () => {
+        const auditPic = pic({ id: 'pic-audit', name: 'Audit PIC', routing_key: 'INTERNAL_AUDIT', category: 'INTERNAL_AUDIT', email: 'audit.pic@integra.test' });
+        const general = pic({ id: 'pic-general', routing_key: 'OTHERS', category: 'OTHERS', email: 'general@integra.test' });
+        const toAudit = report({ category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', conversation_id: 'c-1' });
+
+        it('reaches its PIC alone, marked, and not as a diversion', async () => {
+          const mailer = mailerOk();
+          await service({ mailer, recipients: recipients(), registry: registryByKey({ INTERNAL_AUDIT: [auditPic], HR: [hrPic], OTHERS: [general] }) }).forwardToCategory(toAudit, sender);
+          const mail = sentMail(mailer);
+          expect(mail).toMatchObject({ to: 'audit.pic@integra.test', cc: [], bcc: [] });
+          expect(mail.subject).toContain('[Laporan pelanggaran – rahasia] [INTERNAL_AUDIT]');
+          expect(mail.text).not.toContain('dialihkan dari desk');
+        });
+
+        it('reaches nobody else when unstaffed, even with the category not marked confidential, and raises the alert', async () => {
+          const mailer = mailerOk();
+          const alerts = { raise: vi.fn(async () => undefined) };
+          const result = await service({ mailer, alerts, registry: registryByKey({ HR_MISCONDUCT: [confidentialPic], HR: [hrPic], OTHERS: [general] }) }).forwardToCategory(toAudit, sender);
+          expect(result).toMatchObject({ sent: false, unrouted: true });
+          expect(alerts.raise).toHaveBeenCalledWith(expect.objectContaining({ reason: 'confidential_unrouted', category: 'INTERNAL_AUDIT' }));
+        });
+      });
+
       it('still copies an ordinary HR forward, and a message on the HR desk that is not a report', async () => {
         const mailer = mailerOk();
         await service({ mailer, recipients: recipients(), registry: registryByKey({ HR: [hrPic] }) })

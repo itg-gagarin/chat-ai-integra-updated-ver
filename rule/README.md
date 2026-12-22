@@ -94,10 +94,14 @@ tidak bisa dimatikan dari dashboard:
   AI, dan tanpa nomor PIC, sementara HR tetap menerima pesannya. Sampai 2026-12-11 pesan ini tidak
   dibalas sama sekali (`PRIVACY_FLAG`).
 - `misconduct_report` (2026-12-11): seseorang, karyawan atau pihak luar, melaporkan pelanggaran
-  atau perbuatan tidak menyenangkan oleh karyawan. Satu-satunya label yang juga mengubah tujuan:
-  pesan selalu HR apa pun kategori dari AI, dan diteruskan ke routing key `HR_MISCONDUCT` (PIC
-  pelanggaran, diisi di Settings → PIC); bila tidak ada PIC aktif di sana, ke PIC HR, lalu rantai
-  fallback biasa. Matter percakapan menyimpan `HR_MISCONDUCT`, jadi pesan susulan di-relay ke PIC
+  atau perbuatan tidak menyenangkan oleh karyawan. Satu-satunya label yang juga mengubah tujuan
+  (keputusan user 2026-12-22): pesan selalu masuk **Internal Audit** (`INTERNAL_AUDIT`) apa pun
+  kategori dari AI, dan hanya diteruskan ke PIC-nya. Tanpa PIC aktif, laporan tidak dialihkan ke HR
+  atau PIC umum; yang muncul adalah peringatan. Selama kategori `INTERNAL_AUDIT` belum dibuat dan
+  dipublikasikan dari dashboard (atau diarsipkan), laporan tetap masuk HR: routing key
+  `HR_MISCONDUCT`, lalu PIC HR, lalu rantai fallback biasa. Berkas `categories.yaml` masih menulis
+  "HR" untuk laporan; kode yang memindahkannya. Matter percakapan menyimpan
+  `INTERNAL_AUDIT_MISCONDUCT` (atau `HR_MISCONDUCT`), jadi pesan susulan di-relay ke PIC
   yang sama, dan percakapan itu tidak pernah dipecah menjadi matter baru. Subjek email forward
   diawali `[Laporan pelanggaran – rahasia]`, dan email itu tidak membawa CC/BCC global dari
   Settings (termasuk pesan susulan, kirim ulang, sweeper, dan fallback ke PIC HR). Balasan ditulis AI dan

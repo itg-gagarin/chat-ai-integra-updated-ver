@@ -245,6 +245,11 @@ export function filterProductGroups(
 
 // --- categories --------------------------------------------------------------------------------
 
+/** Whether misconduct reports go to Internal Audit under this policy: from the moment that category is active. */
+export function reportsGoToAudit(definitions: Record<string, { active: boolean } | undefined>): boolean {
+  return definitions.INTERNAL_AUDIT?.active === true;
+}
+
 /** "Internal audit" becomes INTERNAL_AUDIT: the permanent code behind a new category's name. */
 export const toCategoryCode = (label: string): string => toProductCode(label).slice(0, 40).replace(/_+$/, '');
 

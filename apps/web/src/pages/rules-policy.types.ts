@@ -219,7 +219,7 @@ export interface SimulationResult {
     include_pic_contact: boolean;
     forward: boolean;
     pic_category: Category;
-    /** Set when the desk is not the category's own: HR_MISCONDUCT for a misconduct report. */
+    /** Set when the desk is not the category's own: the reports desk (INTERNAL_AUDIT_MISCONDUCT or HR_MISCONDUCT) for a misconduct report. */
     routing_key?: string;
     reply_language: Language;
     reply_mode?: 'ai' | 'exact';

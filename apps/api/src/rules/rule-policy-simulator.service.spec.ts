@@ -170,6 +170,17 @@ describe('RulePolicySimulatorService', () => {
       expect(result.product).toBeNull();
     });
 
+    it('shows a misconduct report going to Internal Audit in a draft that has it', async () => {
+      const edited = applyEditablePatch(snapshot, { categories: { definitions: { INTERNAL_AUDIT: {
+        label: 'Internal audit', summary: 'Audit.', includes: ['an audit schedule'], excludes: [], examples: [{ text: 'Kapan audit?', language: 'id', why: 'audit' }],
+      } } } } as never);
+      const result = await new RulePolicySimulatorService().simulate(edited, { message: 'x', category: 'SALES', language: 'id', flags: ['misconduct_report'] });
+      expect(result.outcome).toMatchObject({ category: 'INTERNAL_AUDIT', auto_reply: true, include_pic_contact: false, forward: true, routing_key: 'INTERNAL_AUDIT_MISCONDUCT' });
+      expect(result.outcome.auto_reply_reason).toMatch(/hanya diteruskan ke PIC-nya/);
+      expect(result.outcome.preview_text).toContain('tim terkait akan menghubungi Anda');
+      expect(result.product).toBeNull();
+    });
+
     it('previews the draft being edited, not the committed YAML', async () => {
       const edited = applyEditablePatch(snapshot, {
         response_policy: { categories: { EXIM: { messages: { en: 'Your shipment documents are with our Export team.' } } } },

@@ -98,7 +98,18 @@ describe('PIC destinations', () => {
     expect(result.filter((entry) => entry.kind === 'general')).toHaveLength(6);
   });
 
-  it('always offers the confidential HR desk for misconduct reports, under HR', async () => {
+  it('stops offering the HR desk for reports once they go to Internal Audit, and shows it while somebody is on it', async () => {
+    const live = { categories: { definitions: { SALES: {}, HR: {}, OTHERS: {}, INTERNAL_AUDIT: { label: 'Internal audit' } } } };
+    const listed = (rows: Array<Record<string, unknown>>) => new PicRegistryService(
+      db(rows) as never, { getPolicy: vi.fn((kind: string) => (kind === 'CATEGORY_POLICY' ? live : undefined)) } as never).listDestinations();
+    const empty = await listed([]);
+    expect(empty.find((entry) => entry.routing_key === 'HR_MISCONDUCT')).toBeUndefined();
+    expect(empty.find((entry) => entry.routing_key === 'INTERNAL_AUDIT')).toMatchObject({ kind: 'general', assignable: true });
+    const staffed = await listed([{ routing_key: 'HR_MISCONDUCT', category: 'HR', wa_number: NUMBER, active: true }]);
+    expect(staffed.find((entry) => entry.routing_key === 'HR_MISCONDUCT')).toMatchObject({ kind: 'archived', assignable: false, usable_pic_count: 1 });
+  });
+
+  it('offers the confidential HR desk for misconduct reports, under HR, until then', async () => {
     const result = await destinations([{ routing_key: 'HR_MISCONDUCT', category: 'HR', wa_number: NUMBER, active: true }]);
     expect(result.find((entry) => entry.routing_key === 'HR_MISCONDUCT')).toMatchObject({
       category: 'HR', kind: 'misconduct', assignable: true, product_code: null, usable_pic_count: 1,

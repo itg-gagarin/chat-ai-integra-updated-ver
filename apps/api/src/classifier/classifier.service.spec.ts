@@ -242,6 +242,18 @@ describe('ClassifierService', () => {
       expect(result).toMatchObject({ category: 'HR', others_reason: null, needs_manual_review: true, low_confidence_guess: null });
     });
 
+    it('files a report under Internal Audit once the policy has it, the draft being tried included', async () => {
+      const live = structuredClone(categoryPolicy) as { categories: { output: { category: string[] }; definitions: Record<string, unknown> } };
+      live.categories.output.category.push('INTERNAL_AUDIT');
+      live.categories.definitions.INTERNAL_AUDIT = { label: 'Internal audit', summary: 'Audit.', includes: [], excludes: [], examples: [], active: true };
+      const llm = llmReturning(reply({ category: 'HR', flags: ['misconduct_report'], summary: 'Employee reports a supervisor.' }));
+      const result = await classify(llm, { message: 'Supervisor saya mencuri kayu.', policy_override: live as never });
+      expect(result).toMatchObject({ category: 'INTERNAL_AUDIT', summary: 'Employee reports a supervisor.' });
+      const system = (llm.structuredChat.mock.calls[0]![0] as Array<{ role: string; content: string }>).find((m) => m.role === 'system')!.content;
+      expect(system).toContain('a report of misconduct by an Integra employee is always INTERNAL_AUDIT');
+      expect(system).toContain('every other HR matter stays HR');
+    });
+
     it('leaves a message asking about an employee in the category the model chose', async () => {
       const result = await classify(llmReturning(reply({ category: 'HR', flags: ['employee_inquiry'] })), { message: 'Apakah Budi bekerja di sana?' });
       expect(result).toMatchObject({ category: 'HR', flags: ['employee_inquiry'], needs_manual_review: false });

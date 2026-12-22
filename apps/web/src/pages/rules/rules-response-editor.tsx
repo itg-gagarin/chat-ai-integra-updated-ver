@@ -1,7 +1,8 @@
 import { MessageSquareReply, MessageSquareText, ShieldAlert } from 'lucide-react';
-import { Card, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
+import { Alert, Card, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
 import { PhraseList, Placeholder, Problem, ReplyBubble, SubHeading, matcher } from './rules-shared';
+import { reportsGoToAudit } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
 
 /** Made-up PIC details for the preview only. The real line is filled in by the system after the AI writes. */
@@ -159,8 +160,8 @@ export function OthersRepliesCard({ state, language, onLanguage }: {
 
 /**
  * The approved reply to a report of misconduct by an employee, in the user's own wording (2026-12-11):
- * the AI follows it closely and may add one short line of concern. Shown with HR, where every report is
- * filed. The AI writes its own reply for each sender; this text goes out when that reply does not
+ * the AI follows it closely and may add one short line of concern. Shown with the category every
+ * report is filed under: Internal audit once that is active, HR until then. The AI writes its own reply for each sender; this text goes out when that reply does not
  * pass the checks. The rules the reply follows are fixed by the system and are not edited here.
  */
 export function MisconductReplyCard({ state, language, onLanguage }: {
@@ -171,17 +172,24 @@ export function MisconductReplyCard({ state, language, onLanguage }: {
   const readOnly = !capabilities.edit || !draft;
   if (!policy) return null;
   const text = policy.response_policy.misconduct_report[language];
+  const audit = reportsGoToAudit(policy.categories.definitions);
+  const confidential = policy.routing.behaviour.INTERNAL_AUDIT?.confidential === true;
 
   return <Card title="Reply to a misconduct report" subtitle="Fallback text, never with a PIC contact" icon={ShieldAlert}
     actions={<Segmented size="sm" label="Language of the misconduct report reply" value={language} onChange={onLanguage} options={languageOptions} />}>
     <div className="space-y-4">
       <p className="m-0 text-small leading-[1.5] text-muted">
-        A report of misconduct by an employee is always filed as HR and forwarded to the misconduct team (HR_MISCONDUCT),
-        or to the HR team while nobody is on it. The AI follows this text closely in the sender's language and may add
+        {audit
+          ? 'A report of misconduct by an employee is always filed as Internal audit and forwarded only to its PIC. While nobody is on that team, the report goes to no other team and an alert is raised. Archiving this category sends reports back to HR.'
+          : 'A report of misconduct by an employee is filed as HR and forwarded to the misconduct team (HR_MISCONDUCT), or to the HR team while nobody is on it. It goes to Internal audit instead once a category with the code INTERNAL_AUDIT is published.'}
+        {' '}The AI follows this text closely in the sender's language and may add
         one short line of concern, never overdone. It never asks the sender for more information or asks a question,
         never names the person reported, never judges the report, and promises no sanction, no outcome and no time.
         When its reply does not pass those checks, this text is sent as written.
       </p>
+      {audit && !confidential && <Alert tone="warning" title="Internal audit is not confidential">
+        Accounts without a department can read these reports. Switch on the confidential setting of this category to limit them to Internal audit.
+      </Alert>}
       <Field label={`Reply text · ${LANGUAGE_LABEL[language]}`}
         hint={`${text.length} characters · limit ${policy.response_policy.limits.max_characters}. No phone number, email or contact, and no request for more information.`}>
         <Textarea rows={4} value={text} disabled={readOnly} data-testid={`rules-misconduct-report-${language}`}

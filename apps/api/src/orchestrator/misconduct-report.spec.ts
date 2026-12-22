@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MISCONDUCT_REPORT_MESSAGES } from '../rules/rule-policy.schema';
 import {
-  MISCONDUCT_ROUTING_KEY, categoryForFlags, isMisconductDesk, misconductReplyProblems, namesInMessage, reportsMisconduct,
+  AUDIT_MISCONDUCT_DESK, HR_MISCONDUCT_DESK, categoryForFlags, isMisconductDesk, misconductDeskFor, misconductReplyProblems, namesInMessage, reportsMisconduct,
 } from './misconduct-report';
 
 const WAREHOUSE = 'Saya karyawan gudang, supervisor saya Pak Joko sering menjual kayu produksi keluar tanpa izin. Saya takut kalau ketahuan.';
@@ -12,22 +12,34 @@ const check = (text: string, patch: Partial<Parameters<typeof misconductReplyPro
 });
 
 describe('misconduct report helpers', () => {
-  it('files a report as HR whatever category was chosen, and leaves every other message alone', () => {
+  it('files a report with its desk whatever category was chosen, and leaves every other message alone', () => {
     expect(reportsMisconduct(['misconduct_report'])).toBe(true);
     expect(reportsMisconduct(['employee_inquiry'])).toBe(false);
     expect(reportsMisconduct(undefined)).toBe(false);
-    expect(categoryForFlags('SALES', ['money_dispute', 'misconduct_report'])).toBe('HR');
-    expect(categoryForFlags('SUPPLIER', ['misconduct_report'])).toBe('HR');
-    expect(categoryForFlags('OTHERS', ['misconduct_report'])).toBe('HR');
-    expect(categoryForFlags('SALES', ['employee_inquiry'])).toBe('SALES');
-    expect(categoryForFlags('SALES', [])).toBe('SALES');
+    for (const [desk, filed] of [[HR_MISCONDUCT_DESK, 'HR'], [AUDIT_MISCONDUCT_DESK, 'INTERNAL_AUDIT']] as const) {
+      expect(categoryForFlags('SALES', ['money_dispute', 'misconduct_report'], desk)).toBe(filed);
+      expect(categoryForFlags('HR', ['misconduct_report'], desk)).toBe(filed);
+      expect(categoryForFlags('OTHERS', ['misconduct_report'], desk)).toBe(filed);
+      expect(categoryForFlags('SALES', ['employee_inquiry'], desk)).toBe('SALES');
+      expect(categoryForFlags('HR', [], desk)).toBe('HR');
+    }
   });
 
   it('knows the confidential desk by its routing key', () => {
-    expect(MISCONDUCT_ROUTING_KEY).toBe('HR_MISCONDUCT');
+    expect(isMisconductDesk('INTERNAL_AUDIT_MISCONDUCT')).toBe(true);
     expect(isMisconductDesk('HR_MISCONDUCT')).toBe(true);
+    // An ordinary question to Internal Audit is not a report.
+    expect(isMisconductDesk('INTERNAL_AUDIT')).toBe(false);
     expect(isMisconductDesk('HR')).toBe(false);
     expect(isMisconductDesk(null)).toBe(false);
+  });
+
+  it('sends reports to Internal Audit only while the policy has it as an active category', () => {
+    const policy = (definitions: Record<string, { active?: boolean }>) => ({ categories: { definitions } });
+    expect(misconductDeskFor(null)).toBe(HR_MISCONDUCT_DESK);
+    expect(misconductDeskFor(policy({ HR: {} }))).toBe(HR_MISCONDUCT_DESK);
+    expect(misconductDeskFor(policy({ HR: {}, INTERNAL_AUDIT: { active: false } }))).toBe(HR_MISCONDUCT_DESK);
+    expect(misconductDeskFor(policy({ HR: {}, INTERNAL_AUDIT: {} }))).toBe(AUDIT_MISCONDUCT_DESK);
   });
 
   describe('namesInMessage', () => {
@@ -49,6 +61,12 @@ describe('misconduct report helpers', () => {
   });
 
   describe('misconductReplyProblems', () => {
+    it('refuses a reply that names Internal Audit', () => {
+      for (const team of ['tim Internal Audit', 'Audit Internal', 'tim audit']) {
+        expect(check(`Terima kasih, laporan Anda sudah kami terima dan diteruskan ke ${team}.`)).toContain('names_a_department');
+      }
+    });
+
     it('passes a caring reply that says it is confidential and names nobody', () => {
       expect(check(GOOD_ID)).toEqual([]);
     });

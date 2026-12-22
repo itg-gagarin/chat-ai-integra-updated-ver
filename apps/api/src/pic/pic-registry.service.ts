@@ -4,7 +4,7 @@ import { DatabaseService } from '../database/database.service';
 import { CategoryCatalogService, type CatalogCategory } from '../rules/category-catalog.service';
 import { categoryOfDesk, policyCategories } from '../rules/category-list';
 import { RuleRegistryService } from '../rules/rule-registry.service';
-import { MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY } from '../orchestrator/misconduct-report';
+import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, misconductDeskFor } from '../orchestrator/misconduct-report';
 
 export interface PicContactRecord {
   /** Row id from pic_contacts, or a deterministic `rule:<key>:<number>` id for a YAML entry. */
@@ -57,7 +57,7 @@ export interface PicDestination {
   product_code: string | null;
   /** What a business user calls it. */
   label: string;
-  /** `misconduct`: the confidential HR desk reports of misconduct go to (HR_MISCONDUCT). */
+  /** `misconduct`: the confidential HR desk, while reports of misconduct still go there (HR_MISCONDUCT). */
   kind: 'general' | 'product' | 'misconduct' | 'archived' | 'unknown';
   /** False for an archived or unrecognised desk: still shown, never offered for new work. */
   assignable: boolean;
@@ -221,7 +221,7 @@ export class PicRegistryService {
    *
    *   - every category, as its own general desk, a drafted one included so it can be staffed
    *     before it goes live;
-   *   - HR_MISCONDUCT, the confidential HR desk for reports of misconduct;
+   *   - HR_MISCONDUCT, the confidential HR desk for reports of misconduct, until they go to Internal Audit;
    *   - every ACTIVE product group in the published policy, labelled with its business name;
    *   - any desk that already has a PIC on it, even if its product group was since archived —
    *     those rows are history and must stay visible, but they are not offered for new work.
@@ -244,12 +244,15 @@ export class PicRegistryService {
       });
     }
 
-    // Reports of misconduct by an employee (2026-12-11). Routed here by code, not by policy, so it is
-    // always offered; while nobody staffs it, reports go to the ordinary HR desk.
-    destinations.set(MISCONDUCT_ROUTING_KEY, {
-      routing_key: MISCONDUCT_ROUTING_KEY, category: MISCONDUCT_CATEGORY, product_code: null,
-      label: 'Laporan pelanggaran (HRD)', kind: 'misconduct', assignable: true,
-      usable_pic_count: counts.get(MISCONDUCT_ROUTING_KEY) ?? 0,
+    // Reports of misconduct by an employee (2026-12-11). Routed by code, not by policy, so the desk is
+    // offered without a product group. Once Internal Audit is live its own PICs receive them, and this
+    // desk only finishes the conversations it already holds: shown while somebody is on it, not offered.
+    const inUse = misconductDeskFor(this.rules?.getPolicy('CATEGORY_POLICY')).category !== AUDIT_CATEGORY;
+    const { routing_key: hrDesk, category: hr } = HR_MISCONDUCT_DESK;
+    if (inUse || counts.has(hrDesk)) destinations.set(hrDesk, {
+      routing_key: hrDesk, category: hr, product_code: null,
+      label: 'Laporan pelanggaran (HRD)', kind: inUse ? 'misconduct' : 'archived', assignable: inUse,
+      usable_pic_count: counts.get(hrDesk) ?? 0,
     });
 
     for (const group of groups?.groups ?? []) {

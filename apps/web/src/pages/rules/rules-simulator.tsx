@@ -137,7 +137,7 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
           {mode === 'preview' && <div className="flex items-end pb-1">
             <Toggle checked={reportsMisconduct} onChange={setReportsMisconduct}
               label="Reports misconduct by an employee"
-              hint="Always HR, to the misconduct team. The AI follows the approved reply, may add one short line of concern, and gives no PIC number." />
+              hint="Goes to Internal audit, or to HR while that category is not active. The AI follows the approved reply, may add one short line of concern, and gives no PIC number." />
           </div>}
         </div>
       </Step>
@@ -168,8 +168,10 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
   const { user } = useAuth();
   const ai = result.mode === 'llm_classification';
   const product = result.product;
-  const destinationKey = product?.routing_key ?? result.outcome.routing_key ?? result.outcome.pic_category;
-  const misconduct = result.outcome.routing_key === 'HR_MISCONDUCT';
+  const misconduct = Boolean(result.outcome.routing_key);
+  // Internal audit's own PICs receive its reports; before that category exists, HR has a team for them.
+  const audit = misconduct && result.outcome.category === 'INTERNAL_AUDIT';
+  const destinationKey = product?.routing_key ?? (audit ? result.outcome.category : result.outcome.routing_key) ?? result.outcome.pic_category;
   const staffed = staffing[destinationKey] ?? 0;
 
   return <div className="flex flex-col gap-4" data-testid="rules-sim-result">
@@ -218,7 +220,8 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
           </div>}
           {misconduct && !staffed && <div className="mt-2 flex items-start gap-2 text-small text-ink">
             <CornerDownRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />
-            <span>Sent to the HR team instead until a PIC is added to the misconduct team in Settings.</span>
+            <span>{audit ? 'Sent to nobody, and an alert is raised, until a PIC is added to Internal audit in Settings.'
+              : 'Sent to the HR team instead until a PIC is added to the misconduct team in Settings.'}</span>
           </div>}
         </Row>
 

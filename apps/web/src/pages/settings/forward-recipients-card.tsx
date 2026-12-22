@@ -25,7 +25,7 @@ const HINT: Record<RecipientList, string> = {
 
 /**
  * Who gets a copy of every email forward to a PIC (2026-10-23): one CC and one BCC list for all
- * categories and desks, except misconduct reports (HR_MISCONDUCT, 2026-12-11), which go to their
+ * categories and desks, except misconduct reports (2026-12-11), which go to their
  * own PIC only. The test email in the card above carries neither. Changed by SUPER_ADMIN,
  * like the Gmail account itself: every address here receives every forwarded customer message.
  */

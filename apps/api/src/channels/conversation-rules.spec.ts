@@ -148,6 +148,13 @@ describe('the matter a message belongs to', () => {
     expect(changesMatter(reported, clear('SALES'))).toBe(false);
     expect(changesMatter(reported, clear('SUPPLIER'))).toBe(false);
     expect(changesMatter(reported, report('HR'))).toBe(false);
+    const audited = { status: 'HANDED_OVER', matter: { ...matter('HR'), category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT' } };
+    expect(changesMatter(audited, clear('SALES'))).toBe(false);
+    expect(changesMatter(audited, clear('HR'))).toBe(false);
+    // An ordinary Internal Audit conversation does split, for a new subject and for a report.
+    const question = { status: 'HANDED_OVER', matter: { ...audited.matter, routing_key: 'INTERNAL_AUDIT' } };
+    expect(changesMatter(question, clear('SALES'))).toBe(true);
+    expect(changesMatter(question, report('INTERNAL_AUDIT' as Category))).toBe(true);
     // A report in a conversation someone else holds is its own matter, an HR one and an unsure one included.
     expect(changesMatter(handedOver('HR'), report('HR'))).toBe(true);
     expect(changesMatter(handedOver('SALES'), report('HR', 'low'))).toBe(true);

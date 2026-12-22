@@ -58,6 +58,8 @@ describe('OrchestratorService (single shot)', () => {
     earlier?: { turns: Array<Record<string, unknown>>; replies: string[] };
     /** Every PIC's name, for the check on a generated clarifying question. */
     picNames?: string[];
+    /** Internal Audit made in the dashboard: published, live. */
+    audit?: boolean;
   } = {}) {
     const result = options.classification ?? classification();
     const classifier = {
@@ -76,6 +78,13 @@ describe('OrchestratorService (single shot)', () => {
       list: vi.fn(async () => (options.picNames ?? []).map((name) => ({ ...picFor('OTHERS'), name, usable: true }))),
     };
     const ruleRegistry = rules();
+    if (options.audit) ruleRegistry.getPolicy.mockImplementation((kind: string) => {
+      const document = structuredClone(policies.get(kind)) as { categories: { output: { category: string[] }; definitions: Record<string, unknown> } };
+      if (kind !== 'CATEGORY_POLICY') return document;
+      document.categories.output.category.push('INTERNAL_AUDIT');
+      document.categories.definitions.INTERNAL_AUDIT = { label: 'Internal audit', active: true };
+      return document;
+    });
     // With the product router attached, a handover can actually reach a product desk, which is
     // what the re-routing on collected answers exists to do.
     const router = new CategoryRouterService(picRegistry as never, ruleRegistry as never, new ProductRouterService(ruleRegistry as never));
@@ -380,6 +389,41 @@ describe('OrchestratorService (single shot)', () => {
         const result = await service.process({ message: 'Sales kalian minta DP ke rekening pribadinya.' });
         expect(result.route).toMatchObject({ category: 'HR', routing_key: 'HR_MISCONDUCT', product_group: null });
         expect(result.conversation.mode).not.toBe('intake_ask');
+      });
+
+      it('goes to Internal Audit once that category is live, whatever the model chose', async () => {
+        for (const chosen of ['HR', 'SALES', 'INTERNAL_AUDIT'] as const) {
+          const { service, picRegistry } = harness({ audit: true, classification: report({ category: chosen as never }), llmAnswer: CARING });
+          picRegistry.resolveChainByKey.mockImplementation(async (key: string) => (key.endsWith('_MISCONDUCT') ? [] : [picFor(key)]));
+          const result = await service.process({ message: WAREHOUSE });
+          expect(result.classification.category).toBe('INTERNAL_AUDIT');
+          expect(result.route).toMatchObject({ category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', desk_fallback_reason: null });
+          expect(result.plan.auto_reply).toMatchObject({ send: true, text: CARING, includes_pic_contact: false });
+          expect(result.plan.forward).toMatchObject({ send: true, pic_id: 'pic-internal_audit' });
+          expect(picRegistry.resolveChainByKey).not.toHaveBeenCalledWith('HR');
+          expect(picRegistry.resolveChainByKey).not.toHaveBeenCalledWith('HR_MISCONDUCT');
+        }
+      });
+
+      it('names nobody from HR when Internal Audit has no PIC, and still answers and forwards', async () => {
+        const { service, picRegistry } = harness({ audit: true, classification: report(), llmAnswer: CARING });
+        picRegistry.resolveChainByKey.mockImplementation(async (key: string) => (key.startsWith('INTERNAL_AUDIT') ? [] : [picFor(key)]));
+        const result = await service.process({ message: WAREHOUSE });
+        expect(result.route).toMatchObject({ pic: null, desk_fallback_reason: 'no_active_pic_in_misconduct_desk' });
+        expect(result.plan.auto_reply.send).toBe(true);
+        expect(result.plan.forward).toMatchObject({ send: true, pic_id: null, reason: 'no_active_pic' });
+      });
+
+      it('leaves an ordinary HR message with HR, and an old HR report with the PIC who has it', async () => {
+        const ordinary = harness({ audit: true, classification: classification({ category: 'HR' }) });
+        expect((await ordinary.service.process({ message: 'Bagaimana cara mengajukan cuti?' })).route.routing_key).toBe('HR');
+        const old = harness({
+          audit: true, classification: classification({ category: 'HR' }),
+          session: { status: 'HANDED_OVER', intake: null, matter: { category: 'HR', routing_key: 'HR_MISCONDUCT', pic_id: 'pic-hr_misconduct', pic_name: 'HR_MISCONDUCT PIC', handed_over_at: new Date().toISOString() } },
+        });
+        const result = await old.service.process({ message: 'Ini fotonya', conversation_id: 'c-1' });
+        expect(result.route.routing_key).toBe('HR_MISCONDUCT');
+        expect(result.plan.forward.pic_id).toBe('pic-hr_misconduct');
       });
 
       it('falls back to the HR desk while nobody staffs HR_MISCONDUCT, keeping the desk of record', async () => {

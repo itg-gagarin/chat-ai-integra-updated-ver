@@ -5,7 +5,7 @@ import {
   type TurnLabel,
 } from '../intake/conversation-session.service';
 import { intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
-import { MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY, isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
+import { HR_MISCONDUCT_DESK, isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
 import type { ForwardAttachment } from '../pic/pic-forwarding.service';
 import { OTHERS_NOT_FORWARDED, SILENT_OTHERS_REASONS } from '../rules/rule-policy.schema';
 
@@ -141,7 +141,7 @@ export function changesMatter(session: MatterView | null | undefined, classifica
   // own it could be filed SALES and land with the department the report is about.
   if (isMisconductDesk(session.matter?.routing_key)) return false;
   if (!clearCategory(classification)) return false;
-  // And a report never joins another matter, an HR one included: it has a desk of its own.
+  // And a report never joins another matter, an HR or Internal Audit one included: it has a desk of its own.
   if (reportsMisconduct(classification.flags)) return true;
   return classification.category !== current;
 }
@@ -554,7 +554,8 @@ const MAX_UNANSWERED_CHARS = 3_000;
  * are paused while staff hold a conversation. Thanks, greetings, spam and codes wait for nobody.
  *
  * They go to the PIC who had the conversation, else to the desk of the newest message that names
- * one. A report of misconduct among them sends everything to the confidential desk instead.
+ * one. A report of misconduct among them sends everything to the
+ * desk it was filed on instead.
  */
 export function takeoverHandover(
   messages: readonly UnansweredMessage[],
@@ -564,17 +565,20 @@ export function takeoverHandover(
     && !(SILENT_OTHERS_REASONS as readonly string[]).includes(message.others_reason ?? ''));
   const last = waiting.at(-1);
   if (!last) return null;
-  const report = waiting.some((message) => reportsMisconduct(message.flags));
+  // Read from the message's own record: it was routed under the policy that was live when it came in.
+  const reported = [...waiting].reverse().find((message) => reportsMisconduct(message.flags));
+  const report = !reported ? null : reported.category && isMisconductDesk(reported.routing_key)
+    ? { category: reported.category, routing_key: reported.routing_key! } : HR_MISCONDUCT_DESK;
   const placed = [...waiting].reverse().find((message) => message.category && message.category !== 'OTHERS');
   const matter = state.matter && state.matter.category !== 'OTHERS' ? state.matter : null;
-  const category = report ? MISCONDUCT_CATEGORY : matter?.category ?? placed?.category ?? 'OTHERS';
+  const category = report ? report.category : matter?.category ?? placed?.category ?? 'OTHERS';
   const text = waiting.map((message) => message.text?.trim() || `[${message.type}]`).join('\n');
   const anchor = [...waiting].reverse().find((message) => message.category) ?? last;
   return {
     anchor_id: anchor.anchor_id,
     anchor_ids: [...new Set(waiting.map((message) => message.anchor_id))],
     category,
-    routing_key: report ? MISCONDUCT_ROUTING_KEY : matter?.routing_key ?? placed?.routing_key ?? category,
+    routing_key: report ? report.routing_key : matter?.routing_key ?? placed?.routing_key ?? category,
     pic_id: report ? null : matter?.pic_id ?? null,
     text: text.length > MAX_UNANSWERED_CHARS ? `${text.slice(0, MAX_UNANSWERED_CHARS - 1)}…` : text,
     summary: [

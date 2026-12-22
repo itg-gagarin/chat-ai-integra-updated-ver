@@ -15,7 +15,7 @@ Baseline: `pnpm rules:validate` passes; API tests 1792 passed, 44 skipped. The s
 | # | The plan says | The code says | Effect |
 |---|---|---|---|
 | A | Only complaints and chases are lost in the quiet window | **Everything** is: a new subject too. `OrchestratorService.process` returns `silentAfterContact` before the classifier runs, so a job application sent 2 hours after a Sales reply gets no reply and no forward | Item 1 must also cover new subjects |
-| B | Compliance = Internal Audit, not built | Misconduct reports already have a confidential desk, `HR_MISCONDUCT` (`misconduct-report.ts`). Unstaffed, it falls back to HR, then the General PIC | Decision 1 below. If Internal Audit takes these reports, its PIC can go on that desk today, with no code |
+| B | Compliance = Internal Audit, not built | Misconduct reports already have a confidential desk, `HR_MISCONDUCT` (`misconduct-report.ts`). Unstaffed, it falls back to HR, then the General PIC | Decision 1 below: they now go to Internal Audit once that category is live |
 | C | SALES replies never read the SALES template | True during intake. But a complaint or a flagged SALES message skips intake (`intakeBypass`) and **does** use the template and tone | Do not remove those fields |
 | D | SALES replies come from the intake prompt | Only when `SALES_INTAKE_REPLY_MODE=llm`. The default, `template`, sends the editable intake texts word for word | Check the production value first |
 | E | 3 database constraints, about 44 files | 5 category checks in 4 tables (`pic_contacts`, `message_categorizations`, `label_corrections` x2, `admin_users.departments`), 48 non-test files | Item 2 is slightly larger |
@@ -145,7 +145,8 @@ and "Resolved button", both off until published. Internal Audit was set up this 
   the department by name, which also limits it to the departments it has been given.
 - Knowledge documents and the PIC registry are not hidden: they hold no customer messages.
 - Closed is counted by the time it closed, from this migration on. Older sessions have no closing time.
-- Misconduct reports still go to `HR_MISCONDUCT` until decision 1.
+- Misconduct reports go to Internal Audit from the moment its category is published and active (decision 1,
+  answered 2026-12-22). Until then, and if it is archived, they go to `HR_MISCONDUCT` as before.
 
 - Create Internal Audit from the dashboard as the real test of item 2.
 - With no active Internal Audit PIC, raise an alert. Do not fall back to HR or the General PIC: a
@@ -217,7 +218,7 @@ summary of what needs attention, each line opening its tab; the PIC registry no 
 
 | # | Question | Recommendation | Blocks |
 |---|---|---|---|
-| 1 | Do employee misconduct reports go to Internal Audit instead of HR? | Yes. HR may be the subject of a report | Internal Audit PIC, item 8 |
+| 1 | Do employee misconduct reports go to Internal Audit instead of HR? | **Answered 2026-12-22: yes, built.** HR may be the subject of a report | Going live: publish `INTERNAL_AUDIT` as confidential, with an active PIC |
 | 2 | In the quiet window, are ordinary new details also forwarded to the PIC? The decision covers only complaints and chases | Yes, without an alert. Otherwise the bot acknowledges "make it 500 units" and no one at Integra is told | Item 1 |
 
 Also needed: the Internal Audit PIC's name, WhatsApp number and email (email is required, forwards go

@@ -7,7 +7,7 @@ import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Proble
 import { AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersRepliesCard } from './rules-response-editor';
 import { ChecklistCard } from './rules-checklist-card';
 import { AccessCard, ForwardToCard, chainFor } from './rules-routing-editor';
-import { addCategory, categoryCodeProblem, removeCategory, toCategoryCode } from './rules-state';
+import { addCategory, categoryCodeProblem, removeCategory, reportsGoToAudit, toCategoryCode } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
 
 /** The five prompt-level instructions, hidden behind one disclosure until someone wants them. */
@@ -84,7 +84,7 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
       </div>
       <ChecklistCard state={state} category={category} language={language} onLanguage={onLanguage} />
       {category === 'OTHERS' && <OthersRepliesCard state={state} language={language} onLanguage={onLanguage} />}
-      {category === 'HR' && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}
+      {category === (reportsGoToAudit(definitions) ? 'INTERNAL_AUDIT' : 'HR') && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}
       <EveryCategoryCard state={state} />
     </div>}
   />
@@ -256,7 +256,7 @@ function EveryCategoryCard({ state }: { state: RulesPolicy }) {
             <SubHeading hint={<>Two labels change what happens, and both are locked by the system.{' '}
               <strong className="font-medium text-ink">employee_inquiry</strong> (an outsider asking about a specific employee)
               gets only the approved HR wording, with no PIC contact.{' '}
-              <strong className="font-medium text-ink">misconduct_report</strong> is always HR, goes to the misconduct team, and
+              <strong className="font-medium text-ink">misconduct_report</strong> goes to {reportsGoToAudit(categories.definitions) ? 'Internal audit' : 'HR, on its misconduct team,'} whatever the message is about, and
               gets an AI reply that follows its approved text, with no PIC contact; it wins when both are set. The others never change where a message
               goes.</>}>Six warning labels</SubHeading>
             {Object.entries(categories.flags).map(([key, value]) => <Field key={key} label={<span className="font-mono text-[12px]">{key}</span>}>

@@ -7,7 +7,7 @@ import { ConversationAlertsService } from '../observability/conversation-alerts.
 import { logEvent } from '../observability/structured-log';
 import { deviceTokenHosts, downloadMedia, mediaAllowedHosts, mediaHost } from './media-download';
 import { PicRegistryService, type PicContactRecord } from './pic-registry.service';
-import { MISCONDUCT_SUBJECT_MARKER, isMisconductDesk } from '../orchestrator/misconduct-report';
+import { AUDIT_MISCONDUCT_DESK, MISCONDUCT_SUBJECT_MARKER, isMisconductDesk } from '../orchestrator/misconduct-report';
 
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number];
 export type ReplyLanguage = 'id' | 'en' | 'zh';
@@ -149,7 +149,8 @@ export async function resolveForwardChain(
   registry: Pick<PicRegistryService, 'resolveChainByKey' | 'isConfidential'>,
   message: Pick<ForwardMessage, 'routing_key' | 'category' | 'preferred_pic_id'>,
 ): Promise<{ desks: string[]; staffed: PicContactRecord[]; chain: PicContactRecord[]; skipped: PicContactRecord[]; error: string; confidential: boolean }> {
-  const confidential = await registry.isConfidential(message.category);
+  // A report to Internal Audit stops there even if that category is not marked confidential.
+  const confidential = message.routing_key === AUDIT_MISCONDUCT_DESK.routing_key || await registry.isConfidential(message.category);
   const desks = forwardDesks(message, confidential);
   const staffed: PicContactRecord[] = [];
   const seen = new Set<string>();
@@ -398,7 +399,8 @@ export class PicForwardingService {
     const key = forwardDesks(message)[0]!;
     if (key !== message.category) rows.push(['Desk', message.routing_label ? `${message.routing_label} (${key})` : key]);
     // A PIC from a wider desk must know the message was meant for someone else, or it is ignored.
-    if (pic.routing_key && pic.routing_key !== key) {
+    // Internal Audit's reports are read by Internal Audit's PIC, so that one is no diversion.
+    if (pic.routing_key && pic.routing_key !== key && !(key === AUDIT_MISCONDUCT_DESK.routing_key && pic.routing_key === message.category)) {
       rows.push(['Catatan', `dialihkan dari desk ${key} karena tidak ada PIC yang bisa dihubungi di sana`]);
     }
     if (message.summary) rows.push(['Ringkasan', message.summary]);

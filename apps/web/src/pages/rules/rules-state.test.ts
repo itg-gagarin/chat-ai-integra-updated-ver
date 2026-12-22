@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   addCategory, capabilitiesFor, categoryCodeProblem, filterProductGroups, issuesBySection, issuesByView, overviewStats, questionKey,
-  productDestinationState, removeCategory, sectionForIssue, shouldBlockNavigation, toCategoryCode, toProductCode,
+  productDestinationState, removeCategory, sectionForIssue, shouldBlockNavigation, reportsGoToAudit, toCategoryCode, toProductCode,
   unsavedChangesFor, unsavedChangesMessage, viewForSection, workflowStateFor,
   type DestinationSummary,
 } from './rules-state.ts';
@@ -259,6 +259,9 @@ describe('overview stats', () => {
   });
 
   it('refuses a code the server would refuse', () => {
+    assert.equal(reportsGoToAudit({ HR: { active: true } }), false);
+    assert.equal(reportsGoToAudit({ INTERNAL_AUDIT: { active: false } }), false);
+    assert.equal(reportsGoToAudit({ INTERNAL_AUDIT: { active: true } }), true);
     assert.equal(toCategoryCode('Internal audit'), 'INTERNAL_AUDIT');
     assert.equal(categoryCodeProblem('INTERNAL_AUDIT', CODES), null);
     assert.match(categoryCodeProblem('JOB_FAIR', CODES) ?? '', /share teams/);

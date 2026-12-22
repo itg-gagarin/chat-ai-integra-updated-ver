@@ -30,6 +30,7 @@ describe('carriedContext (item 16)', () => {
     expect(carriedContext([closed(), greeting], NOW)?.conversation_id).toBe('c1');
     expect(carriedContext([closed(), closed({ id: 'c3', last_message_at: daysAgo(1), category: 'HR', confidential: true })], NOW)).toBeNull();
     expect(carriedContext([closed({ matter: { category: 'HR', routing_key: 'HR_MISCONDUCT' }, category: 'HR' })], NOW)).toBeNull();
+    expect(carriedContext([closed({ matter: { category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT' }, category: 'INTERNAL_AUDIT' })], NOW)).toBeNull();
   });
 
   it('drops the desk and the PIC when a person relabelled the conversation since', () => {
@@ -106,6 +107,9 @@ describe('a taken-over conversation (item 10)', () => {
       .toMatchObject({ category: 'HR', routing_key: 'HR', pic_id: null });
     expect(takeoverHandover([message('a'), message('b', { flags: ['misconduct_report'] })], { ...state, intake_summary: 'Ringkasan' }))
       .toMatchObject({ category: 'HR', routing_key: 'HR_MISCONDUCT', pic_id: null, summary: expect.not.stringContaining('Ringkasan') });
+    const filed = message('b', { category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', flags: ['misconduct_report'] });
+    expect(takeoverHandover([message('a'), filed, message('c')], state))
+      .toMatchObject({ category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', pic_id: null });
   });
 });
 
