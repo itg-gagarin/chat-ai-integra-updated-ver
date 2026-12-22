@@ -1,0 +1,157 @@
+# Phase 2 implementation plan
+
+Written 2026-12-22 from "ITG-A Phase 2 plan" (21-22 Dec) after checking it against this repository.
+Status: **proposed, nothing built yet.** Item numbers are the ones in that plan.
+
+Baseline: `pnpm rules:validate` passes; API tests 1792 passed, 44 skipped. The skipped ones need
+`TEST_DATABASE_URL`. `.github/workflows/deploy.yml` is disabled, so nothing runs tests on push.
+
+## 1. What the code says differently
+
+| # | The plan says | The code says | Effect |
+|---|---|---|---|
+| A | Only complaints and chases are lost in the quiet window | **Everything** is: a new subject too. `OrchestratorService.process` returns `silentAfterContact` before the classifier runs, so a job application sent 2 hours after a Sales reply gets no reply and no forward | Item 1 must also cover new subjects |
+| B | Compliance = Internal Audit, not built | Misconduct reports already have a confidential desk, `HR_MISCONDUCT` (`misconduct-report.ts`). Unstaffed, it falls back to HR, then the General PIC | Decision 1 below. If Internal Audit takes these reports, its PIC can go on that desk today, with no code |
+| C | SALES replies never read the SALES template | True during intake. But a complaint or a flagged SALES message skips intake (`intakeBypass`) and **does** use the template and tone | Do not remove those fields |
+| D | SALES replies come from the intake prompt | Only when `SALES_INTAKE_REPLY_MODE=llm`. The default, `template`, sends the editable intake texts word for word | Check the production value first |
+| E | 3 database constraints, about 44 files | 5 category checks in 4 tables (`pic_contacts`, `message_categorizations`, `label_corrections` x2, `admin_users.departments`), 48 non-test files | Item 2 is slightly larger |
+| F | A new category passes an evaluation on past messages | The evaluation set is only approved label corrections. A new category has none, so the run says nothing about it | The gate needs its own test messages (section 4) |
+| G | (not mentioned) | `categoryOfRoutingKey` takes the text before the first `_`, so `INTERNAL_AUDIT` is read as `INTERNAL` and matches nothing | Fix in item 2, before the first new category |
+| H | A complaint raises an alert | Existing alerts are system alarms with thresholds, and `ALERTS_ENABLED` defaults to `false` | Item 1 needs its own per-conversation alert |
+
+## 2. PICs: only Internal Audit for now
+
+| Need | Today |
+|---|---|
+| Add a PIC later for any existing team | Works: Settings -> PIC registry, effective immediately |
+| Switch one PIC on or off | Works: `active` on each PIC |
+| Switch a product team on or off | Works: `active` on the product group, after Publish |
+| Add a team for a **new category** | Not possible until item 2 |
+| Say "this team uses Sales Umum on purpose" | Missing. Add it in item 2, so the no-PIC warning shows only real gaps |
+
+Item 4 therefore no longer blocks anything. The 9 product teams keep going to Sales Umum.
+
+## 3. Changed order
+
+Items 16 and 10 move from wave 2 to wave 1. They edit the same session rules as item 1
+(`conversation-session.service.ts`, `conversation-rules.ts`) and do not need editable categories, so
+doing them later means changing and retesting the riskiest code twice. Item 6 moves up because it is small.
+
+| Wave | Items | Done when |
+|---|---|---|
+| 1a Stop the leak | 1; Internal Audit PIC (after decision 1) | The 20 Dec case, replayed in the playground, gets a reply, a forward and an alert |
+| 1b Conversation life | 16, 10, session windows in Settings | A customer returning on day 29 keeps context, on day 31 does not |
+| 1c Small items | 6, 12, SALES wording (C, D) | Full number in inbox and lists; Clear chats keeps contacts |
+| 2a Categories as data | 2, no change in behaviour | The six categories behave as before, all tests pass |
+| 2b New settings | 2 (settings per category), 8, 14 | Internal Audit is created from the dashboard, with no deploy |
+| 2c Built on 2b | 15, 5, 9 | A second category can have its own checklist |
+| 3 Visibility | 7, 11 | Bulk export runs in the background and is audited |
+| 4 Email | 3 | Matches n8n during the parallel run |
+
+Item 13 is already built. Each wave ships separately, using a new migration (next is `029`; never edit an old one).
+
+## 4. Work per item
+
+### Item 1: quiet window
+
+In `CONTACT_SENT`, classify every message, then:
+
+| Message | Reply | Forward | Alert |
+|---|---|---|---|
+| Thanks, "ok", greeting, spam, OTP | No | No | No |
+| Complaint or any warning label | Yes | Same PIC as before | Yes |
+| Different subject | Normal path in a new conversation | Normal path | No |
+| Same subject, new details or a question | Yes | Same PIC (decision 2) | No |
+| Classifier failed | No | Same PIC | Yes |
+
+- `changesMatter` must accept `CONTACT_SENT`. Misconduct reports keep their own desk.
+- Do not repeat the PIC contact on every reply. Keep all reply bans, including no admission of fault.
+- The window counts from the last message, not from the handover.
+- Alert: email to the Settings alert list plus a row in Overview "Needs attention", one per
+  conversation per hour. The dashboard row must not depend on `ALERTS_ENABLED`.
+- Update the playground simulation and `conversation-rules.equivalence.spec.ts` in the same change.
+- Cost: one classifier call for each quiet-window message, where today there is none.
+- Limit: the bot cannot see what a PIC writes from their own phone, so it may answer after they did.
+
+### Item 16: returning customer, 30 days
+
+- When a conversation starts, copy category, desk, PIC, collected details and closing date from the
+  contact's last conversation into `conversation_state.carried`, if it closed within 30 days.
+- The bot uses carried details as background and confirms them. It does not prefill the checklist:
+  an old quantity must not end up on a new order.
+- Never carry anything out of a misconduct or Internal Audit conversation into another department.
+- The joined thread must apply department scope to **each** conversation in it. Otherwise a
+  Sales-only user could read the same customer's HR messages.
+
+### Item 10: taken-over chats
+
+- The sweeper closes a chat 24 h after the last staff message, or after the takeover if staff never wrote.
+- **Risk in the decision as written:** if the customer wrote last, closing silently repeats the 20 Dec
+  failure. On closing such a chat, forward the unanswered messages to the PIC and raise the item 1 alert.
+
+### Items 6, 12 and SALES wording
+
+- 6: return the full name and number from `conversation-history.service.ts`. Keep masking in server
+  logs and in label examples, which are sent to the model.
+- 12: "Clear chats" beside Reset. Browser storage only.
+- SALES wording: in `llm` mode, add the SALES tone and template to `intakeSystemPrompt`. In both modes,
+  label the fields with when they apply.
+
+### Item 2: editable categories
+
+- **A `message_categories` table holds identity only**: code, name, archived. Everything that changes
+  behaviour (definition, reply, forward, reply mode, checklist, Resolved, PIC team) stays in the
+  versioned policy. If it sat in the table, edits would skip Draft, Publish and Rollback.
+- Replace the 5 database checks with references to the table. `admin_users.departments` is an array,
+  so it needs a trigger or a check in the API.
+- Each policy version is validated against its own category list, so old versions can still be restored.
+- `SALES`, `HR` and `OTHERS` cannot be archived: code depends on them (intake, misconduct, fallback).
+- Safety floor stays in code. New categories start with auto-reply off.
+- Publish is blocked when a category has no definition or examples, and warns when it has no PIC.
+- Publish gate: at least 10 test messages written for the new category, plus the existing
+  corrections, with no drop in the other categories. The number 10 is a starting guess.
+
+### Items 8 and 14: Internal Audit and Resolved
+
+- Create Internal Audit from the dashboard as the real test of item 2.
+- With no active Internal Audit PIC, raise an alert. Do not fall back to HR or the General PIC: a
+  report could reach the person it is about.
+- Conversations are visible only to accounts with the Internal Audit department, and to super admins.
+  Today an admin with no department limit sees everything, so this needs a specific rule.
+- Resolved stores who and when, is separate from Closed, and is undone if the customer writes again.
+
+### Items 15, 5, 9, 7, 11
+
+- 15: generalise `SalesIntakeService` to read a checklist per category. The status `INTAKE` currently
+  implies SALES in `changesMatter` and in the report SQL; store the category in the intake state first.
+- 5, 9: monthly jobs on the `maintenance` queue. A person still publishes every change.
+- 7: frontend only. Follow the `intec-ui` skill.
+- 11: background job, super admin only, date and department filters, audit row, file that expires.
+
+### Item 3: email
+
+- Write a separate plan before building. Threads, CC, quoted text and staff replies from other
+  inboxes are each their own problem.
+- The Gmail connection already holds the full `https://mail.google.com/` scope, so reading the
+  **same** mailbox may need no new consent. Other mailboxes do. Needs verification.
+- The n8n tracker defect (threads opened by message id) is live now and wave 4 is far away. Fix it in n8n.
+
+## 5. Checks for every wave
+
+1. `pnpm rules:validate`, `pnpm test`, `pnpm build`.
+2. The skipped tests with `TEST_DATABASE_URL` against a throwaway Postgres, for any SQL or migration.
+3. The scenario in the playground, which sends nothing.
+4. Live try-out with testing mode on and our own numbers only.
+
+## 6. Decisions needed
+
+| # | Question | Recommendation | Blocks |
+|---|---|---|---|
+| 1 | Do employee misconduct reports go to Internal Audit instead of HR? | Yes. HR may be the subject of a report | Internal Audit PIC, item 8 |
+| 2 | In the quiet window, are ordinary new details also forwarded to the PIC? The decision covers only complaints and chases | Yes, without an alert. Otherwise the bot acknowledges "make it 500 units" and no one at Integra is told | Item 1 |
+
+Also needed: the Internal Audit PIC's name, WhatsApp number and email (email is required, forwards go
+by email), and the production values of `SALES_INTAKE_REPLY_MODE`, `ALERTS_ENABLED` and
+`FOLLOW_UP_REDIRECT_HOURS`.
+
+Settled: 30 days of context; only Internal Audit gets a PIC now.
