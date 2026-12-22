@@ -51,7 +51,7 @@ const sessionsStub = () => ({
   load: vi.fn().mockResolvedValue(null),
   saveIntake: vi.fn(), saveHandover: vi.fn(), startNewMatter: vi.fn().mockResolvedValue('conversation-new'),
   staleIntakes: vi.fn().mockResolvedValue([]), expiredRelays: vi.fn().mockResolvedValue([]),
-  expiredContactWindows: vi.fn().mockResolvedValue([]), close: vi.fn().mockResolvedValue(true),
+  expiredContactWindows: vi.fn().mockResolvedValue([]), expiredTakeovers: vi.fn().mockResolvedValue([]), close: vi.fn().mockResolvedValue(true),
 });
 
 /**

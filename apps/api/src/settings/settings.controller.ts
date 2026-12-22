@@ -6,6 +6,8 @@ import { Roles } from '../auth/roles.decorator';
 import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { CareerLinkService, MAX_CAREER_LINK_LENGTH } from './career-link.service';
+import { MAX_WINDOW_HOURS } from './session-windows';
+import { SessionWindowsService } from './session-windows.service';
 import { TestingModeService } from './testing-mode.service';
 
 /** An https address and nothing else: it is sent to every job applicant exactly as written. */
@@ -13,6 +15,11 @@ export const CareerLinkSchema = z.object({
   url: z.string().trim().max(MAX_CAREER_LINK_LENGTH)
     .regex(/^https:\/\/[^\s/]+\.[^\s]+$/, 'Gunakan alamat https:// yang lengkap, tanpa spasi'),
 });
+
+const hours = (min: number) => z.number().int('Use whole hours').min(min).max(MAX_WINDOW_HOURS);
+
+/** The quiet window may be 0 (close at once); the other two need time for somebody to act. */
+export const SessionWindowsSchema = z.object({ quiet_hours: hours(0), relay_hours: hours(1), takeover_hours: hours(1) });
 
 export const TestingModeSchema = z.object({
   enabled: z.boolean(),
@@ -40,6 +47,7 @@ export class SettingsController {
   constructor(
     private readonly testing: TestingModeService,
     private readonly careerLink: CareerLinkService,
+    private readonly windows: SessionWindowsService,
   ) {}
 
   @Get('testing-mode')
@@ -71,5 +79,20 @@ export class SettingsController {
     @Body(new ZodBody(CareerLinkSchema)) body: z.infer<typeof CareerLinkSchema>,
   ) {
     return { data: await this.careerLink.save(body.url, request.user?.sub ?? null) };
+  }
+
+  /** How long conversations stay open. Read by any admin; changed by SUPER_ADMIN, effective at once. */
+  @Get('session-windows')
+  async getSessionWindows() {
+    return { data: await this.windows.get() };
+  }
+
+  @Post('session-windows')
+  @Roles('SUPER_ADMIN')
+  async saveSessionWindows(
+    @Req() request: PrincipalRequest,
+    @Body(new ZodBody(SessionWindowsSchema)) body: z.infer<typeof SessionWindowsSchema>,
+  ) {
+    return { data: await this.windows.save(body, request.user?.sub ?? null) };
   }
 }

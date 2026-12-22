@@ -54,6 +54,8 @@ export interface ClassifyMessageInput {
   attachment?: MessageAttachment | null;
   /** Recent turns, oldest first. Used only to resolve an ambiguous reference. */
   history?: string[];
+  /** What the customer's last, closed conversation was about (carried-context.ts). */
+  background?: string | null;
   /** Knowledge context. When omitted the classifier retrieves it itself. */
   knowledge_context?: string | null;
   /**
@@ -723,6 +725,9 @@ export class ClassifierService {
       ? `type=${attachment.type ?? 'unknown'}; mime_type=${attachment.mime_type ?? 'unknown'}; filename=${filename ?? 'unknown'}`
       : 'none';
     return [
+      ...(input.background ? [
+        `EARLIER CONVERSATION (already closed). Use it only when the current message plainly continues that matter, such as asking about its progress; a message with a subject of its own is classified on its own:\n${input.background}`,
+      ] : []),
       `RECENT MESSAGES:\n${history.join('\n') || '(none)'}`,
       `ATTACHMENT METADATA (contents are deliberately not provided):\n${attachmentLine}`,
       `has_cv (decided by the system, copy this value): ${hasCv}`,

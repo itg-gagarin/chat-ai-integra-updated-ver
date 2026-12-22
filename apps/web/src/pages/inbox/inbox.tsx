@@ -107,7 +107,7 @@ export function Inbox() {
             className={cn(id ? 'hidden lg:flex' : 'flex', id && detailsOpen && 'lg:hidden xl:flex')}/>
           {id
             ? <>
-                <ThreadPane conversationId={id} query={thread} modelCalls={modelCalls.data?.data} backTo={listPath} detailsOpen={detailsOpen}
+                <ThreadPane conversationId={id} query={thread} modelCalls={modelCalls.data?.data} backTo={listPath} linkTo={linkTo} detailsOpen={detailsOpen}
                   onToggleDetails={() => setDetailsOpen(!detailsOpen)}
                   closeError={closeSession.error?.id === id ? closeSession.error.message : null}
                   canAct={canAct} actorName={user?.display_name || user?.email || 'you'}

@@ -41,6 +41,7 @@ const REASON_LABEL: Record<string, string> = {
   closed_follow_up_unread: 'the AI could not read the message',
   quiet_complaint: 'a complaint or a warning after the PIC contact',
   quiet_unread: 'the AI could not read the message',
+  takeover_unanswered: 'the take over ended before anyone answered',
   taken_over: 'the conversation is taken over',
   category_has_no_auto_reply: 'this category sends no auto-reply',
   others_reason_is_silent: 'this OTHERS reason is never answered',
@@ -76,11 +77,15 @@ export function eventLabel(event: SimEvent): string {
     case 'closed':
       if (event.reason === 'relay_window') return 'Closed by the sweeper: nobody wrote for the relay window';
       if (event.reason === 'quiet_window') return 'Closed by the sweeper: the quiet window after the PIC contact ended';
+      if (event.reason === 'takeover_window') return 'Closed by the sweeper: no staff message for the take-over window';
       if (event.reason === 'nothing_classified') return 'Closed by the sweeper: nothing in it was classified';
       return 'Session closed from the playground';
     case 'moved_out': return 'The customer changed the subject: the message moved to a new conversation';
     case 'moved_in': return 'New conversation: the customer changed the subject';
     case 'taken_over': return `Taken over by ${event.by ?? 'an admin'}`;
+    case 'unanswered_forwarded': return event.status === 'SENT'
+      ? `Unanswered messages: would forward to ${event.pic_name ?? 'the PIC'}${event.pic_email ? ` (${event.pic_email})` : ''} by email`
+      : 'Unanswered messages: no PIC could receive them';
     default: return 'Conversation updated';
   }
 }

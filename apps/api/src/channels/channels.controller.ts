@@ -98,8 +98,7 @@ export class ChannelsController {
    * state. Searching and the review filter run here, over every conversation, not over the page
    * the browser happens to hold.
    *
-   * Customer numbers are masked here rather than in the browser: an unmasked number should not
-   * leave the API for a list view at all. Searching by number still works, server-side.
+   * Every role sees the customer's full name and number (decided 2026-12-22); logs stay masked.
    *
    * Only the caller's departments (2026-11-19), searching by number included.
    */
@@ -121,8 +120,8 @@ export class ChannelsController {
   }
 
   /**
-   * One conversation as an Excel file, for any admin. Unlike the views above it carries the full
-   * customer number and the whole chat, so each export is recorded against the admin who made it.
+   * One conversation as an Excel file, for any admin. It leaves the dashboard
+   * with the customer number and the whole chat, so each export is recorded against the admin who made it.
    */
   @Get('conversations/:id/export')
   @UseGuards(AdminGuard)
@@ -139,12 +138,12 @@ export class ChannelsController {
     });
   }
 
-  /** One session's full thread, oldest message first. Masked the same way as the list. */
+  /** One session's full thread, oldest message first, with the customer's earlier conversation named. */
   @Get('conversations/:id')
   @UseGuards(AdminGuard)
   async conversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
-    return { data: await this.history.detail(id) };
+    return { data: await this.history.detail(id, scopeOf(request.user)) };
   }
 
   /**

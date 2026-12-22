@@ -52,7 +52,7 @@ export type SimResult = {
 };
 
 export type SimEvent = {
-  code: 'intake_handed_over' | 'intake_not_forwarded' | 'handover_skipped' | 'closed' | 'moved_in' | 'moved_out' | 'taken_over';
+  code: 'intake_handed_over' | 'intake_not_forwarded' | 'handover_skipped' | 'closed' | 'moved_in' | 'moved_out' | 'taken_over' | 'unanswered_forwarded';
   reason: string | null; status: DeliveryStatus | null; pic_name: string | null; pic_email: string | null;
   conversation_id: string | null; by: string | null;
 };
@@ -78,6 +78,8 @@ export type SimConversation = {
   refined?: { from: string; others_reason: string | null; to: string; inbound_message_id: string; at: string } | null;
   /** Handed to the General PIC after its clarifying questions: which message, after how many (2026-10-30). */
   escalated?: { reason: string; asked: number; inbound_message_id: string; at: string } | null;
+  /** The last conversation, as background; absent in a snapshot from before it existed (2026-12-22). */
+  carried?: { conversation_id: string; category: string; routing_key: string | null; pic_id: string | null; pic_name: string | null; fields: Record<string, string>; last_message_at: string } | null;
   messages: SimMessage[];
 };
 
@@ -226,6 +228,15 @@ export function removeContact(store: PlaygroundStore, id: string): PlaygroundSto
   const contacts = store.contacts.filter((entry) => entry.contact.id !== id);
   const selected = store.selected.contact_id === id ? { contact_id: contacts[0]?.contact.id ?? null, conversation_id: null } : store.selected;
   return { ...store, contacts, selected };
+}
+
+/** Every contact back to an empty chat with its clock at real time; names and numbers stay. */
+export function clearChats(store: PlaygroundStore): PlaygroundStore {
+  return {
+    ...store,
+    contacts: store.contacts.map((entry) => ({ contact: { ...entry.contact, conversations: [] }, offset_ms: 0, swept_until: null })),
+    selected: { ...store.selected, conversation_id: null },
+  };
 }
 
 /** The contact as the server returned it. Name and number stay as the browser has them now. */

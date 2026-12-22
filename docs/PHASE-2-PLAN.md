@@ -84,6 +84,12 @@ In `CONTACT_SENT`, classify every message, then:
 
 ### Item 16: returning customer, 30 days
 
+**Built (2026-12-22).** `carried-context.ts` holds the rule. The 30 days count from the last message,
+which is what the customer remembers, not from the closing date. A returning customer goes back to the
+same PIC when that PIC is still active on the same desk. The inbox shows earlier conversations above
+the current one. In the default `template` reply mode the bot does not word a question about the
+earlier details: they inform the classifier, the PIC choice, the forward note and the dashboard.
+
 - When a conversation starts, copy category, desk, PIC, collected details and closing date from the
   contact's last conversation into `conversation_state.carried`, if it closed within 30 days.
 - The bot uses carried details as background and confirms them. It does not prefill the checklist:
@@ -94,11 +100,18 @@ In `CONTACT_SENT`, classify every message, then:
 
 ### Item 10: taken-over chats
 
+**Built (2026-12-22)**, with the forward and the alert below. If the forward fails, the chat stays open
+and the next sweep tries again. All three windows are in Settings -> General (super admin only).
+**On the first deploy, every take over older than the window closes on the next sweep** and its
+unanswered messages are emailed to PICs: review the "Taken over" list before deploying.
+
 - The sweeper closes a chat 24 h after the last staff message, or after the takeover if staff never wrote.
 - **Risk in the decision as written:** if the customer wrote last, closing silently repeats the 20 Dec
   failure. On closing such a chat, forward the unanswered messages to the PIC and raise the item 1 alert.
 
 ### Items 6, 12 and SALES wording
+
+**Built (2026-12-22).** Delivery errors shown in the dashboard stay masked, like the logs.
 
 - 6: return the full name and number from `conversation-history.service.ts`. Keep masking in server
   logs and in label examples, which are sent to the model.

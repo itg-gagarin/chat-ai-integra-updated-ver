@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
-  ArrowLeft, Bot, ChevronRight, CircleCheck, ClipboardList, Contact, ExternalLink, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
+  ArrowLeft, Bot, ChevronUp, ChevronRight, CircleCheck, ClipboardList, Contact, ExternalLink, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
   PenLine, RefreshCw, TriangleAlert, User, UserCheck, type LucideIcon,
 } from 'lucide-react';
 import { Alert, Button, ButtonLink, Empty, IconButton, Locked, StatusPill } from '../../components';
@@ -12,7 +12,7 @@ import { ExportConversationButton } from '../conversation-export-button';
 import {
   canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
-  type ConversationThread, type InlineMedia, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
+  type ConversationThread, type InlineMedia, type PreviousConversation, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
 } from '../conversation-thread';
 import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
 import { ModelUsagePanel, ModelUsageToggle } from './model-calls';
@@ -35,7 +35,7 @@ type ThreadQuery = UseQueryResult<{ data: ConversationThread }, Error>;
  */
 export function ThreadPane({
   conversationId, query, modelCalls, backTo, detailsOpen, onToggleDetails, closeError, className,
-  canAct, actorName, onRequestTakeOver, takingOver, takeOverError,
+  canAct, actorName, onRequestTakeOver, takingOver, takeOverError, linkTo,
 }: {
   conversationId: string;
   query: ThreadQuery;
@@ -43,6 +43,8 @@ export function ThreadPane({
   modelCalls?: ConversationModelCalls;
   /** The list, with the current filters: the back button on narrow screens. */
   backTo: string;
+  /** A conversation's own page, with the list's filters kept. */
+  linkTo(conversationId: string): string;
   detailsOpen: boolean;
   onToggleDetails(): void;
   closeError?: string | null;
@@ -59,6 +61,8 @@ export function ThreadPane({
   const scroller = useRef<HTMLDivElement>(null);
   /** Whether the reader is at the newest message, so new ones keep them there. */
   const atBottom = useRef(true);
+  /** Distance from the newest message, so an earlier conversation loading above moves nothing. */
+  const fromBottom = useRef(0);
   const loadedId = thread?.id;
   const replies = useAgentReplies(conversationId);
   const pending = thread ? unsettledReplies(replies.pending, thread.messages) : [];
@@ -67,6 +71,7 @@ export function ThreadPane({
   // A chat reads from the bottom: open each conversation at its newest message.
   useLayoutEffect(() => {
     atBottom.current = true;
+    fromBottom.current = 0;
     if (loadedId && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [loadedId]);
 
@@ -88,6 +93,11 @@ export function ThreadPane({
     return () => element.removeEventListener('load', stick, true);
   }, []);
 
+  const keepPlace = useCallback(() => {
+    const element = scroller.current;
+    if (element) element.scrollTop = element.scrollHeight - element.clientHeight - fromBottom.current;
+  }, []);
+
   const takeOverAvailable = Boolean(thread && canAct && canTakeOver(thread.status));
 
   const back = <Link to={backTo} aria-label="Back to conversations" title="Back to conversations"
@@ -102,7 +112,7 @@ export function ThreadPane({
         <Avatar name={thread.contact.display_name}/>
         <div className="min-w-0 flex-1">
           <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? 'Unknown contact'}</h2>
-          <div className="truncate text-small text-muted tabular-nums" title="Masked by the API">
+          <div className="truncate text-small text-muted tabular-nums">
             {thread.contact.external_id ?? 'No number'} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? 'message' : 'messages'}
           </div>
         </div>
@@ -120,15 +130,22 @@ export function ThreadPane({
     <div ref={scroller} className="scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-5 sm:px-6"
       onScroll={(event) => {
         const element = event.currentTarget;
-        atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+        fromBottom.current = Math.max(0, element.scrollHeight - element.scrollTop - element.clientHeight);
+        atBottom.current = fromBottom.current < 80;
       }}>
       {closeError && <Alert tone="critical" title="Could not close this session">{closeError}</Alert>}
       {takeOverError && <Alert tone="critical" title="Could not take over this conversation">{takeOverError}</Alert>}
       {query.isPending ? <LoadingState/>
         : query.isError ? <ErrorState error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} backTo={backTo}/>
-        : thread && <Messages thread={thread} conversationId={conversationId} pending={pending} modelCalls={modelCalls}
-            canRetry={canAct && thread.status === 'TAKEN_OVER'} retrying={replies.retrying}
-            onRetry={(clientMessageId, text) => void replies.retry(clientMessageId, text)}/>}
+        : thread && <>
+            {thread.previous && <>
+              <EarlierConversation key={thread.previous.id} previous={thread.previous} linkTo={linkTo} onGrow={keepPlace} initiallyOpen/>
+              <ConversationDivider><span className="font-medium text-ink">This conversation</span> · started {formatTime(thread.started_at)}</ConversationDivider>
+            </>}
+            <Messages thread={thread} conversationId={conversationId} pending={pending} modelCalls={modelCalls}
+              canRetry={canAct && thread.status === 'TAKEN_OVER'} retrying={replies.retrying}
+              onRetry={(clientMessageId, text) => void replies.retry(clientMessageId, text)}/>
+          </>}
     </div>
 
     {thread && <StatusBanner thread={thread}/>}
@@ -138,6 +155,54 @@ export function ThreadPane({
           <Locked>Your role can read this conversation only. An admin in any other role can reply to the customer or close the session.</Locked>
         </div>)}
   </section>;
+}
+
+function ConversationDivider({ children }: { children: ReactNode }) {
+  return <div className="my-2 flex items-center gap-3 text-caption text-muted tabular-nums">
+    <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-hairline"/>
+    <span className="min-w-0 text-center">{children}</span>
+    <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-hairline"/>
+  </div>;
+}
+
+const NO_RETRIES: ReadonlySet<string> = new Set();
+
+/**
+ * The customer's conversation before the one below it, read-only, so a returning customer reads as
+ * one history (2026-12-22). The first is loaded with the thread; older ones wait for a click. Only
+ * conversations the signed-in departments may open are ever named by the API.
+ */
+function EarlierConversation({ previous, linkTo, onGrow, initiallyOpen = false }: {
+  previous: PreviousConversation; linkTo(id: string): string; onGrow(): void; initiallyOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  // The key the page of that conversation uses: opening it, or correcting a label here, shares the data.
+  const query = useQuery({
+    queryKey: ['conversation', previous.id],
+    queryFn: () => api<{ data: ConversationThread }>(`/channels/conversations/${previous.id}`),
+    enabled: open,
+    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
+  });
+  const thread = query.data?.data;
+  const height = `${open}-${query.status}-${thread?.messages.length ?? 0}`;
+  useLayoutEffect(() => { onGrow(); }, [height, onGrow]);
+
+  if (!open) {
+    return <div className="flex justify-center">
+      <Button variant="outline" size="sm" icon={ChevronUp} onClick={() => setOpen(true)}>Show the conversation of {formatTime(previous.started_at)}</Button>
+    </div>;
+  }
+  return <>
+    {thread?.previous && <EarlierConversation key={thread.previous.id} previous={thread.previous} linkTo={linkTo} onGrow={onGrow}/>}
+    <ConversationDivider>
+      <span className="font-medium text-ink">Earlier conversation</span> · {formatTime(previous.started_at)}
+      {previous.category && <> · {previous.category}</>} · {sessionPresentation(previous.status).label} · <Link to={linkTo(previous.id)}>Open</Link>
+    </ConversationDivider>
+    {query.isPending ? <p role="status" className="m-0 text-center text-small text-muted">Loading the earlier conversation…</p>
+      : query.isError ? <Alert tone="warning" title="Earlier conversation not loaded"
+          action={<Button variant="outline" size="sm" icon={RefreshCw} disabled={query.isFetching} onClick={() => void query.refetch()}>Try again</Button>}>{query.error.message}</Alert>
+      : thread && <Messages thread={thread} conversationId={thread.id} pending={[]} canRetry={false} retrying={NO_RETRIES} onRetry={() => undefined}/>}
+  </>;
 }
 
 function LoadingState() {
@@ -599,7 +664,7 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
     };
     case 'TAKEN_OVER': return {
       icon: Headset, title: `Taken over by ${takeoverName(thread)} · ${formatTime(thread.takeover?.at)}`,
-      body: 'The bot does not reply and nothing is forwarded to a PIC until this session is closed. Customer messages are still stored and classified.',
+      body: 'The bot does not reply and nothing is forwarded to a PIC until this session closes. It closes by itself some time after the last staff message (Settings, Conversation windows); customer messages nobody answered are then forwarded to the PIC.',
     };
     case 'CLOSED': return {
       icon: CircleCheck, title: 'Session closed',

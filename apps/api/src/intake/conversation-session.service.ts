@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { MessageCategory } from '@integra/shared';
+import type { CarriedContext } from '../channels/carried-context';
 import { DatabaseService } from '../database/database.service';
 import { logEvent } from '../observability/structured-log';
+import { sessionWindows } from '../settings/session-windows';
 import type { IntakeState } from './sales-intake.service';
 
 /**
@@ -15,8 +17,9 @@ import type { IntakeState } from './sales-intake.service';
  *                answered or forwarded; then the sweeper closes it
  *   TAKEN_OVER   an admin took it over from the dashboard (2026-10-23). The assistant answers
  *                nothing, forwards nothing and runs no intake; customer messages are still filed
- *                and classified under it, however long it lasts, until a person closes it. There
- *                is no way back to the assistant: only CLOSED follows
+ *                and classified under it, until a person closes it or nobody on staff has written
+ *                in it for the take-over window (2026-12-22). There is no way back to the
+ *                assistant: only CLOSED follows
  *   CLOSED       archived. The next message from this contact starts a fresh conversation
  *
  * The column has no CHECK constraint, so these are conventions rather than schema — but every
@@ -92,8 +95,7 @@ export interface SessionRefinement {
  * starting a new enquiry, and only a complaint or a warning label is answered and forwarded. 0 turns the window off, and the conversation closes as soon as the contact is sent.
  */
 export function followUpRedirectHours(): number {
-  const configured = Number(process.env.FOLLOW_UP_REDIRECT_HOURS);
-  return Number.isFinite(configured) && configured >= 0 ? configured : 24;
+  return sessionWindows().quiet_hours;
 }
 
 /**
@@ -154,6 +156,8 @@ export interface SessionSnapshot {
   refined?: SessionRefinement | null;
   /** Set once the conversation went to the General PIC after its clarifying questions. */
   escalated?: SessionEscalation | null;
+  /** The customer's last conversation, copied in when this one started. Background only. */
+  carried?: CarriedContext | null;
   /**
    * The conversation's earlier turns and replies, when the caller already holds them: the
    * playground simulation. Absent, the orchestrator reads them from the database when it needs them.
@@ -320,7 +324,24 @@ export function relayWindowOver(conversation: Pick<ConversationHead, 'status' | 
   return last !== null && last < now.getTime() - hours * HOUR_MS;
 }
 
-/** The sweeper closes anything not already closed, but never a conversation a person holds. */
+/** What the take-over window needs to know: when staff took it over and when they last wrote. */
+export interface TakeoverHead { status: string; taken_over_at: string | Date | null; last_staff_message_at: string | Date | null }
+
+/**
+ * A TAKEN_OVER conversation nobody on staff has written in for the window (decided 2026-12-22):
+ * counted from their last message, or from the take over when they never wrote. A customer writing
+ * does not extend it, because that is exactly when somebody should have answered.
+ */
+export function takeoverWindowOver(conversation: TakeoverHead, now: Date, hours: number): boolean {
+  if (conversation.status !== SESSION_STATUS.takenOver) return false;
+  const times = [instant(conversation.taken_over_at), instant(conversation.last_staff_message_at)].filter((time) => time !== null);
+  return times.length > 0 && Math.max(...times) <= now.getTime() - hours * HOUR_MS;
+}
+
+/**
+ * What the ordinary windows may close: anything not already closed, but never a conversation a
+ * person holds. That one ends by takeoverWindowOver, which first deals with unanswered messages.
+ */
 export function closableBySweeper(status: string | null | undefined): boolean {
   return status !== SESSION_STATUS.closed && status !== SESSION_STATUS.takenOver;
 }
@@ -332,6 +353,7 @@ export interface StoredState {
   takeover?: SessionTakeover | null;
   refined?: SessionRefinement | null;
   escalated?: SessionEscalation | null;
+  carried?: CarriedContext | null;
 }
 
 /** Taking over: done now, already done (the first taker stays), or refused. */
@@ -398,6 +420,7 @@ export class ConversationSessionService {
       takeover: state.takeover ?? null,
       refined: state.refined ?? null,
       escalated: state.escalated ?? null,
+      carried: state.carried ?? null,
     };
   }
 
@@ -576,6 +599,7 @@ export class ConversationSessionService {
       last_message_at: row.last_message_at ? new Date(row.last_message_at).toISOString() : null,
       // A swept handover of an intake that clarified an OTHERS conversation carries the earlier files.
       refined: row.conversation_state?.refined ?? null,
+      carried: row.conversation_state?.carried ?? null,
     }));
   }
 
@@ -610,6 +634,35 @@ export class ConversationSessionService {
       [SESSION_STATUS.contactSent, limit],
     )).rows;
     return rows.filter((row) => contactWindowOver(row, now, hours)).map((row) => row.id);
+  }
+
+  /** Conversations staff took over and have not written in for `hours`, longest silent first. */
+  async expiredTakeovers(hours: number, limit = 50, now = new Date()): Promise<string[]> {
+    const rows = (await this.database.query<TakeoverHead & { id: string }>(
+      `SELECT c.id, c.status, c.conversation_state->'takeover'->>'at' AS taken_over_at, staff.last_at AS last_staff_message_at
+       FROM conversations c
+       LEFT JOIN LATERAL (
+         SELECT max(m.created_at) AS last_at FROM conversation_messages m
+         WHERE m.conversation_id = c.id AND m.direction = 'OUTBOUND' AND m.content->'author'->>'kind' = 'agent'
+       ) staff ON true
+       WHERE c.status = $1
+       ORDER BY GREATEST((c.conversation_state->'takeover'->>'at')::timestamptz, staff.last_at) ASC NULLS LAST
+       LIMIT $2`,
+      [SESSION_STATUS.takenOver, limit],
+    )).rows;
+    return rows.filter((row) => takeoverWindowOver(row, now, hours)).map((row) => row.id);
+  }
+
+  /** Closes a taken-over conversation, unless staff wrote in it while the sweeper was working. */
+  async closeTakenOver(conversationId: string, hours: number, now = new Date()): Promise<boolean> {
+    const result = await this.database.query(
+      `UPDATE conversations SET status = $2 WHERE id = $1 AND status = $3
+         AND NOT EXISTS (SELECT 1 FROM conversation_messages m
+           WHERE m.conversation_id = $1 AND m.direction = 'OUTBOUND' AND m.content->'author'->>'kind' = 'agent'
+             AND m.created_at > $4::timestamptz)`,
+      [conversationId, SESSION_STATUS.closed, SESSION_STATUS.takenOver, new Date(now.getTime() - hours * HOUR_MS).toISOString()],
+    );
+    return Boolean(result.rowCount);
   }
 
   private async write(

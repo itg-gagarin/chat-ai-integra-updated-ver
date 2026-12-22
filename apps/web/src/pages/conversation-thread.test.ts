@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
+  alertReasonLabel, canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
   inlineMedia, intakeFieldLabel, isQuietFollowUp, isSessionStatus, lastMessagePreview, latestDelivery, messageKind, newestCategorized, othersReasonLabel,
   pipelineLabel, pipelineTone, sessionPresentation, shortTime,
   type MessageContent, type ThreadCategorization, type ThreadDelivery, type ThreadMessage,
@@ -337,6 +337,13 @@ describe('clarifiedBy: the message that clarified an OTHERS conversation (2026-1
   it('marks nothing in a conversation that was never clarified', () => {
     assert.equal(clarifiedBy(null, 'in-2'), null);
     assert.equal(clarifiedBy(undefined, 'in-2'), null);
+  });
+});
+
+describe('alertReasonLabel', () => {
+  it('has words for every reason the API raises', () => {
+    for (const reason of ['quiet_complaint', 'quiet_unread', 'takeover_unanswered']) assert.notEqual(alertReasonLabel(reason), reason.replace(/_/g, ' '));
+    assert.equal(alertReasonLabel('something_new'), 'something new');
   });
 });
 

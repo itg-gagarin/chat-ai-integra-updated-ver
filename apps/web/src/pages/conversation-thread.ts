@@ -112,6 +112,16 @@ export type ThreadMatter = {
   contact_closed?: boolean;
 };
 
+/** What the customer's last conversation was about, kept as background for 30 days (2026-12-22). */
+export type CarriedContext = {
+  conversation_id: string; category: string; pic_name: string | null;
+  /** Checklist answers given then; the assistant does not count them as given now. */
+  fields: Record<string, string>; last_message_at: string;
+};
+
+/** The customer's conversation before this one, when the signed-in departments may open it. */
+export type PreviousConversation = { id: string; status: string; started_at: string; last_message_at: string | null; category: string | null };
+
 export type ConversationThread = {
   id: string; status: string; channel: string; started_at: string; last_message_at: string;
   /** What the assistant collected before handing the enquiry over, when it collected anything. */
@@ -126,7 +136,9 @@ export type ConversationThread = {
   escalated?: ThreadEscalation | null;
   /** The customer's newest message: WhatsApp lets a business write freely for 24 hours after it. */
   last_customer_message_at?: string | null;
-  contact: { display_name: string | null; external_id: string | null; external_id_masked: true };
+  contact: { display_name: string | null; external_id: string | null };
+  carried?: CarriedContext | null;
+  previous?: PreviousConversation | null;
   messages: ThreadMessage[];
   meta: { message_limit: number; total_messages: number; truncated: boolean };
 };
@@ -301,6 +313,7 @@ export function isQuietFollowUp(
 export function alertReasonLabel(reason: string): string {
   if (reason === 'quiet_complaint') return 'Complaint or warning after the PIC contact';
   if (reason === 'quiet_unread') return 'Message the AI could not read';
+  if (reason === 'takeover_unanswered') return 'Take over ended with messages nobody answered';
   return reason.replace(/_/g, ' ');
 }
 

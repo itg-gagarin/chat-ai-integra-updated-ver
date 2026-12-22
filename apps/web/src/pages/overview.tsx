@@ -154,7 +154,7 @@ export function Overview() {
                 <Row label="Quiet after contact" hint={data.sessions.quiet_window_hours > 0
                   ? `The customer has the PIC contact and wrote in the last ${data.sessions.quiet_window_hours}h; only complaints and warnings are answered`
                   : 'Quiet window is switched off'} value={data.sessions.quiet_after_contact} tone="neutral"/>
-                <Row label="Taken over" hint="An admin is answering from the dashboard; the bot is silent until the session is closed"
+                <Row label="Taken over" hint="An admin is answering from the dashboard; the bot is silent until the session closes"
                   value={data.sessions.taken_over ?? 0} tone={(data.sessions.taken_over ?? 0) > 0 ? 'advance' : 'neutral'}/>
                 <Row label="Waiting to be handled" hint={`Open, not yet handed over · active in the last ${data.sessions.open_session_days} days`} value={data.sessions.active}
                   tone={data.sessions.active > 0 ? 'amber' : 'neutral'}/>

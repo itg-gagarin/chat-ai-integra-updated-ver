@@ -93,7 +93,7 @@ export const SimResultSchema = z.object({
 
 /** Things that happen to a conversation without a message: drawn as small centred lines in the thread. */
 export const SIM_EVENT_CODES = [
-  'intake_handed_over', 'intake_not_forwarded', 'handover_skipped', 'closed', 'moved_in', 'moved_out', 'taken_over',
+  'intake_handed_over', 'intake_not_forwarded', 'handover_skipped', 'closed', 'moved_in', 'moved_out', 'taken_over', 'unanswered_forwarded',
 ] as const;
 
 export const SimEventSchema = z.object({
@@ -161,6 +161,17 @@ const EscalatedSchema = z.object({
   at: iso,
 });
 
+/** conversation_state.carried: what the contact's last conversation was about (2026-12-22). */
+const CarriedSchema = z.object({
+  conversation_id: id,
+  category: CategorySchema,
+  routing_key: short(120).nullable().default(null),
+  pic_id: short(120).nullable().default(null).transform((value) => uuidOrNull(value)),
+  pic_name: short(200).nullable().default(null),
+  fields: z.record(short(60), short(300)).refine((fields) => Object.keys(fields).length <= 20, 'Too many intake fields').default({}),
+  last_message_at: iso,
+});
+
 export const SimConversationSchema = z.object({
   id,
   status: z.enum(SIM_STATUSES),
@@ -172,6 +183,7 @@ export const SimConversationSchema = z.object({
   takeover: TakeoverSchema.nullable().default(null),
   refined: RefinedSchema.nullable().default(null),
   escalated: EscalatedSchema.nullable().default(null),
+  carried: CarriedSchema.nullable().default(null),
   messages: z.array(SimMessageSchema).max(SIM_LIMITS.messages_per_conversation),
 });
 

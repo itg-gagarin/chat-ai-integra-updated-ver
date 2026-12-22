@@ -6,6 +6,7 @@ import {
 } from '../channels/conversation-rules';
 import { ClassifierService, type MessageAttachment } from '../classifier/classifier.service';
 import { isPureSalutation } from '../classifier/salutation';
+import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
 import { BUYER_REQUEST_LABEL, SalesIntakeService, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
@@ -237,11 +238,25 @@ export class OrchestratorService {
     // An admin holds the conversation: classified so the reports stay true, nothing else.
     if (session?.status === SESSION_STATUS.takenOver) return this.heldByAgent(input, session, started);
 
+    const result = await this.decide(input, session, started);
+    // The PIC reads what the last conversation was about, when this forward is about the same category.
+    const { mode, new_matter } = result.conversation;
+    if (session?.carried && this.intake && !new_matter && result.plan.forward.send && (mode === 'single_shot' || mode === 'handover')
+      && !reportsMisconduct(result.classification.flags)) {
+      result.plan.forward.summary = withCarriedNote(
+        result.plan.forward.summary ?? null, session.carried, result.classification.category, (key) => this.intake!.fieldLabel(key));
+    }
+    return result;
+  }
+
+  private async decide(input: ProcessInput, session: SessionSnapshot | null, started: number): Promise<ProcessResult> {
+    const background = this.background(session);
     const knowledge = await this.knowledgeContext(input.message);
     const classified = filedAsReport(await this.classifier.classifyMessage({
       message: input.message,
       attachment: input.attachment,
       history: input.history,
+      ...(background ? { background } : {}),
       knowledge_context: knowledge.context,
     }));
 
@@ -257,7 +272,7 @@ export class OrchestratorService {
     const classification = this.inContext(classified, session, newMatter);
 
     // The product signal only ever narrows SALES; CategoryRouterService ignores it otherwise.
-    const route = await this.router.route(
+    const routed = await this.router.route(
       classification.category,
       { product_category: classification.product_category, product_confidence: classification.product_confidence },
       {
@@ -268,6 +283,7 @@ export class OrchestratorService {
         classification_failed: classified.classification_failed ?? false,
       },
     );
+    const route = session?.carried && !newMatter ? await this.router.returning(routed, session.carried) : routed;
 
     // A PIC already owns this matter: pass the message on and say nothing. Answering again would
     // talk over the person who is handling it.
@@ -317,7 +333,7 @@ export class OrchestratorService {
         followUp.conversation, followUp.validation, followUp.trace);
     }
 
-    const reply = salutation ?? await this.autoReply(classification, route, input.message, knowledge.context);
+    const reply = salutation ?? await this.autoReply(classification, route, input.message, knowledge.context, newMatter ? {} : { background });
 
     const plan: DeliveryPlan = {
       auto_reply: reply,
@@ -328,6 +344,11 @@ export class OrchestratorService {
     return this.assemble(input, classification, route, started, knowledge.hits, plan,
       this.clarified(bypass ?? { mode: 'single_shot', new_matter: newMatter }, plan, session, refined),
       reply.validation, { model: reply.model, usage: reply.usage });
+  }
+
+  /** The customer's last conversation as the model reads it, until this one has a matter of its own. */
+  private background(session: SessionSnapshot | null): string | null {
+    return session?.matter ? null : carriedBackground(session?.carried, (key) => this.intake?.fieldLabel(key) ?? key);
   }
 
   // --- steps ------------------------------------------------------------------------------
@@ -380,7 +401,7 @@ export class OrchestratorService {
     });
 
     if (step.action === 'ask') {
-      const worded = await this.unclearQuestion(input, language, step.turn, earlier.replies, config.reply_mode);
+      const worded = await this.unclearQuestion(input, language, step.turn, earlier.replies, config.reply_mode, this.background(session));
       return {
         route,
         plan: {
@@ -463,7 +484,7 @@ export class OrchestratorService {
    * policy's variant for this turn, which is never one already sent in this conversation.
    */
   private async unclearQuestion(
-    input: ProcessInput, language: ReplyLanguage, turn: number, replies: string[], mode: UnclearReplyMode,
+    input: ProcessInput, language: ReplyLanguage, turn: number, replies: string[], mode: UnclearReplyMode, background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const template = pickVariant(this.prompts.unclearVariants(language), turn - 1, replies)
       ?? this.prompts.othersReply('unclear', language) ?? '';
@@ -475,7 +496,7 @@ export class OrchestratorService {
 
     try {
       const response = await this.llm.chat(
-        this.prompts.buildUnclearReply({ language, senderMessage: input.message, history: input.history, turn, previousReplies: replies }),
+        this.prompts.buildUnclearReply({ language, senderMessage: input.message, history: input.history, turn, previousReplies: replies, ...(background ? { background } : {}) }),
         { purpose: 'unclear_reply', max_tokens: UNCLEAR_REPLY_MAX_TOKENS },
       );
       const validated = this.output.process(response.content, { expectedLanguage: language, maxLength: UNCLEAR_REPLY_MAX_CHARACTERS });
@@ -789,6 +810,10 @@ export class OrchestratorService {
     );
   }
 
+  private returning(route: CategoryRoute, session: SessionSnapshot | null, fresh: boolean): Promise<CategoryRoute> | CategoryRoute {
+    return session?.carried && !fresh ? this.router.returning(route, session.carried) : route;
+  }
+
   /**
    * The SALES intake: ask for what a salesperson would otherwise chase, then hand over.
    *
@@ -823,11 +848,11 @@ export class OrchestratorService {
     // usually hands over on "Desember" or "200 unit", which names no product, so routing on that
     // message alone dropped every collected lead on the general Sales desk.
     const desk = decision.action === 'handover'
-      ? await this.deskForHandover(decision.state, classification, route)
+      ? await this.returning(await this.deskForHandover(decision.state, classification, route), session, fresh)
       : route;
 
     const pic = decision.action === 'handover' ? desk.pic : null;
-    const worded = await this.intakeWording(input, classification, decision, pic, opening.asked_turns === 0);
+    const worded = await this.intakeWording(input, classification, decision, pic, opening.asked_turns === 0, fresh ? null : this.background(session));
     const text = pic ? this.prompts.withPicContact(worded.text, classification.language, pic) : worded.text;
 
     return {
@@ -877,6 +902,7 @@ export class OrchestratorService {
     decision: IntakeDecision,
     pic: PicContactDetails | null,
     firstReply: boolean,
+    background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const verbatim = { text: decision.text, generated: false };
     if (!this.intake?.conversational()) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
@@ -895,7 +921,7 @@ export class OrchestratorService {
       const response = await this.llm.chat(
         this.prompts.buildIntakeReply({
           language, task: decision.action, senderMessage: input.message, history: input.history,
-          collected, ask, firstReply, complete: decision.action === 'handover' && decision.reason === 'complete',
+          collected, ask, firstReply, ...(background ? { background } : {}), complete: decision.action === 'handover' && decision.reason === 'complete',
           appendsContact: Boolean(pic),
           buyerRequest: decision.state.buyer_request ? BUYER_REQUEST_LABEL[decision.state.buyer_request] : null,
         }),
@@ -948,7 +974,7 @@ export class OrchestratorService {
     route: CategoryRoute,
     senderMessage: string,
     knowledge: string,
-    options: { contactAlreadySent?: boolean } = {},
+    options: { contactAlreadySent?: boolean; background?: string | null } = {},
   ): Promise<DeliveryPlan['auto_reply'] & { validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const language = classification.language;
     const empty = { valid: true, errors: [], warnings: [] };
@@ -998,6 +1024,7 @@ export class OrchestratorService {
           category: classification.category, language, senderMessage, knowledgeContext: knowledge, pic,
           isComplaint: classification.is_complaint,
           ...(options.contactAlreadySent ? { contactAlreadySent: true } : {}),
+          ...(options.background ? { background: options.background } : {}),
         }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
       );

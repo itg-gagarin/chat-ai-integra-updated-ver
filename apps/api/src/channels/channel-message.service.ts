@@ -17,13 +17,17 @@ import { SalesIntakeService, type IntakeHandoverReason, type IntakeState } from 
 import { PromptService } from '../prompt/prompt.service';
 import { PicForwardingService, deliveryKeys, type DeliveryKind, type ForwardAttachment } from '../pic/pic-forwarding.service';
 import { TestingModeService } from '../settings/testing-mode.service';
+import { CARRY_DAYS, carriedContext, withCarriedNote, type ClosedConversation } from './carried-context';
+import { CLOSED_CONVERSATIONS_SQL } from './carried-context.sql';
+import { SessionWindowsService } from '../settings/session-windows.service';
+import { sessionWindows } from '../settings/session-windows';
 import { maskWaNumber } from './wa-number-mask';
 import { sanitizeDeliveryError } from './conversation-history.service';
 import { GatewayClientService } from './gateway-client.service';
 import { InboundBurstService, inboundDebounceMs } from './inbound-burst.service';
 import { nonDirectChat, parseChannelRequest } from './channel-webhook.mapper';
 import {
-  DEFAULT_RELAY_WINDOW_HOURS, abandonedIntake, agentReplyAllowed, clarifiedReason, closeHandsOverIntake, contactSentInTurn,
+  abandonedIntake, agentReplyAllowed, clarifiedReason, closeHandsOverIntake, contactSentInTurn, takeoverHandover, type UnansweredMessage,
   deliveryStatus, escalationRecord, failedSteps, forwardAction, forwardMessage, handoverLineDue, pickOpenConversation, refinementRecord, replyDue,
   splitsIntoNewMatter, staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, turnSession, uuidOrNull,
   type ConversationAlertReason, type ConversationHead, type DeliveryStatus,
@@ -109,6 +113,7 @@ export class ChannelMessageService {
     @Optional() private readonly prompts?: PromptService,
     @Optional() private readonly testing?: TestingModeService,
     @Optional() private readonly alerts?: ConversationAlertsService,
+    @Optional() private readonly windows?: SessionWindowsService,
   ) {}
 
   async accept(input: unknown) {
@@ -175,6 +180,7 @@ export class ChannelMessageService {
       return { accepted: true, processed: false, reason: decision.reason, event: 'message', external_message_id: message.external_message_id };
     }
 
+    await this.windows?.refresh();
     try {
       const stored = await this.database.transaction(async (client) => {
         const chatbot = await client.query<{ id: string }>(`SELECT id FROM chatbots WHERE code='INTEGRA_DEFAULT'`);
@@ -191,7 +197,11 @@ export class ChannelMessageService {
           WHERE chatbot_id=$1 AND contact_id=$2 AND external_session_id=$3 AND status <> 'CLOSED'
           ORDER BY started_at DESC LIMIT 50`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.session_id]);
         const existing = pickOpenConversation(candidates.rows, new Date(), followUpRedirectHours());
-        const conversation = existing ?? (await client.query<{ id: string; status: string }>(`INSERT INTO conversations(chatbot_id,contact_id,channel,external_session_id) VALUES($1,$2,$3,$4) RETURNING id,status`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.channel, message.session_id])).rows[0]!;
+        // A new conversation starts with what the customer's last one was about (item 16): as
+        // background for the model and the PIC, never as answers.
+        const carried = existing ? null : carriedContext(
+          (await client.query<ClosedConversation>(CLOSED_CONVERSATIONS_SQL, [chatbot.rows[0]!.id, contact.rows[0]!.id, CARRY_DAYS])).rows, new Date());
+        const conversation = existing ?? (await client.query<{ id: string; status: string }>(`INSERT INTO conversations(chatbot_id,contact_id,channel,external_session_id,conversation_state) VALUES($1,$2,$3,$4,$5) RETURNING id,status`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.channel, message.session_id, JSON.stringify(carried ? { carried } : {})])).rows[0]!;
         const inserted = await client.query<{ id: string }>(`INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content)
           VALUES($1,$2,$3,'INBOUND','USER',$4,$5) RETURNING id`, [conversation.id, message.channel, message.external_message_id, message.message.type, JSON.stringify(message.message)]);
         await client.query('UPDATE conversations SET last_message_at=$2 WHERE id=$1', [conversation.id, message.timestamp]);
@@ -686,6 +696,7 @@ export class ChannelMessageService {
   async sweepIntakes(input: { limit?: number; relay_window_hours?: number; now?: Date } = {}) {
     if (!this.sessions || !this.intake) return { handed_over: 0, closed: 0, failed: 0 };
     const now = input.now ?? new Date();
+    await this.windows?.refresh();
     const stale = await this.sessions.staleIntakes(input.limit ?? 50);
 
     let handedOver = 0;
@@ -710,7 +721,7 @@ export class ChannelMessageService {
     // did. Either way the next message from the customer starts a fresh enquiry.
     const quietHours = followUpRedirectHours();
     const expired = [
-      ...await this.sessions.expiredRelays(input.relay_window_hours ?? DEFAULT_RELAY_WINDOW_HOURS),
+      ...await this.sessions.expiredRelays(input.relay_window_hours ?? sessionWindows().relay_hours),
       ...await this.sessions.expiredContactWindows(quietHours),
     ];
     let closed = 0;
@@ -718,10 +729,77 @@ export class ChannelMessageService {
       if (await this.sessions.close(conversationId)) closed += 1;
     }
 
+    // Conversations staff took over and then went quiet in. Whatever the customer still waits for
+    // goes to a PIC first; a failed send leaves the conversation open for the next run.
+    const takeoverHours = sessionWindows().takeover_hours;
+    for (const conversationId of await this.sessions.expiredTakeovers(takeoverHours, 50, now)) {
+      try {
+        if (await this.endTakeover(conversationId, takeoverHours, now)) closed += 1;
+      } catch (error) {
+        failed += 1;
+        logEvent(this.logger, 'error', 'takeover_close_failed', { conversation_id: conversationId, error: errorText(error) });
+      }
+    }
+
     if (handedOver || closed || failed) {
       logEvent(this.logger, 'info', 'intake_sweep', { handed_over: handedOver, closed, failed, candidates: stale.length });
     }
     return { handed_over: handedOver, closed, failed };
+  }
+
+  /** Closes a taken-over conversation staff left quiet, sending its unanswered messages to a PIC. */
+  private async endTakeover(conversationId: string, hours: number, now: Date): Promise<boolean> {
+    const session = await this.sessions!.load(conversationId);
+    if (session?.status !== SESSION_STATUS.takenOver) return false;
+    // A reply that failed to send answered nobody, so only delivered staff messages count.
+    const rows = (await this.database.query<UnansweredMessage & { content: Partial<IncomingMessage['message']> | null; external_id: string; display_name: string | null }>(
+      `SELECT m.id, COALESCE(m.processed_in_message_id, m.id) AS anchor_id, m.content->>'text' AS text,
+              COALESCE(m.content->>'type', m.message_type) AS type, m.content,
+              mc.category, mc.routing_key, mc.others_reason, mc.flags, mc.language, mc.forward_status,
+              ct.external_id, ct.display_name
+       FROM conversation_messages m
+       JOIN conversations cv ON cv.id = m.conversation_id
+       JOIN contacts ct ON ct.id = cv.contact_id
+       LEFT JOIN message_categorizations mc ON mc.inbound_message_id = COALESCE(m.processed_in_message_id, m.id)
+       WHERE m.conversation_id = $1 AND m.direction = 'INBOUND'
+         AND m.created_at > COALESCE((
+           SELECT max(s.created_at) FROM conversation_messages s
+           LEFT JOIN delivery_attempts da ON da.idempotency_key = s.external_message_id AND da.kind = 'AGENT_REPLY'
+           WHERE s.conversation_id = $1 AND s.direction = 'OUTBOUND' AND s.content->'author'->>'kind' = 'agent'
+             AND da.status IS DISTINCT FROM 'FAILED'), '-infinity'::timestamptz)
+       ORDER BY m.created_at ASC, m.id ASC`,
+      [conversationId],
+    )).rows;
+    const collected = session.intake && !session.intake.handover_reason && !session.matter ? this.intake!.summary(session.intake) : null;
+    const handover = takeoverHandover(rows, { matter: session.matter, intake_summary: collected, hours });
+
+    if (handover) {
+      const covered = new Set(handover.anchor_ids);
+      const files = rows.filter((row) => covered.has(row.anchor_id) && row.content?.media_url && row.type !== 'sticker').slice(-FORWARD_FILES_LIMIT);
+      const delivery = await this.forwarding?.forwardToCategory({
+        inbound_message_id: handover.anchor_id, conversation_id: conversationId, category: handover.category,
+        routing_key: handover.routing_key, preferred_pic_id: handover.pic_id, text: handover.text, summary: handover.summary,
+        needs_manual_review: false, language: handover.language,
+        attachments: files.map((row) => ({
+          type: row.type, mime_type: row.content?.mime_type ?? null, media_url: row.content?.media_url ?? null, filename: row.content?.filename ?? null,
+        })),
+      }, { wa_number: rows[0]!.external_id, name: rows[0]!.display_name });
+      const forwarded: DeliveryStatus = delivery ? deliveryStatus(delivery) : 'SKIPPED';
+      await this.database.query(
+        `UPDATE message_categorizations SET forward_status = $2, pic_id = COALESCE($3, pic_id),
+           forwarded_at = CASE WHEN $2 = 'SENT' THEN COALESCE(forwarded_at, now()) ELSE forwarded_at END
+         WHERE inbound_message_id = ANY($1::uuid[])`,
+        [handover.anchor_ids, forwarded, forwarded === 'SENT' ? uuidOrNull(delivery?.pic?.id ?? null) : null],
+      );
+      await this.alerts?.raise({
+        conversation_id: conversationId, inbound_message_id: handover.anchor_id, reason: 'takeover_unanswered',
+        category: handover.category, pic_name: forwarded === 'SENT' ? delivery?.pic?.name ?? null : null,
+      });
+      if (forwarded === 'FAILED') throw new Error(`Unanswered messages of ${conversationId} could not be forwarded`);
+    }
+    const closed = await this.sessions!.closeTakenOver(conversationId, hours, now);
+    if (closed) logEvent(this.logger, 'info', 'takeover_window_closed', { conversation_id: conversationId, hours, unanswered: Boolean(handover) });
+    return closed;
   }
 
   /**
@@ -778,7 +856,7 @@ export class ChannelMessageService {
           category: anchor.category,
           routing_key: anchor.routing_key ?? anchor.category,
           text: content.text ?? `[${content.type}]`,
-          summary: staleForwardSummary(summary, anchor.summary),
+          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), session.carried, anchor.category, (key) => this.intake!.fieldLabel(key)),
           needs_manual_review: anchor.needs_manual_review,
           language: anchor.language,
           attachment: { type: content.type, mime_type: content.mime_type ?? null, media_url: content.media_url ?? null, filename: content.filename ?? null },

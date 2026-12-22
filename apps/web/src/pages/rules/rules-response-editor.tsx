@@ -73,6 +73,10 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
       </div>}
       <Segmented size="sm" label="Reply language" value={language} onChange={onLanguage} options={languageOptions} />
 
+      {category === 'SALES' && <p className="m-0 text-small text-muted">
+        While the Sales checklist runs, its questions come from the Sales intake section. This text and tone are used when a sales message is
+        answered outside the checklist, and as style guidance when the AI words the checklist replies.
+      </p>}
       <Field label={`Reply text · ${LANGUAGE_LABEL[language]}`}
         hint={`${entry.messages[language].length} characters · limit ${response.limits.max_characters}`}>
         <Textarea rows={6} value={entry.messages[language]} disabled={readOnly}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SIMULATION_NOTICE, eventLabel, wouldLabel } from './sim-labels.ts';
 import {
-  MAX_REQUEST_BYTES, MAX_STORE_BYTES, SCHEMA_VERSION, STORAGE_KEY, addContact, advanceClock, applyServerContact, contactProblem,
+  MAX_REQUEST_BYTES, MAX_STORE_BYTES, SCHEMA_VERSION, STORAGE_KEY, addContact, advanceClock, applyServerContact, clearChats, contactProblem,
   dueBursts, emptyStore, loadStore, offsetLabel, parseAdvance, parseStore, pendingBursts, quietUntilOf, removeContact, requestTooLarge, saveStore,
   messageStamp, secondsLeft, simNow, sortedMessages, suggestNumber, threadStamps, updateContact,
   type SimContact, type SimConversation, type SimMessage,
@@ -35,6 +35,21 @@ function memoryStorage(options: { full?: boolean; broken?: boolean } = {}) {
     removeItem(key: string) { items.delete(key); },
   };
 }
+
+describe('clearing the chats', () => {
+  it('empties every conversation and clock, and keeps the contacts', () => {
+    const base = addContact(emptyStore(), { id: uuid(1), name: 'Budi', number: '628000000101' });
+    const store = { ...base, contacts: base.contacts.map((e) => ({ contact: contact(conversation(1, [])), offset_ms: 5000, swept_until: iso(1) })), selected: { contact_id: uuid(1), conversation_id: uuid(101) } };
+    const cleared = clearChats(store);
+    assert.deepEqual(cleared.contacts, [{ contact: contact(), offset_ms: 0, swept_until: null }]);
+    assert.deepEqual(cleared.selected, { contact_id: uuid(1), conversation_id: null });
+  });
+  it('has words for a take over that closed itself', () => {
+    const event = { status: null, pic_name: null, pic_email: null, conversation_id: null, by: null, reason: null };
+    assert.match(eventLabel({ ...event, code: 'closed', reason: 'takeover_window' }), /take-over window/);
+    assert.match(eventLabel({ ...event, code: 'unanswered_forwarded', status: 'SENT', pic_name: 'Sari' }), /would forward to Sari/);
+  });
+});
 
 describe('the stored playground', () => {
   it('saves under a versioned key and reads back the same', () => {

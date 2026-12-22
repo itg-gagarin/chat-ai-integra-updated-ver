@@ -7,6 +7,7 @@ import { cn } from '../../lib';
 import {
   buyerRequestLabel, flagLabel, handoverReasonLabel, intakeFieldLabel, languageLabel, othersReasonLabel, sessionPresentation,
 } from '../conversation-thread';
+import { LastConversation } from '../inbox/context-panel';
 import { Avatar, Fact, Facts, PanelSection } from '../inbox/parts';
 import { MODE_LABEL, reasonLabel, wouldLabel } from './sim-labels';
 import {
@@ -163,6 +164,8 @@ export function SimContext({
     <PanelSection icon={ArrowLeftRight} title="Handover">
       {conversation ? <Handover conversation={conversation} quietHours={quietHours}/> : <p className="m-0 text-small text-muted">No conversation yet.</p>}
     </PanelSection>
+
+    {conversation?.carried && <LastConversation carried={conversation.carried}/>}
 
     <PanelSection icon={Contact} title="Contact and clock">
       <Facts>

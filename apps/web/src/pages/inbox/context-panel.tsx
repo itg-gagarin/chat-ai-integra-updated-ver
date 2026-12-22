@@ -1,10 +1,10 @@
-import { ArrowLeftRight, CircleX, Contact, GitFork, ScanSearch, X } from 'lucide-react';
+import { ArrowLeftRight, CircleX, Contact, GitFork, History, ScanSearch, X } from 'lucide-react';
 import { Button, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import {
   buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, languageLabel, newestCategorized,
   othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
-  type ConversationThread, type ThreadIntake,
+  type CarriedContext, type ConversationThread, type ThreadIntake,
 } from '../conversation-thread';
 import { ModelUsageSummary, type ModelCallsQuery } from './model-calls';
 import { aiLabelText, labellerName } from './manual-label';
@@ -38,6 +38,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <Classification thread={thread}/>
       <Routing thread={thread}/>
       <Handover thread={thread}/>
+      {thread.carried && <LastConversation carried={thread.carried}/>}
       <ModelUsageSummary query={modelCalls}/>
       <ContactSection thread={thread} onRequestClose={onRequestClose} closing={closing} canClose={canClose}/>
     </> : <div className="p-4 text-small text-muted" role="status">Loading details…</div>}
@@ -112,6 +113,19 @@ function Handover({ thread }: { thread: ConversationThread }) {
   </PanelSection>;
 }
 
+/** What the assistant was told about the customer's last conversation when this one started. */
+export function LastConversation({ carried }: { carried: CarriedContext }) {
+  return <PanelSection icon={History} title="Last conversation" caption="Given to the assistant as background when this conversation started">
+    <Facts>
+      <Fact label="Category"><StatusPill tone={categoryTone(carried.category)}>{carried.category}</StatusPill></Fact>
+      <Fact label="PIC">{carried.pic_name ?? 'None recorded'}</Fact>
+      <Fact label="Last message"><span className="tabular-nums">{formatTime(carried.last_message_at)}</span></Fact>
+      {Object.entries(carried.fields).map(([key, value]) => <Fact key={key} label={intakeFieldLabel(key)}>{value}</Fact>)}
+    </Facts>
+    {Object.keys(carried.fields).length > 0 && <p className="m-0 text-caption text-muted">Not confirmed by the customer in this conversation.</p>}
+  </PanelSection>;
+}
+
 /**
  * What the assistant collected before a salesperson took over.
  *
@@ -142,7 +156,7 @@ function ContactSection({ thread, onRequestClose, closing, canClose }: { thread:
   return <PanelSection icon={Contact} title="Contact">
     <Facts>
       <Fact label="Name">{thread.contact.display_name ?? 'Unknown contact'}</Fact>
-      <Fact label="Number" title="Masked by the API"><span className="tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
+      <Fact label="Number"><span className="tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
       <Fact label="Channel"><span className="capitalize">{thread.channel}</span></Fact>
       <Fact label="Started"><span className="tabular-nums">{formatTime(thread.started_at)}</span></Fact>
       <Fact label="Last activity"><span className="tabular-nums">{formatTime(thread.last_message_at)}</span></Fact>

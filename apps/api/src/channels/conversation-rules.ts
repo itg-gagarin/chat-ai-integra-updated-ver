@@ -5,9 +5,9 @@ import {
   type TurnLabel,
 } from '../intake/conversation-session.service';
 import type { IntakeHandoverReason, IntakeState } from '../intake/sales-intake.service';
-import { isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
+import { MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY, isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
 import type { ForwardAttachment } from '../pic/pic-forwarding.service';
-import { OTHERS_NOT_FORWARDED } from '../rules/rule-policy.schema';
+import { OTHERS_NOT_FORWARDED, SILENT_OTHERS_REASONS } from '../rules/rule-policy.schema';
 
 /**
  * The decisions the WhatsApp path makes about a conversation, as pure functions (no database, no
@@ -26,7 +26,7 @@ import { OTHERS_NOT_FORWARDED } from '../rules/rule-policy.schema';
  */
 export {
   closableBySweeper, contactWindowOver, instant, openForInbound, quietWindowFrom, relayWindowOver,
-  stateAfterHandover, stateAfterIntake, takeoverDecision, type ConversationHead, type EarlierTurns, type TurnLabel,
+  takeoverWindowOver, stateAfterHandover, stateAfterIntake, takeoverDecision, type ConversationHead, type EarlierTurns, type TurnLabel,
 } from '../intake/conversation-session.service';
 
 // --- 1. accepting an inbound message --------------------------------------------------------------
@@ -171,7 +171,9 @@ export type ConversationAlertReason =
   /** A complaint or a warning label after the customer was given the PIC's contact. */
   | 'quiet_complaint'
   /** The classifier was down, so nobody knows what the customer wrote in the quiet window. */
-  | 'quiet_unread';
+  | 'quiet_unread'
+  /** Staff took it over, went quiet for the take-over window, and the customer was still waiting. */
+  | 'takeover_unanswered';
 
 /** At most one alert per conversation in this time. */
 export const ALERT_REPEAT_MS = 60 * 60 * 1000;
@@ -513,11 +515,73 @@ export function turnSession(input: {
 
 // --- 5. the sweeper -------------------------------------------------------------------------------
 
+/** One customer message in a taken-over conversation that no staff message followed, with its label. */
+export interface UnansweredMessage {
+  id: string;
+  /** The message its burst was filed under; its own id while it is still unclassified. */
+  anchor_id: string;
+  text: string | null;
+  type: string;
+  category: string | null;
+  routing_key: string | null;
+  others_reason: string | null;
+  flags: readonly string[] | null;
+  language: 'id' | 'en' | 'zh' | null;
+  forward_status: string | null;
+}
+
+export interface TakeoverHandover {
+  /** The message the forward and the alert are filed under. */
+  anchor_id: string;
+  /** Every burst it covers: all of them count as forwarded once it is sent. */
+  anchor_ids: string[];
+  category: MessageCategory;
+  routing_key: string;
+  /** The PIC who already had the conversation; null lets the desk decide. */
+  pic_id: string | null;
+  text: string;
+  summary: string;
+  language: 'id' | 'en' | 'zh';
+}
+
+const MAX_UNANSWERED_CHARS = 3_000;
+
 /**
- * How long a handed-over conversation keeps relaying follow-ups to the same PIC before it is
- * archived. After this, the sender's next message is treated as a fresh enquiry.
+ * What goes to a PIC when a taken-over conversation closes by itself with the customer still
+ * waiting (2026-12-22), or null when nobody is: the PIC never saw these messages, because forwards
+ * are paused while staff hold a conversation. Thanks, greetings, spam and codes wait for nobody.
+ *
+ * They go to the PIC who had the conversation, else to the desk of the newest message that names
+ * one. A report of misconduct among them sends everything to the confidential desk instead.
  */
-export const DEFAULT_RELAY_WINDOW_HOURS = 24;
+export function takeoverHandover(
+  messages: readonly UnansweredMessage[],
+  state: { matter: SessionMatter | null; intake_summary: string | null; hours: number },
+): TakeoverHandover | null {
+  const waiting = messages.filter((message) => message.forward_status !== 'SENT' && message.forward_status !== 'WITHHELD'
+    && !(SILENT_OTHERS_REASONS as readonly string[]).includes(message.others_reason ?? ''));
+  const last = waiting.at(-1);
+  if (!last) return null;
+  const report = waiting.some((message) => reportsMisconduct(message.flags));
+  const placed = [...waiting].reverse().find((message) => message.category && message.category !== 'OTHERS');
+  const matter = state.matter && state.matter.category !== 'OTHERS' ? state.matter : null;
+  const category = report ? MISCONDUCT_CATEGORY : matter?.category ?? placed?.category ?? 'OTHERS';
+  const text = waiting.map((message) => message.text?.trim() || `[${message.type}]`).join('\n');
+  const anchor = [...waiting].reverse().find((message) => message.category) ?? last;
+  return {
+    anchor_id: anchor.anchor_id,
+    anchor_ids: [...new Set(waiting.map((message) => message.anchor_id))],
+    category,
+    routing_key: report ? MISCONDUCT_ROUTING_KEY : matter?.routing_key ?? placed?.routing_key ?? category,
+    pic_id: report ? null : matter?.pic_id ?? null,
+    text: text.length > MAX_UNANSWERED_CHARS ? `${text.slice(0, MAX_UNANSWERED_CHARS - 1)}…` : text,
+    summary: [
+      `Percakapan ini diambil alih staf lalu ditutup otomatis setelah ${state.hours} jam tanpa balasan staf. ${waiting.length} pesan pelanggan belum dijawab.`,
+      ...(state.intake_summary && !report ? [state.intake_summary] : []),
+    ].join('\n'),
+    language: anchor.language ?? 'id',
+  };
+}
 
 /**
  * Why a stale intake is handed over now, or null when it still has time. No state at all means an

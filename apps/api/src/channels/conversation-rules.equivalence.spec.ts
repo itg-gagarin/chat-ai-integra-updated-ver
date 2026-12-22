@@ -415,7 +415,7 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     const forwarding = { forwardToCategory: vi.fn().mockResolvedValue({ sent: true, pic: PIC, kind: 'PIC_FORWARD', idempotency_key: 'k' }) };
     const sessions = {
       staleIntakes: vi.fn().mockResolvedValue([{ conversation_id: 'conversation-1', status: 'INTAKE', intake: idle, matter: null, last_message_at: hoursAgo(7) }]),
-      expiredRelays: vi.fn().mockResolvedValue([]), expiredContactWindows: vi.fn().mockResolvedValue([]),
+      expiredRelays: vi.fn().mockResolvedValue([]), expiredContactWindows: vi.fn().mockResolvedValue([]), expiredTakeovers: vi.fn().mockResolvedValue([]),
       saveHandover: vi.fn(async (_id: string, input: { close?: boolean; intake?: IntakeState | null; matter: SessionMatter }) => { writes.push(input); }),
       close: vi.fn(),
     };
@@ -441,7 +441,7 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     expect(swept.messages.find((m) => m.result)?.result?.forward.status).toBe('SENT');
   });
 
-  it('closes the same expired windows, and never a taken-over conversation', async () => {
+  it('closes the same expired windows, a taken-over conversation by its own (2026-12-22)', async () => {
     const now = new Date();
     const conversations = [
       conversation({ id: uuid(51), status: 'HANDED_OVER', last_message_at: hoursAgo(25) }),
@@ -449,15 +449,22 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
       conversation({ id: uuid(53), status: 'CONTACT_SENT', last_message_at: hoursAgo(26), matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
       conversation({ id: uuid(54), status: 'CONTACT_SENT', matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(3) } }),
       conversation({ id: uuid(56), status: 'CONTACT_SENT', last_message_at: hoursAgo(2), matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
-      conversation({ id: uuid(55), status: 'TAKEN_OVER', last_message_at: hoursAgo(90) }),
+      // Taken over 90 hours ago; the customer wrote an hour ago, which extends nothing.
+      conversation({ id: uuid(55), status: 'TAKEN_OVER', last_message_at: hoursAgo(1), takeover: { by_admin_id: 'a', by_email: 'a@example.test', by_name: 'Admin', at: hoursAgo(90) } }),
+      conversation({
+        id: uuid(57), status: 'TAKEN_OVER', takeover: { by_admin_id: 'a', by_email: 'a@example.test', by_name: 'Admin', at: hoursAgo(90) },
+        messages: [customer(uuid(58), hoursAgo(3), 'Baik, saya cek', { kind: 'agent' })],
+      }),
     ];
     // The session service's sweeper queries, over the same rows.
     const database = { query: vi.fn(async (_sql: string, values: unknown[]) => ({
-      rows: conversations.filter((c) => c.status === values[0]).map((c) => ({ id: c.id, status: c.status, last_message_at: c.last_message_at, handed_over_at: c.matter?.handed_over_at ?? null })),
+      rows: conversations.filter((c) => c.status === values[0]).map((c) => ({ id: c.id, status: c.status, last_message_at: c.last_message_at, handed_over_at: c.matter?.handed_over_at ?? null,
+        taken_over_at: c.takeover?.at ?? null, last_staff_message_at: c.messages.find((m) => m.kind === 'agent')?.at ?? null })),
     })) };
     const sessions = new ConversationSessionService(database as never);
     const realClosed = [...await sessions.expiredRelays(24, 100, now), ...await sessions.expiredContactWindows(24, 100, now)]
-      .filter((id) => closableBySweeper(conversations.find((c) => c.id === id)!.status));
+      .filter((id) => closableBySweeper(conversations.find((c) => c.id === id)!.status))
+      .concat(await sessions.expiredTakeovers(24, 50, now));
 
     const { service } = simulation();
     const out = await service.sweep({ contact: contactWith(...conversations), from: now.toISOString(), to: now.toISOString() });
@@ -466,7 +473,7 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     expect(out.contact.conversations.every((c, index) => c.status === conversations[index]!.status)).toBe(true);
     const simClosed = swept.conversations.filter((c) => c.status === 'CLOSED').map((c) => c.id);
     expect(simClosed.sort()).toEqual(realClosed.sort());
-    expect(simClosed).toEqual([uuid(51), uuid(53)].sort());
+    expect(simClosed).toEqual([uuid(51), uuid(53), uuid(55)].sort());
   });
 });
 

@@ -7,6 +7,7 @@ import { limitOf } from '../departments';
 import { cn } from '../lib';
 import { AlertRecipientsCard } from './settings/alert-recipients-card';
 import { CareerLinkCard } from './settings/career-link-card';
+import { SessionWindowsCard } from './settings/session-windows-card';
 import { ForwardRecipientsCard } from './settings/forward-recipients-card';
 import { GmailSenderCard } from './settings/gmail-sender-card';
 import { PicDirectory } from './settings/pic-directory';
@@ -81,6 +82,7 @@ export function SettingsPage() {
       {tab === 'general' && <>
         <TestingModeCard/>
         <CareerLinkCard/>
+        <SessionWindowsCard/>
       </>}
       {tab === 'pic' && <PicDirectory/>}
       {tab === 'email' && <>

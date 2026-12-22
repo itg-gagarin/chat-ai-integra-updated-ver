@@ -25,6 +25,10 @@ const REASON_TEXT: Record<ConversationAlertReason, { title: string; detail: stri
     title: 'A customer message could not be read',
     detail: 'A customer who already had the PIC contact wrote again, and the classifier was unavailable. The assistant did not answer. The message was forwarded to the same PIC.',
   },
+  takeover_unanswered: {
+    title: 'A taken-over conversation closed unanswered',
+    detail: 'Staff took a conversation over and did not answer the customer\'s last messages within the take-over window. The conversation was closed and the messages were sent to the PIC.',
+  },
 };
 
 /**

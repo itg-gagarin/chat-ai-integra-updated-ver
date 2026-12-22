@@ -174,6 +174,11 @@ export class SalesIntakeService {
   }
 
   /** The fields one checklist asks for, in the order the policy lists them. */
+  /** A checklist entry's label, or its key once an editor removed it. */
+  fieldLabel(key: string): string {
+    return this.policy()?.fields?.find((field) => field.key === key)?.label ?? key;
+  }
+
   fieldsFor(scope: IntakeScope): IntakeField[] {
     return this.fields().filter((field) => field.scope === 'any' || field.scope === scope);
   }
@@ -393,6 +398,8 @@ export class SalesIntakeService {
       // "Tidak ada" to the certification question was being read as "the message says nothing",
       // so the field stayed empty and the intake never completed (2026-10-16).
       'A plain no is an answer, not silence. When the buyer replies to the assistant\'s last question with "tidak ada", "tidak perlu", "belum ada", "no", "none", "not needed" or the like, put that answer in the field the question asked about, in their words (for example "Tidak ada"). null means the message did not address the field at all.',
+      // A returning customer is asked "is it still for the 200 doors?" (item 16); their yes confirms it.
+      'A plain yes to an assistant question that named a specific detail ("masih untuk 200 pintu?") confirms that detail: record the detail the assistant named.',
       this.policy()?.scope_policy?.trim()
         ? `scope is full or short. ${this.policy()!.scope_policy!.trim()}`
         : 'scope is full for export or wholesale enquiries and short for ordinary domestic orders. When unsure, answer short.',

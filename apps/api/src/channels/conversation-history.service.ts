@@ -6,8 +6,9 @@ import { ACTIVE_CORRECTION, MANUAL_LABEL_COLUMNS, toManualLabel, type ManualLabe
 import { openableMediaUrl } from '../pic/media-download';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import type { DataScope } from '../auth/departments';
+import type { CarriedContext } from './carried-context';
 import { assertConversationVisible, scopeParameter } from './conversation-scope';
-import { maskDisplayName, maskWaNumber } from './wa-number-mask';
+import { displayNumber } from './wa-number-mask';
 
 /**
  * Read-only views of stored conversations for the dashboard: the session list and one session's
@@ -57,6 +58,7 @@ export interface ConversationRow {
   /** The conversation's own state: how far the SALES intake got, and what the matter is. */
   conversation_state?: {
     intake?: ThreadIntake | null; matter?: ThreadMatter | null; takeover?: ThreadTakeover | null; refined?: unknown; escalated?: unknown;
+    carried?: CarriedContext | null;
   } | null;
   conversation_summary?: string | null;
 }
@@ -314,8 +316,7 @@ const DELIVERIES_SQL = `
  * page only.
  *
  * Search looks at the contact's name and full number, the conversation's category and PIC, and
- * its status ("contact sent" finds CONTACT_SENT). The number is matched server-side and never
- * returned unmasked.
+ * its status ("contact sent" finds CONTACT_SENT).
  *
  * Category, PIC, reply, forward and review describe the CONVERSATION (2026-10-21), the way
  * Overview and Reporting count it, not its newest message: a Sales enquiry closed by a quiet
@@ -534,7 +535,7 @@ export class ConversationHistoryService {
     return assertConversationVisible(this.database, id, scope);
   }
 
-  async detail(id: string) {
+  async detail(id: string, scope: DataScope = { all: true }) {
     const conversation = (await this.database.query<ConversationRow>(
       `SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at, c.conversation_state, c.conversation_summary,
               ct.display_name, ct.external_id
@@ -546,7 +547,8 @@ export class ConversationHistoryService {
     if (!conversation) throw new NotFoundException(`Conversation ${id} not found`);
 
     const messages = (await this.database.query<MessageRow>(MESSAGES_SQL, [id, THREAD_MESSAGE_LIMIT])).rows;
-    if (!messages.length) return buildThread(conversation, [], []);
+    const previous = await this.previous(id, scope);
+    if (!messages.length) return { ...buildThread(conversation, [], [], scope), previous };
 
     const inboundIds = messages.filter((message) => message.direction === 'INBOUND').map((message) => message.id);
     const deliveries = (await this.database.query<DeliveryRow>(DELIVERIES_SQL, [
@@ -554,11 +556,38 @@ export class ConversationHistoryService {
       inboundIds.map((inboundId) => `reply-${inboundId}`),
       inboundIds.map((inboundId) => `forward-${inboundId}-%`),
     ])).rows;
-    return buildThread(conversation, messages, deliveries);
+    return { ...buildThread(conversation, messages, deliveries, scope), previous };
+  }
+
+  /**
+   * The customer's conversation before this one, for the joined thread (item 16). The scope is
+   * applied to it on its own: a Sales viewer reading a customer's Sales conversation is not shown
+   * that the same person also wrote to HR.
+   */
+  private async previous(id: string, scope: DataScope): Promise<PreviousConversation | null> {
+    return (await this.database.query<PreviousConversation>(
+      `SELECT c.id, c.status, c.started_at, c.last_message_at, labelled.category
+       FROM conversations self
+       JOIN conversations c ON c.contact_id = self.contact_id AND c.chatbot_id = self.chatbot_id
+         AND (c.started_at, c.id) < (self.started_at, self.id)
+       ${conversationCategoryJoins('c')}
+       WHERE self.id = $1 AND ($2::text[] IS NULL OR labelled.category = ANY($2::text[]))
+         AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = c.id)
+       ORDER BY c.started_at DESC, c.id DESC LIMIT 1`,
+      [id, scopeParameter(scope)],
+    )).rows[0] ?? null;
   }
 }
 
-export function buildThread(conversation: ConversationRow, messageRows: MessageRow[], deliveryRows: DeliveryRow[]) {
+export interface PreviousConversation { id: string; status: string; started_at: Timestamp; last_message_at: Timestamp; category: string | null }
+
+/** The carried context, only for a caller whose departments include the category it came from. */
+function carriedFor(carried: CarriedContext | null | undefined, scope: DataScope): CarriedContext | null {
+  const limit = scopeParameter(scope);
+  return carried && (limit === null || limit.includes(carried.category)) ? carried : null;
+}
+
+export function buildThread(conversation: ConversationRow, messageRows: MessageRow[], deliveryRows: DeliveryRow[], scope: DataScope = { all: true }) {
   const messages = [...messageRows].sort((a, b) => time(a.created_at) - time(b.created_at)).map(toThreadMessage);
   const byId = new Map(messages.map((message) => [message.id, message]));
   const replyByInbound = new Map(messages.filter((message) => message.reply_to_message_id).map((message) => [message.reply_to_message_id!, message]));
@@ -581,6 +610,8 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
      */
     intake: conversation.conversation_state?.intake ?? null,
     matter: conversation.conversation_state?.matter ?? null,
+    /** What the customer's last conversation was about, copied in when this one started. */
+    carried: carriedFor(conversation.conversation_state?.carried, scope),
     /** For a CONTACT_SENT conversation: when its quiet window ends and the sweeper closes it. */
     quiet_until: quietUntil(conversation),
     /** Who took it over from the dashboard, and when. Stays after it closes. */
@@ -596,9 +627,8 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
     last_customer_message_at: lastInboundAt(messages),
     summary: conversation.conversation_summary || null,
     contact: {
-      display_name: maskDisplayName(conversation.display_name),
-      external_id: maskWaNumber(conversation.external_id),
-      external_id_masked: true as const,
+      display_name: conversation.display_name?.trim() || null,
+      external_id: displayNumber(conversation.external_id),
     },
     messages,
     meta: { message_limit: THREAD_MESSAGE_LIMIT, total_messages: total, truncated: total > messageRows.length },
@@ -684,9 +714,8 @@ function toListItem(row: ListRow) {
     channel: row.channel,
     started_at: row.started_at,
     last_message_at: row.last_message_at,
-    display_name: maskDisplayName(row.display_name),
-    external_id: maskWaNumber(row.external_id),
-    external_id_masked: true as const,
+    display_name: row.display_name?.trim() || null,
+    external_id: displayNumber(row.external_id),
     last_message: content ? {
       direction: row.last_message_direction,
       role: row.last_message_role,

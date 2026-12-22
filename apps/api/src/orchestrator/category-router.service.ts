@@ -6,6 +6,7 @@ import {
   type MessageFlag,
   type OthersReason,
 } from '@integra/shared';
+import { returnsToDesk, type CarriedContext } from '../channels/carried-context';
 import { PicRegistryService, type PicContactRecord } from '../pic/pic-registry.service';
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import {
@@ -267,6 +268,18 @@ export class CategoryRouterService {
       pic,
       auto_reply: autoReply,
     };
+  }
+
+  /**
+   * A returning customer goes back to the PIC they dealt with last time (item 16), while that PIC
+   * is still active on the same desk. The contact line and the forward both follow this route, so
+   * the customer is never told one name and sent to another.
+   */
+  async returning(route: CategoryRoute, carried: CarriedContext | null | undefined): Promise<CategoryRoute> {
+    if (!route.pic || !returnsToDesk(carried, { category: route.category, routing_key: route.routing_key, misconduct: route.misconduct_reply })) return route;
+    const pic = await this.picRegistry.findById(carried!.pic_id!);
+    if (!pic || !carried!.routing_key || pic.routing_key !== carried!.routing_key) return route;
+    return { ...route, pic, routing_key: pic.routing_key };
   }
 
   /**

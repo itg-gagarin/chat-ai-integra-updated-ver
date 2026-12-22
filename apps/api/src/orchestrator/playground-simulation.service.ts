@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  DEFAULT_RELAY_WINDOW_HOURS, abandonedIntake, agentReplyAllowed, alertDue, clarifiedReason, closableBySweeper, closeHandsOverIntake,
+  abandonedIntake, agentReplyAllowed, alertDue, clarifiedReason, closableBySweeper, closeHandsOverIntake,
   contactSentInTurn, contactWindowOver, deliveryStatus, escalationRecord, failedSteps, forwardAction, forwardMessage, handoverLineDue, instant,
   pickOpenConversation, planBurstClaim, quietWindowFrom, refinementRecord, relayWindowOver, replyDue, splitsIntoNewMatter,
   staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, stateAfterHandover, stateAfterIntake,
-  takeoverDecision, turnSession, uuidOrNull,
+  takeoverDecision, takeoverHandover, takeoverWindowOver, turnSession, uuidOrNull,
   type BurstCandidate, type ConversationHead, type DeliveryStatus, type EarlierTurns,
 } from '../channels/conversation-rules';
 import {
   HISTORY_TURNS, HISTORY_WINDOW_MS, combineBurst, formatHistory, inboundDebounceMs, type BurstMessageRow, type HistoryRow,
 } from '../channels/inbound-burst.service';
+import { carriedContext, withCarriedNote, type CarriedContext } from '../channels/carried-context';
 import {
   SESSION_STATUS, followUpRedirectHours, handoverStatus, heldByPerson,
   type SessionAdvance, type SessionEscalation, type SessionMatter, type SessionRefinement, type SessionSnapshot, type StoredState,
@@ -18,7 +19,9 @@ import {
 import { SalesIntakeService, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { PicForwardPreviewService } from '../pic/pic-forward-preview.service';
+import { sessionWindows } from '../settings/session-windows';
 import { PromptService } from '../prompt/prompt.service';
+import { reportsMisconduct } from './misconduct-report';
 import { OrchestratorService, type ProcessResult } from './orchestrator.service';
 import {
   SIM_LIMITS, type SimContact, type SimConversation, type SimEvent, type SimMessage, type SimResult,
@@ -64,7 +67,8 @@ export class PlaygroundSimulationService {
     return {
       debounce_ms: inboundDebounceMs(),
       quiet_hours: followUpRedirectHours(),
-      relay_hours: DEFAULT_RELAY_WINDOW_HOURS,
+      relay_hours: sessionWindows().relay_hours,
+      takeover_hours: sessionWindows().takeover_hours,
       intake: { enabled: this.intake.enabled(), idle_hours: limits.idle_handover_hours, max_hours: limits.max_intake_hours },
       limits: SIM_LIMITS,
     };
@@ -78,7 +82,7 @@ export class PlaygroundSimulationService {
     await this.catchUp(contact, input.swept_until, at);
 
     const open = pickOpenConversation(contact.conversations.map(head), at, followUpRedirectHours());
-    const conversation = open ? this.find(contact, open.id) : this.startConversation(contact, at);
+    const conversation = open ? this.find(contact, open.id) : this.startConversation(contact, at, carriedContext(contact.conversations.map(closedView), at));
     const message: SimMessage = {
       id: randomUUID(), at: at.toISOString(), kind: 'customer', text: input.text,
       processed_in: null, reply_to: null, result: null, author: null, event: null,
@@ -309,6 +313,7 @@ export class PlaygroundSimulationService {
     const session = snapshot(conversation);
     const state = staleHandoverState(session, reason, now, () => this.intake.start(undefined, now));
     const summary = session.intake ? this.intake.summary(state) : null;
+    const forwardSummary = withCarriedNote(staleForwardSummary(summary, record.summary), session.carried, record.category, (key) => this.intake.fieldLabel(key));
 
     const preview = await this.forwards.preview({ category: record.category, routing_key: record.routing_key ?? record.category });
     const forwarded = deliveryStatus(preview);
@@ -317,7 +322,7 @@ export class PlaygroundSimulationService {
       status: forwarded,
       pic_name: forwarded === 'SENT' ? preview.pic!.name : record.forward.pic_name,
       pic_email: forwarded === 'SENT' ? preview.pic!.email ?? null : record.forward.pic_email,
-      summary: clip(staleForwardSummary(summary, record.summary) ?? '', 4000) || null,
+      summary: clip(forwardSummary ?? '', 4000) || null,
       error: preview.error ? clip(preview.error, 400) : null,
     };
     if (forwarded === 'SENT') record.pic_name = preview.pic!.name;
@@ -393,7 +398,11 @@ export class PlaygroundSimulationService {
       }
       if (conversation.status === SESSION_STATUS.handedOver) {
         const last = instant(conversation.last_message_at);
-        if (last !== null) times.push(last + DEFAULT_RELAY_WINDOW_HOURS * HOUR_MS + 1);
+        if (last !== null) times.push(last + sessionWindows().relay_hours * HOUR_MS + 1);
+      }
+      if (conversation.status === SESSION_STATUS.takenOver) {
+        const from = Math.max(instant(conversation.takeover?.at) ?? 0, lastStaffMessage(conversation) ?? 0);
+        if (from) times.push(from + sessionWindows().takeover_hours * HOUR_MS);
       }
       if (conversation.status === SESSION_STATUS.contactSent) {
         const from = quietWindowFrom(head(conversation));
@@ -415,7 +424,7 @@ export class PlaygroundSimulationService {
     }
     const quiet = followUpRedirectHours();
     const expired = [
-      ...contact.conversations.filter((conversation) => relayWindowOver(head(conversation), now, DEFAULT_RELAY_WINDOW_HOURS)).map((c) => [c, 'relay_window'] as const),
+      ...contact.conversations.filter((conversation) => relayWindowOver(head(conversation), now, sessionWindows().relay_hours)).map((c) => [c, 'relay_window'] as const),
       ...contact.conversations.filter((conversation) => contactWindowOver(head(conversation), now, quiet)).map((c) => [c, 'quiet_window'] as const),
     ];
     for (const [conversation, reason] of expired) {
@@ -423,6 +432,43 @@ export class PlaygroundSimulationService {
       conversation.status = SESSION_STATUS.closed;
       addEvent(conversation, now, { code: 'closed', reason });
     }
+    const hours = sessionWindows().takeover_hours;
+    for (const conversation of contact.conversations) {
+      const lastStaff = lastStaffMessage(conversation);
+      const head = { status: conversation.status, taken_over_at: conversation.takeover?.at ?? null, last_staff_message_at: lastStaff === null ? null : new Date(lastStaff) };
+      if (takeoverWindowOver(head, now, hours)) await this.endTakeover(conversation, hours, now);
+    }
+  }
+
+  /** ChannelMessageService.endTakeover: unanswered messages go to a PIC, then the conversation closes. */
+  private async endTakeover(conversation: SimConversation, hours: number, now: Date) {
+    const since = lastStaffMessage(conversation) ?? -Infinity;
+    const customer = conversation.messages.filter((message) => message.kind === 'customer');
+    const byId = new Map(customer.map((message) => [message.id, message]));
+    const waiting = customer.filter((message) => (instant(message.at) ?? 0) > since).map((message) => {
+      const anchor = byId.get(message.processed_in ?? message.id) ?? message;
+      return {
+        id: message.id, anchor_id: anchor.id, text: message.text, type: 'text', category: anchor.result?.category ?? null,
+        routing_key: anchor.result?.routing_key ?? null, others_reason: anchor.result?.others_reason ?? null, flags: anchor.result?.flags ?? null,
+        language: anchor.result?.language ?? null, forward_status: anchor.result?.forward.status ?? null,
+      };
+    });
+    const session = snapshot(conversation);
+    const collected = session.intake && !session.intake.handover_reason && !session.matter ? this.intake.summary(session.intake) : null;
+    const handover = takeoverHandover(waiting, { matter: session.matter, intake_summary: collected, hours });
+    if (handover) {
+      const preview = await this.forwards.preview({ category: handover.category, routing_key: handover.routing_key, preferred_pic_id: handover.pic_id });
+      const status = deliveryStatus(preview);
+      for (const id of handover.anchor_ids) {
+        const result = byId.get(id)?.result;
+        if (!result) continue;
+        result.forward = { ...result.forward, status, pic_name: preview.pic?.name ?? null, pic_email: preview.pic?.email ?? null, summary: clip(handover.summary, 4000) };
+        if (id === handover.anchor_id) result.alert = 'takeover_unanswered';
+      }
+      addEvent(conversation, now, { code: 'unanswered_forwarded', status, pic_name: preview.pic?.name ?? null, pic_email: preview.pic?.email ?? null });
+    }
+    conversation.status = SESSION_STATUS.closed;
+    addEvent(conversation, now, { code: 'closed', reason: 'takeover_window' });
   }
 
   // --- actions from the dashboard --------------------------------------------------------------
@@ -487,10 +533,10 @@ export class PlaygroundSimulationService {
   }
 
   /** A new conversations row: AI_ACTIVE, as the column's default makes it. */
-  private startConversation(contact: SimContact, at: Date): SimConversation {
+  private startConversation(contact: SimContact, at: Date, carried: CarriedContext | null = null): SimConversation {
     const conversation: SimConversation = {
       id: randomUUID(), status: SESSION_STATUS.active, started_at: at.toISOString(), last_message_at: null,
-      summary: null, intake: null, matter: null, takeover: null, refined: null, escalated: null, messages: [],
+      summary: null, intake: null, matter: null, takeover: null, refined: null, escalated: null, carried, messages: [],
     };
     contact.conversations.push(conversation);
     return conversation;
@@ -506,6 +552,26 @@ function head(conversation: SimConversation): ConversationHead {
   };
 }
 
+/** When staff last wrote in the conversation; null when they never did. */
+function lastStaffMessage(conversation: SimConversation): number | null {
+  const times = conversation.messages.filter((message) => message.kind === 'agent').map((message) => instant(message.at)).filter((time) => time !== null);
+  return times.length ? Math.max(...times) : null;
+}
+
+/** One row of CLOSED_CONVERSATIONS_SQL, its category by the rule in conversation-category.sql.ts. */
+function closedView(conversation: SimConversation) {
+  const results = conversation.messages.map((message) => message.result).filter((result) => result !== null);
+  return {
+    id: conversation.id,
+    last_message_at: conversation.last_message_at,
+    category: conversation.matter?.category ?? (conversation.status === SESSION_STATUS.intake ? 'SALES' : null)
+      ?? results.filter((result) => result.category !== 'OTHERS').at(-1)?.category ?? 'OTHERS',
+    matter: conversation.matter as SessionMatter | null,
+    fields: (conversation.intake?.fields ?? null) as Record<string, string> | null,
+    confidential: results.some((result) => reportsMisconduct(result.flags)),
+  };
+}
+
 /** ConversationSessionService.load. */
 function snapshot(conversation: SimConversation): SessionSnapshot {
   return {
@@ -517,6 +583,7 @@ function snapshot(conversation: SimConversation): SessionSnapshot {
     takeover: conversation.takeover,
     refined: conversation.refined as SessionRefinement | null,
     escalated: (conversation.escalated ?? null) as SessionEscalation | null,
+    carried: (conversation.carried ?? null) as CarriedContext | null,
   };
 }
 
