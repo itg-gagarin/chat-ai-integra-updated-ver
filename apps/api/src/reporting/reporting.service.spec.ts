@@ -18,7 +18,7 @@ const service = (totals: Record<string, unknown>, categories: unknown[], othersR
 };
 
 /** One summary runs three queries: totals, categories, and the OTHERS breakdown. */
-const QUERIES_PER_SUMMARY = 3;
+const QUERIES_PER_SUMMARY = 5;
 
 describe('ReportingService.summary — per conversation (2026-10-21)', () => {
   const categories = [
@@ -105,7 +105,7 @@ describe('conversationFactsCte', () => {
 
   it('takes the category from the matter first, then an intake, then the last business message', () => {
     const labelled = sql.slice(sql.indexOf('CROSS JOIN LATERAL'), sql.indexOf(') labelled'));
-    const order = ["wc.conversation_state->'matter'->>'category'", "WHEN wc.status = 'INTAKE' THEN 'SALES'", 'business.category', "'OTHERS'"]
+    const order = ["wc.conversation_state->'matter'->>'category'", "WHEN wc.status = 'INTAKE' THEN COALESCE(wc.conversation_state->'intake'->>'category', 'SALES')", 'business.category', "'OTHERS'"]
       .map((part) => labelled.indexOf(part));
     expect(order.every((position) => position > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);

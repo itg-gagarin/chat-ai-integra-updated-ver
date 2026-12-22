@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Boxes } from 'lucide-react';
 import { Alert, Button, Dialog, Field, Input, Select } from '../components';
+import { useCategories } from '../use-categories';
 
 export type KnowledgeDoc = {
   id: string; title: string; original_filename: string;
@@ -31,10 +32,13 @@ export const CATEGORY_OPTIONS = [
   ['OTHER', 'Other'],
 ] as const;
 
-export const DEPARTMENT_OPTIONS = [
-  ['SALES', 'Sales'], ['HR', 'HR'], ['SUPPLIER', 'Suppliers'],
-  ['JOB', 'Recruitment'], ['EXIM', 'Export and import'], ['GENERAL', 'General'],
-] as const;
+/** A document belongs to one category, or to GENERAL: readable by every department. */
+export function useDepartmentOptions(): Array<readonly [string, string]> {
+  return [
+    ...useCategories().filter((category) => category.active && category.code !== 'OTHERS').map((category) => [category.code, category.label] as const),
+    ['GENERAL', 'General'],
+  ];
+}
 
 export const LANGUAGE_OPTIONS = [['id', 'Indonesian'], ['en', 'English'], ['zh', 'Chinese']] as const;
 
@@ -68,6 +72,7 @@ export function LabelEditor({ doc, saving, onCancel, onSave, departments }: {
   onSave(labels: Record<string, string | null>): void;
   departments?: readonly string[];
 }) {
+  const departmentOptions = useDepartmentOptions();
   const [draft, setDraft] = useState({
     title: doc.title ?? '',
     category: doc.category ?? '',
@@ -111,7 +116,8 @@ export function LabelEditor({ doc, saving, onCancel, onSave, departments }: {
       <Field label="Department">
         <Select value={draft.department} onChange={(event) => setDraft({ ...draft, department: event.target.value })}>
           {!departments && <option value="">No department</option>}
-          {DEPARTMENT_OPTIONS.filter(([value]) => !departments || departments.includes(value))
+          {doc.department && !departmentOptions.some(([value]) => value === doc.department) && <option value={doc.department}>{doc.department}</option>}
+          {departmentOptions.filter(([value]) => !departments || departments.includes(value))
             .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select>
       </Field>

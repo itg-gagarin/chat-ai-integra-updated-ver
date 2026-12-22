@@ -1,17 +1,18 @@
 import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { MESSAGE_CATEGORIES, ROUTING_KEY_PATTERN } from '@integra/shared';
+import { ROUTING_KEY_PATTERN } from '@integra/shared';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { scopeOf } from '../auth/departments';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { CONTACT_SHARES, PIC_EMAIL_REQUIRED, PicRegistryService } from './pic-registry.service';
 
 /** Exported so the spec can drive the exact schema the endpoint uses. */
 export const CreateSchema = z.object({
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   /**
    * The desk this contact staffs. Defaults to the category — the general desk — so an unchanged
    * Settings form keeps producing exactly the contacts it always did. A Sales product desk is a

@@ -19,7 +19,15 @@ export type MessageContent = {
   filename?: string | null;
   /** A link the API cleared for opening (https, allowlisted media host, no credential); otherwise null. */
   file_link?: string | null;
+  /** Email: the history and signature under what was written now. */
+  quoted?: string;
+  /** Email: the names of its files, when there are several. */
+  files?: string[];
+  /** Email: who it is from and to, and its subject. */
+  mail?: MailEnvelope;
 };
+
+export type MailEnvelope = { from: string | null; from_name: string | null; to: string[]; cc: string[]; subject: string | null };
 
 export type ThreadDelivery = {
   id: string; kind: string; status: string; attempted_at: string; last_ack_at: string | null;
@@ -45,6 +53,8 @@ export type ThreadCategorization = {
   pic_name: string | null; pic_category: string | null;
   auto_reply_status: string | null; forward_status: string | null;
   classified_at: string | null; auto_replied_at: string | null; forwarded_at: string | null;
+  /** Email: what the channel's setting kept from being sent, and why. */
+  held?: { reason: string; reply: string | null; forward_to: string | null } | null;
 };
 
 export type ThreadMessage = {
@@ -76,6 +86,10 @@ export type ManualLabel = {
 export type ConversationTakeover = { by_admin_id: string | null; by_email: string | null; by_name: string | null; at: string | null };
 
 export type ThreadIntake = {
+  /** Whose checklist it is; absent means SALES. */
+  category?: string;
+  /** Set on an email intake: its questions are the email rules', not a checklist's. */
+  channel?: 'email';
   scope: 'full' | 'short';
   fields: Record<string, string>;
   asked_turns: number;
@@ -112,6 +126,18 @@ export type ThreadMatter = {
   contact_closed?: boolean;
 };
 
+/** What the customer's last conversation was about, kept as background for 30 days (2026-12-22). */
+export type CarriedContext = {
+  conversation_id: string; category: string; pic_name: string | null;
+  /** Checklist answers given then; the assistant does not count them as given now. */
+  fields: Record<string, string>; last_message_at: string;
+};
+
+/** The customer's conversation before this one, when the signed-in departments may open it. */
+export type PreviousConversation = { id: string; status: string; started_at: string; last_message_at: string | null; category: string | null };
+
+export type ConversationResolution = { at: string; by_name: string | null };
+
 export type ConversationThread = {
   id: string; status: string; channel: string; started_at: string; last_message_at: string;
   /** What the assistant collected before handing the enquiry over, when it collected anything. */
@@ -120,13 +146,22 @@ export type ConversationThread = {
   /** CONTACT_SENT only: when the quiet window ends and the conversation closes. */
   quiet_until?: string | null;
   takeover?: ConversationTakeover | null;
+  closed_at?: string | null;
+  /** A person marked the matter settled. Cleared when the customer writes in this conversation again. */
+  resolved?: ConversationResolution | null;
+  /** This category has the Resolved button (Category routing). */
+  resolvable?: boolean;
   /** Set when a customer message said what an OTHERS conversation was about (2026-10-30). */
   refined?: ThreadRefinement | null;
   /** Set when the conversation went to the General PIC after its clarifying questions (2026-10-30). */
   escalated?: ThreadEscalation | null;
   /** The customer's newest message: WhatsApp lets a business write freely for 24 hours after it. */
   last_customer_message_at?: string | null;
-  contact: { display_name: string | null; external_id: string | null; external_id_masked: true };
+  contact: { display_name: string | null; external_id: string | null };
+  carried?: CarriedContext | null;
+  previous?: PreviousConversation | null;
+  /** Email: whom a reply typed here goes to, copies included. */
+  reply_to?: { to: string; cc: string[] } | null;
   messages: ThreadMessage[];
   meta: { message_limit: number; total_messages: number; truncated: boolean };
 };
@@ -143,6 +178,8 @@ export type ConversationSummary = {
   takeover?: ConversationTakeover | null;
   /** At least one of its messages carries a manual label. */
   manually_labelled?: boolean;
+  /** Email: the thread's subject, how many mails it has and the names of its files. */
+  mail?: { subject: string | null; count: number; files: string[] };
 };
 
 export type ThreadEvent = {
@@ -164,6 +201,24 @@ export function messageKind(message: Pick<ThreadMessage, 'direction' | 'role'> &
 
 const TYPE_LABELS: Record<string, string> = { image: 'Image', document: 'Document', audio: 'Audio', video: 'Video', location: 'Location', sticker: 'Sticker' };
 
+export const isEmail = (channel: string | null | undefined) => channel === 'email';
+
+const HELD_REASON: Record<string, string> = {
+  email_off: 'the email channel is off', email_read_only: 'the email channel only reads', testing_mode: 'testing mode is on',
+  category_off: 'email is not switched on for this category', reply_off: 'email replies are not switched on for this category',
+  reply_limit: 'this sender already had the most automatic replies allowed',
+  already_answered: 'this thread already had the one answer its category gives',
+  staff_in_thread: 'a colleague is already answering in this thread',
+};
+
+/** Why an email was held back, in one line, or null when nothing was. */
+export function heldLine(held: ThreadCategorization['held']): string | null {
+  if (!held) return null;
+  const reason = HELD_REASON[held.reason] ?? held.reason;
+  const what = held.forward_to ? (held.reply ? 'Not forwarded or answered' : 'Not forwarded') : 'Not answered';
+  return `${what}: ${reason}.${held.forward_to ? ` Would have gone to ${held.forward_to}.` : ''}`;
+}
+
 /**
  * Media is described by type, file name and MIME type. Only an image or sticker with a cleared
  * link is shown inline (see `inlineMedia`); every other file stays a description and a link.
@@ -173,6 +228,7 @@ export function describeContent(content: MessageContent | null | undefined, mess
   const type = content?.type ?? messageType ?? null;
   const isMedia = Boolean(content?.has_media) || (type !== null && type !== 'text');
   if (!isMedia) return { text, attachment: null };
+  if (content?.files?.length) return { text, attachment: `${content.files.length} files · ${content.files.join(', ')}` };
   const label = type && type !== 'text' ? TYPE_LABELS[type] ?? `Attachment (${type})` : 'Attachment';
   return { text, attachment: [label, content?.filename, content?.mime_type].filter(Boolean).join(' · ') };
 }
@@ -287,7 +343,7 @@ export function canResendForward(status: string | null | undefined): boolean {
 
 /**
  * A follow-up filed after the PIC's contact was sent: labelled from the conversation and, by
- * design, neither answered nor forwarded. Not a failure, so it is not shown as one.
+ * design, neither answered nor forwarded. A complaint in the same window is both, so it is not one. Not a failure, so it is not shown as one.
  */
 export function isQuietFollowUp(
   categorization: Pick<ThreadCategorization, 'label_source' | 'forward_status'> & Partial<Pick<ThreadCategorization, 'manual_label'>> | null | undefined,
@@ -297,12 +353,21 @@ export function isQuietFollowUp(
   return Boolean(fromConversation) && categorization?.forward_status === 'SKIPPED';
 }
 
+/** Why a conversation was raised in Overview "Needs attention" (ConversationAlertReason in the API). */
+export function alertReasonLabel(reason: string): string {
+  if (reason === 'quiet_complaint') return 'Complaint or warning after the PIC contact';
+  if (reason === 'quiet_unread') return 'Message the AI could not read';
+  if (reason === 'confidential_unrouted') return 'Confidential message with no PIC to receive it';
+  if (reason === 'takeover_unanswered') return 'Take over ended with messages nobody answered';
+  return reason.replace(/_/g, ' ');
+}
+
 /** Why a forward needs attention, in words an admin can act on. Null when it does not. */
 export function forwardAttention(status: string | null | undefined, quiet = false, takenOver = false): string | null {
   if (status === 'SKIPPED' && takenOver) return 'Not forwarded on purpose: an admin had taken this conversation over. Resend only if the PIC needs to see this.';
-  if (status === 'UNROUTED') return 'Not delivered: no active PIC with an email on this desk, its category or General PIC. Assign a PIC with an email in Settings, then resend.';
+  if (status === 'UNROUTED') return 'Not delivered: no active PIC with an email on any desk this message may go to. Assign a PIC with an email in Settings, then resend.';
   if (status === 'FAILED') return 'Not delivered: the email to every PIC failed. Check the SMTP settings or the PIC\'s address, then resend.';
-  if (status === 'WITHHELD') return 'Not forwarded on purpose: this kind of message is switched off under OTHERS forwarding in Category Routing. Resend if the PIC does need to see it.';
+  if (status === 'WITHHELD') return 'Not forwarded on purpose: forwarding is switched off for this kind of message in Category routing. Resend if the PIC does need to see it.';
   if (status === 'SKIPPED' && quiet) return 'Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.';
   if (status === 'SKIPPED') return 'Not forwarded. If this message should have reached a PIC, resend it.';
   return null;
@@ -313,7 +378,7 @@ export function sessionPresentation(status: string): { label: string; tone: Tone
   // Collecting, so nothing has been forwarded yet. That is the expected state, not a stuck one.
   if (status === 'INTAKE') return { label: 'Collecting details', tone: 'commit' };
   if (status === 'HANDED_OVER') return { label: 'With the PIC', tone: 'emerald' };
-  // The customer has the PIC's contact; follow-ups are filed in silence until it closes itself.
+  // The customer has the PIC's contact; ordinary follow-ups are filed in silence until it closes itself.
   if (status === 'CONTACT_SENT') return { label: 'Contact sent', tone: 'commit' };
   // An admin holds it: the assistant neither answers nor forwards until it is closed.
   if (status === 'TAKEN_OVER') return { label: 'Taken over', tone: 'advance' };
@@ -348,6 +413,7 @@ const HANDOVER_REASON_LABEL: Record<string, string> = {
   subject_changed: 'the buyer moved on to something else',
   buyer_request: 'the buyer asked for something only Sales can send',
   unanswered: 'the buyer was not answering the questions',
+  forwarded_now: 'this kind of email goes to the PIC at once',
 };
 
 /** What a buyer asked Integra for, when that ended the intake. */
@@ -359,6 +425,11 @@ const BUYER_REQUEST_LABEL: Record<string, string> = {
 export function buyerRequestLabel(request: string | null | undefined): string | null {
   if (!request) return null;
   return BUYER_REQUEST_LABEL[request] ?? request.replace(/_/g, ' ');
+}
+
+/** The heading over what an intake collected. */
+export function intakeTitle(intake: { category?: string }): string {
+  return !intake.category || intake.category === 'SALES' ? 'Sales intake' : `${intake.category} questions`;
 }
 
 export function handoverReasonLabel(reason: string | null | undefined): string | null {

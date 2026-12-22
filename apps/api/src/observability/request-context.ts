@@ -18,6 +18,8 @@ export interface RequestContext {
   source: CallSource;
   conversation_id: string | null;
   inbound_message_id: string | null;
+  /** The channel the message came in on, when it is not WhatsApp: the prompts name it. */
+  channel?: string;
 }
 
 export const CORRELATION_HEADER = 'x-correlation-id';
@@ -40,7 +42,7 @@ export function requestContext(): RequestContext | undefined {
  * Narrows the context once a service learns which conversation it is in — the webhook only knows
  * after the message is stored. A no-op outside a request.
  */
-export function updateRequestContext(patch: Partial<Pick<RequestContext, 'conversation_id' | 'inbound_message_id'>>): void {
+export function updateRequestContext(patch: Partial<Pick<RequestContext, 'conversation_id' | 'inbound_message_id' | 'channel'>>): void {
   const context = storage.getStore();
   if (context) Object.assign(context, patch);
 }

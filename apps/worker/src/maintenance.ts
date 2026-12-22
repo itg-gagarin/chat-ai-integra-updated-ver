@@ -5,11 +5,19 @@
  *   intake-sweep         hand over SALES intakes the buyer stopped answering (INTAKE_SWEEP_INTERVAL_MS)
  *   alert-check          the alarm rules of docs/OBSERVABILITY-PLAN.md §3.3 (ALERT_CHECK_INTERVAL_MS)
  *   llm-calls-retention  delete llm_calls older than LLM_CALLS_RETENTION_DAYS, once a day
+ *   monthly-review       the month's OTHERS recap and classifier evaluation; asked four times a day, the
+ *                        API makes it once per finished month
+ *   bulk-export-expiry   removes bulk export files past their day, once an hour
+ *   email-fetch          reads the customer mailbox (EMAIL_FETCH_INTERVAL_MS); does nothing while the
+ *                        email channel is off
  */
 export const MAINTENANCE_PATHS = {
   'intake-sweep': '/channels/internal/intake/sweep',
   'alert-check': '/observability/internal/alerts/check',
   'llm-calls-retention': '/observability/internal/llm-calls/purge',
+  'monthly-review': '/monthly-reviews/internal/check',
+  'bulk-export-expiry': '/bulk-exports/internal/expire',
+  'email-fetch': '/settings/email-channel/internal/sync',
 } as const;
 export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
 
@@ -28,5 +36,8 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'intake-sweep': interval(env.INTAKE_SWEEP_INTERVAL_MS, 5 * 60_000),
     'alert-check': interval(env.ALERT_CHECK_INTERVAL_MS, 5 * 60_000),
     'llm-calls-retention': 24 * 60 * 60_000,
+    'monthly-review': 6 * 60 * 60_000,
+    'bulk-export-expiry': 60 * 60_000,
+    'email-fetch': interval(env.EMAIL_FETCH_INTERVAL_MS, 60_000),
   };
 }

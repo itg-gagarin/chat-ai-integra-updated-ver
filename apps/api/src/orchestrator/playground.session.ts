@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MESSAGE_CATEGORIES } from '@integra/shared';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { HISTORY_TURNS, MAX_HISTORY_TURN_CHARS } from '../channels/inbound-burst.service';
 import { SESSION_STATUS, handoverStatus, planSessionAdvance, type SessionSnapshot } from '../intake/conversation-session.service';
 import { BUYER_REQUESTS } from '../intake/sales-intake.service';
@@ -17,6 +17,7 @@ import type { ConversationPlan, ProcessResult } from './orchestrator.service';
  * response echoed back: an asked_turns of 500 or a made-up routing key must not reach the pipeline.
  */
 export const IntakeStateSchema = z.object({
+  category: CategorySchema.optional(),
   scope: z.enum(['short', 'full']),
   fields: z.record(z.string().max(2000)),
   asked_turns: z.number().int().min(0).max(20),
@@ -32,7 +33,7 @@ export const IntakeStateSchema = z.object({
 });
 
 const MatterSchema = z.object({
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   routing_key: z.string().min(1).max(120),
   // Discarded, whatever arrives. The desk is what a relay follows, and an id from a simulation has
   // no business being looked up against the PIC registry. Rewriting it beats rejecting it: a
@@ -42,7 +43,6 @@ const MatterSchema = z.object({
   handed_over_at: z.string().datetime({ offset: true }),
   // Kept, or the next turn could never be answered as a follow-up to a contact-closed conversation.
   contact_closed: z.boolean().optional(),
-  // The language quiet-window messages are filed in, since they are not classified.
   language: z.enum(['id', 'en', 'zh']).optional(),
 });
 

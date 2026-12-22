@@ -4,7 +4,6 @@ import {
   CONVERSATION_LIST_LIMIT, CONVERSATION_PAGE_SIZE, ConversationHistoryService, THREAD_MESSAGE_LIMIT, safeContent, sanitizeDeliveryError,
   type ConversationRow, type DeliveryRow, type MessageRow,
 } from './conversation-history.service';
-import { maskWaNumber } from './wa-number-mask';
 
 const CONVERSATION_ID = '11111111-1111-4111-8111-111111111111';
 const INBOUND_1 = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -50,8 +49,9 @@ const inbound2 = message({
   content: { type: 'document', mime_type: 'application/pdf', media_url: 'https://gateway.example/media/secret-cv.pdf?token=abc' },
 });
 
-function service(rows: { conversation?: ConversationRow[]; messages?: MessageRow[]; deliveries?: DeliveryRow[]; list?: unknown[]; total?: number }) {
+function service(rows: { conversation?: ConversationRow[]; messages?: MessageRow[]; deliveries?: DeliveryRow[]; list?: unknown[]; total?: number; previous?: unknown[] }) {
   const query = vi.fn(async (sql: string, _values?: unknown[]) => {
+    if (sql.includes('FROM conversations self')) return { rows: rows.previous ?? [] };
     if (sql.includes('AS total FROM matching')) return { rows: [{ total: rows.total ?? 0 }] };
     if (sql.includes('WITH summarized AS')) return { rows: rows.list ?? [] };
     if (sql.includes('FROM delivery_attempts')) return { rows: rows.deliveries ?? [] };
@@ -80,17 +80,25 @@ describe('ConversationHistoryService.detail', () => {
     expect(query.mock.calls[1]![1]).toEqual([CONVERSATION_ID, THREAD_MESSAGE_LIMIT]);
   });
 
-  it('masks the customer number and never returns it, the media URL, or the raw external message id', async () => {
+  it('shows the full name and number, and never the media URL or the raw external message id (2026-12-22)', async () => {
     const { history } = service({ conversation: [conversation({ display_name: '+62 812-3456-789' })], messages: [inbound1, reply1, inbound2] });
 
     const thread = await history.detail(CONVERSATION_ID);
     const body = JSON.stringify(thread);
 
-    expect(thread.contact.external_id).toBe(maskWaNumber(RAW_NUMBER));
-    expect(thread.contact.external_id_masked).toBe(true);
-    expect(thread.contact.display_name).not.toContain('3456');
-    for (const secret of [RAW_NUMBER, '3456', 'media_url', 'secret-cv', 'token=abc', 'wamid']) expect(body).not.toContain(secret);
+    expect(thread.contact).toEqual({ display_name: '+62 812-3456-789', external_id: RAW_NUMBER });
+    for (const secret of ['media_url', 'secret-cv', 'token=abc', 'wamid']) expect(body).not.toContain(secret);
     expect(thread.messages[2]!.content).toEqual({ type: 'document', text: null, mime_type: 'application/pdf', has_media: true, filename: null, file_link: null });
+  });
+
+  it('names the previous conversation, and shows carried context only to a department that may see it (2026-12-22)', async () => {
+    const previous = { id: '22222222-2222-4222-8222-222222222222', status: 'CLOSED', started_at: '2026-08-20T08:00:00Z', last_message_at: '2026-08-20T09:00:00Z', category: 'HR' };
+    const carried = { conversation_id: previous.id, category: 'HR', routing_key: 'HR', pic_id: null, pic_name: 'HR PIC', fields: {}, last_message_at: previous.last_message_at };
+    const { history, query } = service({ conversation: [conversation({ conversation_state: { carried } })], messages: [inbound1], previous: [previous] });
+    expect(await history.detail(CONVERSATION_ID)).toMatchObject({ previous, carried });
+    const sales = await history.detail(CONVERSATION_ID, { all: false, categories: ['SALES'] } as never);
+    expect(sales.carried).toBeNull();
+    expect(query.mock.calls.filter(([sql]) => String(sql).includes('FROM conversations self')).at(-1)![1]).toEqual([CONVERSATION_ID, ['SALES']]);
   });
 
   it('names the message that clarified an OTHERS conversation, and nothing else of the record (2026-10-30)', async () => {
@@ -156,7 +164,7 @@ describe('ConversationHistoryService.detail', () => {
     expect(second!.deliveries[0]!.error).not.toContain('token=secret');
     expect(JSON.stringify(first)).not.toContain('gateway_message_id');
 
-    const [messageIds, replyKeys, forwardPatterns] = query.mock.calls[2]![1] as string[][];
+    const [messageIds, replyKeys, forwardPatterns] = query.mock.calls.find(([sql]) => String(sql).includes('FROM delivery_attempts'))![1] as string[][];
     expect(messageIds).toEqual([INBOUND_1, REPLY_1, INBOUND_2]);
     expect(replyKeys).toEqual([`reply-${INBOUND_1}`, `reply-${INBOUND_2}`]);
     expect(forwardPatterns).toEqual([`forward-${INBOUND_1}-%`, `forward-${INBOUND_2}-%`]);
@@ -198,7 +206,7 @@ describe('ConversationHistoryService.detail', () => {
 
     expect(thread.messages).toEqual([]);
     expect(thread.meta).toMatchObject({ total_messages: 0, truncated: false });
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls.some(([sql]) => String(sql).includes('FROM delivery_attempts'))).toBe(false);
   });
 
   it('reports truncation when the session holds more messages than the thread limit', async () => {
@@ -252,7 +260,7 @@ describe('ConversationHistoryService.list', () => {
     unclassified_newer_inbound: 1,
   };
 
-  it('masks contacts, summarises the last message without its media URL, and reports newer unclassified messages', async () => {
+  it('shows contacts in full, summarises the last message without its media URL, and reports newer unclassified messages', async () => {
     const { history, query } = service({ list: [{ ...row, total_count: '1' }] });
 
     const result = await history.list({ scope: ALL });
@@ -261,12 +269,11 @@ describe('ConversationHistoryService.list', () => {
     expect(query.mock.calls[0]![1]).toEqual([null, null, null, false, null, CONVERSATION_PAGE_SIZE, 0]);
     expect(result.meta).toEqual({ page: 1, page_size: CONVERSATION_PAGE_SIZE, total: 1, total_pages: 1, count: 1 });
     expect(result.data[0]).toMatchObject({
-      external_id: maskWaNumber(RAW_NUMBER), external_id_masked: true, status: 'AI_ACTIVE',
+      external_id: RAW_NUMBER, display_name: RAW_NUMBER, status: 'AI_ACTIVE',
       last_message: { direction: 'INBOUND', role: 'USER', type: 'image', text: 'foto produk', has_media: true },
       categorized_message_id: INBOUND_1, category: 'SALES', pic_name: 'Sales Desk', unclassified_newer_inbound: 1,
     });
     const body = JSON.stringify(result);
-    expect(body).not.toContain(RAW_NUMBER);
     expect(body).not.toContain('media_url');
     expect(body).not.toContain('total_count');
   });
@@ -308,6 +315,15 @@ describe('ConversationHistoryService.list', () => {
     expect(sql).toContain('AND (NOT $4::boolean OR s.needs_manual_review)');
   });
 
+  it('lists one channel only when asked, and never puts an unknown one in the SQL', async () => {
+    const { history, query } = service({ list: [], total: 0 });
+    await history.list({ scope: ALL, channel: 'email', page: 2 });
+    // The list and, past the end, its total.
+    expect(query.mock.calls.map(([sql]) => String(sql).includes("AND c.channel = 'email'"))).toEqual([true, true]);
+    await history.list({ scope: ALL, channel: "x' OR 1=1" });
+    expect(String(query.mock.calls[2]![0])).not.toMatch(/c\.channel =|1=1/);
+  });
+
   it('passes the status filter through and orders the summary by the categorized message, not classified_at', async () => {
     const { history, query } = service({ list: [] });
 
@@ -326,7 +342,7 @@ describe('ConversationHistoryService.list', () => {
     const sql = String(query.mock.calls[0]![0]);
     // The same category rule as Overview and Reporting.
     expect(sql).toContain("c.conversation_state->'matter'->>'category'");
-    expect(sql).toContain("WHEN c.status = 'INTAKE' THEN 'SALES'");
+    expect(sql).toContain("WHEN c.status = 'INTAKE' THEN COALESCE(c.conversation_state->'intake'->>'category', 'SALES')");
     // Reply and forward over the whole conversation, a failure outranking an older success.
     expect(sql).toContain("bool_or(x.forward_status = 'SENT') AS forward_sent");
     expect(sql.indexOf("WHEN p.forward_failed THEN 'FAILED'")).toBeLessThan(sql.indexOf("WHEN p.forward_sent THEN 'SENT'"));

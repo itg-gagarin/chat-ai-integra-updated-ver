@@ -9,7 +9,9 @@ import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { ChannelMessageService, type AgentActor } from './channel-message.service';
 import { ConversationExportService } from './conversation-export.service';
+import { EmailReplyService } from './email-reply.service';
 import { ConversationHistoryService } from './conversation-history.service';
+import { ConversationResolutionService } from './conversation-resolution.service';
 import { InboundBurstService } from './inbound-burst.service';
 import { WebhookSignatureGuard } from './webhook-signature.guard';
 
@@ -40,6 +42,8 @@ export class ChannelsController {
     private readonly history: ConversationHistoryService,
     private readonly bursts: InboundBurstService,
     @Optional() private readonly exports?: ConversationExportService,
+    @Optional() private readonly resolutions?: ConversationResolutionService,
+    @Optional() private readonly emailReplies?: EmailReplyService,
   ) {}
 
   /** The old intake path, kept for the gateway's service token. A person tests through Playground. */
@@ -98,8 +102,7 @@ export class ChannelsController {
    * state. Searching and the review filter run here, over every conversation, not over the page
    * the browser happens to hold.
    *
-   * Customer numbers are masked here rather than in the browser: an unmasked number should not
-   * leave the API for a list view at all. Searching by number still works, server-side.
+   * Every role sees the customer's full name and number (decided 2026-12-22); logs stay masked.
    *
    * Only the caller's departments (2026-11-19), searching by number included.
    */
@@ -112,17 +115,18 @@ export class ChannelsController {
     @Query('page_size') pageSize?: string,
     @Query('search') search?: string,
     @Query('review_only') reviewOnly?: string,
+    @Query('channel') channel?: string,
   ) {
     return this.history.list({
       status, page: Number(page), page_size: Number(pageSize), search,
-      review_only: reviewOnly === 'true' || reviewOnly === '1',
+      review_only: reviewOnly === 'true' || reviewOnly === '1', channel,
       scope: scopeOf(request.user),
     });
   }
 
   /**
-   * One conversation as an Excel file, for any admin. Unlike the views above it carries the full
-   * customer number and the whole chat, so each export is recorded against the admin who made it.
+   * One conversation as an Excel file, for any admin. It leaves the dashboard
+   * with the customer number and the whole chat, so each export is recorded against the admin who made it.
    */
   @Get('conversations/:id/export')
   @UseGuards(AdminGuard)
@@ -139,12 +143,14 @@ export class ChannelsController {
     });
   }
 
-  /** One session's full thread, oldest message first. Masked the same way as the list. */
+  /** One session's full thread, oldest message first, with the customer's earlier conversation named. */
   @Get('conversations/:id')
   @UseGuards(AdminGuard)
   async conversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
-    return { data: await this.history.detail(id) };
+    const detail = await this.history.detail(id, scopeOf(request.user));
+    // Whom a reply typed here would go to, copies included. WhatsApp answers its one number.
+    return { data: detail.channel === 'email' ? { ...detail, reply_to: await this.emailReplies?.envelope(id) ?? null } : detail };
   }
 
   /**
@@ -158,6 +164,25 @@ export class ChannelsController {
   async closeConversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
     return { data: await this.messages.closeConversation(id) };
+  }
+
+  /** A person says the matter is settled (Phase 2, item 14). Only where the category has the button. */
+  @Post('conversations/:id/resolve')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async resolve(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.resolutions!.resolve(id, actorOf(request)) };
+  }
+
+  @Post('conversations/:id/unresolve')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async unresolve(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.resolutions!.reopen(id, actorOf(request)) };
   }
 
   /** The bot stops replying and forwarding for this conversation until it is closed. */

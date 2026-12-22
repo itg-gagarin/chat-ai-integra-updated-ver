@@ -30,21 +30,14 @@ export type Destination = {
   category: string;
   product_code: string | null;
   label: string;
-  /** `misconduct`: the confidential HR team misconduct reports go to (HR_MISCONDUCT). */
-  kind: 'general' | 'product' | 'misconduct' | 'archived' | 'unknown';
+  /** `misconduct`: the confidential HR team misconduct reports go to until Internal audit is live (HR_MISCONDUCT). `project`: Sales enquiries for a building project that came by email. */
+  kind: 'general' | 'product' | 'project' | 'misconduct' | 'archived' | 'unknown';
   /** False for archived or unrecognised desks — visible as history, never offered for new work. */
   assignable: boolean;
   usable_pic_count: number;
 };
 
 export type PicResponse = { data: Pic[]; destinations: Destination[] };
-
-export const CATEGORIES = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'] as const;
-
-export const CATEGORY_LABEL: Record<string, string> = {
-  SALES: 'Sales', HR: 'Human resources', SUPPLIER: 'Supplier offers',
-  JOB: 'Jobs and internships', EXIM: 'Export and import', OTHERS: 'Others',
-};
 
 /** Mirrors isUsableWaNumber on the API so the warning shows before saving, not after. */
 export function looksUsable(waNumber: string) {

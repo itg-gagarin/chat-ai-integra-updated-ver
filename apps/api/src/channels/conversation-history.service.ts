@@ -1,13 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { SESSION_STATUS, followUpRedirectHours } from '../intake/conversation-session.service';
+import { SESSION_STATUS, followUpRedirectHours, quietWindowFrom } from '../intake/conversation-session.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { ACTIVE_CORRECTION, MANUAL_LABEL_COLUMNS, toManualLabel, type ManualLabel, type ManualLabelRow } from '../labels/manual-label';
 import { openableMediaUrl } from '../pic/media-download';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import type { DataScope } from '../auth/departments';
-import { assertConversationVisible, scopeParameter } from './conversation-scope';
-import { maskDisplayName, maskWaNumber } from './wa-number-mask';
+import type { CarriedContext } from './carried-context';
+import { assertConversationVisible, categoryInScopeSql, scopeParameter } from './conversation-scope';
+import { displayNumber } from './wa-number-mask';
 
 /**
  * Read-only views of stored conversations for the dashboard: the session list and one session's
@@ -18,6 +19,10 @@ import { maskDisplayName, maskWaNumber } from './wa-number-mask';
 /** The largest page the list serves, and the size it uses when none is asked for. */
 export const CONVERSATION_LIST_LIMIT = 100;
 export const CONVERSATION_PAGE_SIZE = 25;
+
+/** The channels the dashboard lists apart from each other. */
+export const LIST_CHANNELS = ['whatsapp', 'email'] as const;
+export type ListChannel = (typeof LIST_CHANNELS)[number];
 
 export interface ConversationListQuery {
   status?: string;
@@ -30,6 +35,8 @@ export interface ConversationListQuery {
   review_only?: boolean;
   /** Only conversations with at least one message a super admin labelled by hand. */
   manual_only?: boolean;
+  /** One channel only; anything that is not a channel means all of them. */
+  channel?: string;
   /**
    * The caller's departments (Tahap 2 of docs/DEPARTMENT-SCOPING-PLAN.md). Required, so no list
    * can be read without deciding what the caller may see; `{ all: true }` for everything.
@@ -57,12 +64,19 @@ export interface ConversationRow {
   /** The conversation's own state: how far the SALES intake got, and what the matter is. */
   conversation_state?: {
     intake?: ThreadIntake | null; matter?: ThreadMatter | null; takeover?: ThreadTakeover | null; refined?: unknown; escalated?: unknown;
+    carried?: CarriedContext | null;
   } | null;
   conversation_summary?: string | null;
+  closed_at?: Timestamp | null; resolved_at?: Timestamp | null; resolved_by_name?: string | null;
+  resolvable?: boolean;
+  /** The category the carried context came from is confidential now. */
+  carried_confidential?: boolean;
 }
 
 /** The collected checklist, as the dashboard shows it. Mirrors IntakeState in the intake module. */
 export interface ThreadIntake {
+  /** Whose checklist it is; absent means SALES. */
+  category?: string;
   scope: 'full' | 'short';
   fields: Record<string, string>;
   asked_turns: number;
@@ -155,7 +169,8 @@ export function authorOf(raw: unknown): MessageAuthor | null {
 function quietUntil(conversation: ConversationRow): string | null {
   const handedOverAt = conversation.conversation_state?.matter?.handed_over_at;
   if (conversation.status !== SESSION_STATUS.contactSent || !handedOverAt) return null;
-  const at = new Date(handedOverAt).getTime() + followUpRedirectHours() * 3_600_000;
+  const from = quietWindowFrom({ handed_over_at: handedOverAt, last_message_at: conversation.last_message_at });
+  const at = (from ?? NaN) + followUpRedirectHours() * 3_600_000;
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
 }
 
@@ -168,6 +183,7 @@ export interface MessageRow extends Partial<ManualLabelRow> {
   others_reason: string | null; flags: string[] | null; is_complaint: boolean | null;
   label_source?: string | null;
   labelled_examples?: unknown;
+  held_plan?: unknown;
   routing_key: string | null; product_category: string | null;
   auto_reply_status: string | null; forward_status: string | null;
   classified_at: Timestamp | null; auto_replied_at: Timestamp | null; forwarded_at: Timestamp | null;
@@ -194,6 +210,7 @@ interface ListRow {
   unclassified_newer_inbound: string | number | null;
   manually_labelled?: boolean | null;
   takeover?: unknown;
+  mail_subject?: string | null; mail_count?: number | null; mail_files?: unknown;
   total_count?: string | number | null;
 }
 
@@ -205,6 +222,12 @@ interface ListRow {
 export interface SafeContent {
   type: string | null; text: string | null; mime_type: string | null; has_media: boolean;
   filename: string | null; file_link: string | null;
+  /** Email only: the history and signature under what was written now. */
+  quoted?: string;
+  /** Email only: the names of its files when there are several. */
+  files?: string[];
+  /** Email only. */
+  mail?: MailEnvelope;
 }
 
 export interface ThreadDelivery {
@@ -257,6 +280,8 @@ export interface ThreadMessage {
     pic_name: string | null; pic_category: string | null;
     auto_reply_status: string | null; forward_status: string | null;
     classified_at: Timestamp | null; auto_replied_at: Timestamp | null; forwarded_at: Timestamp | null;
+    /** Email: what Settings kept from being sent, and why. */
+    held: { reason: string; reply: string | null; forward_to: string | null } | null;
   } | null;
   /**
    * Delivery attempts caused by this message. An outbound auto-reply carries its AUTO_REPLY send;
@@ -271,7 +296,7 @@ const MESSAGES_SQL = `
            m.classification, m.external_message_id, m.processed_in_message_id,
            mc.id AS categorization_id, mc.category, mc.confidence, mc.language, mc.has_cv, mc.needs_manual_review,
            mc.summary, mc.others_reason, mc.flags, mc.is_complaint, mc.label_source, mc.labelled_examples,
-           mc.routing_key, mc.product_category, mc.auto_reply_status, mc.forward_status,
+           mc.routing_key, mc.product_category, mc.auto_reply_status, mc.forward_status, mc.held_plan,
            mc.classified_at, mc.auto_replied_at, mc.forwarded_at,
            pic.name AS pic_name, pic.category AS pic_category,
            ${MANUAL_LABEL_COLUMNS},
@@ -313,8 +338,7 @@ const DELIVERIES_SQL = `
  * page only.
  *
  * Search looks at the contact's name and full number, the conversation's category and PIC, and
- * its status ("contact sent" finds CONTACT_SENT). The number is matched server-side and never
- * returned unmasked.
+ * its status ("contact sent" finds CONTACT_SENT).
  *
  * Category, PIC, reply, forward and review describe the CONVERSATION (2026-10-21), the way
  * Overview and Reporting count it, not its newest message: a Sales enquiry closed by a quiet
@@ -341,7 +365,9 @@ const DELIVERIES_SQL = `
  * newer inbound message whose worker job is pending or failed has no categorization yet; it is
  * counted in unclassified_newer_inbound rather than hidden.
  */
-function listCtes(options: { manualOnly: boolean }) {
+interface ListOptions { manualOnly: boolean; channel: ListChannel | null }
+
+function listCtes(options: ListOptions) {
   return `
   WITH summarized AS (
     SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at,
@@ -385,27 +411,30 @@ function listCtes(options: { manualOnly: boolean }) {
       WHERE x.conversation_id = c.id AND x.forward_status = 'SENT'
       ORDER BY x.forwarded_at DESC NULLS LAST LIMIT 1
     ) delivered ON true
-    WHERE ($1::text IS NULL OR c.status = $1)
+    WHERE ($1::text IS NULL OR c.status = $1)${options.channel ? `
+      AND c.channel = '${options.channel}'` : ''}
   ),
   matching AS (
     SELECT * FROM summarized s
     WHERE ($2::text IS NULL
         OR s.display_name ILIKE $2 OR s.category ILIKE $2 OR s.pic_name ILIKE $2
         OR replace(lower(s.status), '_', ' ') ILIKE $2
-        OR ($3::text IS NOT NULL AND s.external_id LIKE $3))
+        OR ($3::text IS NOT NULL AND s.external_id LIKE $3)
+        OR (s.channel = 'email' AND (s.external_id ILIKE $2 OR EXISTS (
+          SELECT 1 FROM conversation_messages sm WHERE sm.conversation_id = s.id AND sm.content->'mail'->>'subject' ILIKE $2))))
       AND (NOT $4::boolean OR s.needs_manual_review)
       -- The caller's departments; null is no limit. A conversation with no category yet, or an
       -- OTHERS one, is in no department, so only a caller without a limit sees it.
-      AND ($5::text[] IS NULL OR s.category = ANY($5::text[]))${options.manualOnly ? `
+      AND ($5::text[] IS NULL OR ${categoryInScopeSql('s.category', '$5')})${options.manualOnly ? `
       AND s.manually_labelled` : ''}
   )`;
 }
 
 /** How many conversations match, for a page past the end, where the page query returns no row. */
-const countSql = (options: { manualOnly: boolean }) => `${listCtes(options)}
+const countSql = (options: ListOptions) => `${listCtes(options)}
   SELECT count(*)::int AS total FROM matching`;
 
-const listSql = (options: { manualOnly: boolean }) => `${listCtes(options)},
+const listSql = (options: ListOptions) => `${listCtes(options)},
   page AS (
     SELECT matching.*, count(*) OVER () AS total_count
     FROM matching
@@ -435,6 +464,7 @@ const listSql = (options: { manualOnly: boolean }) => `${listCtes(options)},
          pending.unclassified_newer_inbound,
          p.takeover,
          p.manually_labelled,
+         mail.subject AS mail_subject, mail.count AS mail_count, mail.files AS mail_files,
          p.total_count
   FROM page p
   LEFT JOIN LATERAL (
@@ -460,12 +490,13 @@ const listSql = (options: { manualOnly: boolean }) => `${listCtes(options)},
       AND u.processed_in_message_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM message_categorizations ux WHERE ux.inbound_message_id = u.id)
   ) pending ON true
+  LEFT JOIN LATERAL (
+    SELECT count(*)::int AS count,
+           (array_agg(m.content->'mail'->>'subject' ORDER BY m.created_at, m.id) FILTER (WHERE m.content->'mail'->>'subject' <> ''))[1] AS subject,
+           jsonb_agg(m.content->'attachments' ORDER BY m.created_at, m.id) FILTER (WHERE jsonb_typeof(m.content->'attachments') = 'array') AS files
+    FROM conversation_messages m WHERE p.channel = 'email' AND m.conversation_id = p.id
+  ) mail ON true
   ORDER BY p.last_message_at DESC, p.id DESC`;
-
-const LIST_SQL = listSql({ manualOnly: false });
-const COUNT_SQL = countSql({ manualOnly: false });
-const MANUAL_LIST_SQL = listSql({ manualOnly: true });
-const MANUAL_COUNT_SQL = countSql({ manualOnly: true });
 
 /** What the dashboard's sidebar says about the WhatsApp line. */
 export interface ChannelStatus {
@@ -515,13 +546,14 @@ export class ConversationHistoryService {
       scopeParameter(query.scope),
       pageSize, (page - 1) * pageSize,
     ];
-    // The manual filter is a fixed clause rather than a parameter, so the parameters are the same either way.
-    const manualOnly = Boolean(query.manual_only);
-    const result = await this.database.query<ListRow>(manualOnly ? MANUAL_LIST_SQL : LIST_SQL, values);
+    // Both are fixed clauses rather than parameters, so the parameters are the same either way. The
+    // channel comes out of the constant list, never from the request itself.
+    const options: ListOptions = { manualOnly: Boolean(query.manual_only), channel: LIST_CHANNELS.find((channel) => channel === query.channel) ?? null };
+    const result = await this.database.query<ListRow>(listSql(options), values);
     // A page past the end returns no row to carry the total, so it is counted on its own.
     const total = result.rows.length
       ? Number(result.rows[0]!.total_count ?? 0)
-      : page > 1 ? Number((await this.database.query<{ total: number }>(manualOnly ? MANUAL_COUNT_SQL : COUNT_SQL, values.slice(0, 5))).rows[0]?.total ?? 0) : 0;
+      : page > 1 ? Number((await this.database.query<{ total: number }>(countSql(options), values.slice(0, 5))).rows[0]?.total ?? 0) : 0;
     return {
       data: result.rows.map(toListItem),
       meta: { page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize)), count: result.rows.length },
@@ -533,19 +565,24 @@ export class ConversationHistoryService {
     return assertConversationVisible(this.database, id, scope);
   }
 
-  async detail(id: string) {
+  async detail(id: string, scope: DataScope = { all: true }) {
     const conversation = (await this.database.query<ConversationRow>(
       `SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at, c.conversation_state, c.conversation_summary,
-              ct.display_name, ct.external_id
+              ct.display_name, ct.external_id, c.closed_at, c.resolved_at, c.resolved_by_name,
+              EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.resolvable) AS resolvable,
+              EXISTS (SELECT 1 FROM message_categories mc
+                WHERE mc.code = c.conversation_state->'carried'->>'category' AND mc.confidential) AS carried_confidential
        FROM conversations c
        LEFT JOIN contacts ct ON ct.id = c.contact_id
+       ${conversationCategoryJoins('c')}
        WHERE c.id = $1`,
       [id],
     )).rows[0];
     if (!conversation) throw new NotFoundException(`Conversation ${id} not found`);
 
     const messages = (await this.database.query<MessageRow>(MESSAGES_SQL, [id, THREAD_MESSAGE_LIMIT])).rows;
-    if (!messages.length) return buildThread(conversation, [], []);
+    const previous = await this.previous(id, scope);
+    if (!messages.length) return { ...buildThread(conversation, [], [], scope), previous };
 
     const inboundIds = messages.filter((message) => message.direction === 'INBOUND').map((message) => message.id);
     const deliveries = (await this.database.query<DeliveryRow>(DELIVERIES_SQL, [
@@ -553,11 +590,39 @@ export class ConversationHistoryService {
       inboundIds.map((inboundId) => `reply-${inboundId}`),
       inboundIds.map((inboundId) => `forward-${inboundId}-%`),
     ])).rows;
-    return buildThread(conversation, messages, deliveries);
+    return { ...buildThread(conversation, messages, deliveries, scope), previous };
+  }
+
+  /**
+   * The customer's conversation before this one, for the joined thread (item 16). The scope is
+   * applied to it on its own: a Sales viewer reading a customer's Sales conversation is not shown
+   * that the same person also wrote to HR.
+   */
+  private async previous(id: string, scope: DataScope): Promise<PreviousConversation | null> {
+    return (await this.database.query<PreviousConversation>(
+      `SELECT c.id, c.status, c.started_at, c.last_message_at, labelled.category
+       FROM conversations self
+       JOIN conversations c ON c.contact_id = self.contact_id AND c.chatbot_id = self.chatbot_id
+         AND (c.started_at, c.id) < (self.started_at, self.id)
+       ${conversationCategoryJoins('c')}
+       WHERE self.id = $1 AND ($2::text[] IS NULL OR ${categoryInScopeSql('labelled.category', '$2')})
+         AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = c.id)
+       ORDER BY c.started_at DESC, c.id DESC LIMIT 1`,
+      [id, scopeParameter(scope)],
+    )).rows[0] ?? null;
   }
 }
 
-export function buildThread(conversation: ConversationRow, messageRows: MessageRow[], deliveryRows: DeliveryRow[]) {
+export interface PreviousConversation { id: string; status: string; started_at: Timestamp; last_message_at: Timestamp; category: string | null }
+
+/** The carried context, only for a caller whose departments include the category it came from. */
+function carriedFor(carried: CarriedContext | null | undefined, scope: DataScope, confidential: boolean): CarriedContext | null {
+  if (!carried) return null;
+  const visible = scope.all ? !(scope.hide_confidential && confidential) : scope.categories.includes(carried.category);
+  return visible ? carried : null;
+}
+
+export function buildThread(conversation: ConversationRow, messageRows: MessageRow[], deliveryRows: DeliveryRow[], scope: DataScope = { all: true }) {
   const messages = [...messageRows].sort((a, b) => time(a.created_at) - time(b.created_at)).map(toThreadMessage);
   const byId = new Map(messages.map((message) => [message.id, message]));
   const replyByInbound = new Map(messages.filter((message) => message.reply_to_message_id).map((message) => [message.reply_to_message_id!, message]));
@@ -580,10 +645,17 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
      */
     intake: conversation.conversation_state?.intake ?? null,
     matter: conversation.conversation_state?.matter ?? null,
+    /** What the customer's last conversation was about, copied in when this one started. */
+    carried: carriedFor(conversation.conversation_state?.carried, scope, Boolean(conversation.carried_confidential)),
     /** For a CONTACT_SENT conversation: when its quiet window ends and the sweeper closes it. */
     quiet_until: quietUntil(conversation),
     /** Who took it over from the dashboard, and when. Stays after it closes. */
     takeover: toTakeover(conversation.conversation_state?.takeover),
+    closed_at: conversation.closed_at ?? null,
+    /** A person marked the matter settled. Separate from closed, and cleared when the customer writes here again. */
+    resolved: conversation.resolved_at ? { at: conversation.resolved_at, by_name: conversation.resolved_by_name ?? null } : null,
+    /** Whether this conversation's category has the Resolved button (Category routing). */
+    resolvable: Boolean(conversation.resolvable),
     /** Set when a customer message clarified this conversation out of OTHERS: which one, and into what. */
     refined: toRefinement(conversation.conversation_state?.refined),
     /** Set when the conversation went to the General PIC after its clarifying questions: which message, after how many. */
@@ -595,9 +667,8 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
     last_customer_message_at: lastInboundAt(messages),
     summary: conversation.conversation_summary || null,
     contact: {
-      display_name: maskDisplayName(conversation.display_name),
-      external_id: maskWaNumber(conversation.external_id),
-      external_id_masked: true as const,
+      display_name: conversation.display_name?.trim() || null,
+      external_id: displayNumber(conversation.external_id),
     },
     messages,
     meta: { message_limit: THREAD_MESSAGE_LIMIT, total_messages: total, truncated: total > messageRows.length },
@@ -618,6 +689,13 @@ function deliveryTarget(row: DeliveryRow, byId: Map<string, ThreadMessage>, repl
   if (row.message_id && byId.has(row.message_id)) return byId.get(row.message_id);
   const inboundId = REPLY_KEY.exec(row.idempotency_key)?.[1];
   return inboundId ? replyByInbound.get(inboundId) ?? byId.get(inboundId) : undefined;
+}
+
+/** What an email would have been sent, had Settings allowed it. */
+function toHeldPlan(value: unknown): { reason: string; reply: string | null; forward_to: string | null } | null {
+  if (!isRecord(value) || typeof value.reason !== 'string') return null;
+  const text = (entry: unknown) => typeof entry === 'string' && entry ? entry : null;
+  return { reason: value.reason, reply: text(value.reply), forward_to: text(value.forward_to) };
 }
 
 function toThreadMessage(row: MessageRow): ThreadMessage {
@@ -657,6 +735,7 @@ function toThreadMessage(row: MessageRow): ThreadMessage {
       classified_at: row.classified_at,
       auto_replied_at: row.auto_replied_at,
       forwarded_at: row.forwarded_at,
+      held: toHeldPlan(row.held_plan),
     } : null,
     deliveries: [],
   };
@@ -683,9 +762,8 @@ function toListItem(row: ListRow) {
     channel: row.channel,
     started_at: row.started_at,
     last_message_at: row.last_message_at,
-    display_name: maskDisplayName(row.display_name),
-    external_id: maskWaNumber(row.external_id),
-    external_id_masked: true as const,
+    display_name: row.display_name?.trim() || null,
+    external_id: displayNumber(row.external_id),
     last_message: content ? {
       direction: row.last_message_direction,
       role: row.last_message_role,
@@ -714,6 +792,10 @@ function toListItem(row: ListRow) {
     takeover: toTakeover(row.takeover),
     /** At least one message carries a manual label. */
     manually_labelled: Boolean(row.manually_labelled),
+    ...(row.channel === 'email' ? { mail: {
+      subject: row.mail_subject?.trim() || null, count: Number(row.mail_count ?? 0),
+      files: (Array.isArray(row.mail_files) ? row.mail_files.flat() : []).flatMap((file) => isRecord(file) && typeof file.filename === 'string' ? [file.filename.slice(0, 255)] : []),
+    } } : {}),
   };
 }
 
@@ -737,7 +819,21 @@ export function safeContent(raw: unknown, messageType: string | null): SafeConte
     has_media: typeof value.media_url === 'string' && value.media_url.length > 0,
     filename: typeof value.filename === 'string' && value.filename.trim() ? value.filename.trim().slice(0, 255) : null,
     file_link: openableMediaUrl(value.media_url),
+    ...(typeof value.quoted === 'string' && value.quoted ? { quoted: value.quoted } : {}),
+    ...(mailEnvelope(value) ? { mail: mailEnvelope(value)! } : {}),
+    ...(Array.isArray(value.attachments) ? { files: value.attachments.flatMap((file) => isRecord(file) && typeof file.filename === 'string' ? [file.filename.slice(0, 255)] : []) } : {}),
   };
+}
+
+/** Who an email is from and to, and its subject: as received, or as it left. Null for WhatsApp. */
+export interface MailEnvelope { from: string | null; from_name: string | null; to: string[]; cc: string[]; subject: string | null }
+
+function mailEnvelope(value: Record<string, unknown>): MailEnvelope | null {
+  const source = isRecord(value.sent) ? value.sent : isRecord(value.mail) ? value.mail : null;
+  if (!source) return null;
+  const text = (entry: unknown) => typeof entry === 'string' && entry.trim() ? entry.trim() : null;
+  const list = (entry: unknown) => (Array.isArray(entry) ? entry : [entry]).flatMap((item) => text(item) ?? []);
+  return { from: text(source.from), from_name: text(source.from_name), to: list(source.to), cc: list(source.cc), subject: text(source.subject) };
 }
 
 /**

@@ -10,7 +10,7 @@ const startedRow = (patch: Record<string, unknown> = {}) => ({
   reply_avg: '31.46', forward_avg: null, ...patch,
 });
 
-const database = (rows: { today?: unknown; started?: unknown; hourly?: unknown[]; categories?: unknown[]; sessions?: unknown; attention?: unknown } = {}) => {
+const database = (rows: { today?: unknown; started?: unknown; hourly?: unknown[]; categories?: unknown[]; sessions?: unknown; attention?: unknown; alerts?: unknown[] } = {}) => {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes('current_hour')) return { rows: [rows.today ?? todayRow()] };
     if (sql.includes('UNION ALL')) return { rows: rows.hourly ?? [] };
@@ -18,6 +18,7 @@ const database = (rows: { today?: unknown; started?: unknown; hourly?: unknown[]
     if (sql.includes('AS new_conversations')) return { rows: [rows.started ?? startedRow()] };
     if (sql.includes('GROUP BY category')) return { rows: rows.categories ?? [] };
     if (sql.includes("count(*) FILTER (WHERE status = 'INTAKE')")) return { rows: [rows.sessions ?? { collecting: 2, with_pic: 3, active: 1, quiet_after_contact: 4, taken_over: 5 }] };
+    if (sql.includes('FROM conversation_alerts')) return { rows: rows.alerts ?? [] };
     return { rows: [rows.attention ?? { reply_failed: 0, forward_failed: 1, unrouted: 2, needs_manual_review: 1, unprocessed: 0 }] };
   });
   return { query };
@@ -46,6 +47,15 @@ describe('OperationsOverviewService', () => {
     expect(overview.categories_today).toHaveLength(6);
     expect(overview.categories_today.slice(0, 2)).toEqual([{ category: 'SALES', total: 6 }, { category: 'OTHERS', total: 3 }]);
     expect(overview.categories_today.find((entry) => entry.category === 'HR')).toEqual({ category: 'HR', total: 0 });
+  });
+
+  it('lists the conversations with an alert, whatever ALERTS_ENABLED says', async () => {
+    const at = new Date('2026-12-22T03:00:00Z');
+    const db = database({ alerts: [{ conversation_id: 'c-1', reason: 'quiet_complaint', category: 'SALES', at, total: 7 }] });
+    const overview = await new OperationsOverviewService(db as never, queue() as never).overview();
+    expect(overview.attention).toMatchObject({
+      customer_alerts: 7, alerts: [{ conversation_id: 'c-1', reason: 'quiet_complaint', category: 'SALES', at: at.toISOString() }],
+    });
   });
 
   it('measures "today" in Jakarta time, not the server\'s', async () => {

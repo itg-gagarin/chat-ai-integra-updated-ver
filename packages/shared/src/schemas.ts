@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AGENT_CAPABILITIES, DELIVERY_KINDS, FORWARD_STATUSES, MESSAGE_CATEGORIES, MESSAGE_FLAGS, NEXT_ACTIONS, OTHERS_REASONS, PRODUCT_CONFIDENCE_LEVELS, PRODUCT_GROUP_CODE_PATTERN, ROUTING_KEY_PATTERN, RULE_ACTIONS, RULE_OPERATORS, RULE_PHASES } from './constants';
+import { AGENT_CAPABILITIES, DELIVERY_KINDS, FORWARD_STATUSES, CATEGORY_CODE_PATTERN, MESSAGE_FLAGS, NEXT_ACTIONS, OTHERS_REASONS, PRODUCT_CONFIDENCE_LEVELS, PRODUCT_GROUP_CODE_PATTERN, ROUTING_KEY_PATTERN, RULE_ACTIONS, RULE_OPERATORS, RULE_PHASES } from './constants';
 
 export const ClassificationSchema = z.object({
   skip: z.boolean(),
@@ -257,7 +257,11 @@ export const PlaygroundRequestSchema = z.object({
 // --- ITG Assistant v2 contract (REBUILD-PLAN §2.1, §2.2, §2.5) ---
 // Added alongside the legacy schemas above; nothing old is removed in this stage.
 
-export const MessageCategorySchema = z.enum(MESSAGE_CATEGORIES);
+/**
+ * A category code. Not a closed enum: categories are editable policy (migration 029). The
+ * classifier holds the model to the active ones, and the database to the ones that exist.
+ */
+export const MessageCategorySchema = z.string().regex(CATEGORY_CODE_PATTERN, 'category must be UPPER_SNAKE_CASE');
 export const ForwardStatusSchema = z.enum(FORWARD_STATUSES);
 export const DeliveryKindSchema = z.enum(DELIVERY_KINDS);
 

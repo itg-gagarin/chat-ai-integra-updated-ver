@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FlaskConical, RotateCcw, Users } from 'lucide-react';
+import { Download, Eraser, FlaskConical, RotateCcw, Users } from 'lucide-react';
 import { Alert, Button, ConfirmDialog, Empty, Segmented, StatusPill, formatDate } from '../../components';
 import { api, cn } from '../../lib';
 import { useFullBleed } from '../../shell';
@@ -8,7 +8,7 @@ import { useToast } from '../../toast';
 import { SIMULATION_NOTICE } from './sim-labels';
 import { ContactDialog, ContactList, SimContext } from './sim-side';
 import {
-  DEBOUNCE_CHOICES, DEFAULT_DEBOUNCE_MS, MAX_CONTACTS, addContact, advanceClock, applyServerContact, clearStore, dueBursts, emptyStore,
+  DEBOUNCE_CHOICES, DEFAULT_DEBOUNCE_MS, MAX_CONTACTS, addContact, advanceClock, applyServerContact, clearChats, clearStore, dueBursts, emptyStore,
   exportJson, findEntry, loadStore, pendingBursts, removeContact, requestTooLarge, saveStore, select, setDebounce, simNow,
   sortedConversations, suggestNumber, updateContact,
   type ContactEntry, type PlaygroundStore, type SimContact,
@@ -18,7 +18,7 @@ import { SimThread } from './sim-thread';
 /** What the API answers every simulation call with: the contact, changed, and how far the sweeper ran. */
 type SimResponse<R> = { contact: SimContact; swept_until: string; report: R };
 type SimConfig = {
-  debounce_ms: number; quiet_hours: number; relay_hours: number;
+  debounce_ms: number; quiet_hours: number; relay_hours: number; takeover_hours: number;
   intake: { enabled: boolean; idle_hours: number; max_hours: number };
 };
 
@@ -64,7 +64,7 @@ export function Playground() {
   const [dialog, setDialog] = useState<
     | { kind: 'contact'; editing: ContactEntry | null }
     | { kind: 'delete'; entry: ContactEntry }
-    | { kind: 'reset' }
+    | { kind: 'reset' | 'clear' }
     | { kind: 'close' | 'takeover'; contactId: string; conversationId: string; name: string }
     | null
   >(null);
@@ -252,6 +252,7 @@ export function Playground() {
           onChange={(next) => commit((current) => setDebounce(current, Number(next) === config.data?.debounce_ms ? null : Number(next)))}/>
       </div>
       <Button variant="ghost" size="sm" icon={Download} disabled={!store.contacts.length} onClick={exportStore}>Export JSON</Button>
+      <Button variant="outline" size="sm" icon={Eraser} disabled={!store.contacts.some((item) => item.contact.conversations.length) || anyBusy} onClick={() => setDialog({ kind: 'clear' })}>Clear chats</Button>
       <Button variant="outline" size="sm" icon={RotateCcw} disabled={!store.contacts.length || anyBusy} onClick={() => setDialog({ kind: 'reset' })}>Reset playground</Button>
     </div>
 
@@ -304,6 +305,10 @@ export function Playground() {
       body={<>The contact and its {dialog.entry.contact.conversations.length === 1 ? 'conversation are' : `${dialog.entry.contact.conversations.length} conversations are`} removed from this browser. This cannot be undone.</>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { commit((current) => removeContact(current, dialog.entry.contact.id)); setDialog(null); }}/>}
+    {dialog?.kind === 'clear' && <ConfirmDialog title="Clear every chat?" confirmLabel="Clear chats"
+      body={<>The conversations of every simulated contact are removed from this browser and their clocks return to the present. The contacts stay. This cannot be undone.</>}
+      onCancel={() => setDialog(null)}
+      onConfirm={() => { commit(clearChats); setErrors({}); setOutbox({}); setDialog(null); }}/>}
     {dialog?.kind === 'reset' && <ConfirmDialog title="Reset the playground?" confirmLabel="Reset playground"
       body={<>Every simulated contact and conversation is removed from this browser. Export JSON first to keep the scenario. This cannot be undone.</>}
       onCancel={() => setDialog(null)}
@@ -315,8 +320,8 @@ export function Playground() {
     {dialog?.kind === 'takeover' && <ConfirmDialog title="Take over this conversation?" confirmLabel="Take over" tone="primary"
       body={<div className="flex flex-col gap-2">
         <p className="m-0">You will answer <span className="font-semibold text-ink">{dialog.name}</span> yourself. In this simulation your replies are recorded, not sent.</p>
-        <p className="m-0">From now on the bot stops replying and nothing is forwarded to a PIC until the session is closed. Their messages are still classified.</p>
-        <p className="m-0">This cannot be handed back to the bot. When you are done, close the session; their next message then starts a new conversation the bot handles.</p>
+        <p className="m-0">From now on the bot stops replying and nothing is forwarded to a PIC until the session closes. Their messages are still classified.</p>
+        <p className="m-0">This cannot be handed back to the bot. Close the session when you are done. {config.data?.takeover_hours ?? 24} hours after the last staff message it closes by itself, and unanswered messages are forwarded to the PIC.</p>
       </div>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { action('takeover', dialog.contactId, dialog.conversationId); setDialog(null); }}/>}

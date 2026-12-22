@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MESSAGE_CATEGORIES } from '@integra/shared';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { uuidOrNull } from '../channels/conversation-rules';
 import { SESSION_STATUS } from '../intake/conversation-session.service';
 import { IntakeStateSchema } from './playground.session';
@@ -42,7 +42,7 @@ const MODES = ['single_shot', 'intake_ask', 'handover', 'relay', 'redirect', 'ta
  */
 export const SimResultSchema = z.object({
   classified_at: iso,
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   confidence: z.enum(['high', 'medium', 'low']),
   language: z.enum(['id', 'en', 'zh']),
   has_cv: z.boolean(),
@@ -76,6 +76,8 @@ export const SimResultSchema = z.object({
     summary: short(4000).nullable().default(null),
     error: short(400).nullable().default(null),
   }),
+  /** A person would be alerted to this conversation: the ConversationAlertReason. Null when none is due. */
+  alert: short(60).nullable().default(null),
   /** How many bubbles this burst merged. */
   merged: z.number().int().min(1).max(20),
   validation_errors: z.array(short(80)).max(10).default([]),
@@ -91,7 +93,7 @@ export const SimResultSchema = z.object({
 
 /** Things that happen to a conversation without a message: drawn as small centred lines in the thread. */
 export const SIM_EVENT_CODES = [
-  'intake_handed_over', 'intake_not_forwarded', 'handover_skipped', 'closed', 'moved_in', 'moved_out', 'taken_over',
+  'intake_handed_over', 'intake_not_forwarded', 'handover_skipped', 'closed', 'moved_in', 'moved_out', 'taken_over', 'unanswered_forwarded',
 ] as const;
 
 export const SimEventSchema = z.object({
@@ -125,7 +127,7 @@ export const SimMessageSchema = z.object({
 });
 
 const MatterSchema = z.object({
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   routing_key: z.string().min(1).max(120),
   // Only a database id names a PIC, exactly as the real path stores it.
   pic_id: short(120).nullable().default(null).transform((value) => uuidOrNull(value)),
@@ -144,9 +146,9 @@ const TakeoverSchema = z.object({
 
 /** conversation_state.refined: the OTHERS conversation a customer message clarified (2026-10-30). */
 const RefinedSchema = z.object({
-  from: z.enum(MESSAGE_CATEGORIES),
+  from: CategorySchema,
   others_reason: short(60).nullable().default(null),
-  to: z.enum(MESSAGE_CATEGORIES),
+  to: CategorySchema,
   inbound_message_id: id,
   at: iso,
 });
@@ -157,6 +159,17 @@ const EscalatedSchema = z.object({
   asked: z.number().int().min(0).max(20),
   inbound_message_id: id,
   at: iso,
+});
+
+/** conversation_state.carried: what the contact's last conversation was about (2026-12-22). */
+const CarriedSchema = z.object({
+  conversation_id: id,
+  category: CategorySchema,
+  routing_key: short(120).nullable().default(null),
+  pic_id: short(120).nullable().default(null).transform((value) => uuidOrNull(value)),
+  pic_name: short(200).nullable().default(null),
+  fields: z.record(short(60), short(300)).refine((fields) => Object.keys(fields).length <= 20, 'Too many intake fields').default({}),
+  last_message_at: iso,
 });
 
 export const SimConversationSchema = z.object({
@@ -170,6 +183,7 @@ export const SimConversationSchema = z.object({
   takeover: TakeoverSchema.nullable().default(null),
   refined: RefinedSchema.nullable().default(null),
   escalated: EscalatedSchema.nullable().default(null),
+  carried: CarriedSchema.nullable().default(null),
   messages: z.array(SimMessageSchema).max(SIM_LIMITS.messages_per_conversation),
 });
 

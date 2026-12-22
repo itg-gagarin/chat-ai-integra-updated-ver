@@ -9,6 +9,7 @@ import {
   type RulePolicyVersionRow,
 } from './rule-policy-store.service';
 import { RuleSourceAdapterService, RuleValidationError, type RuleValidationIssue } from './rule-source-adapter.service';
+import { policyCategories } from './category-list';
 import { POLICY_DOCUMENT_KEYS, POLICY_DOCUMENT_KIND, type RulePolicySnapshot } from './rule-policy.schema';
 import {
   LOCKED_INVARIANTS,
@@ -141,6 +142,7 @@ export class RulePolicyService {
       note: input.note?.trim() ?? '',
       actor,
     });
+    await this.recordDraftCategories(snapshot);
     await this.store.recordAudit({
       action: 'CREATE_DRAFT', actor, policyVersionId: record.id, policyVersion: record.version,
       metadata: {
@@ -164,10 +166,12 @@ export class RulePolicyService {
     if (record.status !== 'DRAFT') {
       throw new ConflictException(`Versi v${version} berstatus ${record.status} dan tidak bisa diubah. Buat draft baru.`);
     }
+    await this.assertRemovable(patch.categories?.remove ?? []);
     const next = this.stamp(this.normalise(applyEditablePatch(this.withOptionalDocuments(record.snapshot, patch), patch), `draft v${version}`, version), version);
 
     const saved = await this.store.saveDraft(version, { snapshot: next, documentHash: this.hash(next), note: note?.trim() });
     if (!saved) throw new ConflictException(`Draft v${version} sudah tidak bisa diubah.`);
+    await this.recordDraftCategories(next);
     await this.store.recordAudit({
       action: 'SAVE_DRAFT', actor, policyVersionId: saved.id, policyVersion: saved.version,
       metadata: { changed_documents: this.changedDocuments(record.snapshot, next), note: note?.trim() ?? null },
@@ -200,6 +204,7 @@ export class RulePolicyService {
     if (record.status !== 'DRAFT') throw new ConflictException(`Versi v${version} bukan draft.`);
     const discarded = await this.store.discardDraft(version);
     if (discarded) {
+      await this.recordDraftCategories(null);
       await this.store.recordAudit({ action: 'DISCARD_DRAFT', actor, policyVersionId: record.id, policyVersion: version, metadata: {} });
     }
     return { version, discarded };
@@ -266,7 +271,7 @@ export class RulePolicyService {
     if (open) throw new ConflictException(`Draft v${open.version} masih terbuka. Buang atau publikasikan draft itu sebelum rollback.`);
 
     // Validated before a version number is drawn, so a rejected rollback leaves no gap behind.
-    const normalised = this.normalise(target.snapshot, `versi v${targetVersion}`, targetVersion);
+    const normalised = this.normalise(await this.keepConfidential(target.snapshot), `versi v${targetVersion}`, targetVersion);
     const version = await this.store.nextVersion();
     const snapshot = this.stamp(normalised, version);
     const draft = await this.store.createDraft({
@@ -325,6 +330,36 @@ export class RulePolicyService {
     const yaml = this.registry.yamlPolicySnapshot()?.sales_intake;
     if (!yaml) return snapshot;
     return { ...snapshot, sales_intake: structuredClone(yaml) };
+  }
+
+  /**
+   * A category made confidential stays so through a rollback. The older version did not decide to
+   * open it, it only predates the switch; opening it takes a publish that says so.
+   */
+  private async keepConfidential(snapshot: RulePolicySnapshot): Promise<RulePolicySnapshot> {
+    const closed = new Set((await this.store.categories()).filter((entry) => entry.confidential).map((entry) => entry.code));
+    if (!closed.size) return snapshot;
+    const next = structuredClone(snapshot);
+    for (const rule of next.routing.routing.rules) {
+      if (closed.has(rule.category)) { rule.confidential = true; rule.forward.pic_category = rule.category; }
+    }
+    return next;
+  }
+
+  /** Rows for the draft's categories, so their PICs can be added before publishing. Null: no draft. */
+  private async recordDraftCategories(draft: RulePolicySnapshot | null): Promise<void> {
+    const live = policyCategories(this.registry.policySnapshot()?.categories);
+    const drafted = draft ? policyCategories(draft.categories) : [];
+    await this.store.syncCategories([...live, ...drafted.filter((entry) => !live.some((known) => known.code === entry.code))], 'draft');
+  }
+
+  /** Once published, messages may be filed under a code, so it is archived rather than taken out. */
+  private async assertRemovable(codes: readonly string[]): Promise<void> {
+    if (!codes.length) return;
+    const published = (await this.store.categories()).filter((entry) => entry.published && codes.includes(entry.code));
+    if (published.length) {
+      throw new BadRequestException(`${published.map((entry) => entry.code).join(', ')} pernah dipublikasikan, jadi hanya bisa diarsipkan.`);
+    }
   }
 
   private effectiveSnapshot(): RulePolicySnapshot {

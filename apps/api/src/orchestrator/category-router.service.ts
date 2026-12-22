@@ -6,14 +6,16 @@ import {
   type MessageFlag,
   type OthersReason,
 } from '@integra/shared';
+import { PROJECT_DESK } from '../email/email-rules';
+import { returnsToDesk, type CarriedContext } from '../channels/carried-context';
 import { PicRegistryService, type PicContactRecord } from '../pic/pic-registry.service';
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import {
-  DEFAULT_OTHERS_FORWARDS, DEFAULT_UNCLEAR_FOLLOW_UP, MAX_UNCLEAR_ASKS, UNCLEAR_REPLY_MODES, type UnclearReplyMode,
+  DEFAULT_OTHERS_FORWARDS, DEFAULT_UNCLEAR_FOLLOW_UP, MAX_UNCLEAR_ASKS, UNCLEAR_REPLY_MODES, type ReplyMode, type UnclearReplyMode,
 } from '../rules/rule-policy.schema';
 import { ProductRouterService, type ProductConfidence, type ProductFallbackReason, type ProductGroup } from '../rules/product-router.service';
 import {
-  MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY, categoryForFlags, reportsMisconduct, type DeskFallbackReason,
+  AUDIT_CATEGORY, categoryForFlags, misconductDeskFor, reportsMisconduct, type DeskFallbackReason, type MisconductDesk,
 } from './misconduct-report';
 
 export type SpecialAction = 'MANUAL_REVIEW';
@@ -69,9 +71,14 @@ export interface CategoryRoute {
   /** The PIC's name and number go inside the auto-reply text; there is no separate contact message. */
   include_pic_contact: boolean;
   forward: boolean;
-  /** An OTHERS message kept from the PIC because its reason is switched off in `others_forwards`. */
+  /**
+   * Kept from the PIC on purpose: an OTHERS reason switched off in `others_forwards`, or a
+   * category whose forwarding is switched off. Recorded as WITHHELD and resendable by hand.
+   */
   forward_withheld?: boolean;
   special_action: SpecialAction | null;
+  /** ai: the model words the reply. exact: the approved text goes out as written. */
+  reply_mode: ReplyMode;
   /** The desk the message was finally delivered to. Equals the category unless a product narrowed it. */
   routing_key: string;
   /** The product group that decided the desk, or null when the general path was taken. */
@@ -88,9 +95,9 @@ export interface CategoryRoute {
    */
   misconduct_reply: boolean;
   /**
-   * Set when a report went to the ordinary HR desk because nobody active staffs HR_MISCONDUCT.
-   * `routing_key` still names HR_MISCONDUCT: that is the desk of record, which the conversation
-   * keeps and the forward email names.
+   * Set when nobody active staffs the desk reports go to. An HR_MISCONDUCT report then goes to the
+   * ordinary HR desk; an Internal Audit one goes to nobody (`pic` is null) and raises an alert.
+   * `routing_key` names the desk of record either way, which the conversation keeps.
    */
   desk_fallback_reason: DeskFallbackReason | null;
   /**
@@ -108,6 +115,7 @@ interface RoutingDocument {
       include_pic_contact?: boolean;
       forward?: { enabled?: boolean; pic_category?: string };
       special_action?: SpecialAction | null;
+      reply_mode?: string;
     }>;
     others_replies?: Partial<Record<OthersReason, boolean>>;
     others_forwards?: Partial<Record<OthersReason, boolean>>;
@@ -132,8 +140,10 @@ interface FallbackDocument {
   fallback?: { others_auto_ack?: boolean };
 }
 
+type CategoryBehaviour = Pick<CategoryRoute, 'auto_reply' | 'include_pic_contact' | 'forward' | 'special_action'>;
+
 /** The action matrix of REBUILD-PLAN §2.3, as compiled into rule/routing.yaml. */
-const DEFAULT_MATRIX: Record<MessageCategory, Omit<CategoryRoute, 'category' | 'pic' | 'routing_key' | 'product_group' | 'product_fallback_reason' | 'reply_suppression' | 'privacy_reply' | 'misconduct_reply' | 'desk_fallback_reason' | 'others_reply'>> = {
+const DEFAULT_MATRIX: Readonly<Record<string, CategoryBehaviour>> = {
   SALES: { auto_reply: true, include_pic_contact: true, forward: true, special_action: null },
   HR: { auto_reply: true, include_pic_contact: true, forward: true, special_action: null },
   SUPPLIER: { auto_reply: true, include_pic_contact: true, forward: true, special_action: null },
@@ -142,6 +152,14 @@ const DEFAULT_MATRIX: Record<MessageCategory, Omit<CategoryRoute, 'category' | '
   OTHERS: { auto_reply: false, include_pic_contact: false, forward: true, special_action: null },
 };
 
+/**
+ * A category the live policy does not have: one added in the dashboard and rolled back while a
+ * conversation was still in it. Silent, and still delivered to its own team.
+ */
+const UNLISTED_CATEGORY: CategoryBehaviour = { auto_reply: false, include_pic_contact: false, forward: true, special_action: null };
+
+const defaultsFor = (category: MessageCategory): CategoryBehaviour => DEFAULT_MATRIX[category] ?? UNLISTED_CATEGORY;
+
 @Injectable()
 export class CategoryRouterService {
   constructor(
@@ -149,6 +167,13 @@ export class CategoryRouterService {
     private readonly rules: RuleRegistryService,
     @Optional() private readonly products?: ProductRouterService,
   ) {}
+
+  /** The same route, at the project desk (email). Nobody on it: the Sales PIC already found keeps it. */
+  async projectDesk(route: CategoryRoute): Promise<CategoryRoute> {
+    return {
+      ...route, routing_key: PROJECT_DESK, product_group: null, pic: await this.picRegistry.resolveByKey(PROJECT_DESK) ?? route.pic,
+    };
+  }
 
   /**
    * Turns a category — and, for SALES only, a detected product — into the concrete plan for one
@@ -168,12 +193,13 @@ export class CategoryRouterService {
    * general Sales desk rather than going nowhere.
    */
   async route(requested: MessageCategory, product?: ProductSignal, reply?: ReplySignal): Promise<CategoryRoute> {
-    // A report of misconduct is HR whatever the model called it. The classifier already files it
+    // A report of misconduct has a category of its own whatever the model called it. The classifier already files it
     // so; this holds for every other caller too, so no path can deliver a report to the
     // department of the person it is about.
-    const category = categoryForFlags(requested, reply?.flags);
+    const desk = this.reportDesk();
+    const category = categoryForFlags(requested, reply?.flags, desk);
     const misconduct = reportsMisconduct(reply?.flags);
-    const configured = this.fromRules(category) ?? DEFAULT_MATRIX[category];
+    const configured = this.fromRules(category) ?? defaultsFor(category);
     const othersReply = category === 'OTHERS' ? this.othersReply(reply) : null;
     // An outsider asking about a named employee still hears back, but only the approved wording
     // and never a PIC number (see PRIVACY_FLAG). HR still receives the message. A report of
@@ -190,12 +216,16 @@ export class CategoryRouterService {
     // `others_replies`, so the same rule would have been locked at one door and open at another.
     // It now only reaches the reasons that may be answered at all.
     const blanketAck = category === 'OTHERS' && this.othersAutoAck() && this.repliable(reply?.others_reason);
-    const autoReply = configured.auto_reply || Boolean(othersReply) || blanketAck;
+    // Someone who reports misconduct is always answered, even with that category's auto-reply switched off.
+    const autoReply = configured.auto_reply || misconduct || Boolean(othersReply) || blanketAck;
     // No contact line for a privacy reply or a report, but the message is still forwarded, so the
     // PIC still has to be resolved.
     const includePicContact = privacy || misconduct ? false : configured.include_pic_contact;
-    const withheld = category === 'OTHERS' && configured.forward && this.othersForwardWithheld(reply);
-    const forward = configured.forward && !withheld;
+    // A report is always forwarded, whatever the category's own switch says.
+    const withheld = category === 'OTHERS'
+      ? configured.forward && this.othersForwardWithheld(reply)
+      : !configured.forward && !misconduct && !this.needsPerson(reply);
+    const forward = !withheld;
     const needsPic = forward || (autoReply && includePicContact);
 
     // `product_fallback_reason` is null ONLY when a product desk was actually used, so every
@@ -204,6 +234,7 @@ export class CategoryRouterService {
       ...configured, category,
       forward,
       forward_withheld: withheld,
+      reply_mode: this.replyMode(category),
       include_pic_contact: includePicContact,
       routing_key: this.picCategory(category) as string,
       product_group: null as ProductGroup | null,
@@ -214,7 +245,7 @@ export class CategoryRouterService {
       desk_fallback_reason: null as DeskFallbackReason | null,
       others_reply: othersReply,
     };
-    if (misconduct) return this.misconductDesk(base, needsPic, autoReply);
+    if (misconduct) return this.misconductDesk(base, desk, needsPic, autoReply);
     if (!needsPic) return { ...base, pic: null, auto_reply: autoReply };
 
     // Non-SALES resolves against its configured category desk, exactly as before.
@@ -249,21 +280,43 @@ export class CategoryRouterService {
   }
 
   /**
-   * The confidential desk for a report of misconduct, then the HR desk when nobody active staffs
-   * it. The forward chain (pic-forwarding forwardDesks) widens the same way, HR_MISCONDUCT -> HR ->
-   * General PIC, so the PIC named here is the one the forward tries first. The desk of record stays
-   * HR_MISCONDUCT either way: the conversation keeps it for its follow-ups and the email is marked
-   * by it.
+   * A returning customer goes back to the PIC they dealt with last time (item 16), while that PIC
+   * is still active on the same desk. The contact line and the forward both follow this route, so
+   * the customer is never told one name and sent to another.
+   */
+  async returning(route: CategoryRoute, carried: CarriedContext | null | undefined): Promise<CategoryRoute> {
+    if (!route.pic || !returnsToDesk(carried, { category: route.category, routing_key: route.routing_key, misconduct: route.misconduct_reply })) return route;
+    const pic = await this.picRegistry.findById(carried!.pic_id!);
+    if (!pic || !carried!.routing_key || pic.routing_key !== carried!.routing_key) return route;
+    return { ...route, pic, routing_key: pic.routing_key };
+  }
+
+  /**
+   * Where reports of misconduct go under the live policy: Internal Audit once that category exists
+   * and is active, HR until then.
+   */
+  reportDesk(): MisconductDesk {
+    return misconductDeskFor(this.rules.getPolicy('CATEGORY_POLICY'));
+  }
+
+  /**
+   * The PIC for a report: on the reports desk itself, then on its category's own desk. The forward
+   * chain (pic-forwarding forwardDesks) widens the same way, so the PIC named here is the one the
+   * forward tries first; past that an HR report may still reach the General PIC, an Internal Audit
+   * one nobody. The desk of record never changes: the conversation keeps it for its follow-ups and
+   * the email is marked by it.
    */
   private async misconductDesk(
-    base: Omit<CategoryRoute, 'pic' | 'auto_reply'>, needsPic: boolean, autoReply: boolean,
+    base: Omit<CategoryRoute, 'pic' | 'auto_reply'>, desk: MisconductDesk, needsPic: boolean, autoReply: boolean,
   ): Promise<CategoryRoute> {
-    const route = { ...base, routing_key: MISCONDUCT_ROUTING_KEY, auto_reply: autoReply };
+    const route = { ...base, routing_key: desk.routing_key, auto_reply: autoReply };
     if (!needsPic) return { ...route, pic: null };
-    const own = (await this.picRegistry.resolveChainByKey(MISCONDUCT_ROUTING_KEY))[0] ?? null;
+    const own = (await this.picRegistry.resolveChainByKey(desk.routing_key))[0] ?? null;
     if (own) return { ...route, pic: own };
-    const hr = (await this.picRegistry.resolveChainByKey(this.picCategory(MISCONDUCT_CATEGORY))).at(0) ?? null;
-    return { ...route, pic: hr, desk_fallback_reason: 'no_active_pic_in_misconduct_desk' };
+    // Internal Audit's own desk whatever its messages are pointed at: that PIC could be in any department.
+    const audit = desk.category === AUDIT_CATEGORY;
+    const pic = (await this.picRegistry.resolveChainByKey(audit ? desk.category : this.picCategory(desk.category))).at(0) ?? null;
+    return { ...route, pic, desk_fallback_reason: audit && pic ? null : 'no_active_pic_in_misconduct_desk' };
   }
 
   /**
@@ -278,11 +331,20 @@ export class CategoryRouterService {
   private othersForwardWithheld(reply?: ReplySignal): boolean {
     const reason = reply?.others_reason;
     if (!reason) return false;
-    if (reply.classification_failed || reply.has_attachment || reply.is_complaint) return false;
-    if ((reply.flags ?? []).length) return false;
+    if (this.needsPerson(reply)) return false;
     if (reply.low_confidence_guess && reply.low_confidence_guess !== 'OTHERS') return false;
     const configured = this.rules.getPolicy<RoutingDocument>('EXECUTABLE')?.routing?.others_forwards?.[reason];
     return (configured ?? DEFAULT_OTHERS_FORWARDS[reason]) === false;
+  }
+
+  /** What a person must see whatever the switches say: a warning label, a complaint, a file, or a message nothing read. */
+  private needsPerson(reply?: ReplySignal): boolean {
+    return Boolean(reply?.classification_failed || reply?.has_attachment || reply?.is_complaint || reply?.flags?.length);
+  }
+
+  private replyMode(category: MessageCategory): ReplyMode {
+    return this.rules.getPolicy<RoutingDocument>('EXECUTABLE')?.routing?.rules
+      ?.find((entry) => entry.category === category)?.reply_mode === 'exact' ? 'exact' : 'ai';
   }
 
   /**
@@ -350,12 +412,12 @@ export class CategoryRouterService {
     return reason;
   }
 
-  private fromRules(category: MessageCategory): Omit<CategoryRoute, 'category' | 'pic' | 'routing_key' | 'product_group' | 'product_fallback_reason' | 'reply_suppression' | 'privacy_reply' | 'misconduct_reply' | 'desk_fallback_reason' | 'others_reply'> | null {
+  private fromRules(category: MessageCategory): CategoryBehaviour | null {
     const rule = this.rules.getPolicy<RoutingDocument>('EXECUTABLE')?.routing?.rules?.find((entry) => entry.category === category);
     if (!rule) return null;
     return {
-      auto_reply: rule.auto_reply ?? DEFAULT_MATRIX[category].auto_reply,
-      include_pic_contact: rule.include_pic_contact ?? DEFAULT_MATRIX[category].include_pic_contact,
+      auto_reply: rule.auto_reply ?? defaultsFor(category).auto_reply,
+      include_pic_contact: rule.include_pic_contact ?? defaultsFor(category).include_pic_contact,
       forward: rule.forward?.enabled ?? true,
       special_action: rule.special_action ?? null,
     };

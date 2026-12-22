@@ -23,7 +23,7 @@ export type PicChainEntry = {
 };
 export type PicResponse = {
   data: Pic[]; destinations: DestinationSummary[];
-  /** The live delivery chain per message category (the six codes), from the PIC registry. */
+  /** The live delivery chain per message category, from the PIC registry. */
   routing: Record<string, PicChainEntry[] | undefined>;
 };
 
@@ -98,6 +98,8 @@ export function useRulesPolicy() {
     client.invalidateQueries({ queryKey: ['rules'] }),
     client.invalidateQueries({ queryKey: ['rule-policy-audit'] }),
     client.invalidateQueries({ queryKey: ['pic'] }),
+    client.invalidateQueries({ queryKey: ['categories'] }),
+    client.invalidateQueries({ queryKey: ['label-options'] }),
   ]), [client]);
 
   const settle = useCallback((cause: unknown) => {
@@ -191,8 +193,8 @@ export function useRulesPolicy() {
   ) as Record<string, number>, [picQuery.data]);
 
   const stats = useMemo(
-    () => (overview ? overviewStats(overview, picQuery.data?.destinations ?? []) : null),
-    [overview, picQuery.data],
+    () => (overview ? overviewStats(overview, picQuery.data?.destinations ?? [], policy ?? overview.editable) : null),
+    [overview, picQuery.data, policy],
   );
 
   const busy = save.isPending || validate.isPending || publish.isPending || discard.isPending || createDraft.isPending;

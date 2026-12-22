@@ -74,20 +74,38 @@ describe('rule policy invariants', () => {
 
   // --- routing -----------------------------------------------------------------------------
 
-  it('refuses to stop forwarding a category', () => {
-    const error = reject((snapshot) => { routingRule(snapshot, 'SALES').forward.enabled = false; });
-    expect(error.message).toMatch(/every category must forward; a message is never dropped/);
+  it.each(['SALES', 'HR', 'OTHERS'])('refuses to stop forwarding %s', (category) => {
+    const error = reject((snapshot) => { routingRule(snapshot, category).forward.enabled = false; });
+    expect(error.message).toMatch(new RegExp(`${category} must forward; a message is never dropped`));
     expect(error.issues[0]!.document).toBe('routing');
   });
 
-  it.each(['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM'])('refuses to switch off the %s auto-reply', (category) => {
-    const error = reject((snapshot) => { routingRule(snapshot, category).auto_reply = false; });
-    expect(error.message).toMatch(new RegExp(`${category} must auto-reply`));
+  it('refuses to switch off the SALES auto-reply, which is how the intake asks', () => {
+    expect(reject((snapshot) => { routingRule(snapshot, 'SALES').auto_reply = false; }).message).toMatch(/SALES must auto-reply/);
   });
 
-  it.each(['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM'])('refuses to drop the PIC contact from the %s reply', (category) => {
-    const error = reject((snapshot) => { routingRule(snapshot, category).include_pic_contact = false; });
-    expect(error.message).toMatch(new RegExp(`${category} must include the PIC contact in its auto-reply`));
+  it.each(['HR', 'SUPPLIER', 'JOB', 'EXIM'])('lets %s stop replying, but not hand out a contact it never sends', (category) => {
+    expect(reject((snapshot) => { routingRule(snapshot, category).auto_reply = false; }).message)
+      .toMatch(new RegExp(`${category} does not auto-reply, so it cannot include a PIC contact`));
+    expect(() => adapter.adaptSnapshot(tampered((snapshot) => {
+      Object.assign(routingRule(snapshot, category), { auto_reply: false, include_pic_contact: false });
+    }), { version: 40 })).not.toThrow();
+  });
+
+  it.each(['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM'])('lets the %s reply go without the PIC contact', (category) => {
+    expect(() => adapter.adaptSnapshot(tampered((snapshot) => {
+      routingRule(snapshot, category).include_pic_contact = false;
+    }), { version: 41 })).not.toThrow();
+  });
+
+  it.each(['SUPPLIER', 'JOB', 'EXIM'])('lets %s stay on the dashboard, but not hand out a contact who never heard of it', (category) => {
+    expect(reject((snapshot) => { routingRule(snapshot, category).forward.enabled = false; }).message)
+      .toMatch(new RegExp(`${category} is not forwarded, so it cannot hand out a PIC contact`));
+    expect(() => adapter.adaptSnapshot(tampered((snapshot) => {
+      const rule = routingRule(snapshot, category);
+      rule.forward.enabled = false;
+      rule.include_pic_contact = false;
+    }), { version: 42 })).not.toThrow();
   });
 
   it('refuses to give OTHERS an auto-reply through routing', () => {
@@ -191,7 +209,7 @@ describe('rule policy invariants', () => {
   });
 
   it('refuses a routing table that has lost or duplicated a category', () => {
-    expect(reject((snapshot) => { snapshot.routing.routing.rules.splice(2, 1); }).message).toMatch(/Array must contain exactly 6/);
+    expect(reject((snapshot) => { snapshot.routing.routing.rules.splice(2, 1); }).message).toMatch(/Array must contain at least 6/);
     expect(reject((snapshot) => { routingRule(snapshot, 'HR').category = 'SALES'; }).message).toMatch(/duplicate categories: SALES/);
   });
 
@@ -654,7 +672,7 @@ describe('rule policy invariants', () => {
     it('projects a snapshot to exactly the fields the form owns', () => {
       const view = toEditableView(baseline);
       expect(Object.keys(view)).toEqual(['categories', 'routing', 'response_policy', 'fallback', 'sales_intake', 'product_routing']);
-      expect(Object.keys(view.routing)).toEqual(['pic_category', 'others_replies', 'salutation_reply', 'others_forwards']);
+      expect(Object.keys(view.routing)).toEqual(['pic_category', 'behaviour', 'others_replies', 'salutation_reply', 'others_forwards']);
       // Every reason is shown with its effective value, the shipped defaults filling any gap.
       expect(view.routing.others_forwards).toEqual({
         out_of_scope: true, spam: false, greeting: false, media_no_caption: true, admin: false, unclear: false,
@@ -672,9 +690,12 @@ describe('rule policy invariants', () => {
       expect(view.routing.pic_category).toEqual({ SALES: 'SALES', HR: 'HR', SUPPLIER: 'SUPPLIER', JOB: 'JOB', EXIM: 'EXIM', OTHERS: 'OTHERS' });
     });
 
-    it('refuses a PIC category that is not one of the six', () => {
-      expect(() => EditablePolicySchema.parse({ routing: { pic_category: { SALES: 'MARKETING' } } })).toThrow();
-      expect(() => EditablePolicySchema.parse({ routing: { pic_category: { MARKETING: 'SALES' } } })).toThrow();
+    it('refuses a team that is not a category of the policy', () => {
+      expect(() => EditablePolicySchema.parse({ routing: { pic_category: { SALES: 'not a code' } } })).toThrow();
+      const next = applyEditablePatch(baseline, EditablePolicySchema.parse({ routing: { pic_category: { SALES: 'MARKETING' } } }));
+      expect(() => adapter.adaptSnapshot(next, { version: 43 })).toThrow(/SALES is sent to an unknown team: MARKETING/);
+      // A team for a category the policy lacks has no rule to land on.
+      expect(applyEditablePatch(baseline, EditablePolicySchema.parse({ routing: { pic_category: { MARKETING: 'SALES' } } }))).toEqual(baseline);
     });
 
     it('lets the classifier vocabulary be edited, but not the list of reasons itself', () => {

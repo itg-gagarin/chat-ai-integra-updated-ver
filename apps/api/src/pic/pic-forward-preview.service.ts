@@ -11,6 +11,8 @@ export interface ForwardPreview {
   pic: PicContactRecord | null;
   desks: string[];
   error: string | null;
+  /** The category stops at its own desk, so an unrouted message raises an alert. */
+  confidential: boolean;
 }
 
 /**
@@ -26,8 +28,8 @@ export class PicForwardPreviewService {
   constructor(private readonly registry: PicRegistryService) {}
 
   async preview(message: Pick<ForwardMessage, 'routing_key' | 'category' | 'preferred_pic_id'>): Promise<ForwardPreview> {
-    const { chain, desks, error } = await resolveForwardChain(this.registry, message);
+    const { chain, desks, error, confidential } = await resolveForwardChain(this.registry, message);
     const pic = chain[0] ?? null;
-    return { sent: Boolean(pic), unrouted: !pic, pic, desks, error: pic ? null : error };
+    return { sent: Boolean(pic), unrouted: !pic, pic, desks, error: pic ? null : error, confidential };
   }
 }

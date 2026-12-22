@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AdminGuard } from '../rules/admin.guard';
 import { AuthTokenService, type AuthPrincipal } from './auth-token.service';
 import { AuthService } from './auth.service';
-import { ADMIN_DEPARTMENTS, scopeOf } from './departments';
+import { scopeOf } from './departments';
 
 /**
  * Tahap 1 of docs/DEPARTMENT-SCOPING-PLAN.md: the account is read from the database on every
@@ -77,10 +77,6 @@ describe('AdminGuard reads the account on every request', () => {
 });
 
 describe('the departments an account may hold', () => {
-  it('are the message categories without OTHERS, the same list migration 027 checks', () => {
-    expect([...ADMIN_DEPARTMENTS]).toEqual(['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM']);
-  });
-
   it('are returned with the signed-in user, so the dashboard can show them', async () => {
     const row = { id: USER_ID, email: 'hr@integra.test', display_name: 'HR', password_hash: 'x', role: 'ANALYST', status: 'ACTIVE', departments: ['HR'] };
     const service = new AuthService({ query: vi.fn().mockResolvedValue({ rows: [row] }) } as never, {} as never, tokens, config as never);
@@ -99,8 +95,8 @@ describe('scopeOf', () => {
     expect(scopeOf(undefined)).toEqual({ all: true });
   });
 
-  it('gives an account without departments everything', () => {
-    expect(scopeOf(person('ANALYST', []))).toEqual({ all: true });
+  it('gives an account without departments everything but confidential categories (2026-12-22)', () => {
+    expect(scopeOf(person('ANALYST', []))).toEqual({ all: true, hide_confidential: true });
   });
 
   it('gives a super admin everything, whatever the list says', () => {

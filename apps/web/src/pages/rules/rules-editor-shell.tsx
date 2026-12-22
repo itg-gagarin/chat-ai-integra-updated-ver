@@ -1,5 +1,5 @@
 import { Alert, CountBadge, Tabs } from '../../components';
-import { CATEGORIES, type Category } from '../rules-policy.types';
+import type { Category } from '../rules-policy.types';
 import { EDITOR_SECTIONS, RULES_VIEWS, issuesByView, sectionForIssue, viewForSection, type RulesView } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
 
@@ -29,7 +29,7 @@ export function RulesIssues({ policy, onView, onCategory }: {
     const issue = issues[index]!;
     const view = viewForSection(sectionForIssue(issue));
     if (view === 'categories') {
-      const named = CATEGORIES.find((code) => new RegExp(`(^|\\.)${code}(\\.|$)`).test(issue.path));
+      const named = Object.keys(policy.policy?.categories.definitions ?? {}).find((code) => new RegExp(`(^|\\.)${code}(\\.|$)`).test(issue.path));
       if (named) onCategory(named);
     }
     onView(view);

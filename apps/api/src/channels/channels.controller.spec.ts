@@ -49,7 +49,7 @@ describe('ChannelsController conversation history', () => {
 
     await expect(target.conversation(ID, request)).resolves.toEqual({ data: thread });
     expect(history.assertVisible).toHaveBeenCalledWith(ID, { all: false, categories: ['HR'] });
-    expect(history.detail).toHaveBeenCalledWith(ID);
+    expect(history.detail).toHaveBeenCalledWith(ID, { all: false, categories: ['HR'] });
   });
 
   it('lets a 404 from the history service through', async () => {

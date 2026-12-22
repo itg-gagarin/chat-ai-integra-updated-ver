@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import type { CompiledRule, RuleSourceMetadata } from '@integra/shared';
+import { categorySwitches, policyCategories } from './category-list';
 import { RuleCompilerService } from './rule-compiler.service';
 import { RuleFileLoaderService } from './rule-file-loader.service';
 import { RulePolicyStoreService } from './rule-policy-store.service';
@@ -121,6 +122,18 @@ export class RuleRegistryService implements OnModuleInit {
     const nextRules = this.deduplicate(effective.flatMap((source) => source.rules).sort((a, b) => b.priority - a.priority));
     const nextSources = effective.map((source) => source.metadata);
     const nextPolicies = new Map(effective.map((source) => [source.metadata.kind, source.rawDocument]));
+
+    // Before activation: the classifier must never answer with a category the database refuses.
+    if (syncDatabase && this.policyStore) {
+      try {
+        await this.policyStore.syncCategories(policyCategories(nextPolicies.get('CATEGORY_POLICY') as never), 'published',
+          // The YAML rules know no confidential category, and running on them is a fallback: it must
+          // not open one up.
+          active.source === 'DATABASE' ? categorySwitches(nextPolicies.get('EXECUTABLE') as never) : []);
+      } catch (error) {
+        this.logger.error(`Could not record the policy's categories: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
 
     // Everything above is computed off to the side; activation is these assignments with no
     // await between them, so no request can observe a half-applied policy.

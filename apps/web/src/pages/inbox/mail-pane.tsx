@@ -1,0 +1,314 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { ArrowLeft, Bot, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FileText, Headset, History, PanelRight, RefreshCw, Reply } from 'lucide-react';
+import { Alert, Button, Empty, IconButton, Locked, StatusPill } from '../../components';
+import { cn } from '../../lib';
+import { ExportConversationButton } from '../conversation-export-button';
+import {
+  categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, formatTime, inboundEvents, inlineMedia, latestDelivery, messageKind, newestCategorized, sessionPresentation, shortTime,
+  type ConversationThread, type ThreadMessage, type Tone,
+} from '../conversation-thread';
+import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
+import { mailBody, mailFiles, mailSubject, openMails, recipientsLine } from './mail';
+import { ModelUsagePanel, ModelUsageToggle } from './model-calls';
+import { Avatar, ThreadDivider } from './parts';
+import { ReplyComposer, useAgentReplies } from './reply-composer';
+import { AGENT_REPLY_LABEL, agentReplyState, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
+import { Categorization, DeliveryError, ErrorState, EventDivider, InlineImage, LoadingState, sessionBanner } from './thread-pane';
+
+/**
+ * An email conversation, laid out like Gmail's: the subject on top with its labels, then every mail
+ * under each other, older ones as one line until they are clicked, and the reply under the last.
+ * What the AI made of a customer mail and where it went sits under that mail, as on WhatsApp.
+ */
+export function MailPane({
+  conversationId, query, modelCalls, backTo, alwaysBack, neighbours, linkTo, detailsOpen, onToggleDetails, closeError, className,
+  canAct, actorName, onRequestTakeOver, takingOver, takeOverError,
+}: {
+  conversationId: string;
+  query: UseQueryResult<{ data: ConversationThread }, Error>;
+  modelCalls?: ConversationModelCalls;
+  backTo: string;
+  /** The list is not beside the thread, so Back shows on every screen. */
+  alwaysBack: boolean;
+  /** The threads before and after this one on the list's page. */
+  neighbours: { newer?: string; older?: string };
+  linkTo(conversationId: string): string;
+  detailsOpen: boolean;
+  onToggleDetails(): void;
+  closeError?: string | null;
+  className?: string;
+  canAct: boolean;
+  actorName: string;
+  onRequestTakeOver(): void;
+  takingOver: boolean;
+  takeOverError?: string | null;
+}) {
+  const thread = query.data?.data;
+  const replies = useAgentReplies(conversationId);
+  const category = thread && (newestCategorized(thread.messages)?.categorization?.category ?? null);
+  const session = thread && sessionPresentation(thread.status);
+  const takeOverAvailable = Boolean(thread && canAct && canTakeOver(thread.status));
+
+  return <section aria-label="Conversation thread" className={cn('min-w-0 flex-1 flex-col bg-card', className)}>
+    <header className="flex h-12 flex-none items-center gap-1.5 border-b border-hairline px-3 sm:px-4">
+      <Step to={backTo} label="Back to the inbox" className={alwaysBack ? undefined : 'lg:hidden'}><ArrowLeft size={16} aria-hidden="true"/></Step>
+      <div className="flex-1"/>
+      {thread && <>
+        {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} disabled={takingOver} onClick={onRequestTakeOver}>
+          {takingOver ? 'Taking over…' : 'Take over'}
+        </Button>}
+        <IconButton icon={RefreshCw} label="Refresh" variant="ghost" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
+        <ExportConversationButton conversationId={thread.id} compact/>
+        <IconButton icon={PanelRight} label={detailsOpen ? 'Hide details' : 'Show details'} variant="ghost" className="xl:hidden"
+          aria-expanded={detailsOpen} aria-controls="conversation-context" onClick={onToggleDetails}/>
+      </>}
+      {(neighbours.newer || neighbours.older) && <span className="hidden items-center sm:flex">
+        <Step to={neighbours.newer && linkTo(neighbours.newer)} label="Newer"><ChevronLeft size={16} aria-hidden="true"/></Step>
+        <Step to={neighbours.older && linkTo(neighbours.older)} label="Older"><ChevronRight size={16} aria-hidden="true"/></Step>
+      </span>}
+    </header>
+
+    <div className="scrollbar min-h-0 flex-1 overflow-y-auto">
+      {(closeError || takeOverError) && <div className="flex flex-col gap-2 px-4 pt-4 sm:px-6">
+        {closeError && <Alert tone="critical" title="Could not close this session">{closeError}</Alert>}
+        {takeOverError && <Alert tone="critical" title="Could not take over this conversation">{takeOverError}</Alert>}
+      </div>}
+      {!thread
+        ? <div className="p-4 sm:p-6">{query.isError
+            ? <ErrorState error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} backTo={backTo}/> : <LoadingState/>}</div>
+        : <>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 pb-3 pt-4 sm:pl-[68px] sm:pr-6">
+              <h2 className="m-0 min-w-0 break-words text-h2 text-ink">{mailSubject(subjectOf(thread))}</h2>
+              {category && <StatusPill tone={categoryTone(category)}>{category}</StatusPill>}
+              {session && <StatusPill tone={session.tone} dot>{session.label}</StatusPill>}
+            </div>
+            {thread.previous && <Link to={linkTo(thread.previous.id)}
+              className="mb-2 ml-4 inline-flex items-center gap-1.5 rounded-xs text-small text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none sm:ml-[68px]">
+              <History size={14} aria-hidden="true"/>Earlier thread from this sender · {formatTime(thread.previous.started_at)}
+            </Link>}
+            <Mails key={thread.id} thread={thread} pending={unsettledReplies(replies.pending, thread.messages)} modelCalls={modelCalls}
+              canRetry={canAct && thread.status === 'TAKEN_OVER'} retrying={replies.retrying} onRetry={(id, text) => void replies.retry(id, text)}/>
+            <div className="flex flex-col gap-4 px-4 pb-8 pt-4 sm:pl-[68px] sm:pr-6">
+              <Session thread={thread}/>
+              {thread.status === 'TAKEN_OVER' ? canAct
+                ? <ReplyComposer key={thread.id} email replyTo={thread.reply_to} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
+                : <Locked>Your role can read this conversation only. An admin in any other role can reply to the customer or close the session.</Locked>
+                : takeOverAvailable && <div><Button variant="outline" size="lg" icon={Reply} disabled={takingOver} onClick={onRequestTakeOver}
+                    title="Takes the conversation over from the assistant first, after you confirm">Reply</Button></div>}
+            </div>
+          </>}
+    </div>
+  </section>;
+}
+
+function subjectOf(thread: ConversationThread): string | null {
+  return thread.messages.find((message) => message.content.mail?.subject)?.content.mail?.subject ?? null;
+}
+
+/** An icon link in the toolbar; without a target it is shown faded and does nothing. */
+function Step({ to, label, children, className }: { to?: string; label: string; children: ReactNode; className?: string }) {
+  if (!to) return <span aria-hidden="true" className={cn('grid h-8 w-8 place-items-center text-hairline-strong', className)}>{children}</span>;
+  return <Link to={to} aria-label={label} title={label}
+    className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-pill text-muted no-underline transition-colors duration-fast hover:bg-subtle hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none', className)}>
+    {children}
+  </Link>;
+}
+
+function Session({ thread }: { thread: ConversationThread }) {
+  const { icon: Icon, title, ...banner } = sessionBanner(thread);
+  // A mail thread stays one conversation, and its questions go out together.
+  const body = thread.status === 'HANDED_OVER' ? 'New mail in this thread is forwarded to the PIC without an answer.'
+    : thread.status === 'INTAKE' ? 'The assistant asked for the details that were missing. The enquiry goes to the PIC once they are in, or when the customer stays silent.'
+    : thread.status === 'CLOSED' ? 'A new mail from the customer is handled by the assistant again.' : banner.body;
+  return <div role="note" aria-label="Session status" className="flex items-start gap-3 rounded-md border border-hairline px-3 py-2.5">
+    <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-muted"/>
+    <div className="min-w-0"><div className="text-body font-medium text-ink">{title}</div>{body && <div className="text-small text-muted">{body}</div>}</div>
+  </div>;
+}
+
+function Mails({ thread, pending, modelCalls, canRetry, retrying, onRetry }: {
+  thread: ConversationThread; pending: PendingReply[]; modelCalls?: ConversationModelCalls;
+  canRetry: boolean; retrying: ReadonlySet<string>; onRetry(clientMessageId: string, text: string): void;
+}) {
+  const { messages } = thread;
+  /** What was clicked open or shut; anything else follows `openMails`, so a new mail opens itself. */
+  const [clicked, setClicked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const initially = useMemo(() => openMails(messages), [messages]);
+  const answered = useMemo(() => new Set(messages.flatMap((message) => message.reply_to_message_id ?? [])), [messages]);
+  const calls = useMemo(() => placeModelCalls(modelCalls?.groups ?? [], messages.map((message) => ({
+    id: message.id, created_at: message.created_at, customer: messageKind(message) === 'customer',
+  }))).byMessage, [modelCalls, messages]);
+  const start = useRef<HTMLLIElement>(null);
+  // Open the thread on the first mail that is not folded, as Gmail does.
+  const firstOpen = messages.find((message, index) => index > 0 && initially.has(message.id) && !initially.has(messages[0]!.id))?.id;
+  useEffect(() => { start.current?.scrollIntoView({ block: 'nearest' }); }, []);
+
+  if (!messages.length && !pending.length) return <Empty title="No mail in this thread" body="Mails stored for this conversation will appear here."/>;
+  return <>
+    {thread.meta.truncated && <div className="px-4 pb-3 sm:px-6"><Alert tone="info" title="Showing the most recent mails">
+      Only the latest {thread.meta.message_limit} of {thread.meta.total_messages} mails in this thread are shown.
+    </Alert></div>}
+    <ol className="m-0 list-none border-t border-hairline p-0" aria-label="Messages, oldest first">
+      {messages.map((message) => {
+        const open = clicked.get(message.id) ?? initially.has(message.id);
+        return <li key={message.id} ref={message.id === firstOpen ? start : undefined} className="border-b border-hairline">
+          <StoredMail thread={thread} message={message} open={open} answered={answered} calls={calls.get(message.id)}
+            onToggle={() => setClicked((current) => new Map(current).set(message.id, !open))}
+            canRetry={canRetry} retrying={Boolean(message.client_message_id && retrying.has(message.client_message_id))} onRetry={onRetry}/>
+        </li>;
+      })}
+      {pending.map((reply) => <li key={reply.client_message_id} className="border-b border-hairline">
+        <Mail name="You" initials="You" address={null} to={thread.reply_to ? [thread.reply_to.to] : []} cc={thread.reply_to?.cc ?? []} at={null} snippet={reply.text} open
+          status={{ label: AGENT_REPLY_LABEL[reply.status], tone: reply.status === 'failed' ? 'red' : 'amber' }}>
+          <Body text={reply.text}/>
+          {reply.error && <DeliveryError>{reply.error}</DeliveryError>}
+          {reply.status === 'failed' && canRetry && <Retry busy={retrying.has(reply.client_message_id)} run={() => onRetry(reply.client_message_id, reply.text)}/>}
+        </Mail>
+      </li>)}
+    </ol>
+  </>;
+}
+
+function StoredMail({ thread, message, open, onToggle, answered, calls, canRetry, retrying, onRetry }: {
+  thread: ConversationThread; message: ThreadMessage; open: boolean; onToggle(): void; answered: ReadonlySet<string>; calls?: ModelCallGroup[];
+  canRetry: boolean; retrying: boolean; onRetry(clientMessageId: string, text: string): void;
+}) {
+  const kind = messageKind(message);
+  const envelope = message.content.mail;
+  const text = mailBody(message.content.text);
+  const base = { at: message.created_at, to: envelope?.to ?? [], cc: envelope?.cc ?? [], snippet: text, open, onToggle, files: mailFiles(message) };
+
+  if (kind === 'customer') {
+    const name = envelope?.from_name ?? thread.contact.display_name ?? envelope?.from ?? 'Customer';
+    const held = message.categorization?.held;
+    return <>
+      <Mail {...base} name={name} address={envelope?.from ?? thread.contact.external_id}>
+        <Files message={message}/>
+        <Body text={text} quoted={message.content.quoted}/>
+        <Analysis thread={thread} message={message} calls={calls} answered={answered}/>
+      </Mail>
+      {/* While the channel only reads, the answer that would have gone out is what there is to judge. */}
+      {open && held?.reply && <div className="px-4 pb-4 sm:pl-[68px] sm:pr-6">
+        <div className="rounded-lg border border-dashed border-hairline-strong p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-caption text-muted"><Bot size={12} aria-hidden="true"/>Reply the assistant prepared <StatusPill tone="amber">Not sent</StatusPill></div>
+          <Body text={held.reply}/>
+        </div>
+      </div>}
+    </>;
+  }
+  if (kind === 'system') return <div className="px-4 py-3 sm:px-6"><ThreadDivider><span>{text || 'System message'} · {formatTime(message.created_at)}</span></ThreadDivider></div>;
+
+  if (kind === 'assistant') {
+    const delivery = latestDelivery(message.deliveries, ['AUTO_REPLY']);
+    const state = delivery?.status === 'SENT' ? { label: 'Sent', tone: 'emerald' as Tone } : deliveryPresentation(delivery);
+    return <Mail {...base} name="AI assistant" bot address={envelope?.from ?? null} status={state}>
+      <Files message={message}/><Body text={text} quoted={message.content.quoted}/>
+      {delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}
+    </Mail>;
+  }
+
+  // Written in Gmail itself and only recorded here: this platform never had to deliver it.
+  const fromMailbox = !message.client_message_id && !message.deliveries.length;
+  const { state, delivery } = agentReplyState(message.deliveries);
+  const failed = !fromMailbox && state === 'failed';
+  return <Mail {...base} name={message.author?.name || message.author?.email || 'Agent'} address={message.author?.email ?? null}
+    status={fromMailbox ? { label: 'Sent from Gmail', tone: 'emerald' } : { label: AGENT_REPLY_LABEL[state], tone: failed ? 'red' : state === 'sending' ? 'amber' : 'emerald' }}>
+    <Files message={message}/><Body text={text} quoted={message.content.quoted}/>
+    {!fromMailbox && delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}
+    {failed && canRetry && message.client_message_id && text && <Retry busy={retrying} run={() => onRetry(message.client_message_id!, message.content.text!)}/>}
+  </Mail>;
+}
+
+/** One mail: its header, which folds it, and, when open, who it went to and what it says. */
+function Mail({ name, initials, bot, address, to, cc, at, snippet, open, onToggle, status, files = [], children }: {
+  name: string; initials?: string; bot?: boolean; address: string | null; to: string[]; cc: string[]; at: string | null; snippet: string;
+  open: boolean; onToggle?(): void; status?: { label: string; tone: Tone }; files?: string[]; children: ReactNode;
+}) {
+  const [details, setDetails] = useState(false);
+  const recipients = recipientsLine(to, cc);
+  const header = <>
+    {bot ? <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-tint text-on-tint"><Bot size={16}/></span> : <Avatar name={initials ?? name}/>}
+    <span className="flex min-w-0 flex-1 flex-col text-left">
+      <span className="flex min-w-0 items-baseline gap-1.5">
+        <span className="shrink-0 truncate text-body font-semibold text-ink max-sm:shrink">{name}</span>
+        {open && address && <span className="hidden truncate text-small text-muted sm:inline">&lt;{address}&gt;</span>}
+      </span>
+      {!open && <span className="truncate text-small text-muted">{snippet || 'No text'}</span>}
+    </span>
+    {!open && files.length > 0 && <FileText size={14} aria-label="Has files" className="shrink-0 text-muted"/>}
+    {status && <StatusPill tone={status.tone} className="max-sm:hidden">{status.label}</StatusPill>}
+    <span className="shrink-0 whitespace-nowrap text-small text-muted tabular-nums" title={at ? formatTime(at) : undefined}>{at ? open ? formatTime(at) : shortTime(at) : 'Now'}</span>
+  </>;
+  const row = 'flex w-full items-center gap-3 px-4 py-3 sm:px-6';
+  return <article aria-label={`Mail from ${name}`}>
+    {onToggle
+      ? <button type="button" aria-expanded={open} onClick={onToggle}
+          className={cn(row, 'transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none', !open && 'hover:bg-hover')}>{header}</button>
+      : <div className={row}>{header}</div>}
+    {open && <div className="flex flex-col gap-3 px-4 pb-4 sm:pl-[68px] sm:pr-6">
+      {recipients && <div className="-mt-3 flex flex-col items-start gap-2">
+        <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} title="Show details"
+          className="inline-flex max-w-full items-center gap-1 rounded-xs text-small text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
+          <span className="truncate">{recipients}</span><ChevronDown size={12} aria-hidden="true" className={cn('shrink-0 transition-transform duration-fast', details && 'rotate-180')}/>
+        </button>
+        {details && <dl className="m-0 grid max-w-full grid-cols-[40px_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md border border-hairline p-3 text-small">
+          {address && <><dt className="text-muted">From</dt><dd className="m-0 break-all text-ink">{address}</dd></>}
+          <dt className="text-muted">To</dt><dd className="m-0 break-all text-ink">{to.join(', ') || '—'}</dd>
+          {cc.length > 0 && <><dt className="text-muted">Cc</dt><dd className="m-0 break-all text-ink">{cc.join(', ')}</dd></>}
+          <dt className="text-muted">Date</dt><dd className="m-0 text-ink tabular-nums">{formatTime(at)}</dd>
+        </dl>}
+      </div>}
+      {children}
+    </div>}
+  </article>;
+}
+
+/** The mail's own text, with the history under it behind "…". */
+function Body({ text, quoted }: { text: string; quoted?: string }) {
+  const [open, setOpen] = useState(false);
+  return <div className="flex max-w-[760px] flex-col items-start gap-2">
+    {text ? <p className="m-0 max-w-full whitespace-pre-wrap break-words text-body leading-relaxed text-ink">{text}</p> : <p className="m-0 text-body italic text-muted">No text</p>}
+    {quoted && <>
+      <button type="button" aria-expanded={open} aria-label={open ? 'Hide quoted text' : 'Show quoted text'} title={open ? 'Hide quoted text' : 'Show quoted text'} onClick={() => setOpen(!open)}
+        className="grid h-4 w-7 place-items-center rounded-pill bg-subtle text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none"><Ellipsis size={14} aria-hidden="true"/></button>
+      {open && <p className="m-0 max-w-full whitespace-pre-wrap break-words border-l border-hairline pl-3 text-small text-muted">{quoted}</p>}
+    </>}
+  </div>;
+}
+
+function Files({ message }: { message: ThreadMessage }) {
+  const [broken, setBroken] = useState(false);
+  const media = inlineMedia(message.content, message.message_type);
+  const files = mailFiles(message);
+  if (media && !broken) return <InlineImage media={media} onError={() => setBroken(true)}/>;
+  if (!files.length) return null;
+  return <ul aria-label="Files" className="m-0 flex list-none flex-wrap gap-2 p-0">
+    {files.map((file, index) => <li key={index} title={`${file}. Open it from the mail in Gmail.`}
+      className="flex max-w-[240px] items-center gap-2 rounded-md border border-hairline px-2.5 py-2 text-small text-ink">
+      <FileText size={16} aria-hidden="true" className="shrink-0 text-muted"/><span className="truncate">{file}</span>
+    </li>)}
+  </ul>;
+}
+
+function Analysis({ thread, message, calls, answered }: { thread: ConversationThread; message: ThreadMessage; calls?: ModelCallGroup[]; answered: ReadonlySet<string> }) {
+  const [usageOpen, setUsageOpen] = useState(false);
+  const events = inboundEvents(message, answered);
+  const panelId = `model-usage-${message.id}`;
+  return <div className="group/message flex flex-col gap-2">
+    <Categorization message={message} conversationId={thread.id} takenOver={thread.status === 'TAKEN_OVER'} heldByAgent={Boolean(thread.takeover)}
+      clarified={clarifiedBy(thread.refined, message.id)} escalated={escalatedBy(thread.escalated, message.id)}
+      usage={calls?.length ? {
+        toggle: <ModelUsageToggle groups={calls} open={usageOpen} panelId={panelId} onToggle={() => setUsageOpen(!usageOpen)}/>,
+        panel: usageOpen ? <ModelUsagePanel id={panelId} groups={calls}/> : null,
+      } : undefined}/>
+    {events.length > 0 && <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Activity for this message">
+      {events.map((event) => <li key={event.key}><EventDivider event={event}/></li>)}
+    </ul>}
+  </div>;
+}
+
+function Retry({ busy, run }: { busy: boolean; run(): void }) {
+  return <div><Button variant="outline" size="sm" icon={RefreshCw} loading={busy} disabled={busy} onClick={run}>{busy ? 'Retrying…' : 'Retry'}</Button></div>;
+}

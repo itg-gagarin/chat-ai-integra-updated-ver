@@ -1,8 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { MESSAGE_CATEGORIES, ROUTING_KEY_PATTERN, type MessageCategory } from '@integra/shared';
+import { PROJECT_DESK } from '../email/email-rules';
 import { DatabaseService } from '../database/database.service';
+import { CategoryCatalogService, type CatalogCategory } from '../rules/category-catalog.service';
+import { categoryOfDesk, policyCategories } from '../rules/category-list';
 import { RuleRegistryService } from '../rules/rule-registry.service';
-import { MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY } from '../orchestrator/misconduct-report';
+import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, misconductDeskFor } from '../orchestrator/misconduct-report';
 
 export interface PicContactRecord {
   /** Row id from pic_contacts, or a deterministic `rule:<key>:<number>` id for a YAML entry. */
@@ -55,15 +58,15 @@ export interface PicDestination {
   product_code: string | null;
   /** What a business user calls it. */
   label: string;
-  /** `misconduct`: the confidential HR desk reports of misconduct go to (HR_MISCONDUCT). */
-  kind: 'general' | 'product' | 'misconduct' | 'archived' | 'unknown';
+  /** `misconduct`: the confidential HR desk, while reports of misconduct still go there (HR_MISCONDUCT). */
+  kind: 'general' | 'product' | 'project' | 'misconduct' | 'archived' | 'unknown';
   /** False for an archived or unrecognised desk: still shown, never offered for new work. */
   assignable: boolean;
   usable_pic_count: number;
 }
 
-/** Business-facing names for the five non-Sales general desks. */
-const GENERAL_DESK_LABEL: Record<MessageCategory, string> = {
+/** Business-facing names for the built-in general desks. A category added later goes by its own name. */
+const GENERAL_DESK_LABEL: Readonly<Record<string, string>> = {
   SALES: 'Sales Umum',
   HR: 'HRD',
   SUPPLIER: 'Purchasing',
@@ -94,10 +97,12 @@ export function isUsableWaNumber(waNumber: string | null | undefined): boolean {
   return waNumber.replace(/\D/g, '').length >= MIN_DIGITS;
 }
 
-/** The message category a routing key belongs to: `SALES_DOORS` -> `SALES`. */
-export function categoryOfRoutingKey(routingKey: string): MessageCategory | null {
-  const head = routingKey.split('_')[0];
-  return MESSAGE_CATEGORIES.includes(head as never) ? (head as MessageCategory) : null;
+/**
+ * The message category a routing key belongs to: `SALES_DOORS` -> `SALES`, and `INTERNAL_AUDIT`
+ * stays itself. Only a key's known prefix counts, so the codes that exist have to be given.
+ */
+export function categoryOfRoutingKey(routingKey: string, codes: readonly string[] = MESSAGE_CATEGORIES): MessageCategory | null {
+  return categoryOfDesk(routingKey, codes);
 }
 
 @Injectable()
@@ -107,7 +112,13 @@ export class PicRegistryService {
   constructor(
     private readonly database: DatabaseService,
     @Optional() private readonly rules?: RuleRegistryService,
+    @Optional() private readonly catalog?: CategoryCatalogService,
   ) {}
+
+  /** Every category a PIC can belong to, drafts and retired ones included. */
+  private async categories(): Promise<CatalogCategory[]> {
+    return this.catalog ? this.catalog.list() : policyCategories(this.rules?.getPolicy('CATEGORY_POLICY')).map((entry) => ({ ...entry, status: 'live' as const }));
+  }
 
   /**
    * The delivery chain for one desk: active PICs, cheapest priority first.
@@ -171,8 +182,21 @@ export class PicRegistryService {
     }
   }
 
+  /**
+   * Whether only this category's own PICs may receive its messages. Either source saying yes is
+   * enough: the table outlives a rollback, and the running policy covers a table not yet updated.
+   * A table that cannot be read throws, and the job is retried, rather than guess "no".
+   */
+  async isConfidential(category: MessageCategory): Promise<boolean> {
+    const live = this.rules?.getPolicy<{ routing?: { rules?: Array<{ category?: string; confidential?: boolean }> } }>('EXECUTABLE')
+      ?.routing?.rules?.find((rule) => rule.category === category)?.confidential === true;
+    if (live) return true;
+    const row = (await this.database.query<{ confidential: boolean }>('SELECT confidential FROM message_categories WHERE code = $1', [category])).rows[0];
+    return row?.confidential === true;
+  }
+
   async resolveAll(): Promise<Record<MessageCategory, PicContactRecord[]>> {
-    const entries = await Promise.all(MESSAGE_CATEGORIES.map(async (category) => [category, await this.resolveChain(category)] as const));
+    const entries = await Promise.all((await this.categories()).map(async ({ code: category }) => [category, await this.resolveChain(category)] as const));
     return Object.fromEntries(entries) as Record<MessageCategory, PicContactRecord[]>;
   }
 
@@ -196,8 +220,9 @@ export class PicRegistryService {
    * This is what turns the Settings form from a free-text box into a picker. It merges three
    * sources so the list is both complete and honest:
    *
-   *   - the six categories, as their own general desks;
-   *   - HR_MISCONDUCT, the confidential HR desk for reports of misconduct;
+   *   - every category, as its own general desk, a drafted one included so it can be staffed
+   *     before it goes live;
+   *   - HR_MISCONDUCT, the confidential HR desk for reports of misconduct, until they go to Internal Audit;
    *   - every ACTIVE product group in the published policy, labelled with its business name;
    *   - any desk that already has a PIC on it, even if its product group was since archived —
    *     those rows are history and must stay visible, but they are not offered for new work.
@@ -210,24 +235,35 @@ export class PicRegistryService {
     const counts = new Map(staffed.map((entry) => [entry.routing_key, entry.usable_count]));
     const destinations = new Map<string, PicDestination>();
 
-    for (const category of MESSAGE_CATEGORIES) {
+    const categories = await this.categories();
+    const codes = categories.map((entry) => entry.code);
+    for (const { code: category, label, active, status } of categories) {
       destinations.set(category, {
         routing_key: category, category, product_code: null,
-        label: category === 'SALES' ? 'Sales Umum' : GENERAL_DESK_LABEL[category],
-        kind: 'general', assignable: true, usable_pic_count: counts.get(category) ?? 0,
+        label: status === 'draft' ? `${label} (belum dipublikasikan)` : GENERAL_DESK_LABEL[category] ?? label,
+        kind: active ? 'general' : 'archived', assignable: active, usable_pic_count: counts.get(category) ?? 0,
       });
     }
 
-    // Reports of misconduct by an employee (2026-12-11). Routed here by code, not by policy, so it is
-    // always offered; while nobody staffs it, reports go to the ordinary HR desk.
-    destinations.set(MISCONDUCT_ROUTING_KEY, {
-      routing_key: MISCONDUCT_ROUTING_KEY, category: MISCONDUCT_CATEGORY, product_code: null,
-      label: 'Laporan pelanggaran (HRD)', kind: 'misconduct', assignable: true,
-      usable_pic_count: counts.get(MISCONDUCT_ROUTING_KEY) ?? 0,
+    // Reports of misconduct by an employee (2026-12-11). Routed by code, not by policy, so the desk is
+    // offered without a product group. Once Internal Audit is live its own PICs receive them, and this
+    // desk only finishes the conversations it already holds: shown while somebody is on it, not offered.
+    const inUse = misconductDeskFor(this.rules?.getPolicy('CATEGORY_POLICY')).category !== AUDIT_CATEGORY;
+    const { routing_key: hrDesk, category: hr } = HR_MISCONDUCT_DESK;
+    if (inUse || counts.has(hrDesk)) destinations.set(hrDesk, {
+      routing_key: hrDesk, category: hr, product_code: null,
+      label: 'Laporan pelanggaran (HRD)', kind: inUse ? 'misconduct' : 'archived', assignable: inUse,
+      usable_pic_count: counts.get(hrDesk) ?? 0,
+    });
+
+    // Email enquiries for a building project (Email rules). Without a PIC the general Sales one has them.
+    if (codes.includes('SALES')) destinations.set(PROJECT_DESK, {
+      routing_key: PROJECT_DESK, category: 'SALES', product_code: null, label: 'Proyek (dari email)', kind: 'project', assignable: true,
+      usable_pic_count: counts.get(PROJECT_DESK) ?? 0,
     });
 
     for (const group of groups?.groups ?? []) {
-      const category = categoryOfRoutingKey(group.routing_key);
+      const category = categoryOfRoutingKey(group.routing_key, codes);
       if (!category) continue;
       destinations.set(group.routing_key, {
         routing_key: group.routing_key, category, product_code: group.code, label: group.label,
@@ -343,6 +379,7 @@ export class PicRegistryService {
       return await run();
     } catch (error) {
       const code = (error as { code?: string }).code;
+      if (code === '23503') throw new BadRequestException('Kategori ini belum ada. Tambahkan dulu di Category routing lalu simpan draft-nya.');
       if (code === '23505') throw new ConflictException('Nomor WhatsApp ini sudah terdaftar di tim tujuan yang sama.');
       // Clearing the email of a PIC set to share it alone, or choosing email-only without one.
       if (code === '23514' && (error as { constraint?: string }).constraint === 'pic_contacts_email_share_needs_email') {

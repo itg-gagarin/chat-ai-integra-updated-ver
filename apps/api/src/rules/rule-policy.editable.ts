@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   GENERAL_SALES_ROUTING_KEY,
-  MESSAGE_CATEGORIES,
   PRODUCT_GROUP_CODE_PATTERN,
   PRODUCT_MINIMUM_CONFIDENCE_LEVELS,
   PRODUCT_ROUTING_KEY_PATTERN,
@@ -25,10 +24,16 @@ import {
   DEFAULT_UNCLEAR_VARIANTS,
   LocalizedMessagesSchema,
   MAX_INTAKE_ASK_TURNS,
+  NEW_CATEGORY_REPLY,
+  REPLY_MODES,
   SILENT_OTHERS_REASONS,
   variantsOf,
+  type ReplyMode,
   type RulePolicySnapshot,
+  CategoryChecklistSchema,
 } from './rule-policy.schema';
+import { DEFAULT_CHECKLIST_MESSAGES } from '../intake/checklist-defaults';
+import { isBuiltInCategory, policyCategories } from './category-list';
 
 type Localized = { id: string; en: string; zh: string };
 const LANGUAGES = ['id', 'en', 'zh'] as const;
@@ -88,6 +93,9 @@ const ExampleSchema = CategoryExampleSchema.extend({
 });
 
 export const EditableCategoryDefinitionSchema = z.object({
+  label: Text(60).optional(),
+  /** False archives the category. It cannot be deleted once it has been published. */
+  active: z.boolean().optional(),
   summary: Text(400),
   includes: TextList(300),
   excludes: z.array(Text(300)).max(40).default([]),
@@ -108,7 +116,10 @@ export const EditableCategoriesSchema = z.object({
   purchase_policy: Text(1200),
   history_usage: Text(1200),
   confidence_policy: Text(1200),
+  /** A code the policy does not have yet creates the category, with its routing and reply. */
   definitions: z.record(CategorySchema, EditableCategoryDefinitionSchema),
+  /** Categories to take out of the draft. Only ones never published; the service checks. */
+  remove: z.array(CategorySchema).max(40),
   discriminators: z.array(EditableDiscriminatorSchema).min(1).max(20),
   /**
    * The vocabulary the classifier is given for the six OTHERS reasons, the five warning labels,
@@ -121,13 +132,24 @@ export const EditableCategoriesSchema = z.object({
   complaint_policy: Text(1200),
 }).partial();
 
+/** What a category does with a message. Which combinations are allowed is the stored schema's rule. */
+export const EditableBehaviourSchema = z.object({
+  auto_reply: z.boolean(),
+  include_pic_contact: z.boolean(),
+  forward: z.boolean(),
+  reply_mode: z.enum(REPLY_MODES),
+  confidential: z.boolean(),
+  resolvable: z.boolean(),
+});
+
 /**
- * Routing is reduced to its one safe degree of freedom: which PIC category receives a message.
- * auto_reply, include_pic_contact and forward.enabled are absent by construction — there is no
- * request body that can move them, because this schema is the only door into routing.
+ * Routing as the form may change it: the team a category is sent to and its four switches. Rule
+ * ids and special actions are absent by construction, and the stored schema still refuses the
+ * combinations that would lose a message (rule-policy.schema.ts, RoutingSchema).
  */
 export const EditableRoutingSchema = z.object({
   pic_category: z.record(CategorySchema, CategorySchema),
+  behaviour: z.record(CategorySchema, EditableBehaviourSchema.partial()),
   /**
    * The one OTHERS reply that is a judgement call rather than a fixed rule.
    *
@@ -249,6 +271,8 @@ export const EditableSalesIntakeSchema = z.object({
     handover: LocalizedMessagesSchema.extend({ id: Text(600), en: Text(600), zh: Text(600) }).partial(),
     handover_early: LocalizedMessagesSchema.extend({ id: Text(600), en: Text(600), zh: Text(600) }).partial(),
   }).partial(),
+  /** Each category's checklist is replaced whole: its questions are added, removed and ordered here. */
+  checklists: z.record(CategorySchema, CategoryChecklistSchema),
 }).partial();
 
 export const EditablePolicySchema = z.object({
@@ -272,7 +296,8 @@ export interface EditablePolicyView {
     purchase_policy: string;
     history_usage: string;
     confidence_policy: string;
-    definitions: Record<string, z.infer<typeof EditableCategoryDefinitionSchema>>;
+    /** Every category, archived ones included, in the order they are shown. */
+    definitions: Record<string, z.infer<typeof EditableCategoryDefinitionSchema> & { label: string; active: boolean }>;
     discriminators: Array<z.infer<typeof EditableDiscriminatorSchema>>;
     others_reasons: Record<string, string>;
     flags: Record<string, string>;
@@ -280,6 +305,7 @@ export interface EditablePolicyView {
   };
   routing: {
     pic_category: Record<string, MessageCategory>;
+    behaviour: Record<string, { auto_reply: boolean; include_pic_contact: boolean; forward: boolean; reply_mode: ReplyMode; confidential: boolean; resolvable: boolean }>;
     /** Whether a message nobody could place is asked for more detail. Shipped on in the rule files. */
     others_replies: { unclear: boolean };
     /** Whether a bare salutation ("halo", "selamat pagi") is answered. On unless switched off. */
@@ -315,6 +341,9 @@ export interface EditablePolicyView {
     scope_policy: string;
     fields: Array<{ key: string; label: string; scope: string; questions: { id: string; en: string; zh: string } }>;
     messages: Record<string, { id: string; en: string; zh: string }>;
+    checklists: Record<string, z.infer<typeof CategoryChecklistSchema>>;
+    /** Read-only: the wording a new checklist starts with. */
+    checklist_messages: z.infer<typeof CategoryChecklistSchema>['messages'];
   } | null;
   product_routing: {
     enabled: boolean;
@@ -329,6 +358,7 @@ export interface EditablePolicyView {
 export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView {
   const categories = snapshot.categories.categories;
   const response = snapshot.response_policy.response_policy;
+  const list = policyCategories(snapshot.categories);
   return {
     categories: {
       business_domains: [...categories.business_domains],
@@ -338,9 +368,11 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
       purchase_policy: categories.purchase_policy,
       history_usage: categories.history_usage,
       confidence_policy: categories.confidence_policy,
-      definitions: Object.fromEntries(MESSAGE_CATEGORIES.map((category) => {
-        const definition = categories.definitions[category]!;
-        return [category, {
+      definitions: Object.fromEntries(list.map(({ code, label, active }) => {
+        const definition = categories.definitions[code]!;
+        return [code, {
+          label,
+          active,
           summary: definition.summary,
           includes: [...definition.includes],
           excludes: [...definition.excludes],
@@ -360,6 +392,14 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
     },
     routing: {
       pic_category: Object.fromEntries(snapshot.routing.routing.rules.map((rule) => [rule.category, rule.forward.pic_category])),
+      behaviour: Object.fromEntries(snapshot.routing.routing.rules.map((rule) => [rule.category, {
+        auto_reply: rule.auto_reply,
+        include_pic_contact: rule.include_pic_contact,
+        forward: rule.forward.enabled,
+        reply_mode: rule.reply_mode ?? 'ai',
+        confidential: rule.confidential === true,
+        resolvable: rule.resolvable === true,
+      }])),
       // Defaults to off for a policy published before the reply existed, which is what those
       // versions did: the switch is new, the silence it replaced is not.
       others_replies: { unclear: snapshot.routing.routing.others_replies?.unclear === true },
@@ -386,9 +426,9 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
         salutation: { ...DEFAULT_OTHERS_MESSAGES.salutation, ...response.others_messages?.salutation },
       },
       misconduct_report: { ...DEFAULT_MISCONDUCT_REPORT_MESSAGES, ...response.misconduct_report },
-      categories: Object.fromEntries(MESSAGE_CATEGORIES.map((category) => {
-        const entry = response.categories[category]!;
-        return [category, { tone: entry.tone, messages: { ...entry.messages } }];
+      categories: Object.fromEntries(list.map(({ code }) => {
+        const entry = response.categories[code]!;
+        return [code, { tone: entry.tone, messages: { ...entry.messages } }];
       })),
     },
     fallback: { others_auto_ack: snapshot.fallback.fallback.others_auto_ack },
@@ -400,6 +440,8 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
       messages: Object.fromEntries(
         Object.entries(snapshot.sales_intake.sales_intake.messages).map(([key, value]) => [key, { ...value }]),
       ),
+      checklists: structuredClone(snapshot.sales_intake.sales_intake.checklists ?? {}),
+      checklist_messages: structuredClone(DEFAULT_CHECKLIST_MESSAGES),
     } : null,
     product_routing: {
       enabled: snapshot.product_routing.product_routing.enabled,
@@ -432,9 +474,16 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
     if (categories.history_usage !== undefined) target.history_usage = categories.history_usage;
     if (categories.confidence_policy !== undefined) target.confidence_policy = categories.confidence_policy;
     for (const [category, definition] of Object.entries(categories.definitions ?? {})) {
+      if (!definition) continue;
       const existing = target.definitions[category];
-      if (!existing || !definition) continue;
+      if (!existing) addCategory(next, category);
+      const shown = policyCategories(next.categories).find((entry) => entry.code === category);
+      const label = definition.label ?? existing?.label;
+      const active = definition.active ?? existing?.active;
       target.definitions[category] = {
+        // Written only when they say something: saving a policy that predates them changes nothing.
+        ...(label && (existing?.label || !existing || label !== shown?.label) ? { label } : {}),
+        ...(active !== undefined && (existing?.active !== undefined || active === false) ? { active } : {}),
         summary: definition.summary,
         includes: [...definition.includes],
         excludes: [...definition.excludes],
@@ -453,11 +502,23 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
     }
   }
 
-  // The only routing field that moves. The rule id, auto_reply, include_pic_contact,
-  // forward.enabled and special_action of every rule are carried over from the clone untouched.
+  // The team and the four switches move; the rule id and special_action are carried over.
   for (const [category, picCategory] of Object.entries(patch.routing?.pic_category ?? {})) {
     const rule = next.routing.routing.rules.find((candidate) => candidate.category === category);
     if (rule && picCategory) rule.forward.pic_category = picCategory;
+  }
+  for (const [category, behaviour] of Object.entries(patch.routing?.behaviour ?? {})) {
+    const rule = next.routing.routing.rules.find((candidate) => candidate.category === category);
+    if (!rule || !behaviour) continue;
+    if (behaviour.auto_reply !== undefined) rule.auto_reply = behaviour.auto_reply;
+    if (behaviour.include_pic_contact !== undefined) rule.include_pic_contact = behaviour.include_pic_contact;
+    if (behaviour.forward !== undefined) rule.forward.enabled = behaviour.forward;
+    if (behaviour.reply_mode !== undefined && behaviour.reply_mode !== (rule.reply_mode ?? 'ai')) rule.reply_mode = behaviour.reply_mode;
+    // Written only when it changes, so saving an untouched form leaves the document as it was.
+    for (const key of ['confidential', 'resolvable'] as const) {
+      const value = behaviour[key];
+      if (value !== undefined && value !== (rule[key] ?? false)) rule[key] = value;
+    }
   }
   if (patch.routing?.others_replies?.unclear !== undefined) {
     // Written one key at a time: the other five belong to the stored schema, and a patch that
@@ -536,6 +597,10 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
     if (intake.enabled !== undefined) target.enabled = intake.enabled;
     if (intake.limits) target.limits = { ...target.limits, ...intake.limits };
     if (intake.scope_policy !== undefined) target.scope_policy = intake.scope_policy;
+    // Written only when there is one, so saving a policy without any leaves the document as it was.
+    if (intake.checklists && (target.checklists || Object.keys(intake.checklists).length)) {
+      target.checklists = { ...target.checklists, ...structuredClone(intake.checklists) };
+    }
     for (const [key, value] of Object.entries(intake.messages ?? {})) {
       const existing = target.messages[key as keyof typeof target.messages];
       if (existing && value) target.messages[key as keyof typeof target.messages] = { ...existing, ...value };
@@ -560,7 +625,48 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
     // product routing is not something the form can reach.
   }
 
+  for (const code of patch.categories?.remove ?? []) removeCategory(next, code);
   return next;
+}
+
+/**
+ * Gives a new code everything the other documents need for it, so that a category can never exist
+ * in one and not another. It starts silent and forwards to its own team.
+ */
+function addCategory(snapshot: RulePolicySnapshot, code: string): void {
+  // Before OTHERS, which stays last: it is what the classifier falls back to.
+  const listed = snapshot.categories.categories.output.category;
+  const others = listed.indexOf('OTHERS');
+  listed.splice(others < 0 ? listed.length : others, 0, code);
+  const rules = snapshot.routing.routing.rules;
+  const othersRule = rules.findIndex((rule) => rule.category === 'OTHERS');
+  rules.splice(othersRule < 0 ? rules.length : othersRule, 0, {
+    id: `category-${code.toLowerCase().replaceAll('_', '-')}`,
+    category: code,
+    auto_reply: false,
+    include_pic_contact: false,
+    forward: { enabled: true, pic_category: code },
+    special_action: null,
+  });
+  snapshot.response_policy.response_policy.categories[code] = {
+    tone: NEW_CATEGORY_REPLY.tone, messages: { ...NEW_CATEGORY_REPLY.messages },
+  };
+}
+
+/** Takes a category that was never published back out, with everything that names it. */
+function removeCategory(snapshot: RulePolicySnapshot, code: string): void {
+  if (isBuiltInCategory(code)) return;
+  const categories = snapshot.categories.categories;
+  categories.output.category = categories.output.category.filter((entry) => entry !== code);
+  delete categories.definitions[code];
+  categories.discriminators = categories.discriminators.filter((entry) => !entry.pair.includes(code));
+  const routing = snapshot.routing.routing;
+  routing.rules = routing.rules.filter((rule) => rule.category !== code);
+  for (const rule of routing.rules) {
+    if (rule.forward.pic_category === code) rule.forward.pic_category = rule.category;
+  }
+  delete snapshot.response_policy.response_policy.categories[code];
+  delete snapshot.sales_intake?.sales_intake.checklists?.[code];
 }
 
 /**
@@ -608,8 +714,8 @@ export const LOCKED_INVARIANTS: Array<{ id: string; scope: string; label_id: str
   {
     id: 'always_forward',
     scope: 'routing',
-    label_id: 'Semua kategori diteruskan ke PIC, kecuali pesan Lain-lain yang alasannya dimatikan di Penerusan Lain-lain. Tidak ada pesan yang dibuang: yang tidak diteruskan tetap tersimpan dan bisa diteruskan manual dari dashboard.',
-    label_en: 'Every category forwards to a PIC, except OTHERS reasons switched off under OTHERS forwarding. No message is ever dropped: one that is not forwarded is kept and can be resent from the dashboard.',
+    label_id: 'SALES, HR, dan OTHERS selalu diteruskan ke PIC, kecuali pesan Lain-lain yang alasannya dimatikan di Penerusan Lain-lain. Kategori lain bisa dimatikan penerusannya. Tidak ada pesan yang dibuang: yang tidak diteruskan tetap tersimpan dan bisa diteruskan manual dari dashboard, dan pesan dengan label peringatan, komplain, atau lampiran tetap diteruskan.',
+    label_en: 'SALES, HR and OTHERS always forward to a PIC, except OTHERS reasons switched off under OTHERS forwarding. Other categories can have forwarding switched off. No message is ever dropped: one that is not forwarded is kept and can be resent from the dashboard, and a message with a warning label, a complaint or an attachment is still forwarded.',
   },
   {
     id: 'others_forward_overrides',
@@ -620,8 +726,14 @@ export const LOCKED_INVARIANTS: Array<{ id: string; scope: string; label_id: str
   {
     id: 'auto_reply_matrix',
     scope: 'routing',
-    label_id: `${MESSAGE_CATEGORIES.filter((category) => category !== 'OTHERS').join(', ')} selalu membalas otomatis dan menyertakan kontak PIC, kecuali balasan untuk pihak luar yang menanyakan karyawan dan untuk laporan pelanggaran, yang tidak pernah memuat kontak PIC.`,
-    label_en: `${MESSAGE_CATEGORIES.filter((category) => category !== 'OTHERS').join(', ')} always auto-reply and include the PIC contact, except the replies to an outsider asking about an employee and to a report of misconduct, which never carry one.`,
+    label_id: 'SALES selalu membalas otomatis karena pertanyaan kebutuhan dikirim lewat balasan itu. Kontak PIC hanya bisa disertakan bila kategori membalas dan meneruskan. Balasan untuk pihak luar yang menanyakan karyawan dan untuk laporan pelanggaran tidak pernah memuat kontak PIC.',
+    label_en: 'SALES always auto-replies, because the intake asks its questions that way. The PIC contact can only be included when a category both replies and forwards. The replies to an outsider asking about an employee and to a report of misconduct never carry one.',
+  },
+  {
+    id: 'core_categories',
+    scope: 'categories',
+    label_id: 'SALES, HR, dan OTHERS tidak bisa diarsipkan karena sistem bergantung padanya. Kode kategori permanen; kategori yang pernah dipublikasikan hanya bisa diarsipkan, bukan dihapus.',
+    label_en: 'SALES, HR and OTHERS cannot be archived, because the system depends on them. A category code is permanent; once published a category can be archived but not deleted.',
   },
   {
     id: 'others_no_auto_reply',
@@ -650,8 +762,8 @@ export const LOCKED_INVARIANTS: Array<{ id: string; scope: string; label_id: str
   {
     id: 'misconduct_report',
     scope: 'routing',
-    label_id: 'Laporan pelanggaran oleh karyawan (label misconduct_report) selalu masuk HR, apa pun kategori dari AI, dan diteruskan ke PIC pelanggaran (HR_MISCONDUCT); bila kosong ke PIC HR, lalu rantai fallback biasa. Pesan susulan di percakapan itu ikut ke PIC yang sama. Email forward diberi penanda [Laporan pelanggaran – rahasia] dan tidak membawa CC/BCC dari Settings. Balasan ditulis AI mengikuti teks baku dari user: terima kasih, laporan diterima dan akan ditangani, dan tim terkait akan menghubungi pelapor; boleh satu kalimat singkat kepedulian tanpa berlebihan, tanpa meminta tambahan data atau bertanya, tanpa kontak PIC, tanpa nama orang yang dilaporkan, tanpa penilaian, janji sanksi, atau waktu; bila gagal pemeriksaan, teks baku laporan pelanggaran yang dikirim.',
-    label_en: 'A report of misconduct by an employee (label misconduct_report) is always HR, whatever category the AI chose, and goes to the misconduct PIC (HR_MISCONDUCT); with nobody there, to the HR PIC, then the usual fallback chain. Follow-ups in that conversation reach the same PIC. The forward email is marked [Laporan pelanggaran – rahasia] and carries no CC/BCC copies from Settings. The reply is written by the AI and follows the approved wording from the user: thanks, the report is received and will be handled, and the relevant team will contact the sender. It may add one short line of concern, never overdone; it asks for no more information and asks no question, and carries no PIC contact, no name of the person reported, no verdict, no promised sanction and no time; when it fails the checks, the approved misconduct reply is sent instead.',
+    label_id: 'Laporan pelanggaran oleh karyawan (label misconduct_report) selalu masuk Internal Audit (INTERNAL_AUDIT), apa pun kategori dari AI, dan hanya diteruskan ke PIC-nya; bila kosong muncul peringatan, tidak dialihkan ke HR atau PIC umum. Selama kategori INTERNAL_AUDIT belum aktif, laporan masuk HR: ke PIC pelanggaran (HR_MISCONDUCT), lalu PIC HR, lalu rantai fallback biasa. Pesan susulan di percakapan itu ikut ke PIC yang sama. Email forward diberi penanda [Laporan pelanggaran – rahasia] dan tidak membawa CC/BCC dari Settings. Balasan ditulis AI mengikuti teks baku dari user: terima kasih, laporan diterima dan akan ditangani, dan tim terkait akan menghubungi pelapor; boleh satu kalimat singkat kepedulian tanpa berlebihan, tanpa meminta tambahan data atau bertanya, tanpa kontak PIC, tanpa nama orang yang dilaporkan, tanpa penilaian, janji sanksi, atau waktu; bila gagal pemeriksaan, teks baku laporan pelanggaran yang dikirim.',
+    label_en: 'A report of misconduct by an employee (label misconduct_report) always goes to Internal Audit (INTERNAL_AUDIT), whatever category the AI chose, and only to its PIC; with nobody there an alert is raised, and it is not passed to HR or the General PIC. While the INTERNAL_AUDIT category is not active, it is filed as HR: to the misconduct PIC (HR_MISCONDUCT), then the HR PIC, then the usual fallback chain. Follow-ups in that conversation reach the same PIC. The forward email is marked [Laporan pelanggaran – rahasia] and carries no CC/BCC copies from Settings. The reply is written by the AI and follows the approved wording from the user: thanks, the report is received and will be handled, and the relevant team will contact the sender. It may add one short line of concern, never overdone; it asks for no more information and asks no question, and carries no PIC contact, no name of the person reported, no verdict, no promised sanction and no time; when it fails the checks, the approved misconduct reply is sent instead.',
   },
   {
     id: 'always_forbidden',

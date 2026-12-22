@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { MESSAGE_CATEGORIES, OTHERS_REASONS, type MessageCategory, type OthersReason } from '@integra/shared';
+import { Injectable, Optional } from '@nestjs/common';
+import { OTHERS_REASONS, type MessageCategory, type OthersReason } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import type { DataScope } from '../auth/departments';
-import { scopeParameter } from '../channels/conversation-scope';
+import { categoryInScopeSql, departmentsOf, scopeParameter } from '../channels/conversation-scope';
+import { conversationCategoryJoins } from './conversation-category.sql';
+import { CategoryCatalogService, reportedCategories } from '../rules/category-catalog.service';
 import { conversationFactsCte } from './conversation-facts.sql';
 
 /**
@@ -52,6 +54,10 @@ export interface ReportingSummary {
     auto_replied: number;
     forwarded: number;
     needs_manual_review: number;
+    /** Closed inside the window, whenever they started. Counted from migration 031 on. */
+    closed: number;
+    /** Marked resolved inside the window; null where the category has no Resolved button. */
+    resolved: number | null;
   }>;
   /**
    * How the OTHERS conversations break down, by the reason their opening message was filed under.
@@ -65,7 +71,7 @@ const WINDOW_START = 'now() - make_interval(days => $1)';
 const FACTS = `WITH ${conversationFactsCte(WINDOW_START)}`;
 
 /** Only the caller's departments, by the conversation's one category; nothing for no limit. */
-const scopeWhere = (scoped: boolean) => (scoped ? 'WHERE category = ANY($2::text[])' : '');
+const scopeWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('category', '$2')}` : '');
 
 const totalsSql = (scoped: boolean) => `${FACTS}
   SELECT
@@ -100,6 +106,26 @@ const categoriesSql = (scoped: boolean) => `${FACTS}
   GROUP BY category
 `;
 
+/**
+ * Conversations closed, and marked resolved, inside the window, whenever they started: "how much
+ * did we settle this month" is about when it was settled. By the same one category as the rest.
+ */
+const settledSql = (scoped: boolean) => `
+  SELECT category, count(*) FILTER (WHERE closed)::int AS closed, count(*) FILTER (WHERE resolved)::int AS resolved
+  FROM (
+    SELECT labelled.category, c.closed_at >= ${WINDOW_START} AS closed, c.resolved_at >= ${WINDOW_START} AS resolved
+    FROM conversations c
+    ${conversationCategoryJoins('c')}
+    WHERE (c.closed_at >= ${WINDOW_START} OR c.resolved_at >= ${WINDOW_START})
+      AND EXISTS (SELECT 1 FROM message_categorizations x WHERE x.conversation_id = c.id)
+  ) settled
+  ${scopeWhere(scoped)}
+  GROUP BY category
+`;
+const SETTLED_SQL = settledSql(false);
+const SCOPED_SETTLED_SQL = settledSql(true);
+const RESOLVABLE_SQL = 'SELECT code FROM message_categories WHERE resolvable';
+
 const TOTALS_SQL = totalsSql(false);
 const SCOPED_TOTALS_SQL = totalsSql(true);
 const CATEGORIES_SQL = categoriesSql(false);
@@ -117,7 +143,7 @@ const OTHERS_REASONS_SQL = `${FACTS}
 
 @Injectable()
 export class ReportingService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly database: DatabaseService, @Optional() private readonly catalog?: CategoryCatalogService) {}
 
   /**
    * `scope` is the caller's departments (Tahap 3). Limited to departments, every figure covers
@@ -126,18 +152,23 @@ export class ReportingService {
    */
   async summary(windowDays = 30, scope: DataScope = { all: true }): Promise<ReportingSummary> {
     const days = Number.isFinite(windowDays) && windowDays > 0 ? Math.min(Math.trunc(windowDays), 365) : 30;
-    const departments = scopeParameter(scope);
-    const params = departments ? [days, departments] : [days];
-    const [totals, categories, othersReasons] = await Promise.all([
-      this.database.query<Record<string, string | number | null>>(departments ? SCOPED_TOTALS_SQL : TOTALS_SQL, params),
-      this.database.query<{ category: MessageCategory; conversations: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number }>(departments ? SCOPED_CATEGORIES_SQL : CATEGORIES_SQL, params),
+    const departments = departmentsOf(scope);
+    const limit = scopeParameter(scope);
+    const params = limit ? [days, limit] : [days];
+    const [totals, categories, othersReasons, settled, resolvable] = await Promise.all([
+      this.database.query<Record<string, string | number | null>>(limit ? SCOPED_TOTALS_SQL : TOTALS_SQL, params),
+      this.database.query<{ category: MessageCategory; conversations: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number }>(limit ? SCOPED_CATEGORIES_SQL : CATEGORIES_SQL, params),
       departments
         ? Promise.resolve({ rows: [] as Array<{ others_reason: OthersReason; total: number; auto_replied: number }> })
         : this.database.query<{ others_reason: OthersReason; total: number; auto_replied: number }>(OTHERS_REASONS_SQL, [days]),
+      this.database.query<{ category: string; closed: number; resolved: number }>(limit ? SCOPED_SETTLED_SQL : SETTLED_SQL, params),
+      this.database.query<{ code: string }>(RESOLVABLE_SQL),
     ]);
     const row = totals.rows[0] ?? {};
     const conversations = this.int(row.conversations);
     const heldBack = this.int(row.held_back);
+    const settledBy = new Map(settled.rows.map((entry) => [entry.category, entry]));
+    const resolvableCodes = new Set(resolvable.rows.map((entry) => entry.code));
     const byCategory = new Map(categories.rows.map((entry) => [entry.category, entry]));
 
     return {
@@ -159,7 +190,7 @@ export class ReportingService {
       },
       // Every category is listed, including the ones with no traffic — a silent category is a signal.
       // Limited to departments, only those: another department's zero is not this caller's signal.
-      categories: MESSAGE_CATEGORIES.filter((category) => !departments || departments.includes(category)).map((category) => {
+      categories: reportedCategories(this.catalog?.activeCodes(), [...categories.rows, ...settled.rows].map((entry) => entry.category), departments).map((category) => {
         const entry = byCategory.get(category);
         const count = this.int(entry?.conversations);
         return {
@@ -170,6 +201,9 @@ export class ReportingService {
           auto_replied: this.int(entry?.auto_replied),
           forwarded: this.int(entry?.forwarded),
           needs_manual_review: this.int(entry?.needs_manual_review),
+          closed: this.int(settledBy.get(category)?.closed),
+          // Null where nobody can press Resolved, so an unused button does not read as "none settled".
+          resolved: resolvableCodes.has(category) || settledBy.get(category)?.resolved ? this.int(settledBy.get(category)?.resolved) : null,
         };
       }).sort((a, b) => b.conversations - a.conversations),
       others_reasons: departments ? [] : this.othersBreakdown(othersReasons.rows),

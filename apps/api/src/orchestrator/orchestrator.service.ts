@@ -1,19 +1,24 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { CategoryClassification, MessageCategory } from '@integra/shared';
 import {
-  changesMatter, clarifiesMatter, escalationSummary, pickVariant, repeatsReply, unclearStep, type EarlierTurns,
+  changesMatter, clarifiesMatter, escalationSummary, pickVariant, quietStep, repeatsReply, unclearStep,
+  type ConversationAlertReason, type EarlierTurns,
 } from '../channels/conversation-rules';
 import { ClassifierService, type MessageAttachment } from '../classifier/classifier.service';
 import { isPureSalutation } from '../classifier/salutation';
+import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
-import { BUYER_REQUEST_LABEL, SalesIntakeService, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, intakeCategory, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
+import { emailLanguage } from '../email/email-rules';
+import { requestContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
 import { PromptService, UNCLEAR_REPLY_MAX_CHARACTERS, type PicContactDetails, type ReplyLanguage } from '../prompt/prompt.service';
 import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
-import { MISCONDUCT_CATEGORY, misconductReplyProblems, reportsMisconduct } from './misconduct-report';
+import { EmailTurnService } from './email-turn.service';
+import { misconductReplyProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
 export interface ProcessInput {
@@ -105,6 +110,8 @@ export interface ConversationPlan {
    * questions (2026-10-30). The channel layer records it with the handover, once the forward went.
    */
   escalation?: { reason: 'unclear_escalated'; asked: number } | null;
+  /** Raise the conversation in Overview "Needs attention" and by email (docs/PHASE-2-PLAN.md item 1). */
+  alert?: ConversationAlertReason | null;
 }
 
 export interface ProcessResult {
@@ -120,7 +127,7 @@ export interface ProcessResult {
     product_group: { code: string; label: string } | null;
     /** Why the general Sales desk was used instead of a product desk. Null when one was used. */
     product_fallback_reason: CategoryRoute['product_fallback_reason'];
-    /** Why a report of misconduct went to the ordinary HR desk instead of HR_MISCONDUCT. */
+    /** Set when nobody active staffs the desk reports of misconduct go to. */
     desk_fallback_reason?: CategoryRoute['desk_fallback_reason'];
   };
   plan: DeliveryPlan;
@@ -212,6 +219,7 @@ export class OrchestratorService {
     @Optional() private readonly retrieval?: RetrievalService,
     @Optional() private readonly intake?: SalesIntakeService,
     @Optional() private readonly sessions?: ConversationSessionService,
+    @Optional() private readonly email?: EmailTurnService,
   ) {}
 
   /**
@@ -231,21 +239,30 @@ export class OrchestratorService {
       ? input.session
       : (input.conversation_id && this.sessions ? await this.sessions.load(input.conversation_id) : null);
 
-    // The customer already holds the PIC's contact. Until the window ends nothing is answered or
-    // forwarded, so there is nothing for a classifier to decide: the message is filed under the
-    // conversation's own category without a model call (2026-10-19).
-    if (isQuietWindow(session)) return this.silentAfterContact(input, session!, started);
-
     // An admin holds the conversation: classified so the reports stay true, nothing else.
     if (session?.status === SESSION_STATUS.takenOver) return this.heldByAgent(input, session, started);
 
+    const result = await this.decide(input, session, started);
+    // The PIC reads what the last conversation was about, when this forward is about the same category.
+    const { mode, new_matter } = result.conversation;
+    if (session?.carried && this.intake && !new_matter && result.plan.forward.send && (mode === 'single_shot' || mode === 'handover')
+      && !reportsMisconduct(result.classification.flags)) {
+      result.plan.forward.summary = withCarriedNote(
+        result.plan.forward.summary ?? null, session.carried, result.classification.category, (key) => this.intake!.fieldLabel(key, session.carried!.category));
+    }
+    return result;
+  }
+
+  private async decide(input: ProcessInput, session: SessionSnapshot | null, started: number): Promise<ProcessResult> {
+    const background = this.background(session);
     const knowledge = await this.knowledgeContext(input.message);
     const classified = filedAsReport(await this.classifier.classifyMessage({
       message: input.message,
       attachment: input.attachment,
       history: input.history,
+      ...(background ? { background } : {}),
       knowledge_context: knowledge.context,
-    }));
+    }), this.router.reportDesk());
 
     const newMatter = changesMatter(session, classified);
     // The customer explained what an OTHERS conversation was about: no relay, no new conversation,
@@ -253,10 +270,13 @@ export class OrchestratorService {
     const refined = clarifiesMatter(session, classified);
     // Either way nothing from the conversation so far carries into this turn's intake.
     const fresh = newMatter || refined;
+    // The customer already holds the PIC's contact and is still on the same matter.
+    if (isQuietWindow(session) && !fresh) return this.afterContact(input, classified, session!, started, knowledge);
+
     const classification = this.inContext(classified, session, newMatter);
 
     // The product signal only ever narrows SALES; CategoryRouterService ignores it otherwise.
-    const route = await this.router.route(
+    const routed = await this.router.route(
       classification.category,
       { product_category: classification.product_category, product_confidence: classification.product_confidence },
       {
@@ -267,6 +287,7 @@ export class OrchestratorService {
         classification_failed: classified.classification_failed ?? false,
       },
     );
+    const route = session?.carried && !newMatter ? await this.router.returning(routed, session.carried) : routed;
 
     // A PIC already owns this matter: pass the message on and say nothing. Answering again would
     // talk over the person who is handling it.
@@ -294,6 +315,22 @@ export class OrchestratorService {
       });
     }
 
+    // Email has rules of its own (Settings, Email rules). A report of misconduct and a question about
+    // an employee keep their approved answers there too, in the reply's language and with no contact.
+    if (this.email && requestContext()?.channel === 'email') {
+      if (route.misconduct_reply || route.privacy_reply) {
+        const reply = await this.autoReply({ ...classification, language: emailLanguage(classification.language) }, { ...route, include_pic_contact: false }, input.message, knowledge.context);
+        return this.assemble(input, classification, route, started, knowledge.hits, { auto_reply: reply, forward: this.forwardPlan(route, null) },
+          { mode: 'single_shot', new_matter: newMatter }, reply.validation, { model: reply.model, usage: reply.usage });
+      }
+      const answered = await this.email.run({
+        input, classification, route, session, newMatter, fresh, others_reason: classified.others_reason ?? null,
+        desk: (state) => this.deskForHandover(state, classification, route),
+      });
+      return this.assemble(input, classification, answered.route, started, knowledge.hits, answered.plan,
+        this.clarified(answered.conversation, answered.plan, session, refined), answered.validation, answered.trace);
+    }
+
     // A complaint or a warning label skips the questionnaire entirely and takes the ordinary
     // acknowledgement path, which is the one that carries the complaint tone. Interrogating
     // someone whose table arrived broken is worse than not collecting anything at all.
@@ -316,7 +353,7 @@ export class OrchestratorService {
         followUp.conversation, followUp.validation, followUp.trace);
     }
 
-    const reply = salutation ?? await this.autoReply(classification, route, input.message, knowledge.context);
+    const reply = salutation ?? await this.autoReply(classification, route, input.message, knowledge.context, newMatter ? {} : { background });
 
     const plan: DeliveryPlan = {
       auto_reply: reply,
@@ -327,6 +364,11 @@ export class OrchestratorService {
     return this.assemble(input, classification, route, started, knowledge.hits, plan,
       this.clarified(bypass ?? { mode: 'single_shot', new_matter: newMatter }, plan, session, refined),
       reply.validation, { model: reply.model, usage: reply.usage });
+  }
+
+  /** The customer's last conversation as the model reads it, until this one has a matter of its own. */
+  private background(session: SessionSnapshot | null): string | null {
+    return session?.matter ? null : carriedBackground(session?.carried, (key) => this.intake?.fieldLabel(key, session?.carried?.category) ?? key);
   }
 
   // --- steps ------------------------------------------------------------------------------
@@ -379,7 +421,7 @@ export class OrchestratorService {
     });
 
     if (step.action === 'ask') {
-      const worded = await this.unclearQuestion(input, language, step.turn, earlier.replies, config.reply_mode);
+      const worded = await this.unclearQuestion(input, language, step.turn, earlier.replies, config.reply_mode, this.background(session));
       return {
         route,
         plan: {
@@ -462,7 +504,7 @@ export class OrchestratorService {
    * policy's variant for this turn, which is never one already sent in this conversation.
    */
   private async unclearQuestion(
-    input: ProcessInput, language: ReplyLanguage, turn: number, replies: string[], mode: UnclearReplyMode,
+    input: ProcessInput, language: ReplyLanguage, turn: number, replies: string[], mode: UnclearReplyMode, background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const template = pickVariant(this.prompts.unclearVariants(language), turn - 1, replies)
       ?? this.prompts.othersReply('unclear', language) ?? '';
@@ -474,7 +516,7 @@ export class OrchestratorService {
 
     try {
       const response = await this.llm.chat(
-        this.prompts.buildUnclearReply({ language, senderMessage: input.message, history: input.history, turn, previousReplies: replies }),
+        this.prompts.buildUnclearReply({ language, senderMessage: input.message, history: input.history, turn, previousReplies: replies, ...(background ? { background } : {}) }),
         { purpose: 'unclear_reply', max_tokens: UNCLEAR_REPLY_MAX_TOKENS },
       );
       const validated = this.output.process(response.content, { expectedLanguage: language, maxLength: UNCLEAR_REPLY_MAX_CHARACTERS });
@@ -527,45 +569,62 @@ export class OrchestratorService {
   }
 
   /**
-   * A message in a CONTACT_SENT conversation, inside its quiet window.
+   * A message about the same matter, written after the PIC's contact was sent (2026-12-22).
    *
-   * No reply, no forward, no intake, not even for a new subject or a greeting (2026-10-16). The
-   * customer has the PIC's contact, and a second answer from the assistant would only talk over the
-   * person they were sent to. Nor is it classified (2026-10-19): with nothing to decide, it is
-   * filed under the conversation's category, so "baik pak" after a Sales enquiry is Sales in the
-   * reports rather than an OTHERS greeting waiting for review. The mode keeps its old name,
-   * `redirect`, so stored results read as before.
+   * Until then everything in this window was filed unread, a complaint included. Now it is
+   * classified like any other message, and quietStep decides: a complaint, a warning label, a new
+   * detail or a question is answered and goes to the same PIC, a message the classifier could not
+   * read goes to the PIC unanswered, and thanks, greetings and spam are filed. The label stays the conversation's, as with a
+   * relayed follow-up, so one enquiry never counts as two.
    */
-  private async silentAfterContact(input: ProcessInput, session: SessionSnapshot, started: number): Promise<ProcessResult> {
+  private async afterContact(
+    input: ProcessInput, classified: CategoryClassification & { classification_failed?: boolean },
+    session: SessionSnapshot, started: number, knowledge: { context: string; hits: number },
+  ): Promise<ProcessResult> {
     const matter = session.matter!;
-    const classification: CategoryClassification = {
-      category: matter.category,
-      language: matter.language ?? 'id',
-      confidence: 'high',
-      has_cv: false,
-      needs_manual_review: false,
-      summary: 'Pesan setelah kontak PIC dikirim. Tidak diklasifikasi; label mengikuti percakapan.',
-      others_reason: null,
-      flags: [],
-      is_complaint: false,
-      product_category: null,
-      product_confidence: 'unknown',
-      product_reason: '',
+    const step = quietStep(classified);
+    const labelled = this.labelFromConversation(classified, matter);
+    const route = await this.router.route(matter.category, undefined, {
+      flags: labelled.flags, is_complaint: labelled.is_complaint, others_reason: labelled.others_reason,
+    });
+    const conversation: ConversationPlan = {
+      mode: 'redirect', new_matter: false, intake_state: session.intake ?? null, label_source: 'conversation',
+      ...(step.action !== 'file' && step.alert ? { alert: step.alert } : {}),
     };
-    const route = await this.router.route(matter.category);
-    const deskOfRecord: CategoryRoute = { ...route, routing_key: matter.routing_key, pic: null };
-    return this.assemble(input, classification, deskOfRecord, started, 0, {
-      auto_reply: { send: false, text: null, language: classification.language, includes_pic_contact: false, reason: 'closed_follow_up_silent' },
-      forward: { send: false, pic_id: null, pic_name: null, pic_wa_number: null, reason: 'closed_after_contact' },
-    }, { mode: 'redirect', new_matter: false, intake_state: session.intake ?? null, label_source: 'conversation' });
+    const silent = {
+      send: false, text: null, language: labelled.language, includes_pic_contact: false,
+      reason: step.action === 'forward' ? 'closed_follow_up_unread' : 'closed_follow_up_silent',
+    };
+    // Filed, nobody is sent it, so no PIC is named on the record.
+    const desk: CategoryRoute = { ...route, routing_key: matter.routing_key, ...(step.action === 'file' ? { pic: null } : {}) };
+    if (step.action === 'file') {
+      return this.assemble(input, labelled, desk, started, knowledge.hits, {
+        auto_reply: silent,
+        forward: { send: false, pic_id: null, pic_name: null, pic_wa_number: null, reason: 'closed_after_contact' },
+      }, conversation);
+    }
+
+    const reply = step.action === 'answer'
+      ? await this.autoReply(labelled, { ...desk, include_pic_contact: false }, input.message, knowledge.context, { contactAlreadySent: true })
+      : null;
+    return this.assemble(input, labelled, desk, started, knowledge.hits, {
+      auto_reply: reply ?? silent,
+      forward: {
+        send: true,
+        pic_id: matter.pic_id ?? route.pic?.id ?? null,
+        pic_name: matter.pic_name ?? route.pic?.name ?? null,
+        pic_wa_number: route.pic?.wa_number ?? null,
+        reason: step.alert ?? 'quiet_follow_up',
+      },
+    }, conversation, reply?.validation, reply ? { model: reply.model, usage: reply.usage } : {});
   }
 
   /**
    * A message in a conversation an admin took over (2026-10-23).
    *
-   * Like the quiet window, nothing is answered, forwarded or asked — no intake, no salutation —
+   * Nothing is answered, forwarded or asked — no intake, no salutation —
    * and a change of subject does not split the conversation: the person holding it reads the
-   * whole exchange. Unlike the quiet window, the message IS classified, under its own label,
+   * whole exchange. The message is still classified, under its own label,
    * because the person answering it has not told the reports what it was about.
    */
   private async heldByAgent(input: ProcessInput, session: SessionSnapshot, started: number): Promise<ProcessResult> {
@@ -703,14 +762,15 @@ export class OrchestratorService {
   ): CategoryClassification {
     if (newMatter || session?.status !== SESSION_STATUS.intake) return classification;
     // A report of misconduct is never an answer to the intake's question, however unsure the model
-    // was: it stays HR (conversation-rules makes it a new matter, so this is only a second lock).
-    if (classification.category === 'SALES' || reportsMisconduct(classification.flags)) return classification;
+    // was: it keeps its own category (conversation-rules makes it a new matter, so this is only a second lock).
+    const current = intakeCategory(session.intake);
+    if (classification.category === current || reportsMisconduct(classification.flags)) return classification;
     if (classification.category !== 'OTHERS' && classification.confidence !== 'low') return classification;
-    return { ...classification, category: 'SALES', others_reason: null, needs_manual_review: false };
+    return { ...classification, category: current as MessageCategory, others_reason: null, needs_manual_review: false };
   }
 
   /**
-   * When a SALES enquiry must NOT be met with questions.
+   * When an enquiry with a checklist must NOT be met with questions.
    *
    * A complaint or a warning label means a person should be reading this now, so the message
    * takes the ordinary acknowledgement path — the empathetic one — and is forwarded immediately.
@@ -727,13 +787,17 @@ export class OrchestratorService {
     fresh: boolean,
     now: Date,
   ): ConversationPlan | null {
-    if (classification.category !== 'SALES' || !this.intake?.enabled()) return null;
+    const { category } = classification;
+    if (!this.intake?.enabled(category)) return null;
     const reason: IntakeHandoverReason | null = classification.is_complaint
       ? 'complaint'
       : (classification.flags ?? []).length ? 'flagged' : null;
     if (!reason) return null;
 
-    const collected = fresh ? null : session?.intake ?? null;
+    const collected = fresh || intakeCategory(session?.intake) !== category ? null : session?.intake ?? null;
+    // Outside SALES there is nothing to hand over before the first answer: the message takes the
+    // category's ordinary path, as it does with no checklist.
+    if (!collected && category !== SALES) return null;
     const state = collected ? { ...collected, handover_reason: reason, handed_over_at: now.toISOString() } : null;
     return {
       mode: 'handover',
@@ -757,7 +821,7 @@ export class OrchestratorService {
     classification: CategoryClassification,
     route: CategoryRoute,
   ): Promise<CategoryRoute> {
-    if (classification.product_category) return route;
+    if (classification.product_category || classification.category !== SALES) return route;
     const collected = Object.values(state.fields).join(' ').trim();
     if (!collected) return route;
 
@@ -771,10 +835,15 @@ export class OrchestratorService {
     );
   }
 
+  private returning(route: CategoryRoute, session: SessionSnapshot | null, fresh: boolean): Promise<CategoryRoute> | CategoryRoute {
+    return session?.carried && !fresh ? this.router.returning(route, session.carried) : route;
+  }
+
   /**
-   * The SALES intake: ask for what a salesperson would otherwise chase, then hand over.
+   * The intake: ask for what a salesperson would otherwise chase, then hand over. Since 2026-12-22
+   * any category can have a checklist (Phase 2, item 15); SALES keeps its own rules for desks.
    *
-   * Returns null when intake does not apply — another category, the feature switched off, or a
+   * Returns null when intake does not apply — no checklist, the feature switched off, or a
    * message that is not the start or continuation of an enquiry — and the caller falls through to
    * the single acknowledgement that came before this feature.
    */
@@ -789,13 +858,17 @@ export class OrchestratorService {
     plan: DeliveryPlan; conversation: ConversationPlan; validation: ProcessResult['validation']; route: CategoryRoute;
     trace: { model?: string; usage?: Record<string, number | undefined> };
   } | null> {
-    if (classification.category !== 'SALES' || !this.intake?.enabled()) return null;
+    const { category } = classification;
+    if (!this.intake?.enabled(category)) return null;
+    // SALES was answered by intakeBypass. For the rest: a complaint or a warning label is for a
+    // person, and a route that is silent or kept on the dashboard has no way to ask.
+    if (category !== SALES && (classification.is_complaint || (classification.flags ?? []).length || !route.auto_reply || !route.forward)) return null;
 
     // A new matter starts from nothing: the previous enquiry's answers describe a different order.
     // So does a clarified OTHERS conversation, which never had an enquiry to collect for.
-    const previous = fresh ? null : session?.intake ?? null;
+    const previous = fresh || intakeCategory(session?.intake) !== category ? null : session?.intake ?? null;
     const now = input.now ?? new Date();
-    const opening = previous && !previous.handover_reason ? previous : this.intake.start(undefined, now);
+    const opening = previous && !previous.handover_reason ? previous : this.intake.start(undefined, now, category);
 
     const extraction = await this.intake.extract({ message: input.message, state: opening, history: input.history });
     const merged = this.intake.merge(opening, extraction, now);
@@ -805,11 +878,11 @@ export class OrchestratorService {
     // usually hands over on "Desember" or "200 unit", which names no product, so routing on that
     // message alone dropped every collected lead on the general Sales desk.
     const desk = decision.action === 'handover'
-      ? await this.deskForHandover(decision.state, classification, route)
+      ? await this.returning(await this.deskForHandover(decision.state, classification, route), session, fresh)
       : route;
 
-    const pic = decision.action === 'handover' ? desk.pic : null;
-    const worded = await this.intakeWording(input, classification, decision, pic, opening.asked_turns === 0);
+    const pic = decision.action === 'handover' && this.intake.sharesContact(category) ? desk.pic : null;
+    const worded = await this.intakeWording(input, classification, decision, pic, opening.asked_turns === 0, fresh ? null : this.background(session));
     const text = pic ? this.prompts.withPicContact(worded.text, classification.language, pic) : worded.text;
 
     return {
@@ -839,6 +912,8 @@ export class OrchestratorService {
         intake_state: decision.state,
         handover_reason: decision.action === 'handover' ? decision.reason : null,
         summary: decision.action === 'handover' ? decision.summary : null,
+        // A CV or a price list usually comes with the first message, long before the last answer.
+        ...(decision.action === 'handover' && category !== SALES ? { earlier_attachments: true } : {}),
       },
       validation: worded.validation,
       trace: { model: worded.model, usage: worded.usage },
@@ -859,9 +934,11 @@ export class OrchestratorService {
     decision: IntakeDecision,
     pic: PicContactDetails | null,
     firstReply: boolean,
+    background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const verbatim = { text: decision.text, generated: false };
-    if (!this.intake?.conversational()) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
+    // The model's own wording is written for a sale; the other checklists go out as approved.
+    if (!this.intake?.conversational() || classification.category !== SALES) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
 
     const language = classification.language;
     const contactLength = pic ? this.prompts.picContactLine(language, pic).length + 2 : 0;
@@ -877,7 +954,7 @@ export class OrchestratorService {
       const response = await this.llm.chat(
         this.prompts.buildIntakeReply({
           language, task: decision.action, senderMessage: input.message, history: input.history,
-          collected, ask, firstReply, complete: decision.action === 'handover' && decision.reason === 'complete',
+          collected, ask, firstReply, ...(background ? { background } : {}), complete: decision.action === 'handover' && decision.reason === 'complete',
           appendsContact: Boolean(pic),
           buyerRequest: decision.state.buyer_request ? BUYER_REQUEST_LABEL[decision.state.buyer_request] : null,
         }),
@@ -930,6 +1007,7 @@ export class OrchestratorService {
     route: CategoryRoute,
     senderMessage: string,
     knowledge: string,
+    options: { contactAlreadySent?: boolean; background?: string | null } = {},
   ): Promise<DeliveryPlan['auto_reply'] & { validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const language = classification.language;
     const empty = { valid: true, errors: [], warnings: [] };
@@ -964,6 +1042,9 @@ export class OrchestratorService {
     }
 
     const pic = route.include_pic_contact ? route.pic : null;
+    // The category is set to send its approved text as written: nothing is generated.
+    if (route.reply_mode === 'exact') return this.templateReply(classification.category, language, pic, empty, 'exact_template');
+
     // The contact line is appended, not generated, so its length is reserved out of the budget
     // rather than left to chance.
     const contactLength = pic ? this.prompts.picContactLine(language, pic).length + 2 : 0;
@@ -975,6 +1056,8 @@ export class OrchestratorService {
         this.prompts.buildAutoReply({
           category: classification.category, language, senderMessage, knowledgeContext: knowledge, pic,
           isComplaint: classification.is_complaint,
+          ...(options.contactAlreadySent ? { contactAlreadySent: true } : {}),
+          ...(options.background ? { background: options.background } : {}),
         }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
       );
@@ -1059,14 +1142,14 @@ export class OrchestratorService {
 }
 
 /**
- * A report of misconduct is HR (2026-12-11). ClassifierService.settle already files it so; this
+ * A report of misconduct is filed with its own desk (misconductDeskFor). ClassifierService.settle already does so; this
  * holds the pipeline to it for any classification that did not come through settle, so neither
  * the intake nor the product desks ever see a report.
  */
-function filedAsReport<T extends CategoryClassification>(classification: T): T {
-  if (!reportsMisconduct(classification.flags) || classification.category === MISCONDUCT_CATEGORY) return classification;
+function filedAsReport<T extends CategoryClassification>(classification: T, desk: MisconductDesk): T {
+  if (!reportsMisconduct(classification.flags) || classification.category === desk.category) return classification;
   return {
-    ...classification, category: MISCONDUCT_CATEGORY, others_reason: null,
+    ...classification, category: desk.category, others_reason: null,
     product_category: null, product_confidence: 'unknown', product_reason: '',
   };
 }

@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Alert, Button, Dialog, Input, Segmented, Select, Toggle } from '../../components';
+import { categoryLabel, selectableCodes } from '../../categories';
 import { ApiError, api } from '../../lib';
+import { useCategories } from '../../use-categories';
 import {
-  CATEGORIES, CATEGORY_LABEL, CONTACT_SHARE_LABEL, contactPreview, deskOrder, digitsOf, looksLikeEmail, looksUsable, roleOf, ROLE_LABEL,
+  CONTACT_SHARE_LABEL, contactPreview, deskOrder, digitsOf, looksLikeEmail, looksUsable, roleOf, ROLE_LABEL,
   type ContactShare, type Destination, type Pic, type PicRole,
 } from './pic-types';
 
@@ -56,6 +58,8 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
     && (entry.assignable || entry.routing_key === editing?.routing_key));
   const deskLabel = (routingKey: string) => destinations.find((entry) => entry.routing_key === routingKey)?.label ?? routingKey;
   const colleagues = deskOrder(pics.filter((pic) => pic.routing_key === values.routing_key && pic.id !== editing?.id));
+
+  const categories = useCategories();
 
   const errors = useMemo(() => {
     const found: Partial<Record<FieldKey, string>> = {};
@@ -157,7 +161,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
           error={shown('wa_number')} onChange={(event) => set('wa_number', event.target.value)}/>
         <Select label="Category" value={values.category} disabled={Boolean(editing) || busy}
           hint={editing ? 'The category cannot change. Delete the PIC and add it again if needed.' : undefined}
-          options={CATEGORIES.map((category) => ({ value: category, label: `${category} · ${CATEGORY_LABEL[category]}` }))}
+          options={selectableCodes(categories, [values.category]).map((code) => ({ value: code, label: `${code} · ${categoryLabel(categories, code)}` }))}
           onChange={(event) => setValues((current) => ({ ...current, category: event.target.value, routing_key: event.target.value }))}/>
         <Select label="Team" value={values.routing_key} disabled={busy} error={shown('routing_key')}
           hint={destinations.find((entry) => entry.routing_key === values.routing_key)?.kind === 'misconduct'

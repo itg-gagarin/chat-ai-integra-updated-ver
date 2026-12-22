@@ -56,11 +56,13 @@ describe('the Conversations list', () => {
     await new ConversationHistoryService({ query } as never).list({ scope: { all: false, categories: ['SALES', 'EXIM'] } });
     const [sql, values] = query.mock.calls[0]!;
     expect((values as unknown[])[4]).toEqual(['SALES', 'EXIM']);
-    expect(sql).toContain('AND ($5::text[] IS NULL OR s.category = ANY($5::text[]))');
+    expect(sql).toContain('AND ($5::text[] IS NULL OR (s.category = ANY($5::text[])');
   });
 
   it('passes null, no limit, for a caller who sees everything', () => {
     expect(scopeParameter({ all: true })).toBeNull();
+    // Without a limit but not a super admin: a marker that means "all but confidential".
+    expect(scopeParameter({ all: true, hide_confidential: true })).toEqual(['*']);
   });
 
   it('counts a page past the end within the same departments', async () => {

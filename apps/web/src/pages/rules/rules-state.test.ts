@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  capabilitiesFor, filterProductGroups, issuesBySection, issuesByView, overviewStats,
-  productDestinationState, sectionForIssue, shouldBlockNavigation, toProductCode,
+  addCategory, capabilitiesFor, categoryCodeProblem, filterProductGroups, issuesBySection, issuesByView, overviewStats, questionKey,
+  productDestinationState, removeCategory, sectionForIssue, shouldBlockNavigation, reportsGoToAudit, toCategoryCode, toProductCode,
   unsavedChangesFor, unsavedChangesMessage, viewForSection, workflowStateFor,
   type DestinationSummary,
 } from './rules-state.ts';
@@ -151,6 +151,24 @@ describe('validation issues route to their section', () => {
   });
 });
 
+const CODES = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'];
+
+describe("a category's checklist", () => {
+  it('names an answer after its question, never twice the same', () => {
+    assert.equal(questionKey('Company name', []), 'company_name');
+    assert.equal(questionKey('Company name', ['company_name']), 'company_name_2');
+    assert.equal(questionKey('公司', []), 'question');
+    assert.equal(questionKey('2 Référence', []), 'reference');
+    assert.match(questionKey('a'.repeat(80), ['a'.repeat(36)]), /^[a-z][a-z0-9_]{1,39}$/);
+  });
+
+  it('sends its problems to the category, and those of the Sales list to the Sales tab', () => {
+    const at = (path: string): ValidationIssue => ({ document: 'sales_intake', path, message: 'x' });
+    assert.equal(sectionForIssue(at('sales_intake.checklists.SUPPLIER.fields.0.label')), 'categories');
+    assert.equal(sectionForIssue(at('sales_intake.fields.0.questions.id')), 'intake');
+  });
+});
+
 describe('overview stats', () => {
   const overview = (patch: Partial<PolicyOverview> = {}): PolicyOverview => ({
     active: {
@@ -158,7 +176,12 @@ describe('overview stats', () => {
       published_by_email: 'admin@integra.test', degraded_reason: null,
     },
     editable: {
-      categories: { definitions: { SALES: {}, HR: {}, SUPPLIER: {}, JOB: {}, EXIM: {}, OTHERS: {} } },
+      categories: { definitions: Object.fromEntries(CODES.map((code) => [code, { active: true }])), discriminators: [{ pair: ['HR', 'EXIM'] }] },
+      routing: {
+        pic_category: Object.fromEntries(CODES.map((code) => [code, code])),
+        behaviour: Object.fromEntries(CODES.map((code) => [code, { auto_reply: code !== 'OTHERS', include_pic_contact: true, forward: true, reply_mode: 'ai', confidential: false, resolvable: false }])),
+      },
+      response_policy: { categories: Object.fromEntries(CODES.map((code) => [code, {}])) },
       product_routing: {
         enabled: true, minimum_confidence: 'medium', default_routing_key: 'SALES',
         groups: [
@@ -210,6 +233,41 @@ describe('overview stats', () => {
     const stats = overviewStats(off, [destination({ routing_key: 'SALES_DOORS', kind: 'product', usable_pic_count: 0 })]);
     assert.deepEqual(stats.unstaffedDestinations, []);
     assert.equal(stats.productRoutingEnabled, false);
+  });
+
+  it('leaves out the desk of a category that is archived or not forwarded, and names one that only replies', () => {
+    const quiet = overview();
+    quiet.editable.routing.behaviour.EXIM!.forward = false;
+    quiet.editable.categories.definitions.JOB!.active = false;
+    const stats = overviewStats(quiet, ['EXIM', 'JOB', 'HR'].map((routing_key) => destination({ routing_key, usable_pic_count: 0 })));
+    assert.deepEqual(stats.unstaffedDestinations.map((desk) => desk.routing_key), ['HR']);
+    assert.deepEqual(stats.replyWithoutForward, ['EXIM']);
+  });
+
+  it('adds a category silent and before OTHERS, and takes it out with everything that names it', () => {
+    const policy = overview().editable;
+    addCategory(policy, { code: 'INTERNAL_AUDIT', label: 'Internal audit', summary: 'Audit.', example: 'Kapan audit?' });
+    assert.deepEqual(Object.keys(policy.categories.definitions).slice(-2), ['INTERNAL_AUDIT', 'OTHERS']);
+    assert.deepEqual(policy.routing.behaviour.INTERNAL_AUDIT, { auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai', confidential: false, resolvable: false });
+
+    policy.routing.pic_category.EXIM = 'INTERNAL_AUDIT';
+    removeCategory(policy, 'INTERNAL_AUDIT');
+    assert.equal(policy.categories.definitions.INTERNAL_AUDIT, undefined);
+    assert.equal(policy.routing.pic_category.EXIM, 'EXIM');
+    assert.deepEqual(policy.categories.remove, ['INTERNAL_AUDIT']);
+    assert.equal(policy.categories.discriminators.length, 1);
+  });
+
+  it('refuses a code the server would refuse', () => {
+    assert.equal(reportsGoToAudit({ HR: { active: true } }), false);
+    assert.equal(reportsGoToAudit({ INTERNAL_AUDIT: { active: false } }), false);
+    assert.equal(reportsGoToAudit({ INTERNAL_AUDIT: { active: true } }), true);
+    assert.equal(toCategoryCode('Internal audit'), 'INTERNAL_AUDIT');
+    assert.equal(categoryCodeProblem('INTERNAL_AUDIT', CODES), null);
+    assert.match(categoryCodeProblem('JOB_FAIR', CODES) ?? '', /share teams/);
+    assert.match(categoryCodeProblem('GENERAL', CODES) ?? '', /reserved/);
+    assert.match(categoryCodeProblem('HR', CODES) ?? '', /already exists/);
+    assert.match(categoryCodeProblem('A', CODES) ?? '', /2 to 40/);
   });
 
   it('surfaces a degraded runtime', () => {

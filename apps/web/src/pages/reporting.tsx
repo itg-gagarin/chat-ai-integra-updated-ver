@@ -20,7 +20,7 @@ type Summary = {
     inbound_to_auto_reply: { average: number | null; p90: number | null; measured: number };
     inbound_to_pic: { average: number | null; p90: number | null; measured: number };
   };
-  categories: Array<{ category: string; conversations: number; share: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number }>;
+  categories: Array<{ category: string; conversations: number; share: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number; closed: number; resolved: number | null }>;
   others_reasons: Array<{ reason: string; total: number; share_of_others: number; auto_replied: number }>;
 };
 
@@ -54,6 +54,11 @@ const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
   {
     key: 'needs_manual_review', label: explained('Review', 'Conversations whose opening message, after any greeting, needs manual review'), align: 'right',
     render: (row) => row.needs_manual_review > 0 ? <StatusPill tone="amber">{count(row.needs_manual_review)}</StatusPill> : <span className="text-muted">0</span>,
+  },
+  { key: 'closed', label: explained('Closed', 'Sessions that ended in this window, whenever they started. Counted since this was added, not before'), align: 'right', muted: true, render: (row) => count(row.closed) },
+  {
+    key: 'resolved', label: explained('Resolved', 'Conversations staff marked resolved in this window, whenever they started. A dash means the category has no Resolved button'), align: 'right', muted: true,
+    render: (row) => row.resolved === null ? '—' : count(row.resolved),
   },
   { key: 'messages', label: explained('Messages', 'Classified messages in these conversations'), align: 'right', muted: true, render: (row) => count(row.messages) },
 ];
@@ -103,12 +108,12 @@ export function Reporting() {
           caption={`${count(totals.needs_manual_review)} conversations that opened with something the AI could not place (a greeting in front does not count)`}/>
       </section>
 
-      {totals.conversations === 0
+      {totals.conversations === 0 && !summary.categories.some((row) => row.closed || row.resolved)
         ? <Card><Empty title={`No conversations${scope} in this window`} body="Metrics appear once a conversation that started in this window has a classified message."/></Card>
         : <>
-          <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+          <section className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
             <Card title="By category" subtitle={`Conversations started in the last ${summary.window_days} days`} icon={BarChart3}>
-              <BarChart height={240} data={summary.categories.map((entry) => ({ label: entry.category, value: entry.conversations, color: categoryColor(entry.category) }))}
+              <BarChart horizontal height={240} data={summary.categories.map((entry) => ({ label: entry.category, value: entry.conversations, color: categoryColor(entry.category) }))}
                 valueLabel="Conversations" ariaLabel={`Conversations by category, last ${summary.window_days} days`}/>
             </Card>
 

@@ -48,6 +48,7 @@ async function processIncoming(job: Job) {
         media_url: payload.message.media_url ?? null,
         filename: payload.message.filename ?? null,
       },
+      channel: payload.channel,
       sender: { wa_number: payload.sender.id, name: payload.sender.name ?? null },
     }, correlationId);
     return fetchJson('/channels/internal/complete', { conversation_id: job.data.conversation_id, inbound_message_id: job.data.message_id, payload, result }, correlationId);

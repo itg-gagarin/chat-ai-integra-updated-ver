@@ -96,6 +96,23 @@ mencuri bahan, warga melapor karyawan mabuk, staf mengalami pelecehan oleh atasa
 - Tidak ada WhatsApp/email sungguhan; `channels.controller.ts` dan `ui-reference/` tidak disentuh;
   tidak commit tanpa izin user.
 
+## 5a. Perubahan 2026-12-22: ke Internal Audit
+
+Keputusan user: laporan pelanggaran masuk Internal Audit, bukan HR. Menggantikan baris "Penerima" di
+§2 dan catatan visibilitas HR di §5.
+
+- Berlaku begitu kategori dengan kode persis `INTERNAL_AUDIT` dipublikasikan dan aktif. Sebelum itu,
+  atau bila diarsipkan, laporan tetap ke `HR_MISCONDUCT` seperti dulu (`misconductDeskFor`).
+- Kategori `INTERNAL_AUDIT`, desk `INTERNAL_AUDIT_MISCONDUCT`. PIC Internal Audit biasa yang menerima;
+  tidak ada PIC yang perlu didaftarkan di desk itu. Desk terpisah agar pertanyaan audit biasa tidak
+  ikut diberi penanda laporan.
+- Tanpa PIC aktif: tidak ke HR, tidak ke PIC umum. Tidak terkirim dan muncul peringatan. Pelapor tetap
+  dibalas.
+- Balasan, penanda subjek, tanpa CC/BCC, dan larangan membawa konteks: tidak berubah.
+- Percakapan lama di `HR_MISCONDUCT` diselesaikan PIC yang memegangnya dan tetap terlihat oleh HR.
+- Agar HR tidak bisa membaca laporan baru, kategori harus ditandai **Confidential**.
+- PIC di `HR_MISCONDUCT` tidak menerima laporan baru lagi.
+
 ## 5. Catatan / di luar cakupan
 - Pembatasan dashboard per departemen: percakapan HR (termasuk laporan pelanggaran) terlihat oleh
   user departemen HR. Bila laporan menyangkut orang HR, mereka bisa melihatnya. Perlu keputusan user

@@ -146,6 +146,9 @@ salah: kembali ke langkah 3.4 / 4.
 - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` (alamat publik API +
   `/api/v1/settings/gmail/callback`, harus terdaftar di OAuth client Google) untuk forward email ke PIC. Setelah
   deploy pertama, hubungkan Gmail di dashboard **Settings → Email pengirim forward**.
+- Email sebagai kanal pelanggan (opsional, default mati) memakai OAuth client yang sama. Mailbox dihubungkan dan dinyalakan
+  di **Settings → Email channel**, bukan di `.env`. `EMAIL_FETCH_INTERVAL_MS` dan `EMAIL_REPLY_NAME` opsional. Mulai
+  dari "Read only", isi alamat CC dan domain staf di kartu **Email rules** dan **What email may do**, dan pastikan tidak ada sistem lain (n8n) yang membalas mailbox yang sama sebelum "Live".
 - `MEDIA_URL_ALLOWED_HOSTS` (opsional): host tambahan tempat media WhatsApp inbound boleh diunduh; kosong = default,
   lihat `.env.example`.
 - `API_PORT` bila API tidak di port 3000 (dipakai juga oleh health check workflow).

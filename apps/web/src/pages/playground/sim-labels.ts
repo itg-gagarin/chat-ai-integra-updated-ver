@@ -29,7 +29,7 @@ export const MODE_LABEL: Record<SimResult['mode'], string> = {
   intake_ask: 'Collecting details',
   handover: 'Handed over to Sales',
   relay: 'Relayed to the PIC',
-  redirect: 'Quiet after the PIC contact',
+  redirect: 'After the PIC contact',
   taken_over: 'Held by a person',
 };
 
@@ -38,6 +38,12 @@ const REASON_LABEL: Record<string, string> = {
   handed_over_relay: 'a PIC already has this matter',
   closed_follow_up_silent: 'the customer already has the PIC contact',
   closed_after_contact: 'the customer already has the PIC contact',
+  quiet_follow_up: 'a new detail after the PIC contact, for the same PIC',
+  closed_follow_up_unread: 'the AI could not read the message',
+  quiet_complaint: 'a complaint or a warning after the PIC contact',
+  quiet_unread: 'the AI could not read the message',
+  takeover_unanswered: 'the take over ended before anyone answered',
+  confidential_unrouted: 'this category is confidential and has no active PIC, so nobody was sent it',
   taken_over: 'the conversation is taken over',
   category_has_no_auto_reply: 'this category sends no auto-reply',
   others_reason_is_silent: 'this OTHERS reason is never answered',
@@ -45,7 +51,8 @@ const REASON_LABEL: Record<string, string> = {
   employee_inquiry_template: 'the approved wording without a PIC number, because an outsider is asking about a named employee',
   misconduct_report_reply: 'a personal reply written by the AI, without a PIC number, because this is a misconduct report',
   misconduct_report_template: 'the approved misconduct report reply, because the AI reply did not pass the checks',
-  others_reason_not_forwarded: 'the routing policy keeps this OTHERS reason on the dashboard',
+  exact_template: 'the approved reply, sent as written',
+  others_reason_not_forwarded: 'forwarding is switched off for this kind of message',
   no_active_pic: 'no active PIC with an email address',
   others_unclear: 'the customer is asked what they need',
   others_unclear_handover: 'the clarifying questions ran out, so a person takes over',
@@ -72,11 +79,15 @@ export function eventLabel(event: SimEvent): string {
     case 'closed':
       if (event.reason === 'relay_window') return 'Closed by the sweeper: nobody wrote for the relay window';
       if (event.reason === 'quiet_window') return 'Closed by the sweeper: the quiet window after the PIC contact ended';
+      if (event.reason === 'takeover_window') return 'Closed by the sweeper: no staff message for the take-over window';
       if (event.reason === 'nothing_classified') return 'Closed by the sweeper: nothing in it was classified';
       return 'Session closed from the playground';
     case 'moved_out': return 'The customer changed the subject: the message moved to a new conversation';
     case 'moved_in': return 'New conversation: the customer changed the subject';
     case 'taken_over': return `Taken over by ${event.by ?? 'an admin'}`;
+    case 'unanswered_forwarded': return event.status === 'SENT'
+      ? `Unanswered messages: would forward to ${event.pic_name ?? 'the PIC'}${event.pic_email ? ` (${event.pic_email})` : ''} by email`
+      : 'Unanswered messages: no PIC could receive them';
     default: return 'Conversation updated';
   }
 }

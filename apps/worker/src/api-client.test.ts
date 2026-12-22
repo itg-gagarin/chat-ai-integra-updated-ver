@@ -63,6 +63,9 @@ describe('maintenance queue', () => {
     assert.equal(maintenancePath('intake-sweep'), '/channels/internal/intake/sweep');
     assert.equal(maintenancePath('alert-check'), '/observability/internal/alerts/check');
     assert.equal(maintenancePath('llm-calls-retention'), '/observability/internal/llm-calls/purge');
+    assert.equal(maintenancePath('monthly-review'), '/monthly-reviews/internal/check');
+    assert.equal(maintenancePath('bulk-export-expiry'), '/bulk-exports/internal/expire');
+    assert.equal(maintenancePath('email-fetch'), '/settings/email-channel/internal/sync');
     assert.equal(maintenancePath('something-old'), '/channels/internal/intake/sweep');
   });
 
@@ -71,5 +74,6 @@ describe('maintenance queue', () => {
     assert.equal(maintenanceSchedule({ ALERT_CHECK_INTERVAL_MS: '60000' })['alert-check'], 60_000);
     assert.equal(maintenanceSchedule({ ALERT_CHECK_INTERVAL_MS: '1000' })['alert-check'], 300_000);
     assert.equal(maintenanceSchedule({})['llm-calls-retention'], 86_400_000);
+    assert.equal(maintenanceSchedule({})['email-fetch'], 60_000);
   });
 });

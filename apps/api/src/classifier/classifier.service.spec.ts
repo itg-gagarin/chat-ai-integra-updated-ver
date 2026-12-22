@@ -3,7 +3,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategoryClassificationSchema, MESSAGE_CATEGORIES, PRODUCT_CONFIDENCE_LEVELS, ProductClassificationSchema, type CategoryClassification } from '@integra/shared';
 import { RuleFileLoaderService } from '../rules/rule-file-loader.service';
 import { RuleSourceAdapterService } from '../rules/rule-source-adapter.service';
-import { CATEGORY_CLASSIFICATION_JSON_SCHEMA, ClassifierService, productJsonSchema, type ClassifyMessageInput } from './classifier.service';
+import { categoryJsonSchema, ClassifierService, productJsonSchema, type ClassifyMessageInput } from './classifier.service';
+
+/** What the classifier sends when no policy says otherwise: the built-in categories. */
+const CATEGORY_CLASSIFICATION_JSON_SCHEMA = categoryJsonSchema(MESSAGE_CATEGORIES);
 
 const reply = (patch: Partial<CategoryClassification> = {}): CategoryClassification => ({
   category: 'SALES', language: 'id', confidence: 'high', has_cv: false,
@@ -105,7 +108,7 @@ describe('ClassifierService', () => {
     it('drives the provider through the strict structured-output path', async () => {
       const llm = llmReturning(reply());
       await classify(llm, { message: 'Ada meja kantor?' });
-      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: CATEGORY_CLASSIFICATION_JSON_SCHEMA });
+      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: categoryJsonSchema(MESSAGE_CATEGORIES) });
     });
 
     it('validates the provider reply with CategoryClassificationSchema', async () => {
@@ -237,6 +240,18 @@ describe('ClassifierService', () => {
         message: 'Saya ingin melaporkan perbuatan yang tidak menyenangkan oleh karyawan',
       });
       expect(result).toMatchObject({ category: 'HR', others_reason: null, needs_manual_review: true, low_confidence_guess: null });
+    });
+
+    it('files a report under Internal Audit once the policy has it, the draft being tried included', async () => {
+      const live = structuredClone(categoryPolicy) as { categories: { output: { category: string[] }; definitions: Record<string, unknown> } };
+      live.categories.output.category.push('INTERNAL_AUDIT');
+      live.categories.definitions.INTERNAL_AUDIT = { label: 'Internal audit', summary: 'Audit.', includes: [], excludes: [], examples: [], active: true };
+      const llm = llmReturning(reply({ category: 'HR', flags: ['misconduct_report'], summary: 'Employee reports a supervisor.' }));
+      const result = await classify(llm, { message: 'Supervisor saya mencuri kayu.', policy_override: live as never });
+      expect(result).toMatchObject({ category: 'INTERNAL_AUDIT', summary: 'Employee reports a supervisor.' });
+      const system = (llm.structuredChat.mock.calls[0]![0] as Array<{ role: string; content: string }>).find((m) => m.role === 'system')!.content;
+      expect(system).toContain('a report of misconduct by an Integra employee is always INTERNAL_AUDIT');
+      expect(system).toContain('every other HR matter stays HR');
     });
 
     it('leaves a message asking about an employee in the category the model chose', async () => {

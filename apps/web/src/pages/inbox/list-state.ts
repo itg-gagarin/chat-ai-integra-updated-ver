@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { channelOf } from '../../channels';
 import { api } from '../../lib';
 import { isSessionStatus, type ConversationSummary, type SessionStatus } from '../conversation-thread';
 
@@ -23,7 +24,7 @@ export type ListState = ReturnType<typeof useConversationList>;
 /**
  * The conversation list, paged and filtered on the server (2026-10-21): the search box and the
  * filters look at every conversation, not only the page on screen. Page, size, search, filter and
- * layout live in the URL (`page`, `size`, `q`, `review=1`, `labelled=1`, `status`, `view=table`), so opening a
+ * layout live in the URL (`channel`, `page`, `size`, `q`, `review=1`, `labelled=1`, `status`, `view=table`), so opening a
  * thread and coming back lands on the same page, and a link reproduces the view.
  */
 export function useConversationList() {
@@ -37,7 +38,12 @@ export function useConversationList() {
   const rawStatus = params.get('status');
   const status = isSessionStatus(rawStatus) ? rawStatus : null;
   const filter: InboxFilter = onlyReview ? 'review' : onlyManual ? 'manual' : status ?? 'all';
+  /** Email or WhatsApp only, chosen in the sidebar; null shows both. */
+  const channel = channelOf(params);
   const [typed, setTyped] = useState(search);
+  // The sidebar opens the other channel without the search; the box must not keep the old one.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setTyped(search), [channel]);
 
   /** Any change other than the page itself starts again from page 1. */
   const update = (changes: Record<string, string | null>) => setParams((current) => {
@@ -57,17 +63,19 @@ export function useConversationList() {
   }, [typed]);
 
   const query: UseQueryResult<ConversationPage, Error> = useQuery({
-    queryKey: ['conversations', { page, pageSize, search, onlyReview, onlyManual, status }],
+    queryKey: ['conversations', { page, pageSize, search, onlyReview, onlyManual, status, channel }],
     queryFn: () => {
       const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
       if (search) query.set('search', search);
       if (onlyReview) query.set('review_only', 'true');
       if (status) query.set('status', status);
+      if (channel) query.set('channel', channel);
       // The same list, paging and masking, narrowed on the server to manually labelled conversations.
       return api<ConversationPage>(`/channels/${onlyManual ? 'manually-labelled-conversations' : 'conversations'}?${query}`);
     },
     // The list keeps the page it has while the next one loads, instead of flashing empty.
-    placeholderData: keepPreviousData,
+    // Not across channels: WhatsApp rows must never show under Email, however briefly.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] as { channel?: unknown } | undefined)?.channel === channel ? previous : undefined,
     // A page holding a taken-over conversation stays current while a person is answering it.
     refetchInterval: (current) => status === 'TAKEN_OVER' || current.state.data?.data.some((row) => row.status === 'TAKEN_OVER')
       ? LIVE_REFRESH_MS : false,
@@ -78,6 +86,7 @@ export function useConversationList() {
     rows: query.data?.data ?? [],
     meta: query.data?.meta,
     filter,
+    channel,
     /** A search or filter is narrowing the list (for the empty state's wording). */
     filtered: Boolean(search || onlyReview || onlyManual || status),
     typed,

@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { AdminGuard } from '../rules/admin.guard';
+import { EmailChannelService } from './email-channel.service';
 import { CareerLinkService } from './career-link.service';
 import { SettingsController } from './settings.controller';
+import { SessionWindowsService } from './session-windows.service';
 import { TestingModeService } from './testing-mode.service';
 
 /**
@@ -11,7 +13,7 @@ import { TestingModeService } from './testing-mode.service';
  */
 @Module({
   controllers: [SettingsController],
-  providers: [TestingModeService, CareerLinkService, AdminGuard],
-  exports: [TestingModeService, CareerLinkService],
+  providers: [TestingModeService, CareerLinkService, SessionWindowsService, EmailChannelService, AdminGuard],
+  exports: [TestingModeService, CareerLinkService, SessionWindowsService, EmailChannelService],
 })
 export class SettingsModule {}

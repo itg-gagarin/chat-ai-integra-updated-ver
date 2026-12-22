@@ -71,7 +71,7 @@ export function UsersCard() {
     {
       key: 'departments', label: <span title="Whose customers this account sees">Departments</span>,
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
-        ? <span className="text-muted">All departments</span>
+        ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : 'Except confidential categories'}>All departments</span>
         : <div className="flex flex-wrap gap-1">{account.departments.map((department) =>
             <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)}</div>,
     },

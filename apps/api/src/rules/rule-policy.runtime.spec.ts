@@ -236,14 +236,14 @@ describe('published policy at runtime', () => {
     it('a published row that no longer validates degrades to YAML instead of starting with no rules', async () => {
       await publish({ response_policy: { categories: { SALES: { messages: { id: 'Sudah tayang.' } } } } });
       // Something reached the row that was not the API: a migration, a restore, a manual UPDATE.
-      store.rows[0]!.snapshot.routing.routing.rules.find((rule) => rule.category === 'JOB')!.include_pic_contact = false;
+      store.rows[0]!.snapshot.routing.routing.rules.find((rule) => rule.category === 'JOB')!.auto_reply = false;
 
       const restarted = buildRegistry(store);
       await restarted.reload(false);
 
       expect(restarted.activePolicy().source).toBe('YAML');
       expect(restarted.activePolicy().degraded_reason).toMatch(/published policy v1 is invalid/);
-      expect(restarted.activePolicy().degraded_reason).toMatch(/JOB must include the PIC contact/);
+      expect(restarted.activePolicy().degraded_reason).toMatch(/JOB does not auto-reply, so it cannot include a PIC contact/);
       // The pipeline keeps working on the committed defaults rather than stopping.
       expect(restarted.list()).toHaveLength(6);
       expect(new PromptService(restarted).templateReply('SALES', 'id')).toMatch(/tim Sales kami/);

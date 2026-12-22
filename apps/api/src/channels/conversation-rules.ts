@@ -4,10 +4,10 @@ import {
   type ConversationHead, type SessionAdvance, type SessionEscalation, type SessionMatter, type SessionRefinement, type SessionSnapshot,
   type TurnLabel,
 } from '../intake/conversation-session.service';
-import type { IntakeHandoverReason, IntakeState } from '../intake/sales-intake.service';
-import { isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
+import { intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { HR_MISCONDUCT_DESK, isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
 import type { ForwardAttachment } from '../pic/pic-forwarding.service';
-import { OTHERS_NOT_FORWARDED } from '../rules/rule-policy.schema';
+import { OTHERS_NOT_FORWARDED, SILENT_OTHERS_REASONS } from '../rules/rule-policy.schema';
 
 /**
  * The decisions the WhatsApp path makes about a conversation, as pure functions (no database, no
@@ -26,7 +26,7 @@ import { OTHERS_NOT_FORWARDED } from '../rules/rule-policy.schema';
  */
 export {
   closableBySweeper, contactWindowOver, instant, openForInbound, quietWindowFrom, relayWindowOver,
-  stateAfterHandover, stateAfterIntake, takeoverDecision, type ConversationHead, type EarlierTurns, type TurnLabel,
+  takeoverWindowOver, stateAfterHandover, stateAfterIntake, takeoverDecision, type ConversationHead, type EarlierTurns, type TurnLabel,
 } from '../intake/conversation-session.service';
 
 // --- 1. accepting an inbound message --------------------------------------------------------------
@@ -97,7 +97,7 @@ export function planBurstClaim(
 
 // --- 3. the matter a message belongs to -----------------------------------------------------------
 
-type MatterView = Pick<SessionSnapshot, 'status' | 'matter'>;
+type MatterView = Pick<SessionSnapshot, 'status' | 'matter'> & Partial<Pick<SessionSnapshot, 'intake'>>;
 type ReadingView = Pick<CategoryClassification, 'category' | 'confidence'> & Partial<Pick<CategoryClassification, 'flags'>>;
 
 /**
@@ -118,8 +118,8 @@ function clearCategory(classification: ReadingView): boolean {
  * because the alternative, on a message as ordinary as "ok thanks", is a second conversation
  * and a second PIC for one enquiry.
  *
- * An intake in progress has no `matter` yet — it is only written at handover — but it is a SALES
- * enquiry by definition. Reading it from `matter` alone meant a buyer who switched to asking about
+ * An intake in progress has no `matter` yet — it is only written at handover — but it is about the
+ * category whose checklist it asks. Reading it from `matter` alone meant a buyer who switched to asking about
  * jobs mid-intake was never noticed, and the answers already collected were quietly abandoned
  * inside a conversation that had moved on.
  *
@@ -129,16 +129,19 @@ function clearCategory(classification: ReadingView): boolean {
  */
 export function changesMatter(session: MatterView | null | undefined, classification: ReadingView): boolean {
   const current = session?.matter?.category
-    ?? (session?.status === SESSION_STATUS.intake ? ('SALES' as MessageCategory) : null);
+    ?? (session?.status === SESSION_STATUS.intake ? (intakeCategory(session.intake) as MessageCategory) : null);
   if (!current || !session) return false;
   if (current === 'OTHERS') return false;
-  if (session.status !== SESSION_STATUS.handedOver && session.status !== SESSION_STATUS.intake) return false;
+  // CONTACT_SENT counts too (2026-12-22): a job application two hours after a Sales reply is a new
+  // enquiry, not a follow-up to be filed in silence.
+  if (session.status !== SESSION_STATUS.handedOver && session.status !== SESSION_STATUS.intake
+    && session.status !== SESSION_STATUS.contactSent) return false;
   // A conversation about a report of misconduct never splits (2026-12-11). Whatever the reporter
   // sends next, the evidence, a question, a name, belongs with the confidential desk; read on its
   // own it could be filed SALES and land with the department the report is about.
   if (isMisconductDesk(session.matter?.routing_key)) return false;
   if (!clearCategory(classification)) return false;
-  // And a report never joins another matter, an HR one included: it has a desk of its own.
+  // And a report never joins another matter, an HR or Internal Audit one included: it has a desk of its own.
   if (reportsMisconduct(classification.flags)) return true;
   return classification.category !== current;
 }
@@ -153,12 +156,64 @@ export function changesMatter(session: MatterView | null | undefined, classifica
  * off as a new matter either: it is answered and forwarded as a first SUPPLIER message would be,
  * and the conversation's matter and status are replaced.
  *
- * Only a HANDED_OVER conversation: an intake or a fresh conversation has no OTHERS matter, the
- * quiet window after a contact classifies nothing, and a person holding the conversation decides
- * for themselves. A message that is still OTHERS, or a low-confidence guess, is relayed as before.
+ * Only a HANDED_OVER conversation, or one in the quiet window after a contact: an intake or a fresh
+ * conversation has no OTHERS matter, and a person holding the conversation decides for themselves. A message that is still OTHERS, or a low-confidence guess, is relayed as before.
  */
 export function clarifiesMatter(session: MatterView | null | undefined, classification: ReadingView): boolean {
-  return session?.status === SESSION_STATUS.handedOver && session.matter?.category === 'OTHERS' && clearCategory(classification);
+  return (session?.status === SESSION_STATUS.handedOver || session?.status === SESSION_STATUS.contactSent)
+    && session.matter?.category === 'OTHERS' && clearCategory(classification);
+}
+
+// --- 3a. the quiet window after the PIC's contact (2026-12-22) ------------------------------------
+
+/** Why a person should look at a conversation now. Stored in conversation_alerts.reason. */
+export type ConversationAlertReason =
+  /** A complaint or a warning label after the customer was given the PIC's contact. */
+  | 'quiet_complaint'
+  /** The classifier was down, so nobody knows what the customer wrote in the quiet window. */
+  | 'quiet_unread'
+  /** Staff took it over, went quiet for the take-over window, and the customer was still waiting. */
+  | 'takeover_unanswered'
+  /** A confidential category has no PIC of its own, and nobody else may be sent it. */
+  | 'confidential_unrouted';
+
+/** At most one alert per conversation in this time. */
+export const ALERT_REPEAT_MS = 60 * 60 * 1000;
+
+/** Whether an alert is due, given when the conversation's last one was raised. */
+export function alertDue(last: string | Date | null | undefined, now: Date): boolean {
+  const at = instant(last);
+  return at === null || at <= now.getTime() - ALERT_REPEAT_MS;
+}
+
+/** Readings of a quiet-window message that carry nothing for the PIC. */
+const QUIET_FILED_REASONS: readonly string[] = [...SILENT_OTHERS_REASONS, 'out_of_scope'];
+
+export type QuietStep =
+  /** Filed under the conversation: not answered, not forwarded. */
+  | { action: 'file' }
+  /** Answered without the PIC's contact and forwarded to the same PIC; `alert` when a person should look now. */
+  | { action: 'answer'; alert: ConversationAlertReason | null }
+  /** Forwarded to the same PIC and raised as an alert, but not answered: nothing read the message. */
+  | { action: 'forward'; alert: ConversationAlertReason };
+
+/**
+ * What a message in the quiet window does, once it is known to be about the same matter
+ * (changesMatter and clarifiesMatter are asked first, and take the normal path).
+ *
+ * A complaint or a warning label is answered and reaches the PIC: on 2026-12-20 one was filed in
+ * silence for a day. So does an ordinary new detail or question ("make it 500 units"), without an
+ * alert (docs/PHASE-2-PLAN.md, decision 2, 2026-12-22): otherwise nobody at Integra is told. What
+ * is not about the matter at all stays filed: thanks, greetings, spam, OTPs and out-of-scope.
+ */
+export function quietStep(classification: {
+  category?: MessageCategory; others_reason?: string | null;
+  flags?: readonly string[] | null; is_complaint?: boolean; classification_failed?: boolean;
+}): QuietStep {
+  if (classification.classification_failed) return { action: 'forward', alert: 'quiet_unread' };
+  if (classification.is_complaint || classification.flags?.length) return { action: 'answer', alert: 'quiet_complaint' };
+  if (classification.category === 'OTHERS' && QUIET_FILED_REASONS.includes(classification.others_reason ?? '')) return { action: 'file' };
+  return { action: 'answer', alert: null };
 }
 
 /**
@@ -468,11 +523,77 @@ export function turnSession(input: {
 
 // --- 5. the sweeper -------------------------------------------------------------------------------
 
+/** One customer message in a taken-over conversation that no staff message followed, with its label. */
+export interface UnansweredMessage {
+  id: string;
+  /** The message its burst was filed under; its own id while it is still unclassified. */
+  anchor_id: string;
+  text: string | null;
+  type: string;
+  category: string | null;
+  routing_key: string | null;
+  others_reason: string | null;
+  flags: readonly string[] | null;
+  language: 'id' | 'en' | 'zh' | null;
+  forward_status: string | null;
+}
+
+export interface TakeoverHandover {
+  /** The message the forward and the alert are filed under. */
+  anchor_id: string;
+  /** Every burst it covers: all of them count as forwarded once it is sent. */
+  anchor_ids: string[];
+  category: MessageCategory;
+  routing_key: string;
+  /** The PIC who already had the conversation; null lets the desk decide. */
+  pic_id: string | null;
+  text: string;
+  summary: string;
+  language: 'id' | 'en' | 'zh';
+}
+
+const MAX_UNANSWERED_CHARS = 3_000;
+
 /**
- * How long a handed-over conversation keeps relaying follow-ups to the same PIC before it is
- * archived. After this, the sender's next message is treated as a fresh enquiry.
+ * What goes to a PIC when a taken-over conversation closes by itself with the customer still
+ * waiting (2026-12-22), or null when nobody is: the PIC never saw these messages, because forwards
+ * are paused while staff hold a conversation. Thanks, greetings, spam and codes wait for nobody.
+ *
+ * They go to the PIC who had the conversation, else to the desk of the newest message that names
+ * one. A report of misconduct among them sends everything to the
+ * desk it was filed on instead.
  */
-export const DEFAULT_RELAY_WINDOW_HOURS = 24;
+export function takeoverHandover(
+  messages: readonly UnansweredMessage[],
+  state: { matter: SessionMatter | null; intake_summary: string | null; hours: number },
+): TakeoverHandover | null {
+  const waiting = messages.filter((message) => message.forward_status !== 'SENT' && message.forward_status !== 'WITHHELD'
+    && !(SILENT_OTHERS_REASONS as readonly string[]).includes(message.others_reason ?? ''));
+  const last = waiting.at(-1);
+  if (!last) return null;
+  // Read from the message's own record: it was routed under the policy that was live when it came in.
+  const reported = [...waiting].reverse().find((message) => reportsMisconduct(message.flags));
+  const report = !reported ? null : reported.category && isMisconductDesk(reported.routing_key)
+    ? { category: reported.category, routing_key: reported.routing_key! } : HR_MISCONDUCT_DESK;
+  const placed = [...waiting].reverse().find((message) => message.category && message.category !== 'OTHERS');
+  const matter = state.matter && state.matter.category !== 'OTHERS' ? state.matter : null;
+  const category = report ? report.category : matter?.category ?? placed?.category ?? 'OTHERS';
+  const text = waiting.map((message) => message.text?.trim() || `[${message.type}]`).join('\n');
+  const anchor = [...waiting].reverse().find((message) => message.category) ?? last;
+  return {
+    anchor_id: anchor.anchor_id,
+    anchor_ids: [...new Set(waiting.map((message) => message.anchor_id))],
+    category,
+    routing_key: report ? report.routing_key : matter?.routing_key ?? placed?.routing_key ?? category,
+    pic_id: report ? null : matter?.pic_id ?? null,
+    text: text.length > MAX_UNANSWERED_CHARS ? `${text.slice(0, MAX_UNANSWERED_CHARS - 1)}…` : text,
+    summary: [
+      `Percakapan ini diambil alih staf lalu ditutup otomatis setelah ${state.hours} jam tanpa balasan staf. ${waiting.length} pesan pelanggan belum dijawab.`,
+      ...(state.intake_summary && !report ? [state.intake_summary] : []),
+    ].join('\n'),
+    language: anchor.language ?? 'id',
+  };
+}
 
 /**
  * Why a stale intake is handed over now, or null when it still has time. No state at all means an

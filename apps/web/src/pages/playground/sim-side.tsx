@@ -5,13 +5,14 @@ import {
 } from '../../components';
 import { cn } from '../../lib';
 import {
-  buyerRequestLabel, flagLabel, handoverReasonLabel, intakeFieldLabel, languageLabel, othersReasonLabel, sessionPresentation,
+  buyerRequestLabel, flagLabel, handoverReasonLabel, intakeFieldLabel, intakeTitle, languageLabel, othersReasonLabel, sessionPresentation,
 } from '../conversation-thread';
+import { LastConversation } from '../inbox/context-panel';
 import { Avatar, Fact, Facts, PanelSection } from '../inbox/parts';
 import { MODE_LABEL, reasonLabel, wouldLabel } from './sim-labels';
 import {
   QUICK_ADVANCES, contactProblem, conversationCategory, lastSaid, newestResult, offsetLabel, parseAdvance, sortedConversations,
-  type ContactEntry, type DurationUnit, type SimConversation,
+  type ContactEntry, type DurationUnit, type SimConversation, quietUntilOf,
 } from './sim-store';
 
 /**
@@ -164,6 +165,8 @@ export function SimContext({
       {conversation ? <Handover conversation={conversation} quietHours={quietHours}/> : <p className="m-0 text-small text-muted">No conversation yet.</p>}
     </PanelSection>
 
+    {conversation?.carried && <LastConversation carried={conversation.carried}/>}
+
     <PanelSection icon={Contact} title="Contact and clock">
       <Facts>
         <Fact label="Name">{entry.contact.name}</Fact>
@@ -194,8 +197,8 @@ function Handover({ conversation, quietHours }: { conversation: SimConversation;
         <Fact label="PIC">{matter.pic_name ?? 'None recorded'}</Fact>
         <Fact label="Handed over"><span className="tabular-nums">{formatDateTime(matter.handed_over_at)}</span></Fact>
       </>}
-      {conversation.status === 'CONTACT_SENT' && matter && <Fact label="Quiet until">
-        <span className="tabular-nums">{formatDateTime(Date.parse(matter.handed_over_at) + quietHours * 3_600_000)}</span>
+      {quietUntilOf(conversation, quietHours) && <Fact label="Quiet until">
+        <span className="tabular-nums">{formatDateTime(quietUntilOf(conversation, quietHours))}</span>
       </Fact>}
       {takeover && <>
         <Fact label="Taken over by">{takeover.by_name || takeover.by_email || '—'}</Fact>
@@ -203,9 +206,9 @@ function Handover({ conversation, quietHours }: { conversation: SimConversation;
       </>}
     </Facts>
     {intake && <div className="flex flex-col gap-2 rounded-md border border-hairline p-2.5">
-      <div className="text-small font-semibold text-ink">Sales intake</div>
+      <div className="text-small font-semibold text-ink">{intakeTitle(intake)}</div>
       <div className="flex flex-wrap gap-1">
-        <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>
+        {(intake.category ?? 'SALES') === 'SALES' && <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>}
         <StatusPill>{intake.asked_turns === 1 ? '1 question asked' : `${intake.asked_turns} questions asked`}</StatusPill>
         {conversation.status === 'INTAKE' && <StatusPill tone="amber">Not forwarded yet</StatusPill>}
         {request && <StatusPill tone="commit">Asked for {request}</StatusPill>}

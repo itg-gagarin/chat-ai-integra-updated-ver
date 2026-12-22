@@ -38,6 +38,8 @@ describe('the composer', () => {
   it('sends on Enter, adds a line on Shift+Enter, and leaves IME composition alone', () => {
     assert.equal(composerKeyAction({ key: 'Enter', shiftKey: false }), 'send');
     assert.equal(composerKeyAction({ key: 'Enter', shiftKey: true }), 'newline');
+    assert.equal(composerKeyAction({ key: 'Enter', shiftKey: false }, true), 'newline');
+    assert.equal(composerKeyAction({ key: 'Enter', shiftKey: false, modifier: true }, true), 'send');
     assert.equal(composerKeyAction({ key: 'Enter', shiftKey: false, isComposing: true }), null);
     assert.equal(composerKeyAction({ key: 'a', shiftKey: false }), null);
   });

@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { ASSISTANT_HEADER } from '../email/mail-verdict';
 import { GmailConnectionService, type GmailCredentials } from './gmail-connection.service';
 
 /**
@@ -26,6 +27,9 @@ export interface OutgoingMail {
   message_id: string;
   /** The first forward of the same conversation to the same PIC, so Gmail keeps one thread. */
   in_reply_to?: string | null;
+  /** The whole chain, oldest first, for a mail that answers a customer's. Defaults to `in_reply_to`. */
+  references?: string[];
+  headers?: Record<string, string>;
   attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
 }
 
@@ -74,10 +78,14 @@ export class MailerService {
     return (await this.gmail?.senderEmail())?.split('@')[1] ?? FALLBACK_DOMAIN;
   }
 
+  protected senderName(): string {
+    return process.env.FORWARD_EMAIL_NAME?.trim() || DEFAULT_SENDER_NAME;
+  }
+
   async send(mail: OutgoingMail): Promise<SentMail> {
     if (!this.gmail) throw new ServiceUnavailableException('Gmail sender is not configured on this server');
     const credentials = await this.gmail.credentials();
-    const name = process.env.FORWARD_EMAIL_NAME?.trim() || DEFAULT_SENDER_NAME;
+    const name = this.senderName();
     let lastError: unknown;
     for (let attempt = 0; attempt < SEND_ATTEMPTS; attempt += 1) {
       try {
@@ -91,7 +99,8 @@ export class MailerService {
           text: mail.text,
           html: mail.html,
           messageId: mail.message_id,
-          ...(mail.in_reply_to ? { inReplyTo: mail.in_reply_to, references: [mail.in_reply_to] } : {}),
+          ...(mail.in_reply_to ? { inReplyTo: mail.in_reply_to, references: mail.references?.length ? mail.references : [mail.in_reply_to] } : {}),
+          headers: { [ASSISTANT_HEADER]: '1', ...mail.headers },
           attachments: mail.attachments ?? [],
         });
         // Gmail answers per recipient. Only the PIC in `to` decides the outcome: a refused copy

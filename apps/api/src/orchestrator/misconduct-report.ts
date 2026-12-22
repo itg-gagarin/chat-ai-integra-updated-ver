@@ -1,4 +1,5 @@
 import type { MessageCategory, MessageFlag } from '@integra/shared';
+import { activeCategoryCodes } from '../rules/category-list';
 
 /**
  * Reports of misconduct by an Integra employee (2026-12-11, docs/MISCONDUCT-REPORT-PLAN.md).
@@ -7,10 +8,13 @@ import type { MessageCategory, MessageFlag } from '@integra/shared';
  * abuse of authority, harassment, intimidation, or other mistreatment. Three things follow, and all
  * of them are code rather than policy, so no edit in the dashboard can switch them off:
  *
- *  - the message is HR whatever category the model chose, because the report must never reach the
- *    department of the person reported (a customer reporting a salesperson is not a Sales matter);
- *  - it goes to the confidential HR_MISCONDUCT desk, then the ordinary HR desk if nobody staffs it,
- *    then the usual fallback chain, and the conversation keeps that desk for its follow-ups;
+ *  - the message is Internal Audit's whatever category the model chose (2026-12-22, the user's
+ *    decision), because the report must never reach the department of the person reported, and that
+ *    department may be HR. Nobody else is sent it: with no Internal Audit PIC it is an alert, not a
+ *    forward to HR or the General PIC. The conversation keeps the desk for its follow-ups;
+ *  - INTERNAL_AUDIT is a category made in the dashboard, so it may not exist yet, or be archived.
+ *    Until the live policy has it, reports stay where they were: HR_MISCONDUCT, then the ordinary
+ *    HR desk, then the usual fallback chain. `misconductDeskFor` is the one place that decides;
  *  - the reply is written by the model, following the user's approved wording with at most one
  *    short line of concern, asking the sender for nothing, with no PIC contact,
  *    and is checked by `misconductReplyProblems` before it is sent. Whatever fails falls back to
@@ -23,30 +27,45 @@ import type { MessageCategory, MessageFlag } from '@integra/shared';
  */
 export const MISCONDUCT_FLAG = 'misconduct_report' satisfies MessageFlag;
 
-/** The category every report is filed and routed under, whoever sent it and whoever is reported. */
-export const MISCONDUCT_CATEGORY = 'HR' satisfies MessageCategory;
+/** Where a report is filed and routed, whoever sent it and whoever is reported. */
+export interface MisconductDesk { category: MessageCategory; routing_key: string }
 
-/** The confidential desk under HR. Staffed in Settings → PIC; unstaffed, the ordinary HR desk takes it. */
-export const MISCONDUCT_ROUTING_KEY = 'HR_MISCONDUCT';
+/** The category reports belong to once the live policy has it. */
+export const AUDIT_CATEGORY = 'INTERNAL_AUDIT';
+
+/**
+ * Internal Audit's reports. A key of its own because an ordinary question to Internal Audit is not
+ * a report: the marked subject, the missing copies and the conversation that never splits all follow
+ * the desk of record. Internal Audit's own PICs receive it; nobody has to be added to this desk.
+ */
+export const AUDIT_MISCONDUCT_DESK: MisconductDesk = { category: AUDIT_CATEGORY, routing_key: 'INTERNAL_AUDIT_MISCONDUCT' };
+
+/** The desk before Internal Audit: under HR, and the ordinary HR desk takes it while unstaffed. */
+export const HR_MISCONDUCT_DESK: MisconductDesk = { category: 'HR', routing_key: 'HR_MISCONDUCT' };
+
+/** Internal Audit while the policy given has it as an active category, HR otherwise. */
+export function misconductDeskFor(categoryPolicy: Parameters<typeof activeCategoryCodes>[0]): MisconductDesk {
+  return activeCategoryCodes(categoryPolicy).includes(AUDIT_CATEGORY) ? AUDIT_MISCONDUCT_DESK : HR_MISCONDUCT_DESK;
+}
 
 /** Put in front of the forward email's subject, so the PIC sees what it is before opening it. */
 export const MISCONDUCT_SUBJECT_MARKER = '[Laporan pelanggaran – rahasia]';
 
-/** Why a report went to the ordinary HR desk instead of HR_MISCONDUCT. */
+/** Nobody active staffs the desk: the ordinary HR desk takes an HR_MISCONDUCT report, nobody an Internal Audit one. */
 export type DeskFallbackReason = 'no_active_pic_in_misconduct_desk';
 
 export function reportsMisconduct(flags?: readonly string[] | null): boolean {
   return (flags ?? []).includes(MISCONDUCT_FLAG);
 }
 
-/** The category a message is filed and routed under: HR for a report, the model's own otherwise. */
-export function categoryForFlags(category: MessageCategory, flags?: readonly string[] | null): MessageCategory {
-  return reportsMisconduct(flags) ? MISCONDUCT_CATEGORY : category;
+/** The category a message is filed and routed under: the desk's for a report, the model's own otherwise. */
+export function categoryForFlags(category: MessageCategory, flags: readonly string[] | null | undefined, desk: MisconductDesk): MessageCategory {
+  return reportsMisconduct(flags) ? desk.category : category;
 }
 
-/** Whether a desk (a routing key, as stored on a matter or a forward) is the confidential one. */
+/** Whether a desk (a routing key, as stored on a matter or a forward) holds reports, HR's old ones included. */
 export function isMisconductDesk(routingKey?: string | null): boolean {
-  return routingKey === MISCONDUCT_ROUTING_KEY;
+  return routingKey === AUDIT_MISCONDUCT_DESK.routing_key || routingKey === HR_MISCONDUCT_DESK.routing_key;
 }
 
 // --- checking a generated reply ----------------------------------------------------------------
@@ -142,10 +161,14 @@ const INVITES_MORE_INFORMATION = [
 ];
 
 /**
- * A department named. The report goes to "the relevant team": if the person reported works in HR,
+ * A department named. The report goes to "the relevant team": if the person reported works there,
  * "your report has gone to HR" is the last thing the sender should read.
  */
-const NAMES_A_DEPARTMENT = [/\b(?:hrd?|hrga|sdm|personalia|human\s+resources?)\b/i, /人力资源|人事部/];
+const NAMES_A_DEPARTMENT = [
+  /\b(?:hrd?|hrga|sdm|personalia|human\s+resources?)\b/i,
+  /\b(?:internal\s+audit(?:ors?)?|(?:audit(?:or)?|tim\s+audit)\s+internal|tim\s+audit|audit\s+(?:team|department))\b/i,
+  /人力资源|人事部|内部审计|审计部/,
+];
 
 /** Words that look like names in a message but never are one. Compared lower-cased. */
 const NOT_A_NAME = new Set([

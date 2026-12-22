@@ -128,7 +128,7 @@ describe('playground session', () => {
     expect(() => PlaygroundSessionSchema.parse({ ...valid, intake: { ...intake, asked_turns: 500 } })).toThrow();
     expect(() => PlaygroundSessionSchema.parse({ ...valid, status: 'ANYTHING' })).toThrow();
     expect(() => PlaygroundSessionSchema.parse({
-      ...valid, matter: { category: 'MARKETING', routing_key: 'x', pic_name: null, handed_over_at: at },
+      ...valid, matter: { category: 'not a code', routing_key: 'x', pic_name: null, handed_over_at: at },
     })).toThrow();
   });
 

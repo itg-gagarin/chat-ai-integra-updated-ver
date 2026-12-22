@@ -51,7 +51,7 @@ const sessionsStub = () => ({
   load: vi.fn().mockResolvedValue(null),
   saveIntake: vi.fn(), saveHandover: vi.fn(), startNewMatter: vi.fn().mockResolvedValue('conversation-new'),
   staleIntakes: vi.fn().mockResolvedValue([]), expiredRelays: vi.fn().mockResolvedValue([]),
-  expiredContactWindows: vi.fn().mockResolvedValue([]), close: vi.fn().mockResolvedValue(true),
+  expiredContactWindows: vi.fn().mockResolvedValue([]), expiredTakeovers: vi.fn().mockResolvedValue([]), close: vi.fn().mockResolvedValue(true),
 });
 
 /**
@@ -190,7 +190,7 @@ describe('the sweeper and TAKEN_OVER', () => {
     await sessions.staleIntakes();
     await sessions.expiredRelays(24);
     await sessions.expiredContactWindows(24);
-    expect(database.query.mock.calls.map(([, values]) => (values as unknown[])[0])).toEqual(['INTAKE', 'HANDED_OVER', 'CONTACT_SENT']);
+    expect(database.query.mock.calls.map(([, values]) => (values as unknown[])[0])).toEqual(['INTAKE', 'INTAKE', 'HANDED_OVER', 'CONTACT_SENT']);
   });
 
   it('does not hand over an intake that was taken over after the sweep read it', async () => {

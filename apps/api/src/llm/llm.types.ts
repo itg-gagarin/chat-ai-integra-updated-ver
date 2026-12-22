@@ -30,6 +30,8 @@ export const LLM_PURPOSES = [
   'label_evaluation', 'label_evaluation_lookup',
   // The wording of a rule suggestion, drafted on demand from approved corrections (2026-11-04).
   'label_suggestion',
+  // Once a month: what keeps coming back in OTHERS (2026-12-22).
+  'monthly_review',
 ] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 

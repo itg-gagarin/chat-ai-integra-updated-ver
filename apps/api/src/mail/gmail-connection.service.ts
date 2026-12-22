@@ -48,7 +48,7 @@ interface StoredConnection {
   last_error_at?: string | null;
 }
 
-interface StatePayload { sub: string | null; exp: number; nonce: string }
+interface StatePayload { sub: string | null; exp: number; nonce: string; key?: string }
 
 /**
  * The Gmail account PIC forwards are sent from, connected from Settings with Google's consent
@@ -62,6 +62,8 @@ interface StatePayload { sub: string | null; exp: number; nonce: string }
  */
 @Injectable()
 export class GmailConnectionService {
+  protected readonly settingKey: string = GMAIL_SENDER_KEY;
+  protected readonly missingMessage: string = 'Gmail pengirim belum dihubungkan. Hubungkan di Settings → Email pengirim forward.';
   private readonly logger = new Logger(GmailConnectionService.name);
   private cached: { at: number; value: StoredConnection | null } | null = null;
 
@@ -71,7 +73,7 @@ export class GmailConnectionService {
     const client = this.client();
     const row = (await this.database.query<{ value: StoredConnection; email: string | null }>(
       `SELECT s.value, a.email FROM app_settings s LEFT JOIN admin_users a ON a.id = s.updated_by WHERE s.key = $1`,
-      [GMAIL_SENDER_KEY],
+      [this.settingKey],
     )).rows[0];
     const stored = row?.value ?? null;
     return {
@@ -97,7 +99,7 @@ export class GmailConnectionService {
       // offline + consent: Google only hands out a refresh token when it shows the consent screen.
       access_type: 'offline',
       prompt: 'consent select_account',
-      state: this.signState({ sub: actorId, exp: Date.now() + STATE_TTL_MS, nonce: randomBytes(12).toString('base64url') }),
+      state: this.signState({ sub: actorId, exp: Date.now() + STATE_TTL_MS, nonce: randomBytes(12).toString('base64url'), key: this.settingKey }),
     });
     return `${AUTHORIZE_URL}?${params}`;
   }
@@ -129,21 +131,21 @@ export class GmailConnectionService {
     await this.database.query(
       `INSERT INTO app_settings(key, value, updated_by) VALUES ($1, $2, ${knownAdmin('$3')})
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-      [GMAIL_SENDER_KEY, JSON.stringify(value), payload.sub],
+      [this.settingKey, JSON.stringify(value), payload.sub],
     );
     this.cached = { at: Date.now(), value };
     // The grant it replaces would otherwise stay valid on the old account, unseen.
     if (previous) void this.revoke(previous.refresh_token);
-    this.logger.log(JSON.stringify({ event: 'gmail_sender_connected', email }));
+    this.logger.log(JSON.stringify({ event: `${this.settingKey}_connected`, email }));
     return email;
   }
 
   async disconnect(): Promise<void> {
     const previous = await this.stored();
-    await this.database.query(`DELETE FROM app_settings WHERE key = $1`, [GMAIL_SENDER_KEY]);
+    await this.database.query(`DELETE FROM app_settings WHERE key = $1`, [this.settingKey]);
     this.cached = { at: Date.now(), value: null };
     if (previous) await this.revoke(previous.refresh_token);
-    this.logger.log(JSON.stringify({ event: 'gmail_sender_disconnected', email: previous?.email ?? null }));
+    this.logger.log(JSON.stringify({ event: `${this.settingKey}_disconnected`, email: previous?.email ?? null }));
   }
 
   /** What the mailer logs in with. Throws when nothing is connected, so the forward fails visibly. */
@@ -151,7 +153,7 @@ export class GmailConnectionService {
     const client = this.client();
     if (!client) throw new ServiceUnavailableException('GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET belum diisi di server');
     const stored = await this.storedCached();
-    if (!stored) throw new ServiceUnavailableException('Gmail pengirim belum dihubungkan. Hubungkan di Settings → Email pengirim forward.');
+    if (!stored) throw new ServiceUnavailableException(this.missingMessage);
     return { email: stored.email, client_id: client.client_id, client_secret: client.client_secret, refresh_token: this.decrypt(stored.refresh_token) };
   }
 
@@ -171,7 +173,7 @@ export class GmailConnectionService {
   async reportAuthFailure(message: string): Promise<void> {
     await this.database.query(
       `UPDATE app_settings SET value = value || jsonb_build_object('last_error', $2::text, 'last_error_at', now()::text) WHERE key = $1`,
-      [GMAIL_SENDER_KEY, message.slice(0, 300)],
+      [this.settingKey, message.slice(0, 300)],
     );
     this.cached = null;
   }
@@ -179,8 +181,18 @@ export class GmailConnectionService {
   /** A send went through; a stale error from before must not keep alarming anyone. */
   async reportSuccess(): Promise<void> {
     if (!(await this.storedCached())?.last_error) return;
-    await this.database.query(`UPDATE app_settings SET value = value - 'last_error' - 'last_error_at' WHERE key = $1`, [GMAIL_SENDER_KEY]);
+    await this.database.query(`UPDATE app_settings SET value = value - 'last_error' - 'last_error_at' WHERE key = $1`, [this.settingKey]);
     this.cached = null;
+  }
+
+  /** Whether a state from Google's redirect was made by this connection. Only picks the handler; `complete` verifies it. */
+  owns(state: string | undefined): boolean {
+    try {
+      const payload = JSON.parse(Buffer.from((state ?? '').split('.')[0]!, 'base64url').toString('utf8')) as StatePayload;
+      return (payload.key ?? GMAIL_SENDER_KEY) === this.settingKey;
+    } catch {
+      return false;
+    }
   }
 
   // --- internals ---------------------------------------------------------------------------
@@ -199,7 +211,7 @@ export class GmailConnectionService {
   }
 
   private async stored(): Promise<StoredConnection | null> {
-    const row = (await this.database.query<{ value: StoredConnection }>(`SELECT value FROM app_settings WHERE key = $1`, [GMAIL_SENDER_KEY])).rows[0];
+    const row = (await this.database.query<{ value: StoredConnection }>(`SELECT value FROM app_settings WHERE key = $1`, [this.settingKey])).rows[0];
     return row?.value?.refresh_token ? row.value : null;
   }
 
@@ -256,6 +268,8 @@ export class GmailConnectionService {
       throw new BadRequestException('Permintaan dari Google tidak dikenali. Mulai lagi dari Settings.');
     }
     const payload = JSON.parse(Buffer.from(body!, 'base64url').toString('utf8')) as StatePayload;
+    // A consent given for one account must not end up connected as the other.
+    if ((payload.key ?? GMAIL_SENDER_KEY) !== this.settingKey) throw new BadRequestException('Permintaan dari Google tidak dikenali. Mulai lagi dari Settings.');
     if (payload.exp < Date.now()) throw new BadRequestException('Waktu persetujuan Google habis. Mulai lagi dari Settings.');
     return payload;
   }

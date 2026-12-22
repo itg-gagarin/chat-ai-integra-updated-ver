@@ -373,12 +373,12 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
       reason: 'idle_timeout', status: 'SENT', pic_name: 'SALES PIC', pic_email: 'sales@example.test',
     });
 
-    // A thank-you inside the quiet window is filed under the conversation, unanswered, unclassified.
+    // A thank-you inside the quiet window is read, then filed under the conversation, unanswered.
     const followUp = await sim.say('baik pak terima kasih', 8 * HOUR);
     expect(followUp).toMatchObject({ conversation_id: opened.conversation_id, created: false });
     const calls = classifier.classifyMessage.mock.calls.length;
     await sim.process(followUp.conversation_id, followUp.message_id, 8 * HOUR + 1);
-    expect(classifier.classifyMessage.mock.calls.length).toBe(calls);
+    expect(classifier.classifyMessage.mock.calls.length).toBe(calls + 1);
     const quiet = sim.conversation(opened.conversation_id);
     expect(quiet.messages.filter((m) => m.kind === 'assistant')).toHaveLength(1);
     expect(quiet.messages.find((m) => m.id === followUp.message_id)!.result).toMatchObject({
@@ -386,7 +386,9 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
     });
     expect(quiet.status).toBe('CONTACT_SENT');
 
-    // +25 hours: the window is over, the sweeper closed it, and the next message starts anew.
+    // 24 hours after the last message the window is over: the sweeper closed it, and the next message starts anew.
+    await sim.advance(31 * HOUR);
+    expect(sim.conversation(opened.conversation_id).status).toBe('CONTACT_SENT');
     await sim.advance(33 * HOUR);
     expect(sim.conversation(opened.conversation_id).status).toBe('CLOSED');
     expect(sim.conversation(opened.conversation_id).messages.some((m) => m.event?.code === 'closed' && m.event.reason === 'quiet_window')).toBe(true);
@@ -418,7 +420,7 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
     assertNothingLeft();
   });
 
-  it('keeps the bot silent once taken over, records agent replies, and never sweeps a held conversation', async () => {
+  it('keeps the bot silent once taken over, records agent replies, and closes 24 hours after the last one', async () => {
     const { sim, assertNothingLeft } = harness();
     const sales = await sim.say('Butuh 120 unit pintu kamar hotel', 0);
     await sim.process(sales.conversation_id, sales.message_id, 0.5);
@@ -438,10 +440,38 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
     await sim.reply(sales.conversation_id, 'Baik, saya bantu langsung.', 6);
     expect(sim.conversation(sales.conversation_id).messages.at(-1)).toMatchObject({ kind: 'agent', author: ADMIN.name, text: 'Baik, saya bantu langsung.' });
 
-    await sim.advance(40 * HOUR);
+    // A customer writing does not extend the window: that is when somebody should have answered.
+    const late = await sim.say('Jadi bagaimana pintunya?', 23 * HOUR);
+    await sim.process(late.conversation_id, late.message_id, 23 * HOUR + 0.5);
     expect(sim.conversation(sales.conversation_id).status).toBe('TAKEN_OVER');
-    await expect(sim.takeOver(sales.conversation_id, 40 * HOUR + 1)).resolves.toMatchObject({ report: { already: true } });
+    await expect(sim.takeOver(sales.conversation_id, 23 * HOUR + 1)).resolves.toMatchObject({ report: { already: true } });
+
+    await sim.advance(40 * HOUR);
+    const closed = sim.conversation(sales.conversation_id);
+    expect(closed.status).toBe('CLOSED');
+    expect(closed.messages.find((m) => m.id === late.message_id)!.result).toMatchObject({ alert: 'takeover_unanswered', forward: { status: 'SENT' } });
+    // The one staff answered is not sent again.
+    expect(closed.messages.find((m) => m.id === asked.message_id)!.result!.forward.status).toBe('SKIPPED');
+    expect(closed.messages.filter((m) => m.kind === 'event').map((m) => m.event!.code)).toEqual(['taken_over', 'unanswered_forwarded', 'closed']);
     assertNothingLeft();
+  });
+
+  it('starts the next conversation with the last one as background, for 30 days (item 16)', async () => {
+    const { sim } = harness();
+    const first = await sim.say('Butuh 120 unit pintu kamar hotel', 0);
+    await sim.process(first.conversation_id, first.message_id, 0.5);
+    await sim.close(first.conversation_id, 5);
+
+    const back = await sim.say('Butuh pintu kamar hotel lagi', 29 * 24 * HOUR);
+    const next = sim.conversation(back.conversation_id);
+    expect(back.conversation_id).not.toBe(first.conversation_id);
+    expect(next.carried).toMatchObject({ conversation_id: first.conversation_id, category: 'SALES', fields: { items: 'pintu kamar hotel', quantity: '120 unit' } });
+    // Background only: the checklist of the new enquiry starts empty.
+    expect(next.intake).toBeNull();
+    await sim.close(back.conversation_id, 29 * 24 * HOUR + 5);
+
+    const late = await sim.say('Halo', 61 * 24 * HOUR);
+    expect(sim.conversation(late.conversation_id).carried).toBeNull();
   });
 
   it('closes a session by hand, handing a running intake over first, and the next message starts a new conversation', async () => {

@@ -3,8 +3,8 @@ import type { RulesPolicy } from './use-rules-policy';
 
 /**
  * The two things about the live policy worth interrupting for: a published version the runtime
- * could not compile (so it is running on the built-in rules), and destinations that would receive
- * messages with nobody on them.
+ * could not compile (so it is running on the built-in rules), destinations that would receive
+ * messages with nobody on them, and categories that answer without telling anyone.
  *
  * The old landing summary (version tiles, a category count, task cards) is gone: the draft bar
  * now says what is live and what is being edited, and the tabs are the task list.
@@ -13,7 +13,7 @@ export function RulesNotices({ policy }: { policy: RulesPolicy }) {
   const { stats } = policy;
   if (!stats) return null;
   const unstaffed = stats.unstaffedDestinations;
-  if (!stats.degradedReason && !unstaffed.length) return null;
+  if (!stats.degradedReason && !unstaffed.length && !stats.replyWithoutForward.length) return null;
 
   return <div className="flex flex-col gap-3">
     {stats.degradedReason && <Alert tone="critical" title="The live version cannot run">
@@ -23,6 +23,11 @@ export function RulesNotices({ policy }: { policy: RulesPolicy }) {
       title={`${unstaffed.length} ${unstaffed.length === 1 ? 'destination has' : 'destinations have'} no active PIC`}>
       {unstaffed.map((destination) => destination.label).join(', ')}. Messages meant for them go to the general team
       instead. Add a PIC in Settings.
+    </Alert>}
+    {stats.replyWithoutForward.length > 0 && <Alert tone="warning"
+      title={`${stats.replyWithoutForward.join(', ')} ${stats.replyWithoutForward.length === 1 ? 'replies' : 'reply'} without forwarding`}>
+      Nobody is told about these messages, and each new message gets the reply again. Check that the reply does not
+      promise a follow-up.
     </Alert>}
   </div>;
 }

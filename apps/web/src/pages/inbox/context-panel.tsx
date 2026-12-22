@@ -1,14 +1,15 @@
-import { ArrowLeftRight, CircleX, Contact, GitFork, ScanSearch, X } from 'lucide-react';
+import { ArrowLeftRight, CircleX, Contact, GitFork, History, ScanSearch, X } from 'lucide-react';
 import { Button, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import {
-  buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, languageLabel, newestCategorized,
+  buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, intakeTitle, isEmail, languageLabel, newestCategorized,
   othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
-  type ConversationThread, type ThreadIntake,
+  type CarriedContext, type ConversationThread, type ThreadIntake,
 } from '../conversation-thread';
 import { ModelUsageSummary, type ModelCallsQuery } from './model-calls';
 import { aiLabelText, labellerName } from './manual-label';
 import { Fact, Facts, PanelSection } from './parts';
+import { Resolution } from './resolution';
 
 /**
  * The right-hand panel (300px): what the AI decided, where it was routed and whether it got
@@ -24,7 +25,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
   onHide(): void;
   onRequestClose(): void;
   closing: boolean;
-  /** The role may close a session (every role but VIEWER). */
+  /** The role may close a session and mark it resolved (every role but VIEWER). */
   canClose: boolean;
   className?: string;
 }) {
@@ -38,6 +39,8 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <Classification thread={thread}/>
       <Routing thread={thread}/>
       <Handover thread={thread}/>
+      <Resolution key={thread.id} thread={thread} canAct={canClose}/>
+      {thread.carried && <LastConversation carried={thread.carried}/>}
       <ModelUsageSummary query={modelCalls}/>
       <ContactSection thread={thread} onRequestClose={onRequestClose} closing={closing} canClose={canClose}/>
     </> : <div className="p-4 text-small text-muted" role="status">Loading details…</div>}
@@ -106,9 +109,23 @@ function Handover({ thread }: { thread: ConversationThread }) {
         <Fact label="Taken over by">{thread.takeover.by_name || thread.takeover.by_email || '—'}</Fact>
         <Fact label="Taken over"><span className="tabular-nums">{formatTime(thread.takeover.at)}</span></Fact>
       </>}
+      {thread.closed_at && <Fact label="Closed"><span className="tabular-nums">{formatTime(thread.closed_at)}</span></Fact>}
     </Facts>
     {!matter && !thread.intake && !thread.takeover && <p className="m-0 text-small text-muted">No handover recorded for this session.</p>}
     {thread.intake && <Intake intake={thread.intake} status={thread.status}/>}
+  </PanelSection>;
+}
+
+/** What the assistant was told about the customer's last conversation when this one started. */
+export function LastConversation({ carried }: { carried: CarriedContext }) {
+  return <PanelSection icon={History} title="Last conversation" caption="Given to the assistant as background when this conversation started">
+    <Facts>
+      <Fact label="Category"><StatusPill tone={categoryTone(carried.category)}>{carried.category}</StatusPill></Fact>
+      <Fact label="PIC">{carried.pic_name ?? 'None recorded'}</Fact>
+      <Fact label="Last message"><span className="tabular-nums">{formatTime(carried.last_message_at)}</span></Fact>
+      {Object.entries(carried.fields).map(([key, value]) => <Fact key={key} label={intakeFieldLabel(key)}>{value}</Fact>)}
+    </Facts>
+    {Object.keys(carried.fields).length > 0 && <p className="m-0 text-caption text-muted">Not confirmed by the customer in this conversation.</p>}
   </PanelSection>;
 }
 
@@ -124,9 +141,9 @@ function Intake({ intake, status }: { intake: ThreadIntake; status: string }) {
   const reason = handoverReasonLabel(intake.handover_reason);
   const request = buyerRequestLabel(intake.buyer_request);
   return <div className="flex flex-col gap-2 rounded-md border border-hairline p-2.5">
-    <div className="text-small font-semibold text-ink">Sales intake</div>
+    <div className="text-small font-semibold text-ink">{intakeTitle(intake)}</div>
     <div className="flex flex-wrap gap-1">
-      <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>
+      {!intake.channel && (intake.category ?? 'SALES') === 'SALES' && <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>}
       <StatusPill>{intake.asked_turns === 1 ? '1 question asked' : `${intake.asked_turns} questions asked`}</StatusPill>
       {status === 'INTAKE' && <StatusPill tone="amber">Not forwarded yet</StatusPill>}
       {request && <StatusPill tone="commit">Asked for {request}</StatusPill>}
@@ -142,8 +159,8 @@ function ContactSection({ thread, onRequestClose, closing, canClose }: { thread:
   return <PanelSection icon={Contact} title="Contact">
     <Facts>
       <Fact label="Name">{thread.contact.display_name ?? 'Unknown contact'}</Fact>
-      <Fact label="Number" title="Masked by the API"><span className="tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
-      <Fact label="Channel"><span className="capitalize">{thread.channel}</span></Fact>
+      <Fact label={isEmail(thread.channel) ? 'Email' : 'Number'}><span className="break-all tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
+      <Fact label="Channel">{isEmail(thread.channel) ? 'Email' : thread.channel === 'whatsapp' ? 'WhatsApp' : thread.channel}</Fact>
       <Fact label="Started"><span className="tabular-nums">{formatTime(thread.started_at)}</span></Fact>
       <Fact label="Last activity"><span className="tabular-nums">{formatTime(thread.last_message_at)}</span></Fact>
     </Facts>

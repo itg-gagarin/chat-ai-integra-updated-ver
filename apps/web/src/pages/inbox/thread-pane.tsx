@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
-  ArrowLeft, Bot, ChevronRight, CircleCheck, ClipboardList, Contact, ExternalLink, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
+  ArrowLeft, Bot, ChevronUp, ChevronRight, CircleCheck, ClipboardList, Contact, ExternalLink, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
   PenLine, RefreshCw, TriangleAlert, User, UserCheck, type LucideIcon,
 } from 'lucide-react';
 import { Alert, Button, ButtonLink, Empty, IconButton, Locked, StatusPill } from '../../components';
@@ -10,15 +10,15 @@ import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
-  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
+  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
-  type ConversationThread, type InlineMedia, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
+  type ConversationThread, type InlineMedia, type PreviousConversation, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
 } from '../conversation-thread';
 import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
 import { ModelUsagePanel, ModelUsageToggle } from './model-calls';
 import { CorrectLabelDialog } from './label-dialog';
 import { aiLabelText, canCorrect, canLabelMessages, correctionStatusLabel, labellerName } from './manual-label';
-import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker } from './parts';
+import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker, ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { AGENT_REPLY_LABEL, agentByline, agentReplyState, canActOnConversations, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
 
@@ -26,8 +26,8 @@ type ThreadQuery = UseQueryResult<{ data: ConversationThread }, Error>;
 
 /**
  * The centre pane: contact header, the session's messages oldest first (customer on the left, AI
- * auto-replies and agent replies on the right, deliveries and system messages as small centred
- * chips), and a banner saying who has the conversation.
+ * auto-replies and agent replies on the right, deliveries and system messages as thin
+ * dividers), and a banner saying who has the conversation.
  *
  * Two things here reach the customer, both only after a person chose them: "Take over" (the bot
  * stops; confirmed in a dialog) and, once taken over, the reply composer. "Resend forward"
@@ -35,7 +35,7 @@ type ThreadQuery = UseQueryResult<{ data: ConversationThread }, Error>;
  */
 export function ThreadPane({
   conversationId, query, modelCalls, backTo, detailsOpen, onToggleDetails, closeError, className,
-  canAct, actorName, onRequestTakeOver, takingOver, takeOverError,
+  canAct, actorName, onRequestTakeOver, takingOver, takeOverError, linkTo,
 }: {
   conversationId: string;
   query: ThreadQuery;
@@ -43,6 +43,8 @@ export function ThreadPane({
   modelCalls?: ConversationModelCalls;
   /** The list, with the current filters: the back button on narrow screens. */
   backTo: string;
+  /** A conversation's own page, with the list's filters kept. */
+  linkTo(conversationId: string): string;
   detailsOpen: boolean;
   onToggleDetails(): void;
   closeError?: string | null;
@@ -59,6 +61,8 @@ export function ThreadPane({
   const scroller = useRef<HTMLDivElement>(null);
   /** Whether the reader is at the newest message, so new ones keep them there. */
   const atBottom = useRef(true);
+  /** Distance from the newest message, so an earlier conversation loading above moves nothing. */
+  const fromBottom = useRef(0);
   const loadedId = thread?.id;
   const replies = useAgentReplies(conversationId);
   const pending = thread ? unsettledReplies(replies.pending, thread.messages) : [];
@@ -67,6 +71,7 @@ export function ThreadPane({
   // A chat reads from the bottom: open each conversation at its newest message.
   useLayoutEffect(() => {
     atBottom.current = true;
+    fromBottom.current = 0;
     if (loadedId && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [loadedId]);
 
@@ -88,6 +93,11 @@ export function ThreadPane({
     return () => element.removeEventListener('load', stick, true);
   }, []);
 
+  const keepPlace = useCallback(() => {
+    const element = scroller.current;
+    if (element) element.scrollTop = element.scrollHeight - element.clientHeight - fromBottom.current;
+  }, []);
+
   const takeOverAvailable = Boolean(thread && canAct && canTakeOver(thread.status));
 
   const back = <Link to={backTo} aria-label="Back to conversations" title="Back to conversations"
@@ -102,7 +112,7 @@ export function ThreadPane({
         <Avatar name={thread.contact.display_name}/>
         <div className="min-w-0 flex-1">
           <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? 'Unknown contact'}</h2>
-          <div className="truncate text-small text-muted tabular-nums" title="Masked by the API">
+          <div className="truncate text-small text-muted tabular-nums">
             {thread.contact.external_id ?? 'No number'} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? 'message' : 'messages'}
           </div>
         </div>
@@ -120,15 +130,22 @@ export function ThreadPane({
     <div ref={scroller} className="scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-5 sm:px-6"
       onScroll={(event) => {
         const element = event.currentTarget;
-        atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+        fromBottom.current = Math.max(0, element.scrollHeight - element.scrollTop - element.clientHeight);
+        atBottom.current = fromBottom.current < 80;
       }}>
       {closeError && <Alert tone="critical" title="Could not close this session">{closeError}</Alert>}
       {takeOverError && <Alert tone="critical" title="Could not take over this conversation">{takeOverError}</Alert>}
       {query.isPending ? <LoadingState/>
         : query.isError ? <ErrorState error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} backTo={backTo}/>
-        : thread && <Messages thread={thread} conversationId={conversationId} pending={pending} modelCalls={modelCalls}
-            canRetry={canAct && thread.status === 'TAKEN_OVER'} retrying={replies.retrying}
-            onRetry={(clientMessageId, text) => void replies.retry(clientMessageId, text)}/>}
+        : thread && <>
+            {thread.previous && <>
+              <EarlierConversation key={thread.previous.id} previous={thread.previous} linkTo={linkTo} onGrow={keepPlace} initiallyOpen/>
+              <ConversationDivider><span className="font-medium text-ink">This conversation</span> · started {formatTime(thread.started_at)}</ConversationDivider>
+            </>}
+            <Messages thread={thread} conversationId={conversationId} pending={pending} modelCalls={modelCalls}
+              canRetry={canAct && thread.status === 'TAKEN_OVER'} retrying={replies.retrying}
+              onRetry={(clientMessageId, text) => void replies.retry(clientMessageId, text)}/>
+          </>}
     </div>
 
     {thread && <StatusBanner thread={thread}/>}
@@ -140,7 +157,51 @@ export function ThreadPane({
   </section>;
 }
 
-function LoadingState() {
+function ConversationDivider({ children }: { children: ReactNode }) {
+  return <div className="my-2"><ThreadDivider><span>{children}</span></ThreadDivider></div>;
+}
+
+const NO_RETRIES: ReadonlySet<string> = new Set();
+
+/**
+ * The customer's conversation before the one below it, read-only, so a returning customer reads as
+ * one history (2026-12-22). The first is loaded with the thread; older ones wait for a click. Only
+ * conversations the signed-in departments may open are ever named by the API.
+ */
+function EarlierConversation({ previous, linkTo, onGrow, initiallyOpen = false }: {
+  previous: PreviousConversation; linkTo(id: string): string; onGrow(): void; initiallyOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  // The key the page of that conversation uses: opening it, or correcting a label here, shares the data.
+  const query = useQuery({
+    queryKey: ['conversation', previous.id],
+    queryFn: () => api<{ data: ConversationThread }>(`/channels/conversations/${previous.id}`),
+    enabled: open,
+    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
+  });
+  const thread = query.data?.data;
+  const height = `${open}-${query.status}-${thread?.messages.length ?? 0}`;
+  useLayoutEffect(() => { onGrow(); }, [height, onGrow]);
+
+  if (!open) {
+    return <div className="flex justify-center">
+      <Button variant="outline" size="sm" icon={ChevronUp} onClick={() => setOpen(true)}>Show the conversation of {formatTime(previous.started_at)}</Button>
+    </div>;
+  }
+  return <>
+    {thread?.previous && <EarlierConversation key={thread.previous.id} previous={thread.previous} linkTo={linkTo} onGrow={onGrow}/>}
+    <ConversationDivider>
+      <span className="font-medium text-ink">Earlier conversation</span> · {formatTime(previous.started_at)}
+      {previous.category && <> · {previous.category}</>} · {sessionPresentation(previous.status).label} · <Link to={linkTo(previous.id)}>Open</Link>
+    </ConversationDivider>
+    {query.isPending ? <p role="status" className="m-0 text-center text-small text-muted">Loading the earlier conversation…</p>
+      : query.isError ? <Alert tone="warning" title="Earlier conversation not loaded"
+          action={<Button variant="outline" size="sm" icon={RefreshCw} disabled={query.isFetching} onClick={() => void query.refetch()}>Try again</Button>}>{query.error.message}</Alert>
+      : thread && <Messages thread={thread} conversationId={thread.id} pending={[]} canRetry={false} retrying={NO_RETRIES} onRetry={() => undefined}/>}
+  </>;
+}
+
+export function LoadingState() {
   return <div role="status" aria-live="polite" className="flex flex-col gap-4">
     <span className="sr-only">Loading conversation…</span>
     <div aria-hidden="true" className="flex animate-pulse flex-col gap-4">
@@ -152,7 +213,7 @@ function LoadingState() {
   </div>;
 }
 
-function ErrorState({ error, retrying, onRetry, backTo }: { error: Error; retrying: boolean; onRetry(): void; backTo: string }) {
+export function ErrorState({ error, retrying, onRetry, backTo }: { error: Error; retrying: boolean; onRetry(): void; backTo: string }) {
   if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
     return <Empty icon={MessagesSquare} title="Conversation not found" body="This session does not exist, or the link is incorrect."
       action={<ButtonLink to={backTo} variant="outline" icon={ArrowLeft}>Back to conversations</ButtonLink>}/>;
@@ -219,8 +280,8 @@ function ThreadItem({ message, customer, conversationId, repliedInboundIds, take
   return <SystemMessage message={message}/>;
 }
 
-function Byline({ icon: Icon, children, align = 'start' }: { icon: LucideIcon; children: ReactNode; align?: 'start' | 'end' }) {
-  return <div className={cn('flex items-center gap-1 text-caption font-medium text-muted tabular-nums', align === 'end' && 'justify-end')}>
+function Byline({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return <div className="flex items-center gap-1 text-caption font-medium text-muted tabular-nums">
     <Icon size={12} aria-hidden="true" className="shrink-0"/><span>{children}</span>
   </div>;
 }
@@ -244,15 +305,15 @@ function CustomerMessage({ message, customer, conversationId, repliedInboundIds,
   } : undefined;
   // `group/message`: the model usage toggle shows while this message is hovered or holds focus.
   return <>
-    <div className="group/message flex max-w-[88%] flex-col items-start gap-1.5 self-start sm:max-w-[72%]">
+    <div className="group/message flex max-w-full flex-col items-start gap-1.5 self-start">
       <Byline icon={User}>{customer} · {formatTime(message.created_at)}</Byline>
-      <div className="max-w-full rounded-lg border border-hairline bg-card px-3 py-2.5">
+      <div className="max-w-[88%] rounded-lg border border-hairline bg-card px-3 py-2.5 sm:max-w-[72%]">
         <MessageBody message={message} showMedia/>
       </div>
       <Categorization message={message} conversationId={conversationId} takenOver={takenOver} heldByAgent={heldByAgent} usage={usage} clarified={clarified} escalated={escalated}/>
     </div>
-    {events.length > 0 && <ul className="m-0 flex list-none flex-col items-center gap-2 p-0" aria-label="Activity for this message">
-      {events.map((event) => <li key={event.key} className="flex max-w-full flex-col items-center"><EventChip event={event}/></li>)}
+    {events.length > 0 && <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Activity for this message">
+      {events.map((event) => <li key={event.key}><EventDivider event={event}/></li>)}
     </ul>}
   </>;
 }
@@ -261,21 +322,33 @@ function AssistantMessage({ message }: { message: ThreadMessage }) {
   const delivery = latestDelivery(message.deliveries, ['AUTO_REPLY']);
   const state = deliveryPresentation(delivery);
   const repliedAs = typeof message.classification?.category === 'string' ? message.classification.category : null;
+  // When it was tried and last acknowledged is for whoever is chasing a delivery: on the status itself.
+  const trail = [
+    delivery && `Attempted ${formatTime(delivery.attempted_at)}`, delivery?.last_ack_at && `last receipt ${formatTime(delivery.last_ack_at)}`, state.hint,
+  ].filter(Boolean).join(' · ');
   return <div className="flex max-w-[88%] flex-col items-end gap-1.5 self-end sm:max-w-[72%]">
-    <Byline icon={Bot} align="end">AI auto-reply · {formatTime(message.created_at)}</Byline>
     <div className="max-w-full rounded-lg bg-subtle px-3 py-2.5">
       <MessageBody message={message}/>
     </div>
-    <div className="flex flex-wrap items-center justify-end gap-1.5 text-caption text-muted tabular-nums">
-      <StatusPill tone={state.tone}>{state.label}</StatusPill>
-      {delivery && <span>Attempted {formatTime(delivery.attempted_at)}</span>}
-      {delivery?.last_ack_at && <span>· last receipt {formatTime(delivery.last_ack_at)}</span>}
-      {repliedAs && <span>· replied as {repliedAs}</span>}
-    </div>
-    {state.hint && <p className="m-0 text-right text-caption text-muted">{state.hint}</p>}
-    {delivery?.error && <div className="flex items-start gap-1.5 text-caption text-status-red">
-      <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{delivery.error}
-    </div>}
+    <OutgoingLine icon={Bot} byline={`AI auto-reply · ${formatTime(message.created_at)}`}>
+      {repliedAs && <StatusPill tone={categoryTone(repliedAs)}>{repliedAs}</StatusPill>}
+      <StatusPill tone={state.tone} title={trail || undefined}>{state.label}</StatusPill>
+    </OutgoingLine>
+    {delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}
+  </div>;
+}
+
+/** Who sent it and when, its label and what became of it, on one line under an outgoing message. */
+function OutgoingLine({ icon: Icon, byline, children }: { icon: LucideIcon; byline: string; children: ReactNode }) {
+  return <div className="flex flex-wrap items-center justify-end gap-1.5 text-caption text-muted tabular-nums" aria-live="polite">
+    <span className="inline-flex items-center gap-1 font-medium"><Icon size={12} aria-hidden="true" className="shrink-0"/>{byline}</span>
+    {children}
+  </div>;
+}
+
+export function DeliveryError({ children }: { children: ReactNode }) {
+  return <div className="flex items-start gap-1.5 text-caption text-status-red">
+    <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{children}
   </div>;
 }
 
@@ -310,33 +383,27 @@ function AgentBubble({ byline, body, state, label, error, detail, retry }: {
   error: string | null; detail: string | null; retry: { busy: boolean; run(): void } | null;
 }) {
   return <div className="flex max-w-[88%] flex-col items-end gap-1.5 self-end sm:max-w-[72%]">
-    <Byline icon={Headset} align="end">{byline}</Byline>
     <div className={cn('max-w-full rounded-lg border px-3 py-2.5', state === 'failed' ? 'border-status-red/30 bg-card' : 'border-hairline bg-tint')}>
       {body}
     </div>
-    <div className="flex flex-wrap items-center justify-end gap-1.5 text-caption text-muted tabular-nums" aria-live="polite">
-      <StatusPill tone={state === 'failed' ? 'red' : state === 'sending' ? 'amber' : 'emerald'}>{label}</StatusPill>
-      {detail && <span>{detail}</span>}
+    <OutgoingLine icon={Headset} byline={byline}>
+      <StatusPill tone={state === 'failed' ? 'red' : state === 'sending' ? 'amber' : 'emerald'} title={detail ?? undefined}>{label}</StatusPill>
       {retry && <Button variant="outline" size="sm" icon={RefreshCw} loading={retry.busy} disabled={retry.busy} onClick={retry.run}>
         {retry.busy ? 'Retrying…' : 'Retry'}
       </Button>}
-    </div>
-    {error && <div className="flex items-start gap-1.5 text-caption text-status-red">
-      <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{error}
-    </div>}
+    </OutgoingLine>
+    {error && <DeliveryError>{error}</DeliveryError>}
   </div>;
 }
 
 function SystemMessage({ message }: { message: ThreadMessage }) {
   const { text, attachment } = describeContent(message.content, message.message_type);
   const role = message.role ? `${message.role[0]}${message.role.slice(1).toLowerCase()}` : 'System';
-  return <div className="mx-auto flex max-w-xl items-start gap-1.5 rounded-md bg-subtle px-2.5 py-1.5 text-caption text-muted">
-    <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>
-    <div className="min-w-0">
-      <span className="font-medium text-ink">{role} message</span> · <span className="tabular-nums">{formatTime(message.created_at)}</span>
-      <div className="whitespace-pre-wrap break-words">{text ?? attachment ?? 'No displayable content'}</div>
-    </div>
-  </div>;
+  return <ThreadDivider>
+    <Info size={12} aria-hidden="true" className="shrink-0"/>
+    <span className="font-medium text-ink">{role} message</span><span>· {formatTime(message.created_at)}</span>
+    <span className="min-w-0 basis-full whitespace-pre-wrap break-words">{text ?? attachment ?? 'No displayable content'}</span>
+  </ThreadDivider>;
 }
 
 /**
@@ -379,7 +446,7 @@ function AttachmentChip({ attachment, link }: { attachment: string; link: string
  * (120px square), opening the full file in a new tab. A muted box holds the space while it loads.
  * Keyed by its link by the caller, so the loading state starts over when the link changes.
  */
-function InlineImage({ media, onError }: { media: InlineMedia; onError(): void }) {
+export function InlineImage({ media, onError }: { media: InlineMedia; onError(): void }) {
   const image = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   // A cached image can finish before React attaches its load handler.
@@ -404,7 +471,7 @@ function InlineImage({ media, onError }: { media: InlineMedia; onError(): void }
  * The category line under a customer message, with its full classification behind "Details" and,
  * when the message has model calls, their toggle at the end of the line and their panel under it.
  */
-function Categorization({ message, conversationId, takenOver, heldByAgent, usage, clarified, escalated }: {
+export function Categorization({ message, conversationId, takenOver, heldByAgent, usage, clarified, escalated }: {
   message: ThreadMessage; conversationId: string;
   /** TAKEN_OVER now: forwards are paused, so a skipped one is not offered for a resend. */
   takenOver: boolean;
@@ -430,6 +497,7 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       {usage?.panel}
     </div>;
   }
+  const held = heldLine(categorization.held);
   const panelId = `categorization-${message.id}`;
   const manual = categorization.label_source === 'manual' ? categorization.manual_label ?? null : null;
   // A super admin corrects the label from the category itself; every other role sees the pill only.
@@ -448,25 +516,27 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       {clarified && <ClarifiedMarker from={clarified.from} to={clarified.to}/>}
       {escalated && <EscalatedMarker label={escalated}/>}
       {categorization.label_source === 'conversation' && <span title="The category was taken from the conversation this message belongs to, not read from the message itself">Label from conversation</span>}
-      <span>{categorization.pic_name ? `PIC ${categorization.pic_name}` : 'No PIC recorded'}</span>
+      {/* A forward that reached nobody says so itself, further along the line. */}
+      {(categorization.pic_name || !canResendForward(categorization.forward_status)) && <span>{categorization.pic_name ? `PIC ${categorization.pic_name}` : 'No PIC recorded'}</span>}
       {categorization.needs_manual_review && <StatusPill tone="amber">Needs review</StatusPill>}
       {categorization.is_complaint && <StatusPill tone="amber">Complaint</StatusPill>}
       {/* Labels sit next to the category rather than inside Details: their whole purpose is to be
           seen without anyone opening the message first. */}
       {(categorization.flags ?? []).map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
+      {takenOver && categorization.forward_status === 'SKIPPED'
+        ? <span title="Not answered and not forwarded: this conversation is taken over.">Held for the agent</span>
+        : !categorization.held?.forward_to && canResendForward(categorization.forward_status) && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
+            canResend={canActOnConversations(user?.role)}/>}
       <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
         className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
         <ChevronRight size={12} aria-hidden="true" className={cn('transition-transform duration-fast', open && 'rotate-90')}/>{open ? 'Hide details' : 'Details'}
       </button>
       {usage?.toggle}
     </div>
+    {held && <div className="flex items-start gap-1.5 text-caption text-muted">
+      <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/><span className="min-w-0">{held}</span>
+    </div>}
     {usage?.panel}
-    {takenOver && categorization.forward_status === 'SKIPPED'
-      ? <div className="flex items-start gap-1.5 text-caption text-muted">
-          <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>Not answered and not forwarded: this conversation is taken over.
-        </div>
-      : canResendForward(categorization.forward_status) && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
-          canResend={canActOnConversations(user?.role)}/>}
     <div id={panelId} hidden={!open} className="rounded-md border border-hairline bg-card p-3">
       <dl className="m-0 grid gap-x-6 gap-y-2.5 text-small sm:grid-cols-2">
         <Detail label="Category">{categorization.category ?? '—'}{categorization.product_category ? ` · ${categorization.product_category}` : ''}</Detail>
@@ -482,6 +552,10 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
         <Detail label="Destination PIC">{categorization.pic_name ? `${categorization.pic_name}${categorization.pic_category ? ` · ${categorization.pic_category}` : ''}` : 'None recorded'}</Detail>
         <Detail label="Auto-reply"><StatusPill tone={pipelineTone(categorization.auto_reply_status)}>{pipelineLabel(categorization.auto_reply_status)}</StatusPill></Detail>
         <Detail label="Forward"><StatusPill tone={pipelineTone(categorization.forward_status)}>{pipelineLabel(categorization.forward_status)}</StatusPill></Detail>
+        {categorization.held?.reply && <Detail label="Reply that was not sent" wide><span className="whitespace-pre-wrap">{categorization.held.reply}</span></Detail>}
+        {!categorization.held?.forward_to && canResendForward(categorization.forward_status) && <Detail label="Why it was not forwarded" wide>
+          {forwardAttention(categorization.forward_status, isQuietFollowUp(categorization), heldByAgent)}
+        </Detail>}
         <Detail label="Classified">{formatTime(categorization.classified_at)}</Detail>
         <Detail label="Auto-replied">{formatTime(categorization.auto_replied_at)}</Detail>
         <Detail label="Forwarded">{formatTime(categorization.forwarded_at)}</Detail>
@@ -505,8 +579,8 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
 }
 
 /**
- * A forward that reached nobody, kept in view rather than inside Details: it is the one thing in
- * the thread that needs a person. The resend rebuilds the forward from what was stored, so it is
+ * A forward that reached nobody, on the label's own line rather than inside Details: it is the one
+ * thing in the thread that needs a person. Its full explanation is there as well. The resend rebuilds the forward from what was stored, so it is
  * safe to press after assigning a PIC or once the gateway recovers. Resending is for every role
  * but VIEWER, like taking over (the API enforces it, 2026-11-19); a VIEWER still sees the notice.
  */
@@ -538,35 +612,32 @@ function ForwardAttention({ message, conversationId, heldByAgent, canResend }: {
     } finally { setBusy(false); }
   };
 
-  // A quiet follow-up was held back on purpose, so it reads as information rather than a fault.
-  return <div className={cn('flex flex-col gap-2 rounded-md border px-3 py-2.5 text-small',
-    quiet ? 'border-hairline bg-card' : 'border-status-red/30 bg-status-red/10')}>
-    <div className="flex flex-wrap items-center gap-2">
-      {quiet ? <Info size={14} aria-hidden="true" className="shrink-0 text-muted"/> : <TriangleAlert size={14} aria-hidden="true" className="shrink-0 text-status-red"/>}
-      <span className="min-w-0 flex-1 text-ink">{forwardAttention(status, quiet, heldByAgent)}</span>
-      {canResend && <Button variant="outline" size="sm" icon={RefreshCw} disabled={busy} onClick={() => void resend()}>
-        {busy ? 'Resending…' : 'Resend forward'}
-      </Button>}
-    </div>
-    {outcome && <div role="status" className={outcome.tone === 'success' ? 'text-status-emerald' : 'text-status-red'}>{outcome.text}</div>}
-  </div>;
+  // Held back on purpose reads as information; a forward that failed says why underneath the line.
+  const why = forwardAttention(status, quiet, heldByAgent);
+  const broken = status === 'FAILED' || status === 'UNROUTED';
+  return <>
+    <StatusPill tone={quiet ? 'neutral' : 'red'} title={why ?? undefined}>{quiet ? 'Held back' : 'Not forwarded'}</StatusPill>
+    {canResend && <button type="button" disabled={busy} onClick={() => void resend()} title={why ?? undefined}
+      className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-not-allowed">
+      <RefreshCw size={12} aria-hidden="true" className="shrink-0"/>{busy ? 'Resending…' : 'Resend forward'}
+    </button>}
+    {broken && !outcome && <span className="order-last basis-full text-status-red">{why}</span>}
+    {outcome && <span role="status" className={cn('order-last basis-full', outcome.tone === 'success' ? 'text-status-emerald' : 'text-status-red')}>{outcome.text}</span>}
+  </>;
 }
 
 /** A delivery hanging off a customer message (PIC forward, contact card, auto-reply attempt). */
-function EventChip({ event }: { event: ThreadEvent }) {
+export function EventDivider({ event }: { event: ThreadEvent }) {
   const state = event.delivery ? deliveryPresentation(event.delivery) : null;
   return <>
-    <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-pill bg-subtle py-1 pl-2.5 pr-1.5 text-caption font-medium text-muted">
+    <ThreadDivider title={event.detail ?? undefined}>
       <Forward size={12} aria-hidden="true" className="shrink-0"/>
-      <span className="text-ink">{event.title}</span>
-      {event.at && <span className="tabular-nums">· {formatTime(event.at)}</span>}
+      <span className="font-medium text-ink">{event.title}</span>
+      {event.at && <span>· {formatTime(event.at)}</span>}
       {state ? <StatusPill tone={state.tone}>{state.label}</StatusPill>
         : event.status && <StatusPill tone={pipelineTone(event.status)}>{pipelineLabel(event.status)}</StatusPill>}
-    </div>
-    {event.detail && <div className="mt-1 max-w-xl text-center text-caption text-muted">{event.detail}</div>}
-    {event.delivery?.error && <div className="mt-1 flex max-w-xl items-start gap-1.5 text-caption text-status-red">
-      <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{event.delivery.error}
-    </div>}
+    </ThreadDivider>
+    {event.delivery?.error && <div className="mt-1 flex justify-center"><DeliveryError>{event.delivery.error}</DeliveryError></div>}
   </>;
 }
 
@@ -575,7 +646,7 @@ function takeoverName(thread: BannerThread): string {
 }
 
 /** What the status banner reads. The Playground simulation shows the same banner over its own state. */
-export type BannerThread = Pick<ConversationThread, 'status' | 'matter' | 'quiet_until' | 'takeover'>;
+export type BannerThread = Pick<ConversationThread, 'status' | 'matter' | 'quiet_until' | 'takeover'> & { intake?: { category?: string } | null };
 
 /** Who has the conversation now, read-only. The words come from the session's own state. */
 export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: string; body: string } {
@@ -586,8 +657,8 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
       body: 'Each new message is classified, then answered and forwarded as Category routing sets for its category.',
     };
     case 'INTAKE': return {
-      icon: ClipboardList, title: 'Collecting details for Sales',
-      body: 'The assistant is asking the Sales checklist questions. Nothing is forwarded to a PIC until the intake ends.',
+      icon: ClipboardList, title: `Collecting details for ${thread.intake?.category ?? 'SALES'}`,
+      body: 'The assistant is asking this category’s questions. Nothing is forwarded to a PIC until they end.',
     };
     case 'HANDED_OVER': return {
       icon: UserCheck, title: pic ? `${pic} has this enquiry` : 'A PIC has this enquiry',
@@ -595,11 +666,11 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
     };
     case 'CONTACT_SENT': return {
       icon: Contact, title: `The customer was given ${pic ? `${pic}’s` : 'the PIC’s'} contact`,
-      body: `Until ${thread.quiet_until ? formatTime(thread.quiet_until) : 'the quiet window ends'}, anything they send is filed under this conversation as ${thread.matter?.category ?? 'its category'}, without a reply and without a forward. Then the session closes and the next message starts a new conversation.`,
+      body: `Until ${thread.quiet_until ? formatTime(thread.quiet_until) : 'the quiet window ends'}, what they add about the same matter is filed as ${thread.matter?.category ?? 'its category'}, without a reply or a forward. A complaint or a warning is answered, forwarded to the same PIC and raised in Overview. A different subject starts a new conversation. Each message restarts the window.`,
     };
     case 'TAKEN_OVER': return {
       icon: Headset, title: `Taken over by ${takeoverName(thread)} · ${formatTime(thread.takeover?.at)}`,
-      body: 'The bot does not reply and nothing is forwarded to a PIC until this session is closed. Customer messages are still stored and classified.',
+      body: 'The bot does not reply and nothing is forwarded to a PIC until this session closes. It closes by itself some time after the last staff message (Settings, Conversation windows); customer messages nobody answered are then forwarded to the PIC.',
     };
     case 'CLOSED': return {
       icon: CircleCheck, title: 'Session closed',

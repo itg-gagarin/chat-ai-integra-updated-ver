@@ -1,0 +1,56 @@
+/**
+ * How an email conversation reads in the inbox, laid out the way Gmail does it: decisions only, no
+ * React, so they can be tested under Node (mail.test.ts).
+ */
+import { messageKind, type ConversationSummary, type ThreadMessage } from '../conversation-thread.ts';
+
+/** The first mail is stored with its subject on top, for the classifier. The page shows it as a title. */
+export function mailBody(text: string | null | undefined): string {
+  return (text ?? '').replace(/^Subject: [^\n]*\n+/, '').trim();
+}
+
+export function mailSubject(subject: string | null | undefined): string { return subject?.trim() || '(no subject)'; }
+
+/** One line of the newest mail, after "You:"-style prefixes and without the subject repeated. */
+export function mailSnippet(conversation: Pick<ConversationSummary, 'last_message' | 'mail'>): string {
+  const last = conversation.last_message;
+  if (!last) return '';
+  let text = (last.text ?? '').replace(/\s+/g, ' ').trim();
+  const lead = `Subject: ${(conversation.mail?.subject ?? '').replace(/\s+/g, ' ').trim()}`;
+  if (text.startsWith(lead)) text = text.slice(lead.length).trim();
+  return `${last.agent ? 'Agent: ' : last.role === 'ASSISTANT' ? 'AI: ' : ''}${text}`.trim();
+}
+
+/** The customer wrote last: the row is bold, as unread mail is in Gmail. */
+export function awaitingAnswer(conversation: Pick<ConversationSummary, 'last_message' | 'status'>): boolean {
+  return conversation.last_message?.direction === 'INBOUND' && conversation.status !== 'CLOSED';
+}
+
+/**
+ * The mails open from the start: the newest, and every customer mail since the last answer. Older
+ * ones are one line each until they are clicked.
+ */
+export function openMails(messages: ReadonlyArray<ThreadMessage>): Set<string> {
+  const open = new Set<string>();
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]!;
+    const customer = messageKind(message) === 'customer';
+    if (!open.size || customer) open.add(message.id);
+    if (!customer) break;
+  }
+  return open;
+}
+
+/** "to info@…, sari@…" on one line: whoever is copied in is named, not only counted. */
+export function recipientsLine(to: readonly string[], cc: readonly string[] = [], shown = 3): string {
+  const all = [...to, ...cc];
+  if (!all.length) return '';
+  const rest = all.length - shown;
+  return `to ${all.slice(0, shown).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
+}
+
+/** The files of a mail by name; a single file is stored as the message's own attachment. */
+export function mailFiles(message: Pick<ThreadMessage, 'content'>): string[] {
+  const { files, filename } = message.content;
+  return files?.length ? files : filename ? [filename] : [];
+}

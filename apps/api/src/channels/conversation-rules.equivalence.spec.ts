@@ -85,6 +85,8 @@ interface RealOutcome {
   }>;
   moved: boolean;
   forwards: number;
+  /** Why the conversation was raised for a person, if it was. */
+  alert: string | null;
 }
 
 interface Scenario {
@@ -145,8 +147,10 @@ async function realComplete(status: string, processResult: ProcessResult, option
     startNewMatter: vi.fn().mockResolvedValue('conversation-2'),
   };
   const intake = new SalesIntakeService({} as never, rules() as never);
+  const alerts = { raise: vi.fn().mockResolvedValue(true) };
   const service = new ChannelMessageService(
     database as never, gateway as never, {} as never, forwarding as never, undefined, sessions as never, intake, new PromptService(rules() as never),
+    undefined, alerts as never,
   );
   const payload: IncomingMessage = {
     channel: 'whatsapp', session_id: 's', external_message_id: 'wa-1', sender: { id: CONTACT, name: 'Budi' },
@@ -158,6 +162,7 @@ async function realComplete(status: string, processResult: ProcessResult, option
     auto_reply: done.auto_reply, forward: done.forward, writes,
     moved: sessions.startNewMatter.mock.calls.length > 0,
     forwards: forwarding.forwardToCategory.mock.calls.length,
+    alert: (alerts.raise.mock.calls[0]?.[0] as { reason?: string } | undefined)?.reason ?? null,
   };
 }
 
@@ -165,7 +170,7 @@ async function realComplete(status: string, processResult: ProcessResult, option
 
 function simulation(processResult?: ProcessResult) {
   const orchestrator = { process: vi.fn(async () => structuredClone(processResult!)) };
-  const registry = { resolveChainByKey: vi.fn(async () => [PIC]) };
+  const registry = { isConfidential: vi.fn(async () => false), resolveChainByKey: vi.fn(async () => [PIC]) };
   const service = new PlaygroundSimulationService(
     orchestrator as never, new SalesIntakeService({} as never, rules() as never), new PromptService(rules() as never),
     new PicForwardPreviewService(registry as never),
@@ -191,7 +196,7 @@ const categorized = (id: string, at: string): SimMessage => customer(id, at, 'Bu
     classified_at: at, category: 'SALES', confidence: 'high', language: 'id', has_cv: false, needs_manual_review: false,
     summary: 'Earlier enquiry.', others_reason: null, flags: [], is_complaint: false, product_category: null, routing_key: 'SALES',
     product_fallback_reason: null, special_action: null, label_source: 'classifier', mode: 'intake_ask', new_matter: false,
-    handover_reason: null, session_state: 'intake', pic_name: null,
+    handover_reason: null, session_state: 'intake', pic_name: null, alert: null,
     auto_reply: { status: 'SENT', reason: null, generated: false },
     forward: { status: 'SKIPPED', reason: null, pic_name: null, pic_email: null, summary: null, error: null },
     merged: 1, validation_errors: [], model: null, latency_ms: null, knowledge_hits: null,
@@ -232,6 +237,12 @@ describe('equivalence: completing a turn (ChannelMessageService.complete vs the 
     ['an OTHERS greeting kept on the dashboard', 'AI_ACTIVE', () => result({ classification: classification({ category: 'OTHERS', others_reason: 'greeting' }), reply: { send: false, text: null }, forward: { send: false, reason: OTHERS_NOT_FORWARDED } })],
     ['a relayed follow-up', 'HANDED_OVER', () => result({ reply: { send: false, text: null }, conversation: { mode: 'relay', label_source: 'conversation' } })],
     ['a message in the quiet window', 'CONTACT_SENT', () => result({ reply: { send: false, text: null }, forward: { send: false, reason: 'closed_after_contact' }, conversation: { mode: 'redirect' } })],
+    ['a new detail in the quiet window', 'CONTACT_SENT', () => result({ forward: { reason: 'quiet_follow_up' }, conversation: { mode: 'redirect', label_source: 'conversation' } })],
+    ['a complaint in the quiet window', 'CONTACT_SENT', () => result({ classification: classification({ is_complaint: true }), forward: { reason: 'quiet_complaint' }, conversation: { mode: 'redirect', label_source: 'conversation', alert: 'quiet_complaint' } })],
+    ['a quiet-window message nothing could read', 'CONTACT_SENT', () => result({ reply: { send: false, text: null }, forward: { reason: 'quiet_unread' }, conversation: { mode: 'redirect', label_source: 'conversation', alert: 'quiet_unread' } })],
+    ['a new matter in the quiet window', 'CONTACT_SENT', () => result({ classification: classification({ category: 'JOB' }), reply: { includes_pic_contact: true }, conversation: { mode: 'single_shot', new_matter: true } })],
+    ['a question from another category\'s checklist', 'AI_ACTIVE', () => result({ classification: classification({ category: 'SUPPLIER' }), reply: { reason: 'intake_question' }, forward: { send: false }, conversation: { mode: 'intake_ask', intake_state: intakeState({ category: 'SUPPLIER', fields: { goods: 'engsel' } }) } })],
+    ['a new matter leaving another category\'s checklist', 'INTAKE', () => result({ classification: classification({ category: 'JOB' }), conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState({ category: 'SUPPLIER', fields: { goods: 'engsel' } }) }],
     ['a taken-over conversation', 'TAKEN_OVER', () => result({ reply: { send: false, text: null }, forward: { send: false, reason: 'taken_over' }, conversation: { mode: 'taken_over' } }), { takeover: true }],
     ['a new matter leaving an intake with a product', 'INTAKE', () => result({ classification: classification({ category: 'JOB' }), conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState() }],
     ['a new matter leaving an intake without a product', 'INTAKE', () => result({ classification: classification({ category: 'JOB' }), conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState({ fields: {} }) }],
@@ -248,6 +259,9 @@ describe('equivalence: completing a turn (ChannelMessageService.complete vs the 
     ['a misconduct report answered without a contact', 'AI_ACTIVE', () => result({ classification: classification({ category: 'HR', flags: ['misconduct_report'] }), reply: { reason: 'misconduct_report_reply', generated: true }, route: { routing_key: 'HR_MISCONDUCT' } })],
     ['a misconduct report leaving a Sales intake as a new matter', 'INTAKE', () => result({ classification: classification({ category: 'HR', flags: ['misconduct_report'] }), reply: { reason: 'misconduct_report_template' }, route: { routing_key: 'HR_MISCONDUCT' }, conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState() }],
     ['a follow-up relayed to the PIC holding a misconduct report', 'HANDED_OVER', () => result({ classification: classification({ category: 'HR' }), reply: { send: false, text: null }, route: { routing_key: 'HR_MISCONDUCT' }, conversation: { mode: 'relay', label_source: 'conversation' } }), { matter: { category: 'HR', routing_key: 'HR_MISCONDUCT', pic_id: null, pic_name: 'HR PIC', handed_over_at: hoursAgo(1) } }],
+    ['a Internal Audit misconduct report answered without a contact', 'AI_ACTIVE', () => result({ classification: classification({ category: 'INTERNAL_AUDIT', flags: ['misconduct_report'] }), reply: { reason: 'misconduct_report_reply', generated: true }, route: { routing_key: 'INTERNAL_AUDIT_MISCONDUCT' } })],
+    ['a Internal Audit misconduct report leaving a Sales intake as a new matter', 'INTAKE', () => result({ classification: classification({ category: 'INTERNAL_AUDIT', flags: ['misconduct_report'] }), reply: { reason: 'misconduct_report_template' }, route: { routing_key: 'INTERNAL_AUDIT_MISCONDUCT' }, conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState() }],
+    ['a follow-up relayed to the PIC holding a Internal Audit misconduct report', 'HANDED_OVER', () => result({ classification: classification({ category: 'INTERNAL_AUDIT' }), reply: { send: false, text: null }, route: { routing_key: 'INTERNAL_AUDIT_MISCONDUCT' }, conversation: { mode: 'relay', label_source: 'conversation' } }), { matter: { category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', pic_id: null, pic_name: 'HR PIC', handed_over_at: hoursAgo(1) } }],
     ['an OTHERS follow-up relayed to the General PIC', 'HANDED_OVER', () => result({ classification: classification({ category: 'OTHERS', others_reason: 'media_no_caption' }), reply: { send: false, text: null }, conversation: { mode: 'relay', label_source: 'conversation' } }), clarified],
   ];
 
@@ -278,6 +292,7 @@ describe('equivalence: completing a turn (ChannelMessageService.complete vs the 
         // So does an unclear conversation handed to the General PIC after its questions.
         expect(stripEscalated(target.escalated as SessionEscalation | null)).toEqual(write.escalated);
       }
+      expect(sim.anchor.result!.alert).toBe(real.alert);
       // As many forwards: the burst's own, plus an abandoned intake handed over on the way out.
       const handedOver = original!.messages.filter((message) => message.event?.code === 'intake_handed_over').length;
       expect(handedOver + (sim.anchor.result!.forward.status === 'SENT' ? 1 : 0)).toBe(real.forwards);
@@ -406,7 +421,7 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     const forwarding = { forwardToCategory: vi.fn().mockResolvedValue({ sent: true, pic: PIC, kind: 'PIC_FORWARD', idempotency_key: 'k' }) };
     const sessions = {
       staleIntakes: vi.fn().mockResolvedValue([{ conversation_id: 'conversation-1', status: 'INTAKE', intake: idle, matter: null, last_message_at: hoursAgo(7) }]),
-      expiredRelays: vi.fn().mockResolvedValue([]), expiredContactWindows: vi.fn().mockResolvedValue([]),
+      expiredRelays: vi.fn().mockResolvedValue([]), expiredContactWindows: vi.fn().mockResolvedValue([]), expiredTakeovers: vi.fn().mockResolvedValue([]),
       saveHandover: vi.fn(async (_id: string, input: { close?: boolean; intake?: IntakeState | null; matter: SessionMatter }) => { writes.push(input); }),
       close: vi.fn(),
     };
@@ -432,22 +447,30 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     expect(swept.messages.find((m) => m.result)?.result?.forward.status).toBe('SENT');
   });
 
-  it('closes the same expired windows, and never a taken-over conversation', async () => {
+  it('closes the same expired windows, a taken-over conversation by its own (2026-12-22)', async () => {
     const now = new Date();
     const conversations = [
       conversation({ id: uuid(51), status: 'HANDED_OVER', last_message_at: hoursAgo(25) }),
       conversation({ id: uuid(52), status: 'HANDED_OVER', last_message_at: hoursAgo(2) }),
-      conversation({ id: uuid(53), status: 'CONTACT_SENT', matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
+      conversation({ id: uuid(53), status: 'CONTACT_SENT', last_message_at: hoursAgo(26), matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
       conversation({ id: uuid(54), status: 'CONTACT_SENT', matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(3) } }),
-      conversation({ id: uuid(55), status: 'TAKEN_OVER', last_message_at: hoursAgo(90) }),
+      conversation({ id: uuid(56), status: 'CONTACT_SENT', last_message_at: hoursAgo(2), matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
+      // Taken over 90 hours ago; the customer wrote an hour ago, which extends nothing.
+      conversation({ id: uuid(55), status: 'TAKEN_OVER', last_message_at: hoursAgo(1), takeover: { by_admin_id: 'a', by_email: 'a@example.test', by_name: 'Admin', at: hoursAgo(90) } }),
+      conversation({
+        id: uuid(57), status: 'TAKEN_OVER', takeover: { by_admin_id: 'a', by_email: 'a@example.test', by_name: 'Admin', at: hoursAgo(90) },
+        messages: [customer(uuid(58), hoursAgo(3), 'Baik, saya cek', { kind: 'agent' })],
+      }),
     ];
     // The session service's sweeper queries, over the same rows.
     const database = { query: vi.fn(async (_sql: string, values: unknown[]) => ({
-      rows: conversations.filter((c) => c.status === values[0]).map((c) => ({ id: c.id, status: c.status, last_message_at: c.last_message_at, handed_over_at: c.matter?.handed_over_at ?? null })),
+      rows: conversations.filter((c) => c.status === values[0]).map((c) => ({ id: c.id, status: c.status, last_message_at: c.last_message_at, handed_over_at: c.matter?.handed_over_at ?? null,
+        taken_over_at: c.takeover?.at ?? null, last_staff_message_at: c.messages.find((m) => m.kind === 'agent')?.at ?? null })),
     })) };
     const sessions = new ConversationSessionService(database as never);
     const realClosed = [...await sessions.expiredRelays(24, 100, now), ...await sessions.expiredContactWindows(24, 100, now)]
-      .filter((id) => closableBySweeper(conversations.find((c) => c.id === id)!.status));
+      .filter((id) => closableBySweeper(conversations.find((c) => c.id === id)!.status))
+      .concat(await sessions.expiredTakeovers(24, 50, now));
 
     const { service } = simulation();
     const out = await service.sweep({ contact: contactWith(...conversations), from: now.toISOString(), to: now.toISOString() });
@@ -456,7 +479,7 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     expect(out.contact.conversations.every((c, index) => c.status === conversations[index]!.status)).toBe(true);
     const simClosed = swept.conversations.filter((c) => c.status === 'CLOSED').map((c) => c.id);
     expect(simClosed.sort()).toEqual(realClosed.sort());
-    expect(simClosed).toEqual([uuid(51), uuid(53)].sort());
+    expect(simClosed).toEqual([uuid(51), uuid(53), uuid(55)].sort());
   });
 });
 

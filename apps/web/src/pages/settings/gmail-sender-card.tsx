@@ -40,7 +40,8 @@ export function GmailSenderCard() {
   // Google sends the browser back here with the outcome in the query string. Say it once, then drop it.
   useEffect(() => {
     const outcome = params.get('gmail');
-    if (!outcome) return;
+    // The customer mailbox uses the same redirect; its own card reads that one.
+    if (!outcome || params.get('account') === 'inbox') return;
     if (outcome === 'connected') toast({ title: 'Gmail connected', body: `PIC forwards are now sent from ${params.get('email') ?? 'this account'}.` });
     else toast({ tone: 'error', title: 'Gmail could not be connected', body: params.get('message') ?? 'Try again.' });
     void client.invalidateQueries({ queryKey: ['gmail-sender'] });

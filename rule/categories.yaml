@@ -160,7 +160,8 @@ categories:
       that the order is.
 
   # --- Warning labels. They never change the category; they only raise a hand. The one exception
-  # is misconduct_report: a report of misconduct by an employee is always HR (enforced in code). ---
+  # is misconduct_report: a report of misconduct by an employee is always HR here, and code files
+  # it under INTERNAL_AUDIT instead while that category is active. ---
   flags:
     legal_threat_or_abuse: >
       A lawyer or legal representative writing on someone's behalf, a threat to sue, to report to

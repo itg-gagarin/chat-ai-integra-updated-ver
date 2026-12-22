@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { AlertTriangle, BookOpenCheck, CornerDownRight, ListChecks, PlayCircle } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, Field, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
+import { Alert, Button, Card, Collapsible, Field, Segmented, Select, StatusPill, Textarea, Toggle, categoryTone } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
 import { canLabelMessages } from '../inbox/manual-label';
 import { LabelledExamplesUsed } from '../inbox/parts';
 import {
-  CATEGORIES, CATEGORY_LABEL, LANGUAGES, LANGUAGE_LABEL,
+  LANGUAGES, LANGUAGE_LABEL,
   PRODUCT_CONFIDENCES, PRODUCT_CONFIDENCE_LABEL,
   OTHERS_REASONS, OTHERS_REASON_LABEL,
   type Category, type Language, type OthersReason, type ProductConfidence, type SimulationResult,
 } from '../rules-policy.types';
-import { CATEGORY_TONE, PaneCaption, ReplyBubble } from './rules-shared';
+import { PaneCaption, ReplyBubble } from './rules-shared';
 import type { RulesPolicy } from './use-rules-policy';
 
 const asMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -41,6 +41,9 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
   const [reportsMisconduct, setReportsMisconduct] = useState(false);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [error, setError] = useState('');
+
+  // A message can still arrive in a conversation filed under an archived category, so all are offered.
+  const definitions = Object.entries(policy?.categories.definitions ?? {});
 
   const groups = policy?.product_routing.groups.filter((group) => group.active) ?? [];
 
@@ -98,7 +101,7 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <Field label="Category" hint={mode === 'ai' ? 'Chosen by the AI.' : 'Chosen by you.'}>
             <Select value={category} disabled={mode === 'ai'} onChange={(event) => setCategory(event.target.value as Category)}>
-              {CATEGORIES.map((entry) => <option key={entry} value={entry}>{entry} · {CATEGORY_LABEL[entry]}</option>)}
+              {definitions.map(([code, definition]) => <option key={code} value={code}>{code} · {definition.label}{definition.active ? '' : ' (archived)'}</option>)}
             </Select>
           </Field>
           <Field label="Reply language" hint={mode === 'ai' ? 'Used when the AI cannot be reached.' : undefined}>
@@ -134,7 +137,7 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
           {mode === 'preview' && <div className="flex items-end pb-1">
             <Toggle checked={reportsMisconduct} onChange={setReportsMisconduct}
               label="Reports misconduct by an employee"
-              hint="Always HR, to the misconduct team. The AI follows the approved reply, may add one short line of concern, and gives no PIC number." />
+              hint="Goes to Internal audit, or to HR while that category is not active. The AI follows the approved reply, may add one short line of concern, and gives no PIC number." />
           </div>}
         </div>
       </Step>
@@ -147,7 +150,7 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
     </Card>
 
     {error && <Alert tone="critical" title="The simulation failed">{error}</Alert>}
-    {result && <SimulationReport result={result} staffing={state.staffing} />}
+    {result && <SimulationReport result={result} staffing={state.staffing} label={policy?.categories.definitions[result.outcome.category]?.label ?? ''} />}
   </div>;
 }
 
@@ -161,12 +164,14 @@ function Step({ number, title, children, last }: { number: number; title: string
   </section>;
 }
 
-function SimulationReport({ result, staffing }: { result: SimulationResult; staffing: Record<string, number> }) {
+function SimulationReport({ result, staffing, label }: { result: SimulationResult; staffing: Record<string, number>; label: string }) {
   const { user } = useAuth();
   const ai = result.mode === 'llm_classification';
   const product = result.product;
-  const destinationKey = product?.routing_key ?? result.outcome.routing_key ?? result.outcome.pic_category;
-  const misconduct = result.outcome.routing_key === 'HR_MISCONDUCT';
+  const misconduct = Boolean(result.outcome.routing_key);
+  // Internal audit's own PICs receive its reports; before that category exists, HR has a team for them.
+  const audit = misconduct && result.outcome.category === 'INTERNAL_AUDIT';
+  const destinationKey = product?.routing_key ?? (audit ? result.outcome.category : result.outcome.routing_key) ?? result.outcome.pic_category;
   const staffed = staffing[destinationKey] ?? 0;
 
   return <div className="flex flex-col gap-4" data-testid="rules-sim-result">
@@ -186,8 +191,8 @@ function SimulationReport({ result, staffing }: { result: SimulationResult; staf
       <dl className="m-0 mt-3 divide-y divide-hairline border-t border-hairline">
         <Row label="Detected category">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusPill tone={CATEGORY_TONE[result.outcome.category]}>{result.outcome.category}</StatusPill>
-            <span className="text-body text-ink">{CATEGORY_LABEL[result.outcome.category]}</span>
+            <StatusPill tone={categoryTone(result.outcome.category)}>{result.outcome.category}</StatusPill>
+            <span className="text-body text-ink">{label}</span>
             {result.classification && <span className="text-small text-muted">confidence: {result.classification.confidence}</span>}
           </div>
         </Row>
@@ -202,6 +207,7 @@ function SimulationReport({ result, staffing }: { result: SimulationResult; staf
         </Row>}
 
         <Row label="Destination team">
+          {!result.outcome.forward && <div className="mb-2 text-body text-ink">Not forwarded. The message stays on the dashboard, where it can be forwarded by hand.</div>}
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill tone={staffed ? 'emerald' : 'amber'}><span className="font-mono">{destinationKey}</span></StatusPill>
             {staffed > 0
@@ -214,7 +220,8 @@ function SimulationReport({ result, staffing }: { result: SimulationResult; staf
           </div>}
           {misconduct && !staffed && <div className="mt-2 flex items-start gap-2 text-small text-ink">
             <CornerDownRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />
-            <span>Sent to the HR team instead until a PIC is added to the misconduct team in Settings.</span>
+            <span>{audit ? 'Sent to nobody, and an alert is raised, until a PIC is added to Internal audit in Settings.'
+              : 'Sent to the HR team instead until a PIC is added to the misconduct team in Settings.'}</span>
           </div>}
         </Row>
 
@@ -222,6 +229,9 @@ function SimulationReport({ result, staffing }: { result: SimulationResult; staf
           {result.outcome.preview_text
             ? <ReplyBubble>{result.outcome.preview_text}</ReplyBubble>
             : <span className="text-body text-muted">No auto-reply: {result.outcome.auto_reply_reason}</span>}
+          {!misconduct && result.outcome.reply_mode === 'exact' && result.outcome.preview_text && <p className="m-0 mt-2 text-small leading-[1.5] text-muted">
+            Sent as written. The AI does not reword it.
+          </p>}
           {misconduct && result.outcome.preview_text && <p className="m-0 mt-2 text-small leading-[1.5] text-muted">
             The AI follows this approved text and may add one short line of concern. This text is sent as written when its reply does not pass the checks.
           </p>}

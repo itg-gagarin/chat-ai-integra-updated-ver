@@ -74,7 +74,7 @@ const fakeSessions = () => ({
   saveIntake: vi.fn().mockResolvedValue(undefined),
   saveHandover: vi.fn().mockResolvedValue(undefined),
   startNewMatter: vi.fn().mockResolvedValue('conversation-2'),
-  expiredContactWindows: vi.fn().mockResolvedValue([]),
+  expiredContactWindows: vi.fn().mockResolvedValue([]), expiredTakeovers: vi.fn().mockResolvedValue([]),
 });
 
 const service = (
@@ -795,6 +795,7 @@ describe('ChannelMessageService intake', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'chatbot-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'contact-1' }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // no earlier conversation to carry context from
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-2', status: 'AI_ACTIVE' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'message-2' }] })
       .mockResolvedValueOnce({ rows: [] }) };
@@ -829,6 +830,7 @@ describe('ChannelMessageService intake', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'chatbot-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'contact-1' }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // no earlier conversation to carry context from
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-3', status: 'AI_ACTIVE' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'message-3' }] })
       .mockResolvedValueOnce({ rows: [] }) };
@@ -853,6 +855,7 @@ describe('ChannelMessageService intake', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'chatbot-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'contact-1' }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // no earlier conversation to carry context from
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-2', status: 'AI_ACTIVE' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'message-2' }] })
       .mockResolvedValueOnce({ rows: [] }) };
@@ -892,6 +895,7 @@ describe('ChannelMessageService intake', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'chatbot-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'contact-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-quiet', status: 'CONTACT_SENT', started_at: handedOver, last_message_at: handedOver, handed_over_at: handedOver }] })
+      .mockResolvedValueOnce({ rows: [] }) // no earlier conversation to carry context from
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-new', status: 'AI_ACTIVE' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'message-4' }] })
       .mockResolvedValueOnce({ rows: [] }) };
@@ -899,7 +903,7 @@ describe('ChannelMessageService intake', () => {
     const svc = new ChannelMessageService(database as never, { send: vi.fn() } as never, { add: vi.fn().mockResolvedValue({}) } as never);
 
     await expect(svc.accept(payload())).resolves.toMatchObject({ conversation_id: 'conversation-new', message_id: 'message-4' });
-    expect(client.query.mock.calls[3]![0]).toContain('INSERT INTO conversations');
+    expect(client.query.mock.calls[4]![0]).toContain('INSERT INTO conversations');
   });
 
   it('stores the inbound attachment metadata so CV detection has its data', async () => {
@@ -1178,7 +1182,7 @@ describe('ChannelMessageService.sweepIntakes', () => {
     const sessions = Object.assign(fakeSessions(), {
       staleIntakes: vi.fn().mockResolvedValue([]),
       expiredRelays: vi.fn().mockResolvedValue([]),
-      expiredContactWindows: vi.fn().mockResolvedValue(['conversation-quiet']),
+      expiredContactWindows: vi.fn().mockResolvedValue(['conversation-quiet']), expiredTakeovers: vi.fn().mockResolvedValue([]),
       close: vi.fn().mockResolvedValue(true),
     });
     const { service } = sweeper({ sessions });
@@ -1217,6 +1221,7 @@ describe('ChannelMessageService testing mode', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'chatbot-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'contact-1' }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // no earlier conversation to carry context from
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-9', status: 'AI_ACTIVE' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'message-9' }] })
       .mockResolvedValueOnce({ rows: [] }) };
@@ -1268,6 +1273,7 @@ describe('ChannelMessageService testing mode', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'chatbot-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'contact-1' }] })
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // no earlier conversation to carry context from
       .mockResolvedValueOnce({ rows: [{ id: 'conversation-9', status: 'AI_ACTIVE' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'message-9' }] })
       .mockResolvedValueOnce({ rows: [] }) };

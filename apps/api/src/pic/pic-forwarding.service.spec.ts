@@ -39,22 +39,24 @@ const mailerOk = () => mailerWith(vi.fn(async (mail: OutgoingMail) => ({ message
 const mailerFailing = (error = new Error('SMTP ECONNECTION: connect refused')) => mailerWith(vi.fn().mockRejectedValue(error));
 const sentMail = (mailer: MailerMock, index = 0): OutgoingMail => mailer.send.mock.calls[index]![0];
 
-const registryWith = (...chain: PicContactRecord[]) => ({ resolveChainByKey: vi.fn(async () => [...chain]) });
+const registryWith = (...chain: PicContactRecord[]) => ({ isConfidential: vi.fn(async () => false), resolveChainByKey: vi.fn(async () => [...chain]) });
 
 /** One chain per desk, so tests can tell the product desk from the general one. */
 const registryByKey = (desks: Record<string, PicContactRecord[]>) => ({
+  isConfidential: vi.fn(async (_category: string) => false),
   resolveChainByKey: vi.fn(async (key: string) => [...(desks[key] ?? [])]),
 });
 
 /** The CC/BCC lists from Settings → Email sender. Empty unless a test sets them. */
 const recipientsWith = (cc: string[] = [], bcc: string[] = []) => ({ current: vi.fn(() => ({ cc: [...cc], bcc: [...bcc] })) });
 
-const service = (parts: { mailer?: MailerMock; database?: unknown; registry?: unknown; recipients?: unknown } = {}) =>
+const service = (parts: { mailer?: MailerMock; database?: unknown; registry?: unknown; recipients?: unknown; alerts?: unknown } = {}) =>
   new PicForwardingService(
     (parts.mailer ?? mailerOk()) as never,
     (parts.database ?? freshDb()) as never,
     (parts.registry ?? registryWith(pic())) as never,
     (parts.recipients ?? recipientsWith()) as never,
+    parts.alerts as never,
   );
 
 const writeCalls = (database: { query: ReturnType<typeof vi.fn> }) =>
@@ -335,6 +337,29 @@ describe('PicForwardingService', () => {
         expect(sentMail(direct)).toMatchObject({ cc: [], bcc: [] });
       });
 
+      describe('sent to Internal Audit (2026-12-22)', () => {
+        const auditPic = pic({ id: 'pic-audit', name: 'Audit PIC', routing_key: 'INTERNAL_AUDIT', category: 'INTERNAL_AUDIT', email: 'audit.pic@integra.test' });
+        const general = pic({ id: 'pic-general', routing_key: 'OTHERS', category: 'OTHERS', email: 'general@integra.test' });
+        const toAudit = report({ category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', conversation_id: 'c-1' });
+
+        it('reaches its PIC alone, marked, and not as a diversion', async () => {
+          const mailer = mailerOk();
+          await service({ mailer, recipients: recipients(), registry: registryByKey({ INTERNAL_AUDIT: [auditPic], HR: [hrPic], OTHERS: [general] }) }).forwardToCategory(toAudit, sender);
+          const mail = sentMail(mailer);
+          expect(mail).toMatchObject({ to: 'audit.pic@integra.test', cc: [], bcc: [] });
+          expect(mail.subject).toContain('[Laporan pelanggaran – rahasia] [INTERNAL_AUDIT]');
+          expect(mail.text).not.toContain('dialihkan dari desk');
+        });
+
+        it('reaches nobody else when unstaffed, even with the category not marked confidential, and raises the alert', async () => {
+          const mailer = mailerOk();
+          const alerts = { raise: vi.fn(async () => undefined) };
+          const result = await service({ mailer, alerts, registry: registryByKey({ HR_MISCONDUCT: [confidentialPic], HR: [hrPic], OTHERS: [general] }) }).forwardToCategory(toAudit, sender);
+          expect(result).toMatchObject({ sent: false, unrouted: true });
+          expect(alerts.raise).toHaveBeenCalledWith(expect.objectContaining({ reason: 'confidential_unrouted', category: 'INTERNAL_AUDIT' }));
+        });
+      });
+
       it('still copies an ordinary HR forward, and a message on the HR desk that is not a report', async () => {
         const mailer = mailerOk();
         await service({ mailer, recipients: recipients(), registry: registryByKey({ HR: [hrPic] }) })
@@ -486,6 +511,36 @@ describe('PicForwardingService', () => {
     it('names every desk it tried when nobody at all is reachable', async () => {
       const result = await service({ registry: registryByKey({}) }).forwardToCategory(message({ routing_key: 'SALES_DOORS' }), sender);
       expect(result.error).toContain('SALES_DOORS -> SALES -> OTHERS');
+    });
+  });
+
+  describe('a confidential category (Phase 2, item 8)', () => {
+    const general = pic({ id: 'pic-others', category: 'OTHERS', routing_key: 'OTHERS', email: 'general@integra.test' });
+    const audit = pic({ id: 'pic-audit', category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT', email: 'audit@integra.test' });
+    const confidential = (desks: Record<string, PicContactRecord[]>) => ({ ...registryByKey(desks), isConfidential: vi.fn(async () => true) });
+    const report = message({ category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT', conversation_id: 'c-1' });
+
+    it('reaches nobody and raises an alert when its own team is unstaffed', async () => {
+      const mailer = mailerOk();
+      const alerts = { raise: vi.fn().mockResolvedValue(true) };
+      const result = await service({ mailer, alerts, registry: confidential({ OTHERS: [general], HR: [general] }) }).forwardToCategory(report, sender);
+      expect(result).toMatchObject({ sent: false, unrouted: true });
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(alerts.raise).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: 'c-1', reason: 'confidential_unrouted' }));
+    });
+
+    it('goes to its own PIC without the CC and BCC copies', async () => {
+      const mailer = mailerOk();
+      const result = await service({ mailer, registry: confidential({ INTERNAL_AUDIT: [audit], OTHERS: [general] }), recipients: recipientsWith(['boss@integra.test'], ['log@integra.test']) }).forwardToCategory(report, sender);
+      expect(result).toMatchObject({ sent: true, pic: { id: 'pic-audit' } });
+      expect(sentMail(mailer)).toMatchObject({ to: 'audit@integra.test', cc: [], bcc: [] });
+    });
+
+    it('is not sent on to the General PIC when its own mailbox fails', async () => {
+      const mailer = mailerFailing();
+      const result = await service({ mailer, registry: confidential({ INTERNAL_AUDIT: [audit], OTHERS: [general] }) }).forwardToCategory(report, sender);
+      expect(result.sent).toBe(false);
+      expect(mailer.send).toHaveBeenCalledOnce();
     });
   });
 
@@ -645,6 +700,36 @@ describe('PicForwardingService', () => {
       const mailer = mailerOk();
       await service({ mailer }).forwardContent(pic(), message({ attachment: { type: 'image' } }), sender);
       expect(sentMail(mailer).text).toContain('Lampiran: image (file tidak tersedia, minta ulang ke pengirim)');
+    });
+  });
+
+  describe('a message that came by email (Phase 2, item 3)', () => {
+    const customer = { wa_number: 'budi@maju.test', name: 'Budi' };
+    const withInbox = (mailer: MailerMock, gmail: unknown = undefined) => new PicForwardingService(
+      mailer as never, freshDb() as never, registryWith(pic()) as never, recipientsWith() as never, undefined,
+      gmail as never, { senderEmail: async () => 'info@integra.test' } as never,
+    );
+
+    it('tells the PIC to answer by email with the mailbox in copy, and mentions no WhatsApp', async () => {
+      const mailer = mailerOk();
+      await withInbox(mailer).forwardContent(pic(), message(), customer);
+      const mail = sentMail(mailer);
+      expect(mail.subject).toBe('[SALES] Email dari Budi (budi@maju.test)');
+      expect(mail.html).toContain('mailto:budi%40maju.test?cc=info%40integra.test');
+      expect(mail.text).toContain('Balas pelanggan lewat email: budi@maju.test, dengan CC info@integra.test');
+      expect(`${mail.text}${mail.html}`).not.toMatch(/WhatsApp/i);
+    });
+
+    it('attaches every file from the mailbox, without a link to it', async () => {
+      const mailer = mailerOk();
+      const file = vi.fn(async (url: string) => (url.endsWith('/2')
+        ? { ok: false, reason: 'failed', status: 500, bytes: null } : { ok: true, content: Buffer.from('isi'), contentType: 'application/pdf' }));
+      const attachment = (part: string, filename: string): ForwardAttachment => ({ type: 'document', mime_type: 'application/pdf', media_url: `gmail://message/m1/${part}`, filename });
+      await withInbox(mailer, { file }).forwardContent(pic(), message({ attachments: [attachment('1', 'spek.pdf'), attachment('2', 'denah.pdf')] }), customer);
+      const mail = sentMail(mailer);
+      expect(mail.attachments).toEqual([expect.objectContaining({ filename: 'spek.pdf', content: Buffer.from('isi') })]);
+      expect(mail.text).toContain('denah.pdf');
+      expect(`${mail.text}${mail.html}`).not.toContain('gmail://');
     });
   });
 

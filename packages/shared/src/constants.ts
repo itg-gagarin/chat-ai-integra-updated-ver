@@ -60,7 +60,15 @@ export const CLASSIFIER_INTENTS = [
 
 // --- ITG Assistant v2 contract (REBUILD-PLAN §2.1, §2.5) ---
 
+/**
+ * The categories that ship with the code. Since migration 029 they are not the whole list: a rule
+ * editor adds categories in Category routing, so a category anywhere at runtime is a code checked
+ * against the policy, and this list is only what is always there.
+ */
 export const MESSAGE_CATEGORIES = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'] as const;
+
+/** UPPER_SNAKE_CASE, at most 40 characters. Permanent once published: history and reports use it. */
+export const CATEGORY_CODE_PATTERN = /^(?=.{2,40}$)[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 
 /** Delivery lifecycle shared by auto_reply_status and forward_status. SKIPPED covers the
  *  branches that deliberately do not send: OTHERS has no auto-reply, JOB without CV is not forwarded.
@@ -196,8 +204,6 @@ export const PRODUCT_GROUP_CODE_PATTERN = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 export const KNOWLEDGE_CATEGORIES = [
   'PRODUCT_CATALOG', 'COMPANY_PROFILE', 'SERVICE_INFO', 'POLICY', 'FAQ', 'OTHER',
 ] as const;
-
-export const KNOWLEDGE_DEPARTMENTS = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'GENERAL'] as const;
 
 /** Why a SALES message ended up at the general desk instead of a product group. */
 export const PRODUCT_FALLBACK_REASONS = [

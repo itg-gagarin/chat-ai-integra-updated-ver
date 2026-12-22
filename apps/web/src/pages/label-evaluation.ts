@@ -130,7 +130,7 @@ export function noExamplesNote(item: Pick<EvaluationItem, 'mode' | 'examples'>):
 }
 
 /** Which tab of the Label corrections page is open, from the URL. */
-export function correctionsTab(params: URLSearchParams): 'review' | 'evaluation' | 'suggestions' {
+export function correctionsTab(params: URLSearchParams): 'review' | 'evaluation' | 'suggestions' | 'monthly' {
   const tab = params.get('tab');
-  return tab === 'evaluation' || tab === 'suggestions' ? tab : 'review';
+  return tab === 'evaluation' || tab === 'suggestions' || tab === 'monthly' ? tab : 'review';
 }

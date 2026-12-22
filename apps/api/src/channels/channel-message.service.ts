@@ -7,25 +7,33 @@ import { QUEUES, type CategoryClassification, type IncomingMessage, type Message
 import { DatabaseService } from '../database/database.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { requestContext, updateRequestContext } from '../observability/request-context';
+import { ConversationAlertsService } from '../observability/conversation-alerts.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import {
   ConversationSessionService, SESSION_STATUS, followUpRedirectHours, heldByPerson, type SessionEscalation, type SessionRefinement,
   type SessionSnapshot,
 } from '../intake/conversation-session.service';
-import { SalesIntakeService, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { SALES, SalesIntakeService, intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { PromptService } from '../prompt/prompt.service';
 import { PicForwardingService, deliveryKeys, type DeliveryKind, type ForwardAttachment } from '../pic/pic-forwarding.service';
 import { TestingModeService } from '../settings/testing-mode.service';
+import { CARRY_DAYS, carriedContext, withCarriedNote, type ClosedConversation } from './carried-context';
+import { CLOSED_CONVERSATIONS_SQL } from './carried-context.sql';
+import { EmailChannelService } from '../settings/email-channel.service';
+import { permittedPlan, type HeldPlan } from '../email/email-policy';
+import { SessionWindowsService } from '../settings/session-windows.service';
+import { sessionWindows } from '../settings/session-windows';
 import { maskWaNumber } from './wa-number-mask';
 import { sanitizeDeliveryError } from './conversation-history.service';
+import { EmailReplyService, type SentEnvelope, type StoredFile, type StoredMail } from './email-reply.service';
 import { GatewayClientService } from './gateway-client.service';
 import { InboundBurstService, inboundDebounceMs } from './inbound-burst.service';
 import { nonDirectChat, parseChannelRequest } from './channel-webhook.mapper';
 import {
-  DEFAULT_RELAY_WINDOW_HOURS, abandonedIntake, agentReplyAllowed, clarifiedReason, closeHandsOverIntake, contactSentInTurn,
+  abandonedIntake, agentReplyAllowed, clarifiedReason, closeHandsOverIntake, contactSentInTurn, takeoverHandover, type UnansweredMessage,
   deliveryStatus, escalationRecord, failedSteps, forwardAction, forwardMessage, handoverLineDue, pickOpenConversation, refinementRecord, replyDue,
   splitsIntoNewMatter, staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, turnSession, uuidOrNull,
-  type ConversationHead, type DeliveryStatus,
+  type ConversationAlertReason, type ConversationHead, type DeliveryStatus,
 } from './conversation-rules';
 
 /** The delivery plan produced by the orchestrator, as it arrives over the internal HTTP hop. */
@@ -54,6 +62,8 @@ interface OrchestratorResult {
     label_source?: 'classifier' | 'conversation';
     /** This turn hands an unclear conversation to the General PIC after its clarifying questions. */
     escalation?: { reason?: string; asked?: number } | null;
+    /** A person should look at this conversation now. */
+    alert?: ConversationAlertReason | null;
   };
   debug?: Record<string, unknown>;
 }
@@ -76,6 +86,51 @@ export const agentReplyKey = (clientMessageId: string) => `agent-${clientMessage
  * skipped. WITHHELD is included because the policy's judgement can be wrong about one message.
  */
 const RESENDABLE_FORWARD_STATUSES: readonly string[] = ['FAILED', 'UNROUTED', 'SKIPPED', 'WITHHELD'];
+
+/** A message as it is stored; the last two only on email. */
+type StoredContent = Partial<IncomingMessage['message']> & { mail?: StoredMail; attachments?: StoredFile[] };
+
+export const EMAIL = 'email';
+
+/** An email the mail filters took for a customer's, ready to store. */
+export interface InboundEmail {
+  gmail_id: string;
+  thread_id: string;
+  received_at: Date;
+  subject: string;
+  /** What the sender wrote now, and the quoted history and signature under it. */
+  text: string;
+  quoted: string | null;
+  mail: StoredMail;
+  files: StoredFile[];
+}
+
+/** An answer someone at Integra sent from Gmail itself. */
+export interface StaffEmail {
+  gmail_id: string;
+  thread_id: string;
+  from: string;
+  from_name: string | null;
+  customers: string[];
+  text: string;
+  quoted: string | null;
+  files: StoredFile[];
+}
+
+/** Who wrote a message: on email the mail's own sender, since a colleague may answer in the same thread. */
+function writtenBy(content: StoredContent | null | undefined, externalId: string, displayName: string | null) {
+  return content?.mail?.from
+    ? { wa_number: content.mail.from, name: content.mail.from_name }
+    : { wa_number: externalId, name: displayName };
+}
+
+/** Every file of one stored message; WhatsApp messages have at most one. */
+function filesOf(content: StoredContent | null, type: string): ForwardAttachment[] {
+  if (content?.attachments?.length) return content.attachments.map((file) => ({ ...file }));
+  return content?.media_url ? [{
+    type: content.type ?? type, mime_type: content.mime_type ?? null, media_url: content.media_url, filename: content.filename ?? null,
+  }] : [];
+}
 
 /** Rows read for a clarified conversation's forward; the forward itself attaches at most ten. */
 const FORWARD_FILES_LIMIT = 20;
@@ -105,6 +160,10 @@ export class ChannelMessageService {
     @Optional() private readonly intake?: SalesIntakeService,
     @Optional() private readonly prompts?: PromptService,
     @Optional() private readonly testing?: TestingModeService,
+    @Optional() private readonly alerts?: ConversationAlertsService,
+    @Optional() private readonly windows?: SessionWindowsService,
+    @Optional() private readonly email?: EmailChannelService,
+    @Optional() private readonly emailReplies?: EmailReplyService,
   ) {}
 
   async accept(input: unknown) {
@@ -171,6 +230,36 @@ export class ChannelMessageService {
       return { accepted: true, processed: false, reason: decision.reason, event: 'message', external_message_id: message.external_message_id };
     }
 
+    return this.store(message);
+  }
+
+  /**
+   * An email from a customer. The mail filters have already decided that it is one, and it goes on
+   * as a WhatsApp message would. One Gmail thread holds one open conversation, whoever in the
+   * thread wrote, and the subject opens the text of the first message.
+   */
+  async acceptEmail(input: InboundEmail) {
+    const first = input.files[0];
+    const subject = input.subject.trim();
+    const file = first ? { type: first.type, media_url: first.media_url, mime_type: first.mime_type, filename: first.filename } : { type: 'text' };
+    return this.store({
+      channel: EMAIL, session_id: input.thread_id, external_message_id: input.gmail_id,
+      sender: { id: input.mail.from, ...(input.mail.from_name ? { name: input.mail.from_name } : {}) },
+      message: { ...file, text: input.text } as IncomingMessage['message'],
+      timestamp: input.received_at.toISOString(),
+    }, (opens) => ({
+      ...file, text: opens && subject ? `Subject: ${subject}\n\n${input.text}`.trim() : input.text, mail: input.mail,
+      ...(input.quoted ? { quoted: input.quoted } : {}),
+      ...(input.files.length > 1 ? { attachments: input.files } : {}),
+    }));
+  }
+
+  /**
+   * Stores one inbound message with its contact and conversation, and queues it. `content` is what
+   * the message keeps, told whether it opens a conversation; without it, the message as received.
+   */
+  private async store(message: IncomingMessage, content: (opens: boolean) => unknown = () => message.message) {
+    await this.windows?.refresh();
     try {
       const stored = await this.database.transaction(async (client) => {
         const chatbot = await client.query<{ id: string }>(`SELECT id FROM chatbots WHERE code='INTEGRA_DEFAULT'`);
@@ -184,13 +273,18 @@ export class ChannelMessageService {
         const candidates = await client.query<ConversationHead>(`SELECT id,status,started_at,last_message_at,
             conversation_state->'matter'->>'handed_over_at' AS handed_over_at
           FROM conversations
-          WHERE chatbot_id=$1 AND contact_id=$2 AND external_session_id=$3 AND status <> 'CLOSED'
+          WHERE chatbot_id=$1 AND ${message.channel === EMAIL ? `($2::uuid IS NOT NULL AND channel='email')` : 'contact_id=$2'} AND external_session_id=$3 AND status <> 'CLOSED'
           ORDER BY started_at DESC LIMIT 50`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.session_id]);
         const existing = pickOpenConversation(candidates.rows, new Date(), followUpRedirectHours());
-        const conversation = existing ?? (await client.query<{ id: string; status: string }>(`INSERT INTO conversations(chatbot_id,contact_id,channel,external_session_id) VALUES($1,$2,$3,$4) RETURNING id,status`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.channel, message.session_id])).rows[0]!;
+        // A new conversation starts with what the customer's last one was about (item 16): as
+        // background for the model and the PIC, never as answers.
+        const carried = existing ? null : carriedContext(
+          (await client.query<ClosedConversation>(CLOSED_CONVERSATIONS_SQL, [chatbot.rows[0]!.id, contact.rows[0]!.id, CARRY_DAYS])).rows, new Date());
+        const conversation = existing ?? (await client.query<{ id: string; status: string }>(`INSERT INTO conversations(chatbot_id,contact_id,channel,external_session_id,conversation_state) VALUES($1,$2,$3,$4,$5) RETURNING id,status`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.channel, message.session_id, JSON.stringify(carried ? { carried } : {})])).rows[0]!;
         const inserted = await client.query<{ id: string }>(`INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content)
-          VALUES($1,$2,$3,'INBOUND','USER',$4,$5) RETURNING id`, [conversation.id, message.channel, message.external_message_id, message.message.type, JSON.stringify(message.message)]);
-        await client.query('UPDATE conversations SET last_message_at=$2 WHERE id=$1', [conversation.id, message.timestamp]);
+          VALUES($1,$2,$3,'INBOUND','USER',$4,$5) RETURNING id`, [conversation.id, message.channel, message.external_message_id, message.message.type, JSON.stringify(content(!existing))]);
+        // The customer wrote again, so whatever was marked settled here is open once more.
+        await client.query('UPDATE conversations SET last_message_at=$2, resolved_at=NULL, resolved_by=NULL, resolved_by_name=NULL WHERE id=$1', [conversation.id, message.timestamp]);
         return { conversation_id: conversation.id, conversation_status: conversation.status, message_id: inserted.rows[0]!.id };
       });
       // One correlation id per inbound message: the webhook request's own, carried in the job so
@@ -212,6 +306,67 @@ export class ChannelMessageService {
       if ((error as { code?: string }).code === '23505') return { accepted: true, duplicate: true, event: 'message', external_message_id: message.external_message_id };
       throw error;
     }
+  }
+
+  /**
+   * An answer sent from Gmail instead of the dashboard, stored as a staff message. When the channel
+   * is live it also takes the conversation over, as an answer from the dashboard would: the person
+   * who wrote is handling it. While it only reads, other tools may still answer from this mailbox,
+   * so nothing is taken over. Returns null when no conversation matches.
+   */
+  async recordStaffEmail(input: StaffEmail): Promise<{ conversation_id: string; taken_over: boolean } | null> {
+    const conversation = (await this.database.query<{ id: string; status: string }>(
+      `SELECT c.id, c.status FROM conversations c JOIN contacts ct ON ct.id = c.contact_id
+       WHERE c.channel = 'email' AND (c.external_session_id = $1 OR (c.status <> 'CLOSED' AND ct.external_id = ANY($2::text[])))
+       ORDER BY (c.external_session_id = $1) DESC, c.started_at DESC LIMIT 1`,
+      [input.thread_id, input.customers],
+    )).rows[0];
+    if (!conversation) return null;
+    const first = input.files[0];
+    const inserted = await this.database.query<{ id: string }>(
+      `INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content)
+       VALUES($1,'email',$2,'OUTBOUND','ASSISTANT',$3,$4)
+       ON CONFLICT (channel, external_message_id) WHERE external_message_id IS NOT NULL DO NOTHING RETURNING id`,
+      [conversation.id, input.gmail_id, first?.type ?? 'text', JSON.stringify({
+        ...(first ?? { type: 'text' }), text: input.text, ...(input.quoted ? { quoted: input.quoted } : {}),
+        author: { kind: 'agent', admin_id: null, email: input.from, name: input.from_name ?? input.from },
+      })],
+    );
+    if (!inserted.rows[0]) return { conversation_id: conversation.id, taken_over: false };
+    await this.database.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [conversation.id]);
+    let taken = false;
+    if (conversation.status !== 'CLOSED' && (await this.email?.get())?.mode === 'live') {
+      const result = await this.sessions?.takeOver(conversation.id, { id: 'gmail', email: input.from, name: input.from_name ?? input.from });
+      taken = result?.outcome === 'taken_over';
+    }
+    logEvent(this.logger, 'info', 'staff_email_recorded', { conversation_id: conversation.id, message_id: inserted.rows[0].id, taken_over: taken });
+    return { conversation_id: conversation.id, taken_over: taken };
+  }
+
+  /** Mail that is not a customer's: recorded with the reason, never processed. */
+  async ignoreEmail(input: { gmail_id: string; thread_id: string; received_at: Date; from: string | null; subject: string; reason: string }): Promise<void> {
+    await this.recordWebhookEvent({
+      channel: EMAIL, eventKey: `email.ignored:${input.gmail_id}`, eventType: 'message.ignored', sessionId: input.thread_id,
+      messageId: input.gmail_id, status: input.reason, timestamp: input.received_at.toISOString(),
+      payload: { sender: input.from, subject: input.subject.slice(0, 200) },
+    });
+  }
+
+  /** The one place a customer is written to, by the channel the conversation is on. */
+  private async deliver(input: {
+    channel: string; conversation_id: string; inbound_message_id: string | null; to: string; text: string; key: string;
+    automatic?: { language: string | null | undefined };
+  }): Promise<{ status: number; body: unknown; sent?: SentEnvelope }> {
+    if (input.channel === EMAIL) {
+      if (!this.emailReplies) throw new Error('Email replies are not available on this server');
+      return this.emailReplies.send(input);
+    }
+    const recipient = input.to.includes('@') ? input.to : `${input.to}@s.whatsapp.net`;
+    return this.gateway.send({ to: recipient, type: 'text', text: input.text }, input.key);
+  }
+
+  private endpoint(channel: string): string {
+    return channel === EMAIL ? this.emailReplies?.endpoint() ?? '' : process.env.WA_GATEWAY_BASE_URL ?? '';
   }
 
   /**
@@ -300,7 +455,12 @@ export class ChannelMessageService {
     // Development guard: the configured gateway is the production customer line, so a server that
     // is not production replies only to the team's testing-mode numbers, whether testing mode is
     // switched on or not.
-    if (process.env.NODE_ENV !== 'production' && !(this.testing && await this.testing.listed(conversation.external_id))) {
+    // Email has its own switch, off on every server until a super admin turns it on.
+    if (conversation.channel === EMAIL) {
+      if ((await this.email?.get())?.mode !== 'live') {
+        throw new ConflictException('Email replies are off. A super admin sets the email channel to live in Settings');
+      }
+    } else if (process.env.NODE_ENV !== 'production' && !(this.testing && await this.testing.listed(conversation.external_id))) {
       throw new ConflictException('Replies from a development server only go to testing-mode numbers');
     }
 
@@ -327,7 +487,7 @@ export class ChannelMessageService {
          WHERE delivery_attempts.status = 'FAILED'
             OR (delivery_attempts.status = 'PENDING' AND delivery_attempts.attempted_at < now() - interval '2 minutes')
        RETURNING id`,
-      [stored.id, key, process.env.WA_GATEWAY_BASE_URL ?? ''],
+      [stored.id, key, this.endpoint(conversation.channel)],
     );
     if (!claimed.rows[0]) {
       const current = (await this.database.query<{ status: string }>(
@@ -336,18 +496,21 @@ export class ChannelMessageService {
       return this.agentReplyResult(stored.id, stored.created_at, current?.status ?? 'PENDING', true);
     }
 
-    const recipient = conversation.external_id.includes('@') ? conversation.external_id : `${conversation.external_id}@s.whatsapp.net`;
+    const endpoint = this.endpoint(conversation.channel);
     try {
-      const response = await this.gateway.send({ to: recipient, type: 'text', text: body }, key);
-      await this.recordDelivery(key, 'AGENT_REPLY', 'SENT', stored.id, { responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
+      const response = await this.deliver({
+        channel: conversation.channel, conversation_id: conversationId, inbound_message_id: null, to: conversation.external_id, text: body, key,
+      });
+      await this.recordEnvelope(stored.id, response);
+      await this.recordDelivery(key, 'AGENT_REPLY', 'SENT', stored.id, { endpoint, responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
       logEvent(this.logger, 'info', 'agent_reply_sent', { conversation_id: conversationId, message_id: stored.id, by: actor.id });
       return this.agentReplyResult(stored.id, stored.created_at, 'SENT', false);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      await this.recordDelivery(key, 'AGENT_REPLY', 'FAILED', stored.id, { error: detail });
+      await this.recordDelivery(key, 'AGENT_REPLY', 'FAILED', stored.id, { endpoint, error: detail });
       logEvent(this.logger, 'error', 'agent_reply_failed', { conversation_id: conversationId, idempotency_key: key, error: detail });
       throw new BadGatewayException({
-        message: `WhatsApp did not accept the reply: ${sanitizeDeliveryError(detail) ?? 'gateway error'}`,
+        message: `${conversation.channel === EMAIL ? 'Gmail' : 'WhatsApp'} did not accept the reply: ${sanitizeDeliveryError(detail) ?? 'gateway error'}`,
         message_id: stored.id,
         status: 'FAILED',
       });
@@ -359,6 +522,7 @@ export class ChannelMessageService {
   }
 
   private async recordWebhookEvent(input: {
+    channel?: string;
     eventKey: string;
     eventType: string;
     sessionId: string;
@@ -368,8 +532,8 @@ export class ChannelMessageService {
     payload: unknown;
   }): Promise<boolean> {
     const result = await this.database.query<{ id: string }>(`INSERT INTO channel_webhook_events(channel,event_key,event_type,external_session_id,external_message_id,status,payload,occurred_at)
-      VALUES('whatsapp',$1,$2,$3,$4,$5,$6,$7)
-      ON CONFLICT(event_key) DO NOTHING RETURNING id`, [input.eventKey, input.eventType, input.sessionId, input.messageId ?? null, input.status, JSON.stringify(input.payload), input.timestamp]);
+      VALUES($8,$1,$2,$3,$4,$5,$6,$7)
+      ON CONFLICT(event_key) DO NOTHING RETURNING id`, [input.eventKey, input.eventType, input.sessionId, input.messageId ?? null, input.status, JSON.stringify(input.payload), input.timestamp, input.channel ?? 'whatsapp']);
     return Boolean(result.rows[0]);
   }
 
@@ -427,14 +591,36 @@ export class ChannelMessageService {
    * The job still throws at the end if anything is outstanding, so BullMQ retries it.
    */
   async complete(input: { conversation_id: string; inbound_message_id: string; payload: IncomingMessage; result: OrchestratorResult }) {
-    const { classification, plan, route } = this.readPlan(input.result);
+    const read = this.readPlan(input.result);
+    const { classification, route } = read;
+    let { plan } = read;
     if (!classification) return { completed: false, reason: 'no_classification' };
-    const session = input.result.conversation ?? { mode: 'single_shot' as const };
+    let session: NonNullable<OrchestratorResult['conversation']> = input.result.conversation ?? { mode: 'single_shot' as const };
 
     // Race guard (2026-10-23): an admin may have taken the conversation over while this message
     // waited in the queue or while the model was thinking. The plan was made for a conversation
     // the assistant still owned, so it is re-checked here, and again right before each send.
+    let heldPlan: HeldPlan | null = null;
     let heldByAgent = session.mode === 'taken_over' || await this.takenOver(input.conversation_id);
+
+    // Email sends only what Settings allows for this category. What is held back is kept with the
+    // message, so the dashboard shows what would have gone out. When nothing may leave, the
+    // conversation does not move either: nobody was asked and nobody was told.
+    if (input.payload.channel === EMAIL && !heldByAgent) {
+      const permission = await this.email?.permission(classification.category, input.conversation_id, input.inbound_message_id)
+        ?? { forward: false, reply: false, reason: 'email_off' as const };
+      const permitted = permittedPlan(plan, session, route, permission, new Date());
+      plan = permitted.plan;
+      session = permitted.session;
+      if (permitted.blocked) {
+        await this.recordCategorization(input.conversation_id, input.inbound_message_id, classification, null, route, session.label_source);
+        await this.recordHeldPlan(input.inbound_message_id, permitted.held);
+        await this.updateCategorizationStatus(input.inbound_message_id, { auto_reply: 'SKIPPED', forward: 'SKIPPED' }, null);
+        logEvent(this.logger, 'info', 'email_held', { conversation_id: input.conversation_id, inbound_message_id: input.inbound_message_id, category: classification.category, reason: permission.reason });
+        return { completed: true, message_id: null, auto_reply: 'SKIPPED' as DeliveryStatus, forward: 'SKIPPED' as DeliveryStatus, held: permission.reason };
+      }
+      heldPlan = permitted.held;
+    }
 
     // The sender changed the subject, so this burst belongs in a conversation of its own before
     // anything is recorded against the one a PIC already owns. An intake that was still running
@@ -449,6 +635,7 @@ export class ChannelMessageService {
     const picId = plan.forward?.pic_id ?? null;
     // Held by a person, nobody is sent it, so no PIC is named on the record.
     await this.recordCategorization(conversationId, input.inbound_message_id, classification, heldByAgent ? null : picId, route, session.label_source);
+    if (heldPlan) await this.recordHeldPlan(input.inbound_message_id, heldPlan);
 
     const sender = { wa_number: input.payload.sender.id, name: input.payload.sender.name ?? null };
     const outcome = {
@@ -482,7 +669,7 @@ export class ChannelMessageService {
       if (!heldByAgent) {
         // A conversation clarified from OTHERS: the desk that now owns it also gets the files the
         // customer sent before explaining them, which so far only the General PIC has (2026-10-30).
-        const files = session.earlier_attachments ? await this.forwardFiles(conversationId, input.inbound_message_id) : null;
+        const files = await this.filesToForward(input.payload.channel, conversationId, input.inbound_message_id, Boolean(session.earlier_attachments));
         const delivery = await this.forwarding.forwardToCategory(forwardMessage({
           inbound_message_id: input.inbound_message_id, conversation_id: conversationId, message: input.payload.message,
           classification, route, pic_id: picId, intake_summary: plan.forward!.summary, attachments: files,
@@ -550,6 +737,15 @@ export class ChannelMessageService {
       });
     }
 
+    // Before the throw: a complaint whose forward just failed needs a person more, not less. A
+    // retry of the same message finds this alert and raises no second one.
+    if (session.alert && !heldByAgent) {
+      await this.alerts?.raise({
+        conversation_id: conversationId, inbound_message_id: input.inbound_message_id, reason: session.alert,
+        category: classification.category, pic_name: deliveredPicName,
+      });
+    }
+
     if (failed.length) {
       // Throwing hands the job back to BullMQ. The per-kind idempotency above means the retry
       // repeats only the failed steps.
@@ -569,10 +765,10 @@ export class ChannelMessageService {
     const found = await this.database.query<{
       category: MessageCategory; routing_key: string | null; summary: string; needs_manual_review: boolean;
       language: 'id' | 'en' | 'zh'; forward_status: string; content: IncomingMessage['message'];
-      external_id: string; display_name: string | null; conversation_status?: string; refined_message_id?: string | null;
+      external_id: string; display_name: string | null; conversation_status?: string; refined_message_id?: string | null; channel?: string;
     }>(
       `SELECT mc.category, mc.routing_key, mc.summary, mc.needs_manual_review, mc.language, mc.forward_status,
-              cm.content, ct.external_id, ct.display_name, cv.status AS conversation_status,
+              cm.content, cm.channel, ct.external_id, ct.display_name, cv.status AS conversation_status,
               cv.conversation_state->'refined'->>'inbound_message_id' AS refined_message_id
        FROM message_categorizations mc
        JOIN conversation_messages cm ON cm.id = mc.inbound_message_id
@@ -587,6 +783,9 @@ export class ChannelMessageService {
     if (row.conversation_status === SESSION_STATUS.takenOver) {
       throw new ConflictException('Forwards to the PIC are paused while this conversation is taken over');
     }
+    if (row.channel === EMAIL && !await this.email?.sends()) {
+      throw new ConflictException('Email is not live, so nothing is forwarded for it. A super admin changes this in Settings');
+    }
     if (!RESENDABLE_FORWARD_STATUSES.includes(row.forward_status)) {
       throw new ConflictException(`Forward is ${row.forward_status}; only ${RESENDABLE_FORWARD_STATUSES.join(', ')} can be resent`);
     }
@@ -594,7 +793,7 @@ export class ChannelMessageService {
     // A message that anchored a burst is resent with the whole burst, exactly as first forwarded.
     const content = (await this.bursts?.coveredBy(inboundMessageId)) ?? row.content ?? ({ type: 'text' } as IncomingMessage['message']);
     // The message that clarified an OTHERS conversation is resent with the earlier files, as it was first sent.
-    const files = row.refined_message_id === inboundMessageId ? await this.forwardFiles(conversationId, inboundMessageId) : null;
+    const files = await this.filesToForward(row.channel, conversationId, inboundMessageId, row.refined_message_id === inboundMessageId);
     const delivery = await this.forwarding.forwardToCategory({
       inbound_message_id: inboundMessageId,
       conversation_id: conversationId,
@@ -606,7 +805,7 @@ export class ChannelMessageService {
       language: row.language,
       attachment: { type: content.type, mime_type: content.mime_type ?? null, media_url: content.media_url ?? null, filename: content.filename ?? null },
       ...(files ? { attachments: files } : {}),
-    }, { wa_number: row.external_id, name: row.display_name });
+    }, writtenBy(row.content, row.external_id, row.display_name));
 
     const status = deliveryStatus(delivery);
     await this.database.query(
@@ -673,7 +872,12 @@ export class ChannelMessageService {
   async sweepIntakes(input: { limit?: number; relay_window_hours?: number; now?: Date } = {}) {
     if (!this.sessions || !this.intake) return { handed_over: 0, closed: 0, failed: 0 };
     const now = input.now ?? new Date();
-    const stale = await this.sessions.staleIntakes(input.limit ?? 50);
+    await this.windows?.refresh();
+    await this.email?.refreshRules();
+    // Email conversations wait while email may not send: they are left out here, not skipped one by
+    // one, or a pile of them would keep the WhatsApp ones behind it from ever being reached.
+    const withEmail = await this.email?.sends() ?? false;
+    const stale = await this.sessions.staleIntakes(input.limit ?? 50, withEmail);
 
     let handedOver = 0;
     let failed = 0;
@@ -697,7 +901,7 @@ export class ChannelMessageService {
     // did. Either way the next message from the customer starts a fresh enquiry.
     const quietHours = followUpRedirectHours();
     const expired = [
-      ...await this.sessions.expiredRelays(input.relay_window_hours ?? DEFAULT_RELAY_WINDOW_HOURS),
+      ...await this.sessions.expiredRelays(input.relay_window_hours ?? sessionWindows().relay_hours),
       ...await this.sessions.expiredContactWindows(quietHours),
     ];
     let closed = 0;
@@ -705,10 +909,75 @@ export class ChannelMessageService {
       if (await this.sessions.close(conversationId)) closed += 1;
     }
 
+    // Conversations staff took over and then went quiet in. Whatever the customer still waits for
+    // goes to a PIC first; a failed send leaves the conversation open for the next run.
+    const takeoverHours = sessionWindows().takeover_hours;
+    for (const conversationId of await this.sessions.expiredTakeovers(takeoverHours, 50, now, withEmail)) {
+      try {
+        if (await this.endTakeover(conversationId, takeoverHours, now)) closed += 1;
+      } catch (error) {
+        failed += 1;
+        logEvent(this.logger, 'error', 'takeover_close_failed', { conversation_id: conversationId, error: errorText(error) });
+      }
+    }
+
     if (handedOver || closed || failed) {
       logEvent(this.logger, 'info', 'intake_sweep', { handed_over: handedOver, closed, failed, candidates: stale.length });
     }
     return { handed_over: handedOver, closed, failed };
+  }
+
+  /** Closes a taken-over conversation staff left quiet, sending its unanswered messages to a PIC. */
+  private async endTakeover(conversationId: string, hours: number, now: Date): Promise<boolean> {
+    const session = await this.sessions!.load(conversationId);
+    if (session?.status !== SESSION_STATUS.takenOver) return false;
+    // A reply that failed to send answered nobody, so only delivered staff messages count.
+    const rows = (await this.database.query<UnansweredMessage & { content: StoredContent | null; external_id: string; display_name: string | null }>(
+      `SELECT m.id, COALESCE(m.processed_in_message_id, m.id) AS anchor_id, m.content->>'text' AS text,
+              COALESCE(m.content->>'type', m.message_type) AS type, m.content,
+              mc.category, mc.routing_key, mc.others_reason, mc.flags, mc.language, mc.forward_status,
+              ct.external_id, ct.display_name
+       FROM conversation_messages m
+       JOIN conversations cv ON cv.id = m.conversation_id
+       JOIN contacts ct ON ct.id = cv.contact_id
+       LEFT JOIN message_categorizations mc ON mc.inbound_message_id = COALESCE(m.processed_in_message_id, m.id)
+       WHERE m.conversation_id = $1 AND m.direction = 'INBOUND'
+         AND m.created_at > COALESCE((
+           SELECT max(s.created_at) FROM conversation_messages s
+           LEFT JOIN delivery_attempts da ON da.idempotency_key = s.external_message_id AND da.kind = 'AGENT_REPLY'
+           WHERE s.conversation_id = $1 AND s.direction = 'OUTBOUND' AND s.content->'author'->>'kind' = 'agent'
+             AND da.status IS DISTINCT FROM 'FAILED'), '-infinity'::timestamptz)
+       ORDER BY m.created_at ASC, m.id ASC`,
+      [conversationId],
+    )).rows;
+    const collected = session.intake && !session.intake.handover_reason && !session.matter ? this.intake!.summary(session.intake) : null;
+    const handover = takeoverHandover(rows, { matter: session.matter, intake_summary: collected, hours });
+
+    if (handover) {
+      const covered = new Set(handover.anchor_ids);
+      const files = rows.filter((row) => covered.has(row.anchor_id) && row.content?.media_url && row.type !== 'sticker').slice(-FORWARD_FILES_LIMIT);
+      const delivery = await this.forwarding?.forwardToCategory({
+        inbound_message_id: handover.anchor_id, conversation_id: conversationId, category: handover.category,
+        routing_key: handover.routing_key, preferred_pic_id: handover.pic_id, text: handover.text, summary: handover.summary,
+        needs_manual_review: false, language: handover.language,
+        attachments: files.flatMap((row) => filesOf(row.content, row.type)),
+      }, writtenBy(rows[rows.length - 1]!.content, rows[0]!.external_id, rows[0]!.display_name));
+      const forwarded: DeliveryStatus = delivery ? deliveryStatus(delivery) : 'SKIPPED';
+      await this.database.query(
+        `UPDATE message_categorizations SET forward_status = $2, pic_id = COALESCE($3, pic_id),
+           forwarded_at = CASE WHEN $2 = 'SENT' THEN COALESCE(forwarded_at, now()) ELSE forwarded_at END
+         WHERE inbound_message_id = ANY($1::uuid[])`,
+        [handover.anchor_ids, forwarded, forwarded === 'SENT' ? uuidOrNull(delivery?.pic?.id ?? null) : null],
+      );
+      await this.alerts?.raise({
+        conversation_id: conversationId, inbound_message_id: handover.anchor_id, reason: 'takeover_unanswered',
+        category: handover.category, pic_name: forwarded === 'SENT' ? delivery?.pic?.name ?? null : null,
+      });
+      if (forwarded === 'FAILED') throw new Error(`Unanswered messages of ${conversationId} could not be forwarded`);
+    }
+    const closed = await this.sessions!.closeTakenOver(conversationId, hours, now);
+    if (closed) logEvent(this.logger, 'info', 'takeover_window_closed', { conversation_id: conversationId, hours, unanswered: Boolean(handover) });
+    return closed;
   }
 
   /**
@@ -751,12 +1020,21 @@ export class ChannelMessageService {
       return;
     }
 
-    const state = staleHandoverState(session, reason, now, () => this.intake!.start());
+    // An enquiry already being collected goes out with email live, whatever its category allows by
+    // now: it was started under the old setting and must not be lost to the new one.
+    const byEmail = anchor.channel === EMAIL;
+    if (byEmail && !await this.email?.sends()) {
+      logEvent(this.logger, 'warn', 'intake_handover_skipped', { conversation_id: session.conversation_id, reason: 'email_not_live' });
+      return;
+    }
+
+    const state = staleHandoverState(session, reason, now, () => this.intake!.start(undefined, now, anchor.category));
     const summary = session.intake ? this.intake!.summary(state) : null;
     const content = anchor.content ?? ({ type: 'text' } as IncomingMessage['message']);
     // An intake begun by clarifying an OTHERS conversation hands over with the files sent before it,
-    // as a live handover of it would.
-    const files = session.refined && this.forwarding ? await this.forwardFiles(session.conversation_id, anchor.inbound_message_id) : null;
+    // as a live handover of it would. So does any checklist outside Sales.
+    const category = intakeCategory(session.intake);
+    const files = this.forwarding ? await this.filesToForward(anchor.channel, session.conversation_id, anchor.inbound_message_id, Boolean(byEmail || session.refined || category !== SALES)) : null;
 
     const delivery = this.forwarding
       ? await this.forwarding.forwardToCategory({
@@ -765,12 +1043,12 @@ export class ChannelMessageService {
           category: anchor.category,
           routing_key: anchor.routing_key ?? anchor.category,
           text: content.text ?? `[${content.type}]`,
-          summary: staleForwardSummary(summary, anchor.summary),
+          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), session.carried, anchor.category, (key) => this.intake!.fieldLabel(key, session.carried?.category)),
           needs_manual_review: anchor.needs_manual_review,
           language: anchor.language,
           attachment: { type: content.type, mime_type: content.mime_type ?? null, media_url: content.media_url ?? null, filename: content.filename ?? null },
           ...(files ? { attachments: files } : {}),
-        }, { wa_number: anchor.external_id, name: anchor.display_name })
+        }, writtenBy(anchor.content, anchor.external_id, anchor.display_name))
       : null;
 
     const forwarded: DeliveryStatus = delivery ? deliveryStatus(delivery) : 'SKIPPED';
@@ -787,12 +1065,14 @@ export class ChannelMessageService {
     // leave them waiting on questions that are never coming. The person-holds-it check is read
     // fresh, and only when everything else already says the line is due.
     let contactSent = false;
-    if (handoverLineDue({ forwarded, has_pic: Boolean(delivery?.pic), notify_buyer: options.notifyBuyer, held: false })
+    // By email the PIC, who was copied in or is now sent the enquiry, writes next: no second mail.
+    const notify = options.notifyBuyer && !byEmail;
+    if (handoverLineDue({ forwarded, has_pic: Boolean(delivery?.pic), notify_buyer: notify, held: false })
       && !await this.takenOver(session.conversation_id)) {
-      const text = this.prompts
-        ? this.prompts.withPicContact(this.intake!.message('handover_early', anchor.language), anchor.language, delivery!.pic)
-        : this.intake!.message('handover_early', anchor.language);
-      contactSent = await this.sendHandoverLine(anchor.inbound_message_id, anchor.external_id, anchor.channel, text) && Boolean(this.prompts);
+      const line = this.intake!.message('handover_early', anchor.language, category);
+      const withContact = Boolean(this.prompts) && (category === SALES || this.intake!.sharesContact(category));
+      const text = withContact ? this.prompts!.withPicContact(line, anchor.language, delivery!.pic) : line;
+      contactSent = await this.sendHandoverLine(session.conversation_id, anchor, text) && withContact;
     }
 
     // Same rule as a live handover: once the buyer has the PIC's contact, the conversation is over,
@@ -813,17 +1093,23 @@ export class ChannelMessageService {
   }
 
   /** True when the buyer has the line, sent now or on an earlier run. */
-  private async sendHandoverLine(inboundMessageId: string, waNumber: string, channel: string, text: string): Promise<boolean> {
+  private async sendHandoverLine(
+    conversationId: string, anchor: { inbound_message_id: string; external_id: string; channel: string; language: string }, text: string,
+  ): Promise<boolean> {
+    const inboundMessageId = anchor.inbound_message_id;
+    const endpoint = this.endpoint(anchor.channel);
     const key = deliveryKeys.handover(inboundMessageId);
     if (await this.alreadyDelivered(key, 'AUTO_REPLY')) return true;
-    const recipient = waNumber.includes('@') ? waNumber : `${waNumber}@s.whatsapp.net`;
     try {
-      const response = await this.gateway.send({ to: recipient, type: 'text', text }, key);
-      await this.recordDelivery(key, 'AUTO_REPLY', 'SENT', null, { responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
+      const response = await this.deliver({
+        channel: anchor.channel, conversation_id: conversationId, inbound_message_id: inboundMessageId, to: anchor.external_id, text, key,
+        automatic: { language: anchor.language },
+      });
+      await this.recordDelivery(key, 'AUTO_REPLY', 'SENT', null, { endpoint, responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
       return true;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      await this.recordDelivery(key, 'AUTO_REPLY', 'FAILED', null, { error: detail });
+      await this.recordDelivery(key, 'AUTO_REPLY', 'FAILED', null, { endpoint, error: detail });
       // Not rethrown: the PIC already has the enquiry, which is the part that must not be lost.
       logEvent(this.logger, 'error', 'handover_line_failed', { inbound_message_id: inboundMessageId, idempotency_key: key, error: detail });
       return false;
@@ -843,32 +1129,36 @@ export class ChannelMessageService {
     return heldByPerson(row?.status, row?.taken_over);
   }
 
+  /** The files a forward lists one by one, or null when the message's own single file says it all. */
+  private async filesToForward(channel: string | undefined, conversationId: string, anchorId: string, earlier: boolean): Promise<ForwardAttachment[] | null> {
+    if (earlier) return this.forwardFiles(conversationId, anchorId);
+    if (channel !== EMAIL) return null;
+    // One email may carry several files, where a WhatsApp message carries one.
+    const files = await this.forwardFiles(conversationId, anchorId, false);
+    return files.length > 1 ? files : null;
+  }
+
   /**
    * The files a clarified OTHERS conversation's forward carries, oldest first: every file the
    * customer sent in a message filed as OTHERS before, then the files of this burst. The bubbles
    * are read one by one, because a burst carries only its newest file: three videos sent together
    * reached the General PIC as one, and reach the new desk as three.
    */
-  private async forwardFiles(conversationId: string, anchorId: string): Promise<ForwardAttachment[]> {
-    const rows = (await this.database.query<{ content: Partial<IncomingMessage['message']> | null; message_type: string; earlier: boolean }>(
+  private async forwardFiles(conversationId: string, anchorId: string, earlier = true): Promise<ForwardAttachment[]> {
+    const rows = (await this.database.query<{ content: StoredContent | null; message_type: string; earlier: boolean }>(
       `SELECT m.content, m.message_type, (COALESCE(m.processed_in_message_id, m.id) <> $2::uuid) AS earlier
        FROM conversation_messages m
        LEFT JOIN message_categorizations mc ON mc.inbound_message_id = COALESCE(m.processed_in_message_id, m.id)
        WHERE m.conversation_id = $1 AND m.direction = 'INBOUND'
          AND COALESCE(m.content->>'media_url', '') <> ''
          AND COALESCE(m.content->>'type', m.message_type) NOT IN ('text', 'sticker')
-         AND (COALESCE(m.processed_in_message_id, m.id) = $2::uuid OR mc.category = 'OTHERS')
+         AND (COALESCE(m.processed_in_message_id, m.id) = $2::uuid${earlier
+           ? ` OR mc.category = 'OTHERS' OR mc.category = (SELECT category FROM message_categorizations WHERE inbound_message_id = $2::uuid)` : ''})
        ORDER BY m.created_at ASC, m.id ASC
        LIMIT $3`,
       [conversationId, anchorId, FORWARD_FILES_LIMIT],
     )).rows;
-    return rows.map((row) => ({
-      type: row.content?.type ?? row.message_type,
-      mime_type: row.content?.mime_type ?? null,
-      media_url: row.content?.media_url ?? null,
-      filename: row.content?.filename ?? null,
-      earlier: Boolean(row.earlier),
-    }));
+    return rows.flatMap((row) => filesOf(row.content, row.message_type).map((file) => ({ ...file, earlier: Boolean(row.earlier) })));
   }
 
   /** Why the conversation this message clarifies had been OTHERS, read by clarifiedReason. */
@@ -957,11 +1247,11 @@ export class ChannelMessageService {
     const stored = await this.database.query<{ id: string }>(
       `INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content,classification,detected_language,token_input,token_output,model,latency_ms)
        VALUES($1,$2,$3,'OUTBOUND','ASSISTANT','text',$4,$5,$6,$7,$8,$9,$10)
-       ON CONFLICT (channel, external_message_id) WHERE external_message_id IS NOT NULL DO UPDATE SET content = EXCLUDED.content
+       ON CONFLICT (channel, external_message_id) WHERE external_message_id IS NOT NULL DO UPDATE SET content = conversation_messages.content || EXCLUDED.content
        RETURNING id`,
       [
         input.conversation_id, input.payload.channel, deliveryKeys.reply(input.inbound_message_id),
-        JSON.stringify({ type: 'text', text }), JSON.stringify(classification), classification.language,
+        JSON.stringify({ type: 'text', text }), JSON.stringify(classification), input.result.plan?.auto_reply?.language ?? classification.language,
         usage?.input_tokens ?? null, usage?.output_tokens ?? null, debug.model ?? null, debug.latency_ms ?? null,
       ],
     );
@@ -969,22 +1259,37 @@ export class ChannelMessageService {
   }
 
   private async sendAutoReply(
-    input: { inbound_message_id: string; payload: IncomingMessage },
+    input: { conversation_id: string; inbound_message_id: string; payload: IncomingMessage; result: OrchestratorResult },
     text: string,
     outboundMessageId: string,
   ): Promise<DeliveryStatus> {
     const key = deliveryKeys.reply(input.inbound_message_id);
     if (await this.alreadyDelivered(key, 'AUTO_REPLY')) return 'SENT';
-    const recipient = input.payload.sender.id.includes('@') ? input.payload.sender.id : `${input.payload.sender.id}@s.whatsapp.net`;
+    const endpoint = this.endpoint(input.payload.channel);
     try {
-      const response = await this.gateway.send({ to: recipient, type: 'text', text }, key);
-      await this.recordDelivery(key, 'AUTO_REPLY', 'SENT', outboundMessageId, { responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
+      const response = await this.deliver({
+        channel: input.payload.channel, conversation_id: input.conversation_id, inbound_message_id: input.inbound_message_id,
+        to: input.payload.sender.id, text, key,
+        automatic: { language: input.result.plan?.auto_reply?.language ?? input.result.classification?.language },
+      });
+      await this.recordEnvelope(outboundMessageId, response);
+      await this.recordDelivery(key, 'AUTO_REPLY', 'SENT', outboundMessageId, { endpoint, responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
       return 'SENT';
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      await this.recordDelivery(key, 'AUTO_REPLY', 'FAILED', outboundMessageId, { error: detail });
+      await this.recordDelivery(key, 'AUTO_REPLY', 'FAILED', outboundMessageId, { endpoint, error: detail });
       logEvent(this.logger, 'error', 'auto_reply_failed', { inbound_message_id: input.inbound_message_id, idempotency_key: key, error: detail });
       return 'FAILED';
+    }
+  }
+
+  /** Who an email went to and as what, for the thread. The mail has left: failing to note it is no failure to send. */
+  private async recordEnvelope(messageId: string, response: { sent?: SentEnvelope }): Promise<void> {
+    if (!response.sent) return;
+    try {
+      await this.database.query(`UPDATE conversation_messages SET content = content || jsonb_build_object('sent', $2::jsonb) WHERE id = $1`, [messageId, JSON.stringify(response.sent)]);
+    } catch (error) {
+      logEvent(this.logger, 'warn', 'email_envelope_not_recorded', { message_id: messageId, error: errorText(error) });
     }
   }
 
@@ -1003,7 +1308,7 @@ export class ChannelMessageService {
 
   private async recordDelivery(
     key: string, kind: ChannelDeliveryKind, status: 'SENT' | 'FAILED', messageId: string | null,
-    detail: { responseCode?: number; gatewayMessageId?: string | null; error?: string } = {},
+    detail: { endpoint: string; responseCode?: number; gatewayMessageId?: string | null; error?: string },
   ) {
     await this.database.query(
       `INSERT INTO delivery_attempts(message_id, idempotency_key, endpoint, status, response_code, error_message, gateway_message_id, kind)
@@ -1014,8 +1319,12 @@ export class ChannelMessageService {
          error_message = EXCLUDED.error_message,
          gateway_message_id = COALESCE(EXCLUDED.gateway_message_id, delivery_attempts.gateway_message_id),
          attempted_at = now()`,
-      [messageId, key, process.env.WA_GATEWAY_BASE_URL ?? '', status, detail.responseCode ?? null, detail.error ?? null, detail.gatewayMessageId ?? null, kind],
+      [messageId, key, detail.endpoint, status, detail.responseCode ?? null, detail.error ?? null, detail.gatewayMessageId ?? null, kind],
     );
+  }
+
+  private async recordHeldPlan(inboundMessageId: string, held: HeldPlan | null) {
+    await this.database.query('UPDATE message_categorizations SET held_plan = $2::jsonb WHERE inbound_message_id = $1', [inboundMessageId, held ? JSON.stringify(held) : null]);
   }
 
   /** UNIQUE (inbound_message_id) from migration 005 makes this the retry anchor for the message. */

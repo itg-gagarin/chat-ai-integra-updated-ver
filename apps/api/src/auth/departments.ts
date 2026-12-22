@@ -1,27 +1,28 @@
-import { MESSAGE_CATEGORIES } from '@integra/shared';
 import type { AuthPrincipal } from './auth-token.service';
 
 /**
  * The departments an admin account can be limited to (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 1):
  * the message categories a conversation can belong to, minus OTHERS. OTHERS and conversations not
- * classified yet are seen only by accounts without a limit. Migration 027 checks the same list.
+ * classified yet are seen only by accounts without a limit. Any category that exists will do, since
+ * categories are editable (migration 029); a trigger on admin_users checks it.
  */
-export const ADMIN_DEPARTMENTS = MESSAGE_CATEGORIES.filter(
-  (category): category is Exclude<(typeof MESSAGE_CATEGORIES)[number], 'OTHERS'> => category !== 'OTHERS',
-);
+export type AdminDepartment = string;
 
-export type AdminDepartment = (typeof ADMIN_DEPARTMENTS)[number];
-
-/** What a caller may see: everything, or only the conversations of these categories. */
+/**
+ * What a caller may see: everything, or only the conversations of these categories.
+ * `hide_confidential`: everything except categories marked confidential (Phase 2, item 8).
+ */
 export type DataScope =
-  | { all: true }
+  | { all: true; hide_confidential?: true }
   | { all: false; categories: readonly AdminDepartment[] };
 
 /**
  * The data scope of a request.
  *
  * - No principal is the worker's service token, which sees everything.
- * - A super admin, or an account with no departments, sees everything.
+ * - A super admin sees everything.
+ * - An account with no departments sees everything but confidential categories: those are for
+ *   people given that department by name.
  * - Anyone else sees only their departments.
  *
  * A principal without `departments` was not resolved by AdminGuard. That is a wiring mistake, so
@@ -30,6 +31,7 @@ export type DataScope =
 export function scopeOf(principal: AuthPrincipal | undefined): DataScope {
   if (!principal) return { all: true };
   if (!principal.departments) throw new Error('Principal has no departments: the request did not pass AdminGuard');
-  if (principal.role === 'SUPER_ADMIN' || principal.departments.length === 0) return { all: true };
+  if (principal.role === 'SUPER_ADMIN') return { all: true };
+  if (principal.departments.length === 0) return { all: true, hide_confidential: true };
   return { all: false, categories: principal.departments };
 }

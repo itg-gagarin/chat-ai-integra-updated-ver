@@ -8,11 +8,11 @@ import { clarifiedBy, escalatedBy, flagLabel, sessionPresentation } from '../con
 import { sessionBanner } from '../inbox/thread-pane';
 import { useAuth } from '../../auth';
 import { canLabelMessages } from '../inbox/manual-label';
-import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed } from '../inbox/parts';
+import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ThreadDivider } from '../inbox/parts';
 import { REPLY_MAX_LENGTH, canTakeOver, composerKeyAction, replyProblem } from '../inbox/takeover';
 import { MODE_LABEL, SIMULATION_NOTICE, eventLabel, reasonLabel, wouldLabel } from './sim-labels';
 import {
-  offsetLabel, secondsLeft, sortedMessages, threadStamps, type ContactEntry, type PendingBurst, type SimConversation, type SimMessage,
+  offsetLabel, secondsLeft, sortedMessages, threadStamps, type ContactEntry, type PendingBurst, type SimConversation, type SimMessage, quietUntilOf,
 } from './sim-store';
 
 /**
@@ -69,8 +69,7 @@ export function SimThread({
   const status = conversation ? sessionPresentation(conversation.status) : null;
   const waiting = pending.reduce((total, burst) => total + burst.waiting, 0);
   const firstDue = pending[0];
-  const quietUntil = conversation?.status === 'CONTACT_SENT' && conversation.matter
-    ? new Date(Date.parse(conversation.matter.handed_over_at) + quietHours * 3_600_000).toISOString() : null;
+  const quietUntil = conversation ? quietUntilOf(conversation, quietHours) : null;
 
   return <section aria-label="Simulated conversation" className={cn('min-w-0 flex-1 flex-col bg-page', className)}>
     <header className="flex h-14 flex-none items-center gap-2.5 border-b border-hairline bg-card px-4">
@@ -222,6 +221,7 @@ function CustomerMessage({ message, stamp, customer, clock, pending, clarified, 
         <dl className="m-0 grid gap-x-6 gap-y-2.5 text-small sm:grid-cols-2">
           <Detail label="Confidence"><span className="capitalize">{result.confidence}</span></Detail>
           <Detail label="Routing key"><span className="font-mono text-[12px] font-medium">{result.routing_key}</span></Detail>
+          {result.alert && <Detail label="Alert">Would be raised in Overview · {reasonLabel(result.alert)}</Detail>}
           <Detail label="Auto-reply">{wouldLabel(result.auto_reply.status, 'reply').label}{reasonLabel(result.auto_reply.reason) ? ` · ${reasonLabel(result.auto_reply.reason)}` : ''}</Detail>
           <Detail label="Conversation after">{result.session_state.replace(/_/g, ' ')}</Detail>
           {result.model && <Detail label="Model">{result.model}</Detail>}
@@ -244,12 +244,10 @@ function ForwardChip({ result }: { result: NonNullable<SimMessage['result']> }) 
     : result.forward.status === 'WITHHELD' ? 'Kept on the dashboard, not forwarded'
     : result.forward.status === 'UNROUTED' ? 'No PIC with an email address on this desk'
     : `Not forwarded${reasonLabel(result.forward.reason) ? `: ${reasonLabel(result.forward.reason)}` : ''}`;
-  return <div className="flex flex-col items-center">
-    <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-pill bg-subtle py-1 pl-2.5 pr-1.5 text-caption font-medium text-muted">
-      <Forward size={12} aria-hidden="true" className="shrink-0"/><span className="text-ink">{title}</span>
-      <StatusPill tone={state.tone}>{state.label}</StatusPill>
-    </div>
-  </div>;
+  return <ThreadDivider>
+    <Forward size={12} aria-hidden="true" className="shrink-0"/><span className="font-medium text-ink">{title}</span>
+    <StatusPill tone={state.tone}>{state.label}</StatusPill>
+  </ThreadDivider>;
 }
 
 function Detail({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -262,7 +260,7 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
 function Banner({ conversation, quietUntil }: { conversation: SimConversation; quietUntil: string | null }) {
   const { icon: Icon, title, body } = sessionBanner({
     status: conversation.status, matter: conversation.matter, quiet_until: quietUntil,
-    takeover: conversation.takeover,
+    takeover: conversation.takeover, intake: conversation.intake,
   });
   return <div role="note" aria-label="Session status" className="flex flex-none items-start gap-3 border-t border-hairline bg-card px-4 py-3">
     <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-muted"/>

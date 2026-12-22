@@ -1,11 +1,12 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { MESSAGE_CATEGORIES, QUEUES, type MessageCategory } from '@integra/shared';
+import { QUEUES, type MessageCategory } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
+import { CategoryCatalogService, reportedCategories } from '../rules/category-catalog.service';
 import { followUpRedirectHours } from '../intake/conversation-session.service';
 import type { DataScope } from '../auth/departments';
-import { conversationInScopeSql, scopeParameter } from '../channels/conversation-scope';
+import { categoryInScopeSql, conversationInScopeSql, departmentsOf, scopeParameter } from '../channels/conversation-scope';
 import { conversationFactsCte } from './conversation-facts.sql';
 
 /**
@@ -67,9 +68,24 @@ export interface OperationsOverview {
     unrouted: number;
     unprocessed: number;
     needs_manual_review: number;
+    /** Conversations with an alert: a complaint after the PIC's contact went out, for example. */
+    customer_alerts: number;
+    /** The newest of them, one entry per conversation, so each can be opened from Overview. */
+    alerts: ConversationAlertSummary[];
   };
   queue: { reachable: boolean; waiting: number; delayed: number; active: number; failed: number };
 }
+
+export interface ConversationAlertSummary {
+  conversation_id: string;
+  /** ConversationAlertReason. */
+  reason: string;
+  category: string | null;
+  at: string;
+}
+
+/** How many alerted conversations Overview lists; `customer_alerts` counts all of them. */
+const ALERTS_LISTED = 5;
 
 const DAY_START = `(date_trunc('day', now() AT TIME ZONE $1::text) AT TIME ZONE $1::text)`;
 
@@ -97,7 +113,7 @@ const todaySql = (scoped: boolean) => `
 
 const FACTS_TODAY = `WITH ${conversationFactsCte(DAY_START)}`;
 /** facts already carries the conversation's one category, so no lookup is needed there. */
-const factsWhere = (scoped: boolean) => (scoped ? 'WHERE category = ANY($2::text[])' : '');
+const factsWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('category', '$2')}` : '');
 
 /** Conversations started today, counted the way Reporting counts them. */
 const newConversationsSql = (scoped: boolean) => `${FACTS_TODAY}
@@ -141,7 +157,7 @@ const sessionsSql = (scoped: boolean) => `
         WHERE mc.conversation_id = conversations.id ORDER BY mc.classified_at DESC LIMIT 1), '') <> 'WITHHELD')::int AS active,
     -- CONTACT_SENT past its window is waiting for the sweeper, not quiet any more.
     count(*) FILTER (WHERE status = 'CONTACT_SENT'
-      AND COALESCE((conversation_state->'matter'->>'handed_over_at')::timestamptz, last_message_at)
+      AND GREATEST((conversation_state->'matter'->>'handed_over_at')::timestamptz, last_message_at)
         > now() - make_interval(secs => $2::numeric * 3600))::int AS quiet_after_contact,
     -- However old: a taken-over conversation stays open until a person closes it.
     count(*) FILTER (WHERE status = 'TAKEN_OVER')::int AS taken_over
@@ -163,15 +179,30 @@ const attentionSql = (scoped: boolean) => `
   WHERE classified_at >= now() - interval '24 hours'${andInScope(scoped, 'message_categorizations.conversation_id', '$2')}
 `;
 
+const alertsSql = (scoped: boolean) => `
+  WITH latest AS (
+    SELECT DISTINCT ON (a.conversation_id) a.conversation_id, a.reason, a.created_at
+    FROM conversation_alerts a
+    WHERE a.created_at >= now() - interval '24 hours'${andInScope(scoped, 'a.conversation_id', '$2')}
+    ORDER BY a.conversation_id, a.created_at DESC
+  )
+  SELECT latest.conversation_id, latest.reason, latest.created_at AS at, count(*) OVER ()::int AS total,
+         (SELECT mc.category FROM message_categorizations mc WHERE mc.conversation_id = latest.conversation_id
+          ORDER BY mc.classified_at DESC LIMIT 1) AS category
+  FROM latest ORDER BY latest.created_at DESC LIMIT $1
+`;
+
 /** Every query twice: as it always was, and limited to departments. Built once, at load. */
 const SQL = {
   all: {
     today: todaySql(false), started: newConversationsSql(false), hourly: hourlySql(false),
     categories: categoriesSql(false), sessions: sessionsSql(false), attention: attentionSql(false),
+    alerts: alertsSql(false),
   },
   scoped: {
     today: todaySql(true), started: newConversationsSql(true), hourly: hourlySql(true),
     categories: categoriesSql(true), sessions: sessionsSql(true), attention: attentionSql(true),
+    alerts: alertsSql(true),
   },
 };
 
@@ -187,6 +218,7 @@ export class OperationsOverviewService {
   constructor(
     private readonly database: DatabaseService,
     @Optional() @InjectQueue(QUEUES.incoming) private readonly queue?: Queue,
+    @Optional() private readonly catalog?: CategoryCatalogService,
   ) {}
 
   /**
@@ -197,16 +229,18 @@ export class OperationsOverviewService {
    */
   async overview(scope: DataScope = { all: true }): Promise<OperationsOverview> {
     const quietHours = followUpRedirectHours();
-    const departments = scopeParameter(scope);
-    const sql = departments ? SQL.scoped : SQL.all;
-    const plus = (params: unknown[]) => (departments ? [...params, departments] : params);
-    const [today, started, hourly, categories, sessions, attention, queue] = await Promise.all([
+    const departments = departmentsOf(scope);
+    const limit = scopeParameter(scope);
+    const sql = limit ? SQL.scoped : SQL.all;
+    const plus = (params: unknown[]) => (limit ? [...params, limit] : params);
+    const [today, started, hourly, categories, sessions, attention, alerts, queue] = await Promise.all([
       this.database.query<Record<string, string | number | null>>(sql.today, plus([OVERVIEW_TIMEZONE])),
       this.database.query<Record<string, string | number | null>>(sql.started, plus([OVERVIEW_TIMEZONE])),
       this.database.query<{ hour: number; kind: 'inbound' | 'replied' | 'forwarded'; total: number }>(sql.hourly, plus([OVERVIEW_TIMEZONE])),
       this.database.query<{ category: MessageCategory; total: number }>(sql.categories, plus([OVERVIEW_TIMEZONE])),
       this.database.query<Record<string, number>>(sql.sessions, plus([OPEN_SESSION_DAYS, quietHours])),
       this.database.query<Record<string, number>>(sql.attention, plus([UNPROCESSED_GRACE_MINUTES])),
+      this.database.query<{ conversation_id: string; reason: string; category: string | null; at: Date | string; total: number }>(sql.alerts, plus([ALERTS_LISTED])),
       this.queueCounts(),
     ]);
     const day = today.rows[0] ?? {};
@@ -234,7 +268,7 @@ export class OperationsOverviewService {
       hourly: this.hours(this.int(day.current_hour), hourly.rows),
       // Every category is listed, so a desk that went quiet today shows as a zero, not a gap.
       // Limited to departments, only those.
-      categories_today: MESSAGE_CATEGORIES.filter((category) => !departments || departments.includes(category)).map((category) => ({
+      categories_today: reportedCategories(this.catalog?.activeCodes(), categories.rows.map((row) => row.category), departments).map((category) => ({
         category,
         total: this.int(categories.rows.find((row) => row.category === category)?.total),
       })).sort((a, b) => b.total - a.total),
@@ -253,6 +287,10 @@ export class OperationsOverviewService {
         unrouted: this.int(issues.unrouted),
         unprocessed: this.int(issues.unprocessed),
         needs_manual_review: this.int(issues.needs_manual_review),
+        customer_alerts: this.int(alerts.rows[0]?.total),
+        alerts: alerts.rows.map((row) => ({
+          conversation_id: row.conversation_id, reason: row.reason, category: row.category ?? null, at: new Date(row.at).toISOString(),
+        })),
       },
       queue,
     };

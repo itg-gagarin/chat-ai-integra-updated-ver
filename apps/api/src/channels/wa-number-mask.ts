@@ -6,14 +6,16 @@ export function maskWaNumber(value: string | null | undefined): string | null {
   return `${digits.slice(0, 4)}${'•'.repeat(Math.max(3, digits.length - 6))}${digits.slice(-2)}`;
 }
 
-/**
- * A WhatsApp display name is whatever the sender or the gateway put there, and when the push name
- * is missing that is often the number itself. Any dialable run inside the name is masked the same
- * way as the contact's external id, so the name cannot become a side door for the number.
- */
-export function maskDisplayName(value: string | null | undefined): string | null {
-  if (!value) return null;
-  return value
-    .replace(/\S+@s\.whatsapp\.net/gi, (match) => maskWaNumber(match) ?? '•••')
-    .replace(/\+?\d[\d\s().-]{5,}\d/g, (match) => maskWaNumber(match) ?? '•••');
+const WHATSAPP_DOMAINS = ['s.whatsapp.net', 'c.us', 'g.us', 'lid'];
+
+/** A customer who writes by email: the address is the identity, where a WhatsApp id only carries a suffix. */
+export function isEmailContact(value: string | null | undefined): boolean {
+  const domain = value?.split('@')[1]?.trim().toLowerCase();
+  return Boolean(domain) && domain!.includes('.') && !WHATSAPP_DOMAINS.includes(domain!);
+}
+
+/** The contact as the dashboard shows it: the number in full, without WhatsApp's address suffix, or the email address. */
+export function displayNumber(value: string | null | undefined): string | null {
+  if (isEmailContact(value)) return value!.trim();
+  return value?.split('@')[0]?.trim() || null;
 }
