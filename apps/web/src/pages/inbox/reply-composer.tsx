@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { SendHorizontal } from 'lucide-react';
 import { Alert, Button, Textarea } from '../../components';
-import { ApiError, api } from '../../lib';
+import { ApiError, api, cn } from '../../lib';
 import { formatTime } from '../conversation-thread';
 import {
   REPLY_MAX_LENGTH, composerKeyAction, failedReplyHandling, isDevelopmentGuardError, newClientMessageId, outsideReplyWindow, replyProblem,
@@ -78,9 +78,11 @@ export function useAgentReplies(conversationId: string) {
  * before a WhatsApp reply outside its 24-hour window, and explains the development guard when the
  * API refuses a number that is not on the testing-mode list.
  */
-export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = false }: {
+export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = false, replyTo }: {
   /** The conversation is on email: the reply goes into the customer's thread. */
   email?: boolean;
+  /** Email: who receives it, copies included. */
+  replyTo?: { to: string; cc: string[] } | null;
   lastCustomerMessageAt: string | null | undefined;
   onSend(text: string): Promise<SendOutcome>;
   /** Who the reply goes out as, for the caption. */
@@ -110,13 +112,17 @@ export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = f
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing }) !== 'send') return;
+    if (composerKeyAction({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, modifier: event.ctrlKey || event.metaKey }, email) !== 'send') return;
     event.preventDefault();
     void submit();
   };
 
   return <form onSubmit={(event) => void submit(event)} aria-label="Reply to the customer"
-    className="flex flex-none flex-col gap-2 border-t border-hairline bg-card px-4 py-3">
+    className={cn('flex flex-none flex-col gap-2 bg-card px-4 py-3', email ? 'rounded-lg border border-hairline' : 'border-t border-hairline')}>
+    {email && <dl className="m-0 grid grid-cols-[24px_minmax(0,1fr)] gap-x-2 gap-y-1 border-b border-hairline pb-2 text-small">
+      <dt className="text-muted">To</dt><dd className="m-0 break-all text-ink">{replyTo?.to ?? 'The customer'}</dd>
+      {replyTo && replyTo.cc.length > 0 && <><dt className="text-muted">Cc</dt><dd className="m-0 break-all text-ink">{replyTo.cc.join(', ')}</dd></>}
+    </dl>}
     {outside && <Alert tone="warning" title="Outside the WhatsApp 24-hour window">
       {lastCustomerMessageAt
         ? `The customer last wrote ${formatTime(lastCustomerMessageAt)}. WhatsApp may refuse a free-form reply this late; it is still tried.`
@@ -127,11 +133,11 @@ export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = f
           {problem.message}. Add the number under Testing mode in <Link to="/settings" className="font-medium text-ink underline">Settings</Link> to try a reply.
         </Alert>
       : <Alert tone="critical" title="Reply not sent">{problem.message}</Alert>)}
-    <Textarea value={text} rows={2} aria-label="Reply" placeholder="Write a reply. Enter sends, Shift+Enter adds a line."
-      onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} className="max-h-48 min-h-[60px]"
+    <Textarea value={text} rows={email ? 7 : 2} aria-label="Reply" placeholder={email ? 'Write a reply' : 'Write a reply. Enter sends, Shift+Enter adds a line.'}
+      onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} className={email ? 'max-h-96 min-h-[140px]' : 'max-h-48 min-h-[60px]'}
       error={length > REPLY_MAX_LENGTH ? `Replies are limited to ${REPLY_MAX_LENGTH.toLocaleString()} characters.` : undefined}/>
     <div className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 text-caption text-muted">{email ? 'Sent as an email from the customer mailbox, in the same thread. Sign it yourself; no name is added.' : `Sent from the business WhatsApp number as ${author}.`}</span>
+      <span className="min-w-0 flex-1 text-caption text-muted">{email ? 'Sent from the customer mailbox, in the same thread. Sign it yourself; no name is added. Ctrl+Enter sends.' : `Sent from the business WhatsApp number as ${author}.`}</span>
       <span className="text-caption text-muted tabular-nums" aria-live="polite">{length.toLocaleString()} / {REPLY_MAX_LENGTH.toLocaleString()}</span>
       <Button type="submit" variant="advance" size="sm" icon={SendHorizontal} loading={sending}
         disabled={sending || length === 0 || length > REPLY_MAX_LENGTH}>{sending ? 'Sending…' : 'Send'}</Button>

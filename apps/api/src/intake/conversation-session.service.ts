@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { MessageCategory } from '@integra/shared';
 import type { CarriedContext } from '../channels/carried-context';
 import { DatabaseService } from '../database/database.service';
+import { emailRules } from '../email/email-rules';
 import { logEvent } from '../observability/structured-log';
 import { sessionWindows } from '../settings/session-windows';
 import type { IntakeState } from './sales-intake.service';
@@ -261,6 +262,9 @@ export function handoverStatus(close: boolean | undefined): string {
   if (!close) return SESSION_STATUS.handedOver;
   return followUpRedirectHours() > 0 ? SESSION_STATUS.contactSent : SESSION_STATUS.closed;
 }
+
+/** People come back to a mail thread after weeks: until then what they write goes to the PIC who has it. */
+const EMAIL_RELAY_DAYS = 30;
 
 const HOUR_MS = 3_600_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -583,14 +587,22 @@ export class ConversationSessionService {
    */
   /** `withEmail` false leaves email conversations out, while email may not send. */
   async staleIntakes(limit = 50, withEmail = true): Promise<SessionSnapshot[]> {
+    const whatsapp = await this.intakesOf(`channel <> 'email'`, [limit]);
+    // Mail waits longer than a chat, so it is read apart, and only once its own wait may be over:
+    // in one list, oldest first, it would keep the WhatsApp conversations behind it from their turn.
+    const email = withEmail ? await this.intakesOf(`channel = 'email' AND last_message_at <= now() - make_interval(hours => $3)`, [limit, emailRules().idle_hours]) : [];
+    return [...whatsapp, ...email];
+  }
+
+  private async intakesOf(clause: string, values: number[]): Promise<SessionSnapshot[]> {
     const rows = (await this.database.query<{
       id: string; status: string; conversation_state: StoredState | null; last_message_at: Date | string | null;
     }>(
       `SELECT id, status, conversation_state, last_message_at FROM conversations
-       WHERE status = $1${withEmail ? '' : ` AND channel <> 'email'`}
+       WHERE status = $1 AND ${clause}
        ORDER BY last_message_at ASC
        LIMIT $2`,
-      [SESSION_STATUS.intake, limit],
+      [SESSION_STATUS.intake, ...values],
     )).rows;
     return rows.map((row) => ({
       conversation_id: row.id,
@@ -614,10 +626,10 @@ export class ConversationSessionService {
   async expiredRelays(hours: number, limit = 100, now = new Date()): Promise<string[]> {
     const rows = (await this.database.query<{ id: string; status: string; last_message_at: Date | string | null }>(
       `SELECT id, status, last_message_at FROM conversations
-       WHERE status = $1
+       WHERE status = $1 AND (channel <> 'email' OR last_message_at < $3::timestamptz - make_interval(days => $4))
        ORDER BY last_message_at ASC NULLS LAST
        LIMIT $2`,
-      [SESSION_STATUS.handedOver, limit],
+      [SESSION_STATUS.handedOver, limit, now.toISOString(), EMAIL_RELAY_DAYS],
     )).rows;
     return rows.filter((row) => relayWindowOver(row, now, hours)).map((row) => row.id);
   }

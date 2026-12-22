@@ -127,7 +127,7 @@ function fakeClient(state: {
       return state.anchor ? { rows: [{ ...state.anchor, at_us: micros(state.anchor.created_at) }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (sql.includes('UPDATE conversation_messages SET processed_in_message_id')) return { rows: [], rowCount: state.burst?.length ?? 1 };
-    if (sql.includes('SELECT contact_id, chatbot_id FROM conversations')) {
+    if (sql.includes('SELECT contact_id, chatbot_id')) {
       const owner = state.owner === undefined ? { contact_id: CONTACT, chatbot_id: CHATBOT } : state.owner;
       return { rows: owner ? [owner] : [], rowCount: owner ? 1 : 0 };
     }

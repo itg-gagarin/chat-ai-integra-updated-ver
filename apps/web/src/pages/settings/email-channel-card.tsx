@@ -10,6 +10,7 @@ import { categoryLabel, selectableCodes } from '../../categories';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { useCategories } from '../../use-categories';
+import { EmailRulesCard } from './email-rules-card';
 import {
   EMAIL_LEVELS, EMAIL_MODES, domainProblem, ignoredReason, normalizeDomain, sameForm, withLevel, type EmailChannelForm, type EmailLevel,
 } from './email-channel';
@@ -17,6 +18,8 @@ import {
 export type EmailChannel = EmailChannelForm & {
   /** The domains in force: the saved list, or the connected accounts' own. */
   staff_domains_used: string[];
+  /** Domains colleagues write from (PICs, copied addresses, connected accounts) that the list leaves out. */
+  staff_domains_missing: string[];
   mailbox: {
     configured: boolean; connected: boolean; email: string | null; connected_at: string | null; connected_by_email: string | null;
     last_error: string | null; last_error_at: string | null;
@@ -42,6 +45,7 @@ export function EmailChannelTab() {
   return <>
     <MailboxCard channel={channel} canEdit={canEdit}/>
     <SendingCard channel={channel} canEdit={canEdit}/>
+    <EmailRulesCard levels={channel.categories}/>
     {canEdit && <IgnoredCard/>}
   </>;
 }
@@ -189,6 +193,10 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
               </li>)}
             </ul>
           : <p className="m-0 text-small text-muted">None yet. The channel cannot be switched on without one.</p>}
+        {channel.staff_domains_missing.some((domain) => !domains.includes(domain)) && <Alert tone="warning" title="Colleagues also write from other domains"
+          action={canEdit && <Button variant="outline" size="sm" disabled={disabled} onClick={() => setDomains([...new Set([...domains, ...channel.staff_domains_missing])])}>Add to the list</Button>}>
+          {channel.staff_domains_missing.join(', ')}: used by a PIC, a copied address or a connected account. Without it, other colleagues there are answered as customers.
+        </Alert>}
         {canEdit && <div className="flex flex-wrap items-start gap-2">
           <Input aria-label="Add a staff domain" placeholder="integragroup.co.id" value={draft} wrapperClassName="min-w-0 flex-1 sm:max-w-sm" disabled={disabled} error={domainError}
             onChange={(event) => { setDraft(event.target.value); setDomainError(undefined); }}

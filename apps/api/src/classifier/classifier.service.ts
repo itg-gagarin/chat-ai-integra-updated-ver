@@ -15,6 +15,8 @@ import {
 import { labelledExamplesBlock, usedExamples, type LabelledExample, type UsedLabelledExample } from '../labels/label-examples.prompt';
 import { LabelExamplesService } from '../labels/label-examples.service';
 import { LlmService } from '../llm/llm.service';
+import { emailRules } from '../email/email-rules';
+import { requestContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
 import { RetrievalService, type RetrievalHit } from '../rag/retrieval.service';
 import {
@@ -676,6 +678,9 @@ export class ClassifierService {
     // After the policy sections and next to the knowledge excerpts: both change with every message.
     const labelled = labelledExamplesBlock(examples);
     if (labelled) sections.push(labelled);
+
+    const sorting = requestContext()?.channel === 'email' ? emailRules().sorting : '';
+    if (sorting) sections.push(`EMAIL RULES, written by the administrators. For email they win over a definition above that says otherwise.\n${sorting}`);
 
     sections.push('When no category clearly fits, or the message is too short to place, answer OTHERS with confidence low and others_reason unclear. A bare greeting, a test, or an acknowledgement is OTHERS with others_reason greeting.');
     return sections.join('\n\n');

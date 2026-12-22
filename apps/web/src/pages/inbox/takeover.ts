@@ -32,10 +32,12 @@ export function replyProblem(text: string): string | null {
 
 /**
  * Enter sends, Shift+Enter starts a new line. An IME composition (Chinese, Japanese input) uses
- * Enter to pick a word, so it never sends.
+ * Enter to pick a word, so it never sends. An email is written in paragraphs: there Enter is a new
+ * line and Ctrl+Enter (Cmd+Enter) sends, as in Gmail.
  */
-export function composerKeyAction(event: { key: string; shiftKey: boolean; isComposing?: boolean }): 'send' | 'newline' | null {
+export function composerKeyAction(event: { key: string; shiftKey: boolean; isComposing?: boolean; modifier?: boolean }, email = false): 'send' | 'newline' | null {
   if (event.key !== 'Enter' || event.isComposing) return null;
+  if (email) return event.modifier ? 'send' : 'newline';
   return event.shiftKey ? 'newline' : 'send';
 }
 

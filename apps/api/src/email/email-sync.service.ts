@@ -8,7 +8,8 @@ import { GmailInboxConnection } from '../mail/gmail-inbox';
 import { errorText, logEvent } from '../observability/structured-log';
 import { EMAIL_POSITION_KEY, EmailChannelService } from '../settings/email-channel.service';
 import type { EmailChannelSetting } from './email-policy';
-import { parseGmailMessage, type ParsedMail } from './mail-message';
+import { copiedAddresses } from './email-rules';
+import { parseAddresses, parseGmailMessage, type ParsedMail } from './mail-message';
 import { splitMail } from './mail-split';
 import { domainOf, inDomains, mailVerdict, senderOf } from './mail-verdict';
 import { defaultStaffDomains } from './staff-domains';
@@ -88,9 +89,22 @@ export class EmailSyncService {
     return { last_read_at: value?.synced_at ?? null, waiting: value?.backlog?.length ?? 0, error: value?.error ?? null, error_at: value?.error_at ?? null };
   }
 
-  /** The domains whose mail is a colleague's: the saved list, or the connected accounts' own. */
+  /**
+   * The domains whose mail is a colleague's: the saved list, or those of the connected accounts, the
+   * PICs and everyone copied in on answers. A PIC on a second company domain would otherwise be
+   * taken for a customer, and answered.
+   */
   async staffDomains(setting: Pick<EmailChannelSetting, 'staff_domains'>): Promise<string[]> {
-    return setting.staff_domains ?? defaultStaffDomains([await this.inbox.senderEmail(), await this.sender.senderEmail()]);
+    return setting.staff_domains
+      ?? defaultStaffDomains([await this.inbox.senderEmail(), await this.sender.senderEmail(), ...await this.colleagues()]);
+  }
+
+  /** Every PIC, and everyone the email rules copy in. Colleagues whatever the domain list says. */
+  private async colleagues(): Promise<string[]> {
+    await this.channel.refreshRules();
+    const pics = (await this.database.query<{ email: string }>(
+      `SELECT DISTINCT lower(trim(email)) AS email FROM pic_contacts WHERE active AND email LIKE '%_@_%'`)).rows;
+    return [...new Set([...pics.map((row) => row.email), ...copiedAddresses()])];
   }
 
   /** Brings the backlog up to date. Null on the first run, which only marks where reading starts. */
@@ -142,7 +156,7 @@ export class EmailSyncService {
   }
 
   private async takeIn(position: Position, setting: EmailChannelSetting, deadline: number, result: EmailSyncResult): Promise<void> {
-    const staffDomains = await this.staffDomains(setting);
+    const staffDomains = [...await this.staffDomains(setting), ...await this.colleagues()];
     const sender = await this.sender.senderEmail();
     const ownAddresses = sender && sender !== position.email ? [sender] : [];
     for (let count = 0; count < MESSAGES_PER_RUN && position.backlog.length && Date.now() < deadline; count += 1) {
@@ -194,11 +208,16 @@ export class EmailSyncService {
     }
     const from = senderOf(mail, staffDomains)!;
     const wanted = mail.reply_to?.address;
+    // An answer in a thread the platform has never seen: a colleague may already be handling it.
+    const staffInThread = !known && mail.references.length > 0 && parseAddresses((await this.gmail.threadSenders(mail.thread_id)).join(', '))
+      .some((entry) => entry.address !== mailbox && !ownAddresses.includes(entry.address) && inDomains(entry.address, staffDomains));
     await this.messages.acceptEmail({
       gmail_id: mail.gmail_id, thread_id: mail.thread_id, received_at: mail.received_at, subject: mail.subject, text: newest, quoted: rest, files,
       mail: {
         message_id: mail.message_id, references: mail.references, subject: mail.subject, from: from.address, from_name: from.name,
         answer_to: wanted && wanted !== mailbox && !ownAddresses.includes(wanted) && !inDomains(wanted, staffDomains) ? wanted : from.address,
+        date: mail.received_at.toISOString(), to: mail.to.map((entry) => entry.address).slice(0, 50), cc: mail.cc.map((entry) => entry.address).slice(0, 50),
+        ...(staffInThread ? { staff_in_thread: true } : {}),
       },
     });
     logEvent(this.logger, 'info', 'email_accepted', { gmail_id: mail.gmail_id, domain: domainOf(from.address), files: files.length, split: Boolean(rest) });

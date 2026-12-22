@@ -210,6 +210,7 @@ interface ListRow {
   unclassified_newer_inbound: string | number | null;
   manually_labelled?: boolean | null;
   takeover?: unknown;
+  mail_subject?: string | null; mail_count?: number | null; mail_files?: unknown;
   total_count?: string | number | null;
 }
 
@@ -225,6 +226,8 @@ export interface SafeContent {
   quoted?: string;
   /** Email only: the names of its files when there are several. */
   files?: string[];
+  /** Email only. */
+  mail?: MailEnvelope;
 }
 
 export interface ThreadDelivery {
@@ -417,7 +420,8 @@ function listCtes(options: ListOptions) {
         OR s.display_name ILIKE $2 OR s.category ILIKE $2 OR s.pic_name ILIKE $2
         OR replace(lower(s.status), '_', ' ') ILIKE $2
         OR ($3::text IS NOT NULL AND s.external_id LIKE $3)
-        OR (s.channel = 'email' AND s.external_id ILIKE $2))
+        OR (s.channel = 'email' AND (s.external_id ILIKE $2 OR EXISTS (
+          SELECT 1 FROM conversation_messages sm WHERE sm.conversation_id = s.id AND sm.content->'mail'->>'subject' ILIKE $2))))
       AND (NOT $4::boolean OR s.needs_manual_review)
       -- The caller's departments; null is no limit. A conversation with no category yet, or an
       -- OTHERS one, is in no department, so only a caller without a limit sees it.
@@ -460,6 +464,7 @@ const listSql = (options: ListOptions) => `${listCtes(options)},
          pending.unclassified_newer_inbound,
          p.takeover,
          p.manually_labelled,
+         mail.subject AS mail_subject, mail.count AS mail_count, mail.files AS mail_files,
          p.total_count
   FROM page p
   LEFT JOIN LATERAL (
@@ -485,6 +490,12 @@ const listSql = (options: ListOptions) => `${listCtes(options)},
       AND u.processed_in_message_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM message_categorizations ux WHERE ux.inbound_message_id = u.id)
   ) pending ON true
+  LEFT JOIN LATERAL (
+    SELECT count(*)::int AS count,
+           (array_agg(m.content->'mail'->>'subject' ORDER BY m.created_at, m.id) FILTER (WHERE m.content->'mail'->>'subject' <> ''))[1] AS subject,
+           jsonb_agg(m.content->'attachments' ORDER BY m.created_at, m.id) FILTER (WHERE jsonb_typeof(m.content->'attachments') = 'array') AS files
+    FROM conversation_messages m WHERE p.channel = 'email' AND m.conversation_id = p.id
+  ) mail ON true
   ORDER BY p.last_message_at DESC, p.id DESC`;
 
 /** What the dashboard's sidebar says about the WhatsApp line. */
@@ -781,6 +792,10 @@ function toListItem(row: ListRow) {
     takeover: toTakeover(row.takeover),
     /** At least one message carries a manual label. */
     manually_labelled: Boolean(row.manually_labelled),
+    ...(row.channel === 'email' ? { mail: {
+      subject: row.mail_subject?.trim() || null, count: Number(row.mail_count ?? 0),
+      files: (Array.isArray(row.mail_files) ? row.mail_files.flat() : []).flatMap((file) => isRecord(file) && typeof file.filename === 'string' ? [file.filename.slice(0, 255)] : []),
+    } } : {}),
   };
 }
 
@@ -805,8 +820,20 @@ export function safeContent(raw: unknown, messageType: string | null): SafeConte
     filename: typeof value.filename === 'string' && value.filename.trim() ? value.filename.trim().slice(0, 255) : null,
     file_link: openableMediaUrl(value.media_url),
     ...(typeof value.quoted === 'string' && value.quoted ? { quoted: value.quoted } : {}),
+    ...(mailEnvelope(value) ? { mail: mailEnvelope(value)! } : {}),
     ...(Array.isArray(value.attachments) ? { files: value.attachments.flatMap((file) => isRecord(file) && typeof file.filename === 'string' ? [file.filename.slice(0, 255)] : []) } : {}),
   };
+}
+
+/** Who an email is from and to, and its subject: as received, or as it left. Null for WhatsApp. */
+export interface MailEnvelope { from: string | null; from_name: string | null; to: string[]; cc: string[]; subject: string | null }
+
+function mailEnvelope(value: Record<string, unknown>): MailEnvelope | null {
+  const source = isRecord(value.sent) ? value.sent : isRecord(value.mail) ? value.mail : null;
+  if (!source) return null;
+  const text = (entry: unknown) => typeof entry === 'string' && entry.trim() ? entry.trim() : null;
+  const list = (entry: unknown) => (Array.isArray(entry) ? entry : [entry]).flatMap((item) => text(item) ?? []);
+  return { from: text(source.from), from_name: text(source.from_name), to: list(source.to), cc: list(source.cc), subject: text(source.subject) };
 }
 
 /**

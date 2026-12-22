@@ -1,7 +1,7 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthPrincipal } from '../auth/auth-token.service';
-import { Roles } from '../auth/roles.decorator';
+import { RULE_POLICY_DRAFT_ROLES, Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
 import { DatabaseService } from '../database/database.service';
@@ -11,7 +11,10 @@ import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { EmailChannelService } from '../settings/email-channel.service';
 import { EMAIL_LEVELS, EMAIL_MODES, normalizeDomain } from './email-policy';
+import { EmailPreviewService } from './email-preview.service';
+import { DEFAULT_EMAIL_RULES, EmailRulesSchema } from './email-rules';
 import { EmailSyncService } from './email-sync.service';
+import { inDomains } from './mail-verdict';
 import { isPublicDomain } from './staff-domains';
 
 const Domain = z.string().trim().max(253).transform((value, context) => {
@@ -26,6 +29,12 @@ export const EmailChannelSchema = z.object({
   /** Null follows the connected accounts. */
   staff_domains: z.array(Domain).max(30).nullable().transform((list) => list && [...new Set(list)]),
   categories: z.record(z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/), z.enum(EMAIL_LEVELS)),
+});
+
+/** Null goes back to the shipped rules. */
+const SaveRulesSchema = z.object({ rules: EmailRulesSchema.nullable() });
+const PreviewSchema = z.object({
+  from_name: z.string().max(100).default(''), subject: z.string().max(300).default(''), text: z.string().trim().min(1).max(8000),
 });
 
 interface PrincipalRequest { user?: AuthPrincipal }
@@ -44,16 +53,22 @@ export class EmailChannelController {
     private readonly sender: GmailConnectionService,
     private readonly sync: EmailSyncService,
     private readonly database: DatabaseService,
+    private readonly preview: EmailPreviewService,
   ) {}
 
   @Get()
   @UseGuards(AdminGuard, RolesGuard)
   async get() {
     const setting = await this.channel.get();
-    const [mailbox, reading, sender, used] = await Promise.all([
-      this.inbox.status(), this.sync.status(), this.sender.senderEmail(), this.sync.staffDomains(setting),
+    const [mailbox, reading, sender, used, suggested] = await Promise.all([
+      this.inbox.status(), this.sync.status(), this.sender.senderEmail(), this.sync.staffDomains(setting), this.sync.staffDomains({ staff_domains: null }),
     ]);
-    return { data: { ...setting, staff_domains_used: used, mailbox, reading, shared_with_sender: Boolean(mailbox.email) && mailbox.email === sender } };
+    return { data: {
+      ...setting, staff_domains_used: used,
+      // Colleagues write from these too: their mail would be read, and answered, as a customer's.
+      staff_domains_missing: suggested.filter((domain) => !inDomains(`x@${domain}`, used)),
+      mailbox, reading, shared_with_sender: Boolean(mailbox.email) && mailbox.email === sender,
+    } };
   }
 
   @Post()
@@ -87,6 +102,31 @@ export class EmailChannelController {
     await this.channel.save({ ...await this.channel.get(), mode: 'off' }, request.user?.sub ?? null);
     await this.inbox.disconnect();
     return this.get();
+  }
+
+  /** What email asks, how often it answers and who is copied in, beside the shipped rules. */
+  @Get('rules')
+  @UseGuards(AdminGuard, RolesGuard)
+  async rules() {
+    return { data: { ...await this.channel.rules(), defaults: DEFAULT_EMAIL_RULES } };
+  }
+
+  @Post('rules')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...RULE_POLICY_DRAFT_ROLES)
+  async saveRules(@Req() request: PrincipalRequest, @Body(new ZodBody(SaveRulesSchema)) body: z.infer<typeof SaveRulesSchema>) {
+    await this.channel.saveRules(body.rules, request.user?.sub ?? null);
+    return this.rules();
+  }
+
+  /** What would happen to a mail under the saved rules. Nothing is stored or sent. */
+  @Post('preview')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...RULE_POLICY_DRAFT_ROLES)
+  async tryIt(@Body(new ZodBody(PreviewSchema)) body: z.infer<typeof PreviewSchema>) {
+    return { data: await this.preview.run(body) };
   }
 
   /** The newest mail left alone and why, to check the filters against. It names senders and subjects. */

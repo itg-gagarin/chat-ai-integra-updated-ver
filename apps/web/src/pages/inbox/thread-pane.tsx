@@ -10,7 +10,7 @@ import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
-  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, isEmail, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
+  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
   type ConversationThread, type InlineMedia, type PreviousConversation, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
 } from '../conversation-thread';
@@ -113,7 +113,7 @@ export function ThreadPane({
         <div className="min-w-0 flex-1">
           <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? 'Unknown contact'}</h2>
           <div className="truncate text-small text-muted tabular-nums">
-            {isEmail(thread.channel) && 'Email · '}{thread.contact.external_id ?? 'No number'} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? 'message' : 'messages'}
+            {thread.contact.external_id ?? 'No number'} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? 'message' : 'messages'}
           </div>
         </div>
         <StatusPill tone={sessionPresentation(thread.status).tone} dot className="hidden sm:inline-flex">{sessionPresentation(thread.status).label}</StatusPill>
@@ -150,7 +150,7 @@ export function ThreadPane({
 
     {thread && <StatusBanner thread={thread}/>}
     {thread?.status === 'TAKEN_OVER' && (canAct
-      ? <ReplyComposer key={thread.id} email={isEmail(thread.channel)} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
+      ? <ReplyComposer key={thread.id} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
       : <div className="flex-none border-t border-hairline bg-card px-4 py-3">
           <Locked>Your role can read this conversation only. An admin in any other role can reply to the customer or close the session.</Locked>
         </div>)}
@@ -201,7 +201,7 @@ function EarlierConversation({ previous, linkTo, onGrow, initiallyOpen = false }
   </>;
 }
 
-function LoadingState() {
+export function LoadingState() {
   return <div role="status" aria-live="polite" className="flex flex-col gap-4">
     <span className="sr-only">Loading conversation…</span>
     <div aria-hidden="true" className="flex animate-pulse flex-col gap-4">
@@ -213,7 +213,7 @@ function LoadingState() {
   </div>;
 }
 
-function ErrorState({ error, retrying, onRetry, backTo }: { error: Error; retrying: boolean; onRetry(): void; backTo: string }) {
+export function ErrorState({ error, retrying, onRetry, backTo }: { error: Error; retrying: boolean; onRetry(): void; backTo: string }) {
   if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
     return <Empty icon={MessagesSquare} title="Conversation not found" body="This session does not exist, or the link is incorrect."
       action={<ButtonLink to={backTo} variant="outline" icon={ArrowLeft}>Back to conversations</ButtonLink>}/>;
@@ -346,7 +346,7 @@ function OutgoingLine({ icon: Icon, byline, children }: { icon: LucideIcon; byli
   </div>;
 }
 
-function DeliveryError({ children }: { children: ReactNode }) {
+export function DeliveryError({ children }: { children: ReactNode }) {
   return <div className="flex items-start gap-1.5 text-caption text-status-red">
     <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{children}
   </div>;
@@ -359,14 +359,10 @@ function DeliveryError({ children }: { children: ReactNode }) {
 function AgentMessage({ message, canRetry, retrying, onRetry }: {
   message: ThreadMessage; canRetry: boolean; retrying: boolean; onRetry(clientMessageId: string, text: string): void;
 }) {
-  // Written in Gmail itself and only recorded here: this platform never had to deliver it.
-  const fromMailbox = !message.client_message_id && !message.deliveries.length;
-  const settled = agentReplyState(message.deliveries);
-  const state = fromMailbox ? 'sent' : settled.state;
-  const { delivery } = settled;
+  const { state, delivery } = agentReplyState(message.deliveries);
   const text = message.content.text ?? '';
   return <AgentBubble byline={`${agentByline(message.author)} · ${formatTime(message.created_at)}`} body={<MessageBody message={message}/>}
-    state={state === 'failed' ? 'failed' : state === 'sending' ? 'sending' : 'sent'} label={fromMailbox ? 'Sent from Gmail' : AGENT_REPLY_LABEL[state]}
+    state={state === 'failed' ? 'failed' : state === 'sending' ? 'sending' : 'sent'} label={AGENT_REPLY_LABEL[state]}
     error={delivery?.error ?? null} detail={delivery?.last_ack_at ? `Last receipt ${formatTime(delivery.last_ack_at)}` : null}
     retry={state === 'failed' && canRetry && message.client_message_id && text
       ? { busy: retrying, run: () => onRetry(message.client_message_id!, text) } : null}/>;
@@ -429,16 +425,6 @@ function MessageBody({ message, showMedia = false }: { message: ThreadMessage; s
       : attachment && <AttachmentChip attachment={attachment} link={link}/>}
     {caption ? <p className="m-0 whitespace-pre-wrap break-words text-body text-ink">{caption}</p>
       : !attachment && <p className="m-0 text-body italic text-muted">No text content</p>}
-    {message.content.quoted && <QuotedText text={message.content.quoted}/>}
-  </div>;
-}
-
-/** The earlier mails and the signature under an email, folded: the message above is what is new. */
-function QuotedText({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return <div className="flex flex-col items-start gap-1.5">
-    <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide quoted text' : 'Show quoted text'}</Button>
-    {open && <p className="m-0 max-w-full whitespace-pre-wrap break-words border-l border-hairline pl-3 text-small text-muted">{text}</p>}
   </div>;
 }
 
@@ -460,7 +446,7 @@ function AttachmentChip({ attachment, link }: { attachment: string; link: string
  * (120px square), opening the full file in a new tab. A muted box holds the space while it loads.
  * Keyed by its link by the caller, so the loading state starts over when the link changes.
  */
-function InlineImage({ media, onError }: { media: InlineMedia; onError(): void }) {
+export function InlineImage({ media, onError }: { media: InlineMedia; onError(): void }) {
   const image = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   // A cached image can finish before React attaches its load handler.
@@ -485,7 +471,7 @@ function InlineImage({ media, onError }: { media: InlineMedia; onError(): void }
  * The category line under a customer message, with its full classification behind "Details" and,
  * when the message has model calls, their toggle at the end of the line and their panel under it.
  */
-function Categorization({ message, conversationId, takenOver, heldByAgent, usage, clarified, escalated }: {
+export function Categorization({ message, conversationId, takenOver, heldByAgent, usage, clarified, escalated }: {
   message: ThreadMessage; conversationId: string;
   /** TAKEN_OVER now: forwards are paused, so a skipped one is not offered for a resend. */
   takenOver: boolean;
@@ -641,7 +627,7 @@ function ForwardAttention({ message, conversationId, heldByAgent, canResend }: {
 }
 
 /** A delivery hanging off a customer message (PIC forward, contact card, auto-reply attempt). */
-function EventDivider({ event }: { event: ThreadEvent }) {
+export function EventDivider({ event }: { event: ThreadEvent }) {
   const state = event.delivery ? deliveryPresentation(event.delivery) : null;
   return <>
     <ThreadDivider title={event.detail ?? undefined}>

@@ -162,6 +162,7 @@ export function PicDirectory() {
                         <span className="text-small text-muted">{categoryLabel(categories, desk.category)}</span>
                         {desk.kind === 'general' && <span className="text-small text-muted">· general team</span>}
                         {desk.kind === 'product' && <span className="text-small text-muted">· product team</span>}
+                        {desk.kind === 'project' && <span className="text-small text-muted">· project enquiries by email</span>}
                         {desk.kind === 'misconduct' && <span className="text-small text-muted">· misconduct reports, confidential</span>}
                         {desk.kind === 'archived' && <StatusPill tone="amber">Archived</StatusPill>}
                         {total > 0 && <span className="text-small text-muted tabular-nums">· {total} {total === 1 ? 'PIC' : 'PICs'}</span>}
@@ -256,6 +257,7 @@ export function PicDirectory() {
 
 /** Where a team's messages go while nobody on it can receive them, in the words of the router. */
 function fallbackRoute(desk: Destination) {
+  if (desk.kind === 'project') return 'Project enquiries go to Sales Umum.';
   if (desk.kind === 'product') return 'Messages for this product go to Sales Umum.';
   if (desk.kind === 'misconduct') return 'Misconduct reports go to the general HR team.';
   if (desk.category === 'OTHERS') return 'Messages no other team handles cannot be forwarded to anyone.';

@@ -7,6 +7,7 @@ import { cn } from '../../lib';
 import { categoryTone, formatTime, isEmail, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import { Avatar } from './parts';
 import type { ListState } from './list-state';
+import { mailSnippet, mailSubject } from './mail';
 
 /**
  * The left pane of the List layout: search, one row per conversation (initials, name, time,
@@ -64,7 +65,7 @@ export function EmptyList({ list }: { list: ListState }) {
 
 function Row({ conversation, selected, to }: { conversation: ConversationSummary; selected: boolean; to: string }) {
   const session = sessionPresentation(conversation.status);
-  const preview = lastMessagePreview(conversation.last_message);
+  const preview = conversation.mail ? `${mailSubject(conversation.mail.subject)} – ${mailSnippet(conversation)}` : lastMessagePreview(conversation.last_message);
   const name = conversation.display_name ?? 'Unknown contact';
   return <Link to={to} aria-current={selected ? 'true' : undefined}
     className={cn('flex gap-2.5 border-b border-hairline p-3 text-ink no-underline transition-colors duration-fast ease-standard',

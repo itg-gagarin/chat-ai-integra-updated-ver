@@ -21,7 +21,10 @@ export class GmailInboxConnection extends GmailConnectionService {
 /** Answers customers from their own mailbox: the forward mailer's transport, another account and name. */
 @Injectable()
 export class InboxMailerService extends MailerService {
-  constructor(inbox: GmailInboxConnection) { super(inbox); }
+  constructor(private readonly inbox: GmailInboxConnection) { super(inbox); }
+
+  /** The mailbox customers write to. */
+  address(): Promise<string | null> { return this.inbox.senderEmail(); }
 
   protected override senderName(): string {
     return process.env.EMAIL_REPLY_NAME?.trim() || 'Integra Group';

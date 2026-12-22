@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { CategoryClassification } from '@integra/shared';
+import { emailQuestionLabel, emailQuestions, emailRules } from '../email/email-rules';
 import { LlmService } from '../llm/llm.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import { RuleRegistryService } from '../rules/rule-registry.service';
@@ -30,7 +31,9 @@ export type IntakeHandoverReason =
   /** The buyer asked for something only Sales can give: a catalogue, prices, a quotation… */
   | 'buyer_request'
   /** The buyer went two turns without answering, or every open question was asked twice. */
-  | 'unanswered';
+  | 'unanswered'
+  /** Email: forwarded in the same turn as the answer, whatever the sender still sends (2026-12-22). */
+  | 'forwarded_now';
 
 /**
  * What a buyer can ask Integra for that the assistant cannot provide in a chat. Asking for any of
@@ -66,6 +69,12 @@ export const intakeCategory = (state: Pick<IntakeState, 'category'> | null | und
 export interface IntakeState {
   /** Absent means SALES. */
   category?: string;
+  /** Set on an enquiry that came by email: its questions are the ones in Email rules. */
+  channel?: 'email';
+  /** Email: which questions it collects, the category's own or COMPLAINT_LIST. */
+  list?: string;
+  /** Email: the enquiry is for a building project, so the project desk has it. */
+  project?: boolean;
   scope: IntakeScope;
   /** Collected answers, keyed by the field key from sales-intake.yaml. */
   fields: Record<string, string>;
@@ -128,6 +137,8 @@ export interface IntakeExtraction {
   buyer_request?: BuyerRequest | null;
   /** The buyer asked a question or raised a point of their own instead of answering. */
   buyer_asked?: boolean;
+  /** Email: the enquiry is for a building project. */
+  project?: boolean;
 }
 
 export type IntakeDecision =
@@ -215,6 +226,17 @@ export class SalesIntakeService {
     return this.fields(category).filter((field) => field.scope === 'any' || field.scope === scope);
   }
 
+  /** What this enquiry asks for: its scope's checklist, or on email the questions in Email rules. */
+  private checklistOf(state: IntakeState): IntakeField[] {
+    const category = intakeCategory(state);
+    return state.channel === 'email' ? emailFields(state.list ?? category) : this.fieldsFor(state.scope, category);
+  }
+
+  /** What an enquiry has so far, by label. */
+  collected(state: IntakeState): Array<{ label: string; value: string }> {
+    return this.checklistOf(state).map((field) => ({ label: field.label, value: (state.fields[field.key] ?? '').trim() })).filter((entry) => entry.value);
+  }
+
   /** A fresh state for a conversation that has not started collecting anything yet. */
   start(scope: IntakeScope = 'short', now = new Date(), category: string = SALES): IntakeState {
     const at = now.toISOString();
@@ -232,18 +254,20 @@ export class SalesIntakeService {
    */
   async extract(input: { message: string; state: IntakeState; history?: string[]; strict?: boolean }): Promise<IntakeExtraction> {
     const category = intakeCategory(input.state);
-    const fields = this.fields(category);
+    const byEmail = input.state.channel === 'email';
+    const fields = byEmail ? emailFields(input.state.list ?? category) : this.fields(category);
     const empty: IntakeExtraction = { scope: input.state.scope, fields: {}, buyer_cannot_answer: false };
-    if (!fields.length) return empty;
+    if (!fields.length && !byEmail) return empty;
+    const project = byEmail && category === SALES && emailRules().project.on;
 
     try {
       const result = await this.llm.structuredChat(
         [
-          { role: 'system', content: category === SALES ? this.extractionPrompt(fields) : this.checklistPrompt(fields) },
-          { role: 'user', content: this.extractionInput(input.message, input.history) },
+          { role: 'system', content: byEmail ? emailExtractionPrompt(fields, project ? emailRules().project.description : null) : category === SALES ? this.extractionPrompt(fields) : this.checklistPrompt(fields) },
+          { role: 'user', content: this.extractionInput(input.message, input.history, byEmail ? 10 : 6) },
         ],
         (value) => this.parseExtraction(value, fields),
-        { purpose: 'intake_extract', json_schema: intakeJsonSchema(fields, category === SALES), max_tokens: 600 },
+        { purpose: 'intake_extract', json_schema: byEmail ? emailExtractionSchema(fields, project) : intakeJsonSchema(fields, category === SALES), max_tokens: byEmail ? 1200 : 600 },
       );
       return result.content;
     } catch (error) {
@@ -261,7 +285,7 @@ export class SalesIntakeService {
     for (const [key, value] of Object.entries(extraction.fields ?? {})) {
       const text = (value ?? '').trim();
       if (!text) continue;
-      if (!this.fields(intakeCategory(state)).some((field) => field.key === key)) continue;
+      if (!(state.channel === 'email' ? this.checklistOf(state) : this.fields(intakeCategory(state))).some((field) => field.key === key)) continue;
       if (!(fields[key] ?? '').trim()) learned = true;
       fields[key] = text.length > MAX_FIELD_VALUE ? `${text.slice(0, MAX_FIELD_VALUE - 1)}…` : text;
     }
@@ -273,6 +297,7 @@ export class SalesIntakeService {
     return {
       ...state, scope, fields, unanswered_turns: unanswered,
       buyer_request: extraction.buyer_request ?? state.buyer_request ?? null,
+      ...(state.project || extraction.project ? { project: true } : {}),
       updated_at: now.toISOString(),
     };
   }
@@ -346,6 +371,8 @@ export class SalesIntakeService {
   expired(state: IntakeState, now = new Date()): IntakeHandoverReason | null {
     const limits = this.limits();
     const hours = (from: string) => (now.getTime() - new Date(from).getTime()) / 3_600_000;
+    // People answer mail days apart, so only silence counts, and by its own clock.
+    if (state.channel === 'email') return hours(state.updated_at) >= emailRules().idle_hours ? 'idle_timeout' : null;
     if (hours(state.started_at) >= limits.max_intake_hours) return 'max_duration';
     if (hours(state.updated_at) >= limits.idle_handover_hours) return 'idle_timeout';
     return null;
@@ -363,7 +390,7 @@ export class SalesIntakeService {
 
   /** Checklist fields with nothing collected yet, in policy order. */
   missing(state: IntakeState): IntakeField[] {
-    return this.fieldsFor(state.scope, intakeCategory(state)).filter((field) => !(state.fields[field.key] ?? '').trim());
+    return this.checklistOf(state).filter((field) => !(state.fields[field.key] ?? '').trim());
   }
 
   private handover(state: IntakeState, reason: IntakeHandoverReason, language: ReplyLanguage, now: Date): IntakeDecision {
@@ -387,20 +414,25 @@ export class SalesIntakeService {
    */
   summary(state: IntakeState): string {
     const category = intakeCategory(state);
-    const checklist = this.fieldsFor(state.scope, category);
+    const checklist = this.checklistOf(state);
+    const known = state.channel === 'email' ? checklist : this.fields(category);
     const lines = checklist.map((field) => {
       const value = (state.fields[field.key] ?? '').trim();
       return `- ${field.label}: ${value || 'belum disebutkan'}`;
     });
     // An answer to a question the policy has dropped since is still an answer the PIC should read.
     for (const [key, value] of Object.entries(state.fields)) {
-      if (value.trim() && !this.fields(category).some((field) => field.key === key)) lines.push(`- ${key.replace(/_/g, ' ')}: ${value.trim()}`);
+      if (!value.trim() || known.some((field) => field.key === key)) continue;
+      const label = (state.channel === 'email' ? emailQuestionLabel(state.list ?? category, key) : null) ?? key.replace(/_/g, ' ');
+      lines.push(`- ${label}: ${value.trim()}`);
     }
     const collected = checklist.length - this.missing(state).length;
-    const header = `Ringkasan ${category === SALES ? 'kebutuhan' : 'informasi'} (${collected}/${checklist.length} terisi, ${handoverLabel(state.handover_reason ?? 'complete', category)})`;
+    const count = checklist.length ? `${collected}/${checklist.length} terisi, ` : '';
+    const header = `Ringkasan ${category === SALES ? 'kebutuhan' : 'informasi'} (${count}${handoverLabel(state.handover_reason ?? 'complete', category)})`;
     // The one thing the salesperson has to do first, so it goes at the top.
     const request = state.buyer_request ? [`- Pembeli meminta: ${BUYER_REQUEST_LABEL[state.buyer_request]}`] : [];
-    return [header, ...request, ...lines].join('\n');
+    const project = state.project ? ['- Untuk proyek: ya'] : [];
+    return [header, ...request, ...project, ...lines].join('\n');
   }
 
   // --- wording --------------------------------------------------------------------------------
@@ -465,8 +497,8 @@ export class SalesIntakeService {
     ].join('\n\n');
   }
 
-  private extractionInput(message: string, history?: string[]): string {
-    const recent = (history ?? []).slice(-6);
+  private extractionInput(message: string, history?: string[], turns = 6): string {
+    const recent = (history ?? []).slice(-turns);
     return [
       `RECENT MESSAGES:\n${recent.join('\n') || '(none)'}`,
       `CURRENT MESSAGE:\n${message}`,
@@ -487,6 +519,7 @@ export class SalesIntakeService {
       buyer_cannot_answer: record.buyer_cannot_answer === true,
       buyer_request: BUYER_REQUESTS.includes(record.buyer_request as BuyerRequest) ? record.buyer_request as BuyerRequest : null,
       buyer_asked: record.buyer_asked === true,
+      ...(record.is_project === true ? { project: true } : {}),
     };
   }
 
@@ -520,6 +553,7 @@ export const HANDOVER_LABEL: Record<IntakeHandoverReason, string> = {
   subject_changed: 'pembeli beralih ke urusan lain',
   buyer_request: 'pembeli meminta materi dari tim Sales',
   unanswered: 'pertanyaan tidak dijawab',
+  forwarded_now: 'diteruskan bersama balasan pertama',
 };
 
 /** The same ending as another team reads it: only SALES deals with buyers. */
@@ -576,5 +610,35 @@ export function intakeJsonSchema(fields: IntakeField[], sales = true): Record<st
       ...(sales ? { buyer_request: { anyOf: [{ type: 'string', enum: [...BUYER_REQUESTS] }, { type: 'null' }] } } : {}),
       buyer_asked: { type: 'boolean' },
     },
+  };
+}
+
+/** The questions of one Email rules list, in the shape the intake works with. */
+function emailFields(list: string): IntakeField[] {
+  return emailQuestions(list).map((entry) => ({ key: entry.key, label: entry.label, scope: 'any' as const, questions: entry.ask }));
+}
+
+/** One mail usually answers several questions at once, and often in a file. */
+function emailExtractionPrompt(fields: IntakeField[], project: string | null): string {
+  return [
+    'You read one email sent to Integra Group, an Indonesian furniture and wood-products manufacturer, and record what it tells you. You never write a reply and you never ask a question.',
+    `Return one JSON object with keys fields, buyer_cannot_answer, buyer_request${project ? ', is_project' : ''}. "The buyer" in those names is whoever wrote the email.`,
+    `fields has one key per entry below. Put the sender's own words, shortened, or null when nothing they wrote says it. Read the earlier mail of the thread too: what they gave there counts. Never guess, and never invent a name, a number, a country or a date.\n${
+      fields.map((field) => `${field.key}: ${field.label} (${field.questions.en ?? field.questions.id ?? ''})`).join('\n') || '(no entries: return an empty object)'}`,
+    'A plain no is an answer, not silence: when the sender says a detail is not needed or not decided ("no certification needed", "MOQ flexible", "belum ada"), record that.',
+    'Files appear as [document: name] or [image: name]; you cannot open them. When the sender says a detail is in an attached file, or a file name plainly shows it holds one (a catalogue or specification sheet for the products, a price list for the prices), record "see attachment" for that entry. A signature or letterhead gives a company name, never a requirement.',
+    'buyer_cannot_answer is true when the sender says they cannot or will not give the details, or asks for a person.',
+    `buyer_request names what the sender asks Integra to send or arrange, if anything: ${BUYER_REQUESTS.join(', ')}. null when they ask for nothing of the kind.`,
+    ...(project ? [`is_project is true when this describes the enquiry: ${project} Judge by what the goods are for, never by a word in an address or a signature such as "Head Office".`] : []),
+  ].join('\n\n');
+}
+
+function emailExtractionSchema(fields: IntakeField[], project: boolean): Record<string, unknown> {
+  const base = intakeJsonSchema(fields, true) as { required: string[]; properties: Record<string, unknown> };
+  const { scope: _scope, buyer_asked: _asked, ...properties } = base.properties;
+  return {
+    ...base,
+    required: ['fields', 'buyer_cannot_answer', 'buyer_request', ...(project ? ['is_project'] : [])],
+    properties: { ...properties, ...(project ? { is_project: { type: 'boolean' } } : {}) },
   };
 }

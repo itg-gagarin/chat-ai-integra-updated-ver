@@ -6,11 +6,13 @@ import { Empty, Segmented } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { useFullBleed } from '../../shell';
-import { SESSION_STATUSES, sessionPresentation, type ConversationThread } from '../conversation-thread';
+import { SESSION_STATUSES, isEmail, sessionPresentation, type ConversationThread } from '../conversation-thread';
 import { useCloseSession } from './close-session';
 import { ContextPanel } from './context-panel';
 import { ConversationList } from './conversation-list';
 import { ConversationTable } from './conversation-table';
+import { MailList } from './mail-list';
+import { MailPane } from './mail-pane';
 import { LIVE_REFRESH_MS, useConversationList, type InboxFilter } from './list-state';
 import { useConversationModelCalls } from './model-calls';
 import { useTakeOver } from './take-over';
@@ -38,6 +40,10 @@ const LAYOUTS: ReadonlyArray<{ id: Layout; label: string }> = [{ id: 'list', lab
  *
  * Table layout (`?view=table`): the same server-paged list as a table. A row opens the List
  * layout on that conversation; Back returns to the table.
+ *
+ * Email (`?channel=email`) reads like Gmail instead: the list fills the page (mail-list.tsx) and a
+ * thread opens in its place (mail-pane.tsx). An email opened from the mixed list keeps that list
+ * beside it.
  */
 export function Inbox() {
   useFullBleed();
@@ -50,7 +56,8 @@ export function Inbox() {
   // Taking over, replying and closing: every role but VIEWER, as the API enforces.
   const canAct = canActOnConversations(user?.role);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const layout: Layout = !id && list.params.get('view') === 'table' ? 'table' : 'list';
+  const mailbox = list.channel === 'email';
+  const layout: Layout = !id && !mailbox && list.params.get('view') === 'table' ? 'table' : 'list';
 
   // Each conversation opens on its thread, not on the panel the previous one had open.
   useEffect(() => { setDetailsOpen(false); }, [id]);
@@ -84,17 +91,28 @@ export function Inbox() {
   const targetOf = (conversation: ConversationThread) => ({
     id: conversation.id, name: conversation.contact.display_name ?? conversation.contact.external_id ?? 'this customer',
   });
+  const position = mailbox && id ? list.rows.findIndex((row) => row.id === id) : -1;
+  const neighbours = position < 0 ? {} : { newer: list.rows[position - 1]?.id, older: list.rows[position + 1]?.id };
+  const pane = id ? {
+    conversationId: id, query: thread, modelCalls: modelCalls.data?.data, backTo: listPath, linkTo, detailsOpen,
+    onToggleDetails: () => setDetailsOpen(!detailsOpen),
+    closeError: closeSession.error?.id === id ? closeSession.error.message : null,
+    canAct, actorName: user?.display_name || user?.email || 'you',
+    onRequestTakeOver: () => requestTakeOver(), takingOver: takeOver.pendingId === id,
+    takeOverError: takeOver.error?.id === id ? takeOver.error.message : null,
+    className: detailsOpen && !thread.isError ? 'hidden lg:flex' : 'flex',
+  } : null;
   const requestClose = () => current && closeSession.request(targetOf(current));
   const requestTakeOver = () => current && takeOver.request({ ...targetOf(current), email: current.channel === 'email' });
 
   return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
-    <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', id ? 'hidden lg:flex' : 'flex')}>
+    <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', !id ? 'flex' : mailbox ? 'hidden' : 'hidden lg:flex')}>
       <Segmented label="Filter conversations" value={list.filter} onChange={list.setFilter} options={FILTERS}/>
       <div className="flex-1"/>
-      <div className="flex items-center gap-2">
+      {!mailbox && <div className="flex items-center gap-2">
         <span className="text-label text-muted" aria-hidden="true">Layout</span>
         <Segmented label="Layout" value={layout} onChange={setLayout} options={LAYOUTS}/>
-      </div>
+      </div>}
     </div>
 
     {layout === 'table'
@@ -103,22 +121,16 @@ export function Inbox() {
             closingId={closeSession.closingId} closeError={closeSession.error?.message ?? null}/>
         </div>
       : <div className="flex min-h-0 flex-1">
-          <ConversationList list={list} selectedId={id} linkTo={linkTo}
-            className={cn(id ? 'hidden lg:flex' : 'flex', id && detailsOpen && 'lg:hidden xl:flex')}/>
-          {id
+          {mailbox ? !id && <MailList list={list} linkTo={linkTo} className="flex"/> : <ConversationList list={list} selectedId={id} linkTo={linkTo}
+            className={cn(id ? 'hidden lg:flex' : 'flex', id && detailsOpen && 'lg:hidden xl:flex')}/>}
+          {id && pane
             ? <>
-                <ThreadPane conversationId={id} query={thread} modelCalls={modelCalls.data?.data} backTo={listPath} linkTo={linkTo} detailsOpen={detailsOpen}
-                  onToggleDetails={() => setDetailsOpen(!detailsOpen)}
-                  closeError={closeSession.error?.id === id ? closeSession.error.message : null}
-                  canAct={canAct} actorName={user?.display_name || user?.email || 'you'}
-                  onRequestTakeOver={requestTakeOver} takingOver={takeOver.pendingId === id}
-                  takeOverError={takeOver.error?.id === id ? takeOver.error.message : null}
-                  className={detailsOpen && !thread.isError ? 'hidden lg:flex' : 'flex'}/>
+                {mailbox || isEmail(current?.channel) ? <MailPane key={id} {...pane} alwaysBack={mailbox} neighbours={neighbours}/> : <ThreadPane {...pane}/>}
                 {!thread.isError && <ContextPanel thread={current} modelCalls={modelCalls} onHide={() => setDetailsOpen(false)}
                   onRequestClose={requestClose} closing={closeSession.closingId === id} canClose={canAct}
                   className={detailsOpen ? 'flex' : 'hidden xl:flex'}/>}
               </>
-            : <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
+            : !mailbox && <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
                 <Empty icon={MessagesSquare} title="Select a conversation"
                   body="Pick one from the list to read its thread, how the AI classified it, and whether it reached a PIC."/>
               </div>}

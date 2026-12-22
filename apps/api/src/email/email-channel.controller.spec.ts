@@ -9,7 +9,7 @@ const setup = (patch: { inbox?: string | null; sender?: string | null; domains?:
     senderEmail: vi.fn(async () => inbox), status: vi.fn(async () => ({ email: inbox })), disconnect: vi.fn(), authorizationUrl: vi.fn(() => 'https://google.test'),
   };
   const sync = { status: vi.fn(async () => ({})), staffDomains: vi.fn(async () => patch.domains ?? ['integra.test']) };
-  const controller = new EmailChannelController(channel as never, connection as never, { senderEmail: async () => patch.sender ?? 'forward@integra.test' } as never, sync as never, {} as never);
+  const controller = new EmailChannelController(channel as never, connection as never, { senderEmail: async () => patch.sender ?? 'forward@integra.test' } as never, sync as never, {} as never, {} as never);
   return { controller, channel, connection };
 };
 const admin = { user: { sub: 'admin-1' } } as never;
@@ -34,6 +34,15 @@ describe('Settings, Email channel', () => {
   it('says when one account would read its own forwards', async () => {
     expect((await setup({ sender: 'info@integra.test' }).controller.get()).data.shared_with_sender).toBe(true);
     expect((await setup().controller.get()).data.shared_with_sender).toBe(false);
+  });
+
+  it('names the domains colleagues write from that a saved list leaves out', async () => {
+    const { controller, channel } = setup({ domains: ['integra.test', 'pabrik.test'] });
+    expect((await controller.get()).data.staff_domains_missing).toEqual([]);
+    channel.get.mockResolvedValue({ mode: 'live', staff_domains: ['integra.test'], categories: {} });
+    const sync = (controller as unknown as { sync: { staffDomains: ReturnType<typeof vi.fn> } }).sync;
+    sync.staffDomains.mockImplementation(async (setting: { staff_domains: string[] | null }) => setting.staff_domains ?? ['integra.test', 'pabrik.test']);
+    expect((await controller.get()).data.staff_domains_missing).toEqual(['pabrik.test']);
   });
 
   it('cleans the domains, and never lets a public provider be staff', () => {

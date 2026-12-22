@@ -25,7 +25,7 @@ import { SessionWindowsService } from '../settings/session-windows.service';
 import { sessionWindows } from '../settings/session-windows';
 import { maskWaNumber } from './wa-number-mask';
 import { sanitizeDeliveryError } from './conversation-history.service';
-import { EmailReplyService, type StoredFile, type StoredMail } from './email-reply.service';
+import { EmailReplyService, type SentEnvelope, type StoredFile, type StoredMail } from './email-reply.service';
 import { GatewayClientService } from './gateway-client.service';
 import { InboundBurstService, inboundDebounceMs } from './inbound-burst.service';
 import { nonDirectChat, parseChannelRequest } from './channel-webhook.mapper';
@@ -356,7 +356,7 @@ export class ChannelMessageService {
   private async deliver(input: {
     channel: string; conversation_id: string; inbound_message_id: string | null; to: string; text: string; key: string;
     automatic?: { language: string | null | undefined };
-  }): Promise<{ status: number; body: unknown }> {
+  }): Promise<{ status: number; body: unknown; sent?: SentEnvelope }> {
     if (input.channel === EMAIL) {
       if (!this.emailReplies) throw new Error('Email replies are not available on this server');
       return this.emailReplies.send(input);
@@ -501,6 +501,7 @@ export class ChannelMessageService {
       const response = await this.deliver({
         channel: conversation.channel, conversation_id: conversationId, inbound_message_id: null, to: conversation.external_id, text: body, key,
       });
+      await this.recordEnvelope(stored.id, response);
       await this.recordDelivery(key, 'AGENT_REPLY', 'SENT', stored.id, { endpoint, responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
       logEvent(this.logger, 'info', 'agent_reply_sent', { conversation_id: conversationId, message_id: stored.id, by: actor.id });
       return this.agentReplyResult(stored.id, stored.created_at, 'SENT', false);
@@ -606,7 +607,7 @@ export class ChannelMessageService {
     // message, so the dashboard shows what would have gone out. When nothing may leave, the
     // conversation does not move either: nobody was asked and nobody was told.
     if (input.payload.channel === EMAIL && !heldByAgent) {
-      const permission = await this.email?.permission(classification.category, input.conversation_id)
+      const permission = await this.email?.permission(classification.category, input.conversation_id, input.inbound_message_id)
         ?? { forward: false, reply: false, reason: 'email_off' as const };
       const permitted = permittedPlan(plan, session, route, permission, new Date());
       plan = permitted.plan;
@@ -872,6 +873,7 @@ export class ChannelMessageService {
     if (!this.sessions || !this.intake) return { handed_over: 0, closed: 0, failed: 0 };
     const now = input.now ?? new Date();
     await this.windows?.refresh();
+    await this.email?.refreshRules();
     // Email conversations wait while email may not send: they are left out here, not skipped one by
     // one, or a pile of them would keep the WhatsApp ones behind it from ever being reached.
     const withEmail = await this.email?.sends() ?? false;
@@ -1032,7 +1034,7 @@ export class ChannelMessageService {
     // An intake begun by clarifying an OTHERS conversation hands over with the files sent before it,
     // as a live handover of it would. So does any checklist outside Sales.
     const category = intakeCategory(session.intake);
-    const files = this.forwarding ? await this.filesToForward(anchor.channel, session.conversation_id, anchor.inbound_message_id, Boolean(session.refined || category !== SALES)) : null;
+    const files = this.forwarding ? await this.filesToForward(anchor.channel, session.conversation_id, anchor.inbound_message_id, Boolean(byEmail || session.refined || category !== SALES)) : null;
 
     const delivery = this.forwarding
       ? await this.forwarding.forwardToCategory({
@@ -1063,7 +1065,8 @@ export class ChannelMessageService {
     // leave them waiting on questions that are never coming. The person-holds-it check is read
     // fresh, and only when everything else already says the line is due.
     let contactSent = false;
-    const notify = options.notifyBuyer && (!byEmail || Boolean((await this.email?.permission(anchor.category, session.conversation_id))?.reply));
+    // By email the PIC, who was copied in or is now sent the enquiry, writes next: no second mail.
+    const notify = options.notifyBuyer && !byEmail;
     if (handoverLineDue({ forwarded, has_pic: Boolean(delivery?.pic), notify_buyer: notify, held: false })
       && !await this.takenOver(session.conversation_id)) {
       const line = this.intake!.message('handover_early', anchor.language, category);
@@ -1149,7 +1152,8 @@ export class ChannelMessageService {
        WHERE m.conversation_id = $1 AND m.direction = 'INBOUND'
          AND COALESCE(m.content->>'media_url', '') <> ''
          AND COALESCE(m.content->>'type', m.message_type) NOT IN ('text', 'sticker')
-         AND (COALESCE(m.processed_in_message_id, m.id) = $2::uuid${earlier ? ` OR mc.category = 'OTHERS'` : ''})
+         AND (COALESCE(m.processed_in_message_id, m.id) = $2::uuid${earlier
+           ? ` OR mc.category = 'OTHERS' OR mc.category = (SELECT category FROM message_categorizations WHERE inbound_message_id = $2::uuid)` : ''})
        ORDER BY m.created_at ASC, m.id ASC
        LIMIT $3`,
       [conversationId, anchorId, FORWARD_FILES_LIMIT],
@@ -1243,11 +1247,11 @@ export class ChannelMessageService {
     const stored = await this.database.query<{ id: string }>(
       `INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content,classification,detected_language,token_input,token_output,model,latency_ms)
        VALUES($1,$2,$3,'OUTBOUND','ASSISTANT','text',$4,$5,$6,$7,$8,$9,$10)
-       ON CONFLICT (channel, external_message_id) WHERE external_message_id IS NOT NULL DO UPDATE SET content = EXCLUDED.content
+       ON CONFLICT (channel, external_message_id) WHERE external_message_id IS NOT NULL DO UPDATE SET content = conversation_messages.content || EXCLUDED.content
        RETURNING id`,
       [
         input.conversation_id, input.payload.channel, deliveryKeys.reply(input.inbound_message_id),
-        JSON.stringify({ type: 'text', text }), JSON.stringify(classification), classification.language,
+        JSON.stringify({ type: 'text', text }), JSON.stringify(classification), input.result.plan?.auto_reply?.language ?? classification.language,
         usage?.input_tokens ?? null, usage?.output_tokens ?? null, debug.model ?? null, debug.latency_ms ?? null,
       ],
     );
@@ -1268,6 +1272,7 @@ export class ChannelMessageService {
         to: input.payload.sender.id, text, key,
         automatic: { language: input.result.plan?.auto_reply?.language ?? input.result.classification?.language },
       });
+      await this.recordEnvelope(outboundMessageId, response);
       await this.recordDelivery(key, 'AUTO_REPLY', 'SENT', outboundMessageId, { endpoint, responseCode: response.status, gatewayMessageId: this.gatewayMessageId(response.body) });
       return 'SENT';
     } catch (error) {
@@ -1275,6 +1280,16 @@ export class ChannelMessageService {
       await this.recordDelivery(key, 'AUTO_REPLY', 'FAILED', outboundMessageId, { endpoint, error: detail });
       logEvent(this.logger, 'error', 'auto_reply_failed', { inbound_message_id: input.inbound_message_id, idempotency_key: key, error: detail });
       return 'FAILED';
+    }
+  }
+
+  /** Who an email went to and as what, for the thread. The mail has left: failing to note it is no failure to send. */
+  private async recordEnvelope(messageId: string, response: { sent?: SentEnvelope }): Promise<void> {
+    if (!response.sent) return;
+    try {
+      await this.database.query(`UPDATE conversation_messages SET content = content || jsonb_build_object('sent', $2::jsonb) WHERE id = $1`, [messageId, JSON.stringify(response.sent)]);
+    } catch (error) {
+      logEvent(this.logger, 'warn', 'email_envelope_not_recorded', { message_id: messageId, error: errorText(error) });
     }
   }
 

@@ -137,6 +137,9 @@ may stay in `useState` (Reporting's date range, the PIC registry "Needs attentio
 
 `useFullBleed()` removes the shell's padding and 1400px cap while the page is mounted.
 
+Email (`?channel=email`) is laid out like Gmail instead: `mail-list.tsx` fills the page and
+`mail-pane.tsx` opens in its place, both from the same `useConversationList` state.
+
 Three-pane inbox (fills the viewport, panes scroll on their own):
 ```tsx
 useFullBleed();

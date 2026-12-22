@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EMAIL_PROMPT_PHRASES, emailReplyText, promptForEmail, replySubject, textToHtml } from './email-text';
-import { emailPermission, normalizeDomain, parseEmailSetting, permittedPlan } from './email-policy';
+import { EMAIL_PROMPT_PHRASES, emailReplyText, firstName, promptForEmail, replySubject, textToHtml, withQuote } from './email-text';
+import { DEFAULT_EMAIL_LEVELS, emailPermission, normalizeDomain, parseEmailSetting, permittedPlan, replyStop } from './email-policy';
 import { MAILBOX, STAFF, file, gmail } from './mail-fixtures';
 import { bareSubject, decodeHeader, htmlToText, parseAddresses, parseGmailMessage } from './mail-message';
 import { MAX_NEWEST_CHARS, splitMail } from './mail-split';
@@ -154,14 +154,33 @@ describe('what a mail is', () => {
 });
 
 describe('what email may send', () => {
-  const base = { mode: 'live', testing: false, level: 'reply', reply_limit_reached: false } as const;
+  const base = { mode: 'live', testing: false, level: 'reply', stop: null } as const;
   it('sends nothing unless live, out of testing mode and switched on for the category', () => {
     expect(emailPermission(base)).toEqual({ forward: true, reply: true, reason: null });
     for (const [patch, reason] of [
       [{ mode: 'off' }, 'email_off'], [{ mode: 'read_only' }, 'email_read_only'], [{ testing: true }, 'testing_mode'], [{ level: undefined }, 'category_off'],
     ] as const) expect(emailPermission({ ...base, ...patch })).toEqual({ forward: false, reply: false, reason });
     expect(emailPermission({ ...base, level: 'forward' })).toEqual({ forward: true, reply: false, reason: 'reply_off' });
-    expect(emailPermission({ ...base, reply_limit_reached: true })).toEqual({ forward: true, reply: false, reason: 'reply_limit' });
+    expect(emailPermission({ ...base, stop: 'reply_limit' })).toEqual({ forward: true, reply: false, reason: 'reply_limit' });
+  });
+
+  it('answers a thread as often as its category may, and never one a colleague is in', () => {
+    const none = { same_category: 0, in_thread: 0, to_sender: 0, staff: false };
+    const collect = { flow: 'collect', max_replies: 3, stop_after_staff: true } as const;
+    expect(replyStop(none, collect)).toBeNull();
+    expect(replyStop({ ...none, same_category: 2 }, collect)).toBeNull();
+    expect(replyStop({ ...none, same_category: 3 }, collect)).toBe('reply_limit');
+    expect(replyStop({ ...none, same_category: 1 }, { ...collect, flow: 'once' })).toBe('already_answered');
+    expect(replyStop({ ...none, staff: true }, collect)).toBe('staff_in_thread');
+    expect(replyStop({ ...none, staff: true }, { ...collect, stop_after_staff: false })).toBeNull();
+    // Two machines answering each other, whatever the category.
+    expect(replyStop({ ...none, in_thread: 5 }, { ...collect, max_replies: 5 })).toBe('reply_limit');
+    expect(replyStop({ ...none, to_sender: 10 }, { ...collect, flow: 'once' })).toBe('reply_limit');
+  });
+
+  it('starts with the levels of the workflow it replaces, until somebody chooses', () => {
+    expect(parseEmailSetting({ mode: 'off' })).toMatchObject({ mode: 'off', categories: DEFAULT_EMAIL_LEVELS });
+    expect(parseEmailSetting({ mode: 'live', categories: {} }).categories).toEqual({});
   });
 
   it('reads anything unknown in the stored setting as off', () => {
@@ -187,10 +206,23 @@ describe('what email may send', () => {
 
 describe('writing an email', () => {
   it('frames the reply in its own language and never greets twice', () => {
-    expect(emailReplyText('Pesan kami terima.', 'id', 'Budi Santoso')).toBe('Halo Budi Santoso,\n\nPesan kami terima.\n\nSalam,\nIntegra Group');
-    expect(emailReplyText('Hello Budi, thank you.', 'en', 'Budi')).toBe('Hello Budi, thank you.\n\nKind regards,\nIntegra Group');
+    expect(emailReplyText('Pesan kami terima.', 'id', 'Budi Santoso')).toBe('Halo Budi,\n\nPesan kami terima.\n\nSalam,\nIntegra Group');
+    expect(emailReplyText('Hello Budi, thank you.', 'en', 'Budi')).toBe('Hello Budi, thank you.\n\nBest regards,\nIntegra Group');
     expect(emailReplyText('已收到。', 'zh', null)).toBe('您好：\n\n已收到。\n\n此致\nIntegra Group');
     expect(emailReplyText('Ok.', 'en', 'http://spam.test buy')).toMatch(/^Hello,\n/);
+  });
+  it('greets a person by first name, signs for the team, and calls no company by a name', () => {
+    expect(emailReplyText('We have it.', 'en', 'Clara Wells', 'Sales Support Team')).toBe('Hello Clara,\n\nWe have it.\n\nBest regards,\nSales Support Team\nIntegra Group');
+    for (const name of ['PT Maju Jaya', 'Purchasing Maju', 'Sales Team', null, 'x@y.test', 'A B C D E']) expect(firstName(name)).toBeNull();
+    expect(firstName('M. Rizky')).toBe('Rizky');
+  });
+  it('quotes the mail it answers, and lets nothing in it become markup', () => {
+    const mail = { from: 'budi@maju.test', from_name: 'Budi', date: '2026-12-22T03:00:00Z', text: 'Halo <b>\nDua' };
+    const quoted = withQuote('Baik.', mail, 'en');
+    expect(quoted.text).toMatch(/^Baik\.\n\nOn 22 Dec 2026.*10:00.* Budi <budi@maju\.test> wrote:\n> Halo <b>\n> Dua$/);
+    expect(quoted.html).toContain('gmail_quote');
+    expect(quoted.html).toContain('&lt;b&gt;');
+    expect(withQuote('Baik.', { ...mail, text: ' ' }).text).toBe('Baik.');
   });
   it('keeps the subject and escapes the text', () => {
     expect(replySubject('Re: RE: Harga')).toBe('Re: Harga');

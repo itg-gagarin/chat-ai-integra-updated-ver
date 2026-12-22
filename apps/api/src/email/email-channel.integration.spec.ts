@@ -6,10 +6,12 @@ import { ChannelMessageService } from '../channels/channel-message.service';
 import { ConversationHistoryService } from '../channels/conversation-history.service';
 import { EmailReplyService } from '../channels/email-reply.service';
 import { InboundBurstService } from '../channels/inbound-burst.service';
+import { SalesIntakeService } from '../intake/sales-intake.service';
 import { ConversationSessionService } from '../intake/conversation-session.service';
 import { GmailApiError } from '../mail/gmail-api.service';
 import { EMAIL_POSITION_KEY, EmailChannelService } from '../settings/email-channel.service';
 import { EmailSyncService } from './email-sync.service';
+import { DEFAULT_EMAIL_RULES, useEmailRules, type EmailRules } from './email-rules';
 import type { EmailLevel, EmailMode } from './email-policy';
 import { MAILBOX, file, gmail } from './mail-fixtures';
 import type { GmailMessage } from './mail-message';
@@ -30,10 +32,10 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
   const thread = `t-${randomUUID()}`;
   const queue = { add: vi.fn() };
   const gateway = { send: vi.fn() };
-  const mailer = { send: vi.fn(), endpoint: () => 'smtp://test', messageIdDomain: async () => 'integra.test' };
+  const mailer = { send: vi.fn(), endpoint: () => 'smtp://test', messageIdDomain: async () => 'integra.test', address: async () => MAILBOX };
   const forwarding = { forwardToCategory: vi.fn() };
   const alerts = { raise: vi.fn() };
-  const api = { profile: vi.fn(), history: vi.fn(), since: vi.fn(), message: vi.fn() };
+  const api = { profile: vi.fn(), history: vi.fn(), since: vi.fn(), message: vi.fn(), threadSenders: vi.fn() };
   const database = {
     query: (text: string, values: unknown[] = []) => client.query(text, values),
     transaction: async <T>(work: (value: unknown) => Promise<T>) => {
@@ -65,6 +67,8 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
       history_id: String(position), next: null,
     }));
     api.message.mockImplementation(async (id: string) => inboxMail.get(id) ?? null);
+    api.threadSenders.mockResolvedValue([]);
+    useEmailRules(null);
     const sessions = new ConversationSessionService(database as never);
     channel = new EmailChannelService(database as never, { get: async () => ({ enabled: testingOn, numbers: [] }) } as never);
     service = new ChannelMessageService(
@@ -90,18 +94,23 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
   const rows = async (gmailId: string) => (await client.query<{ id: string; conversation_id: string; direction: string; content: Record<string, never>; status: string }>(
     `SELECT m.id, m.conversation_id, m.direction, m.content, c.status FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.channel = 'email' AND m.external_message_id = $1`, [gmailId],
   )).rows;
-  const complete = async (gmailId: string, patch: { mode?: string; reply?: string | null; forward?: boolean; category?: string; contact?: boolean } = {}) => {
+  const setRules = (change: (rules: EmailRules) => void) => {
+    const rules = structuredClone(DEFAULT_EMAIL_RULES) as EmailRules;
+    change(rules);
+    return channel.saveRules(rules, null);
+  };
+  const complete = async (gmailId: string, patch: { pic_id?: string; flags?: string[]; mode?: string; reply?: string | null; forward?: boolean; category?: string; contact?: boolean } = {}) => {
     const job = queue.add.mock.calls.map((call) => call[1]).find((data) => data.payload.external_message_id === gmailId)!;
     const claim = await new InboundBurstService(database as never).claim(job.conversation_id, job.message_id);
     const message = claim.action === 'process' ? claim.message : job.payload.message;
     return service.complete({
       conversation_id: job.conversation_id, inbound_message_id: job.message_id, payload: IncomingMessageSchema.parse({ ...job.payload, message }),
       result: {
-        classification: { category: patch.category ?? 'SALES', confidence: 'high', language: 'id', has_cv: false, needs_manual_review: false, summary: 'Pintu', flags: [] } as never,
-        route: { category: 'SALES', routing_key: 'SALES', pic: { name: 'Sari' } },
+        classification: { category: patch.category ?? 'SALES', confidence: 'high', language: 'id', has_cv: false, needs_manual_review: false, summary: 'Pintu', flags: patch.flags ?? [] } as never,
+        route: { category: patch.category ?? 'SALES', routing_key: patch.category ?? 'SALES', pic: { name: 'Sari' } },
         plan: {
           auto_reply: { send: patch.reply !== null, text: patch.reply ?? 'Pesan Anda kami terima.', language: 'id', includes_pic_contact: patch.contact ?? true },
-          forward: { send: patch.forward ?? true, summary: null },
+          forward: { send: patch.forward ?? true, summary: null, pic_id: patch.pic_id ?? null },
         },
         conversation: { mode: (patch.mode ?? 'single_shot') as never, summary: null },
       },
@@ -189,7 +198,7 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
       expect(forwarding.forwardToCategory).not.toHaveBeenCalled();
     });
 
-  it('answers in the thread, to the sender only, marked as automatic, and forwards every file', async () => {
+  it('answers in the thread, to whoever wrote and none of their colleagues, marked as automatic, and forwards every file', async () => {
     await start();
     const id = arrive({ cc: 'bos@maju.test', headers: { References: '<a@maju.test>' }, files: [file('1', 'a.pdf', 'application/pdf'), file('2', 'b.pdf', 'application/pdf')] });
     await sync.sync();
@@ -198,7 +207,8 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
     const mail = mailer.send.mock.calls[0]![0];
     expect(mail).toMatchObject({
       to: 'budi@maju.test', subject: 'Re: Penawaran pintu', in_reply_to: `<${id}@maju.test>`, references: ['<a@maju.test>', `<${id}@maju.test>`],
-      headers: { 'Auto-Submitted': 'auto-replied' }, text: 'Halo Budi Santoso,\n\nPesan Anda kami terima.\n\nSalam,\nIntegra Group',
+      headers: { 'Auto-Submitted': 'auto-replied' },
+      text: expect.stringMatching(/^Halo Budi,\n\nPesan Anda kami terima\.\n\nSalam,\nSales Support Team\nIntegra Group\n\nPada .* Budi Santoso <budi@maju\.test> menulis:\n> Kami butuh 200 pintu\.$/),
     });
     expect(mail.cc).toBeUndefined();
     expect(gateway.send).not.toHaveBeenCalled();
@@ -223,12 +233,123 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
 
   it('stops answering a thread that keeps coming back, and hands it to the PIC', async () => {
     await start();
-    for (let turnNumber = 1; turnNumber <= 6; turnNumber += 1) {
+    for (let turnNumber = 1; turnNumber <= 5; turnNumber += 1) {
       const id = arrive({ text: `pesan ${turnNumber}` });
       await sync.sync();
-      expect(await complete(id, { contact: false })).toMatchObject({ auto_reply: turnNumber <= 5 ? 'SENT' : 'SKIPPED', forward: 'SENT' });
+      expect(await complete(id, { contact: false })).toMatchObject({ auto_reply: turnNumber <= 3 ? 'SENT' : 'SKIPPED', forward: 'SENT' });
     }
-    expect(mailer.send).toHaveBeenCalledTimes(5);
+    expect(mailer.send).toHaveBeenCalledTimes(3);
+  });
+
+  it('copies the team in where the customer sees it, and keeps what was sent for the thread', async () => {
+    await start();
+    await setRules((rules) => { rules.categories.SALES!.cc = ['sales@integra.test', MAILBOX]; rules.cc = ['arsip@integra.test']; });
+    const pic = (await client.query<{ id: string }>(
+      `INSERT INTO pic_contacts(category, routing_key, name, wa_number, email) VALUES ('SALES', 'SALES', 'Sari', '628000000001', 'sari@integra.test') RETURNING id`)).rows[0]!.id;
+    const id = arrive();
+    await sync.sync();
+    await complete(id, { contact: false, pic_id: pic });
+    const cc = ['sales@integra.test', 'sari@integra.test', 'arsip@integra.test'];
+    expect(mailer.send.mock.calls[0]![0].cc).toEqual(cc);
+    const [stored] = await rows(id);
+    const detail = await new ConversationHistoryService(database as never).detail(stored!.conversation_id);
+    // One transaction has one now(), so both messages carry the same time: pick them by direction.
+    const mailOf = (direction: string) => detail.messages.find((message) => message.direction === direction)!.content.mail;
+    expect(mailOf('OUTBOUND')).toMatchObject({ to: ['budi@maju.test'], cc, subject: 'Re: Penawaran pintu' });
+    expect(mailOf('INBOUND')).toMatchObject({ from: 'budi@maju.test', from_name: 'Budi Santoso', subject: 'Penawaran pintu' });
+    expect(await new EmailReplyService(database as never, mailer as never).envelope(stored!.conversation_id)).toEqual({ to: 'budi@maju.test', cc });
+    const listed = (await new ConversationHistoryService(database as never).list({ scope: { all: true }, page_size: 100, channel: 'email', search: 'penawaran PIN' })).data;
+    expect(listed.find((row) => row.id === stored!.conversation_id)).toMatchObject({ mail: { subject: 'Penawaran pintu', count: 2, files: [] } });
+    // A reply typed in the dashboard copies the same people in.
+    await client.query(`UPDATE conversations SET status = 'TAKEN_OVER' WHERE id = $1`, [stored!.conversation_id]);
+    await service.replyAsAgent(stored!.conversation_id, { text: 'Baik', client_message_id: randomUUID() }, { id: randomUUID(), email: 'a@integra.test', name: 'Ayu' });
+    expect(mailer.send.mock.calls[1]![0].cc).toEqual(cc);
+  });
+
+  it('copies nobody in on a report of misconduct', async () => {
+    await start('live', { HR: 'reply' });
+    await setRules((rules) => { rules.cc = ['arsip@integra.test']; });
+    const id = arrive();
+    await sync.sync();
+    await complete(id, { category: 'HR', flags: ['misconduct_report'], contact: false });
+    expect(mailer.send).toHaveBeenCalledTimes(1);
+    expect(mailer.send.mock.calls[0]![0].cc).toBeUndefined();
+  });
+
+  it('acknowledges HR mail once per thread, and forwards the rest', async () => {
+    await start('live', { HR: 'reply' });
+    for (const [text, reply] of [['satu', 'SENT'], ['dua', 'SKIPPED']]) {
+      const id = arrive({ text });
+      await sync.sync();
+      expect(await complete(id, { category: 'HR', contact: false })).toMatchObject({ auto_reply: reply, forward: 'SENT' });
+      if (reply === 'SKIPPED') expect((await categorized(id)).held_plan).toMatchObject({ reason: 'already_answered' });
+    }
+  });
+
+  it('answers no thread a colleague was already writing in before the platform saw it', async () => {
+    await start();
+    api.threadSenders.mockResolvedValue(['Budi <budi@maju.test>', `Integra <${MAILBOX}>`, 'Sari <sari@integra.test>']);
+    const id = arrive({ headers: { References: '<lama@integra.test>' } });
+    await sync.sync();
+    expect(await complete(id, { contact: false })).toMatchObject({ auto_reply: 'SKIPPED', forward: 'SENT' });
+    expect((await categorized(id)).held_plan).toMatchObject({ reason: 'staff_in_thread' });
+    // Only the mailbox itself, answering for the workflow this replaces, is nobody's colleague.
+    api.threadSenders.mockResolvedValue([MAILBOX]);
+    const other = arrive({ thread: `t-${randomUUID()}`, headers: { References: '<b@integra.test>' } });
+    await sync.sync();
+    expect(await complete(other, { contact: false })).toMatchObject({ auto_reply: 'SENT' });
+  });
+
+  it('takes a PIC on another domain, and anyone copied in, for a colleague', async () => {
+    await start();
+    await setRules((rules) => { rules.cc = ['orang@luar.test']; });
+    await client.query(`INSERT INTO pic_contacts(category, routing_key, name, wa_number, email) VALUES ('SALES', 'SALES', 'Dewi', '628000000002', 'dewi@pabrik.test')`);
+    const first = arrive();
+    await sync.sync();
+    for (const from of ['dewi@pabrik.test', 'gudang@pabrik.test', 'orang@luar.test']) {
+      const answer = arrive({ from, to: 'budi@maju.test', cc: MAILBOX, text: 'Saya bantu' });
+      expect(await sync.sync()).toMatchObject({ staff: 1, accepted: 0 });
+      expect((await rows(answer))[0]).toMatchObject({ direction: 'OUTBOUND', conversation_id: (await rows(first))[0]!.conversation_id });
+    }
+  });
+
+  it('reads the whole thread back, days old and by whoever wrote it', async () => {
+    await start();
+    const first = arrive({ text: 'Kami butuh 200 pintu.' });
+    await sync.sync();
+    await client.query(`UPDATE conversation_messages SET created_at = created_at - interval '9 days' WHERE external_message_id = $1`, [first]);
+    const second = arrive({ from: 'rina@maju.test', text: 'Bahan jati' });
+    await sync.sync();
+    const job = queue.add.mock.calls.map((call) => call[1]).find((data) => data.payload.external_message_id === second)!;
+    const claim = await new InboundBurstService(database as never).claim(job.conversation_id, job.message_id);
+    expect(claim).toMatchObject({ action: 'process', history: [expect.stringContaining('Kami butuh 200 pintu.')] });
+  });
+
+  it('hands over what was collected after the silence set in Email rules, without another mail to the customer', async () => {
+    await start();
+    const intake = new SalesIntakeService({} as never);
+    const sweeper = new ChannelMessageService(
+      database as never, gateway as never, queue as never, forwarding as never, new InboundBurstService(database as never), new ConversationSessionService(database as never),
+      intake, undefined, undefined, alerts as never, undefined, channel, new EmailReplyService(database as never, mailer as never),
+    );
+    const id = arrive();
+    await sync.sync();
+    await complete(id, { contact: false, mode: 'intake_ask', forward: false });
+    const { conversation_id: conversation } = (await rows(id))[0]!;
+    const age = (hours: number) => client.query(
+      `UPDATE conversations SET status = 'INTAKE', last_message_at = now() - make_interval(hours => $2), conversation_state = jsonb_build_object('intake', jsonb_build_object(
+         'channel', 'email', 'list', 'SALES', 'scope', 'short', 'fields', jsonb_build_object('items', 'pintu'), 'asked_turns', 1,
+         'started_at', now() - make_interval(hours => $2), 'updated_at', now() - make_interval(hours => $2))) WHERE id = $1`, [conversation, hours]);
+    mailer.send.mockClear();
+    await age(20);
+    await sweeper.sweepIntakes({ limit: 500 });
+    expect(forwarding.forwardToCategory).not.toHaveBeenCalled();
+    await age(25);
+    await sweeper.sweepIntakes({ limit: 500 });
+    expect(forwarding.forwardToCategory).toHaveBeenCalledTimes(1);
+    expect(forwarding.forwardToCategory.mock.calls[0]![0].summary).toContain('1/7 terisi');
+    expect(mailer.send).not.toHaveBeenCalled();
+    expect((await rows(id))[0]!.status).toBe('HANDED_OVER');
   });
 
   it('takes the conversation over when staff answer from Gmail, so the assistant stops', async () => {
@@ -273,7 +394,7 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
     await client.query(`UPDATE conversations SET status = 'TAKEN_OVER' WHERE id = $1`, [id]);
     const actor = { id: randomUUID(), email: 'a@integra.test', name: 'Ayu' };
     await expect(service.replyAsAgent(id, { text: 'Baik Bu', client_message_id: randomUUID() }, actor)).resolves.toMatchObject({ status: 'SENT' });
-    expect(mailer.send.mock.calls[0]![0]).toMatchObject({ to: 'rina@maju.test', text: 'Baik Bu' });
+    expect(mailer.send.mock.calls[0]![0]).toMatchObject({ to: 'rina@maju.test', text: expect.stringMatching(/^Baik Bu\n\n.*\n> Saya lanjutkan$/s) });
     expect(mailer.send.mock.calls[0]![0].headers).toBeUndefined();
     await turn('read_only');
     await expect(service.replyAsAgent(id, { text: 'Lagi', client_message_id: randomUUID() }, actor)).rejects.toThrow('Email replies are off');

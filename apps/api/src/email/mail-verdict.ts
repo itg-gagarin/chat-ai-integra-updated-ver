@@ -33,9 +33,10 @@ const BULK = /^\s*(bulk|list|junk|auto_reply)\s*$/i;
 
 export const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1).toLowerCase();
 
+/** Whether an address belongs to one of the domains. An entry may also be one whole address. */
 export function inDomains(address: string, domains: readonly string[]): boolean {
   const domain = domainOf(address);
-  return domains.some((entry) => domain === entry || domain.endsWith(`.${entry}`));
+  return domains.some((entry) => entry.includes('@') ? entry === address.toLowerCase() : domain === entry || domain.endsWith(`.${entry}`));
 }
 
 /**

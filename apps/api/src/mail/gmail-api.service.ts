@@ -69,6 +69,18 @@ export class GmailApiService {
     }
   }
 
+  /** The From lines of every mail in a thread, oldest first; empty when the thread is gone. */
+  async threadSenders(id: string): Promise<string[]> {
+    try {
+      const body = await this.get<{ messages?: Array<{ payload?: { headers?: Array<{ name: string; value: string }> } }> }>(
+        `/threads/${encodeURIComponent(id)}`, { format: 'metadata', metadataHeaders: 'From' });
+      return (body.messages ?? []).flatMap((entry) => entry.payload?.headers?.find((header) => header.name.toLowerCase() === 'from')?.value ?? []);
+    } catch (error) {
+      if (error instanceof GmailApiError && error.status === 404) return [];
+      throw error;
+    }
+  }
+
   /** One attachment, in the shape the WhatsApp download answers with. Never throws. */
   async file(url: string, limit: number): Promise<MediaDownload> {
     const target = parseGmailFileUrl(url);

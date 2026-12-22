@@ -143,7 +143,7 @@ function Intake({ intake, status }: { intake: ThreadIntake; status: string }) {
   return <div className="flex flex-col gap-2 rounded-md border border-hairline p-2.5">
     <div className="text-small font-semibold text-ink">{intakeTitle(intake)}</div>
     <div className="flex flex-wrap gap-1">
-      {(intake.category ?? 'SALES') === 'SALES' && <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>}
+      {!intake.channel && (intake.category ?? 'SALES') === 'SALES' && <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>}
       <StatusPill>{intake.asked_turns === 1 ? '1 question asked' : `${intake.asked_turns} questions asked`}</StatusPill>
       {status === 'INTAKE' && <StatusPill tone="amber">Not forwarded yet</StatusPill>}
       {request && <StatusPill tone="commit">Asked for {request}</StatusPill>}

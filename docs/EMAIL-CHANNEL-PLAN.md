@@ -3,14 +3,39 @@
 Status: built 2026-12-22, **off by default**. It is meant to replace the n8n email workflow. It was tested against a
 simulated Gmail and a real Postgres. It has not read a real mailbox, sent a real mail or run with a live model.
 
-**What this rests on.** The code of this repository, and the notes on n8n in the Phase 2 plan. The n8n
-workflow itself was not read for this plan: its API refused access. Step 0 closes that gap.
+**What this rests on.** The code of this repository and, since the revision below, an export of the n8n workflow
+itself. Its rules are the shipped email rules; its internal addresses are not in this repository and have to be entered
+in Settings.
 
 ## The biggest risk
 
 Not reading mail, but answering the wrong mail. On WhatsApp every inbound message is a customer. A shared
 mailbox also gets newsletters, bounces, out-of-office replies, invoices and colleagues. An automatic answer to
 another automatic answer can loop without end. So the bot starts by reading only, and sending comes last.
+
+## Email rules, taken from n8n and changed in Settings
+
+Email no longer follows the WhatsApp question flow. Settings, Email channel, Email rules holds everything below, for a
+super admin or rule editor; a change applies to the next mail and "Restore original rules" goes back. "Try an email"
+runs a mail through the saved rules without storing or sending anything.
+
+| Rule | Shipped value |
+| --- | --- |
+| Language | Indonesian mail in Indonesian, every other language in English. The detected language is still recorded. WhatsApp is unchanged |
+| Sales | Asks for everything that is missing in one mail (item, material, volume, certification, market, MOQ, lead time), at most 3 answers, then forwards |
+| Silence | After 24 hours without an answer, what was collected goes to the PIC |
+| Complaint about goods | Forwarded with the first mail; the one answer asks for the six claim details |
+| Supplier, jobs, HR | One answer per thread and forwarded at once. Later mail in the thread is forwarded without an answer |
+| Projects | To the team "Proyek (dari email)" (`SALES_PROJECT`); without a PIC there, the general Sales PIC |
+| CC | The team's list, the PIC and the general list, visible to the customer. Never on misconduct reports or privacy matters |
+| A colleague in the thread | The assistant stops; new mail still goes to the PIC |
+| Wording | The AI writes; an answer that breaks a rule is replaced by fixed text |
+
+Every address in a CC list or PIC entry counts as a colleague, whatever its domain. Settings warns when such a domain is
+missing from the staff domains: other colleagues there would be answered as customers.
+
+The dashboard shows email the way Gmail does: one line per thread, then the mails under each other, with To and Cc, the
+quoted text behind "…" and the reply under the last mail. Bold means the customer wrote last.
 
 ## What already fits
 
@@ -53,7 +78,7 @@ WhatsApp files. The dashboard shows their names only. A file deleted from Gmail 
 forward then names it.
 
 **6. Replying.** A small interface with two implementations, the WhatsApp gateway and Gmail, chosen by the conversation's
-channel. Replies stay in the thread (`In-Reply-To`, `References`, same subject) and go to the sender only. CC is off at first.
+channel. Replies stay in the thread (`In-Reply-To`, `References`, same subject) and go to the sender, with the copies the email rules set.
 The policy texts are shared with WhatsApp; code adds a greeting and closing in the customer's language, and the prompts say
 "email" where they said "WhatsApp". A policy text that itself mentions WhatsApp is not changed: check those before going live.
 
@@ -70,6 +95,9 @@ Message-ID and skipped, or it would read its own forwards.
 | --- | --- |
 | Reading the mailbox, once a minute | `apps/api/src/email/email-sync.service.ts`, worker job `email-fetch` |
 | Mail to text, filters, permission | `mail-message.ts`, `mail-split.ts`, `mail-verdict.ts`, `email-policy.ts` in the same folder |
+| The email rules, their wording and the turn | `email-rules.ts`, `email-wording.ts`, `orchestrator/email-turn.service.ts` |
+| The preview | `email-preview.service.ts` |
+| Inbox and thread | `apps/web/src/pages/inbox/mail-list.tsx`, `mail-pane.tsx`; rules in `pages/settings/email-rules-card.tsx` |
 | Storing, answering, take-over | `acceptEmail`, `recordStaffEmail`, `deliver` in `channel-message.service.ts`; `email-reply.service.ts` |
 | Settings | `email-channel.controller.ts`, dashboard Settings, Email channel |
 
@@ -92,7 +120,7 @@ which the PIC still gets the mail.
 
 | Step | Content | Done when |
 | --- | --- | --- |
-| 0 | Export the n8n workflow; list its rules, senders, sheets and alerts; collect 100 real mails, anonymised | You agree with the list of what must keep working |
+| 0 | Enter the CC addresses, the staff domains and the project PIC in Settings; collect 100 real mails, anonymised | The rules in Settings match what n8n does today |
 | 1 | Google Workspace allows the app; connect the mailbox; confirm the staff domains | Settings shows it connected |
 | 2 | "Read only" on the real mailbox | On the 100 mails, no automatic mail is taken for a customer |
 | 3 | Parallel run: n8n answers, the platform records what it would have done, per message. There is no page that compares the two | 2 to 4 weeks; every difference explained |

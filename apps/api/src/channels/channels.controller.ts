@@ -9,6 +9,7 @@ import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { ChannelMessageService, type AgentActor } from './channel-message.service';
 import { ConversationExportService } from './conversation-export.service';
+import { EmailReplyService } from './email-reply.service';
 import { ConversationHistoryService } from './conversation-history.service';
 import { ConversationResolutionService } from './conversation-resolution.service';
 import { InboundBurstService } from './inbound-burst.service';
@@ -42,6 +43,7 @@ export class ChannelsController {
     private readonly bursts: InboundBurstService,
     @Optional() private readonly exports?: ConversationExportService,
     @Optional() private readonly resolutions?: ConversationResolutionService,
+    @Optional() private readonly emailReplies?: EmailReplyService,
   ) {}
 
   /** The old intake path, kept for the gateway's service token. A person tests through Playground. */
@@ -146,7 +148,9 @@ export class ChannelsController {
   @UseGuards(AdminGuard)
   async conversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
-    return { data: await this.history.detail(id, scopeOf(request.user)) };
+    const detail = await this.history.detail(id, scopeOf(request.user));
+    // Whom a reply typed here would go to, copies included. WhatsApp answers its one number.
+    return { data: detail.channel === 'email' ? { ...detail, reply_to: await this.emailReplies?.envelope(id) ?? null } : detail };
   }
 
   /**

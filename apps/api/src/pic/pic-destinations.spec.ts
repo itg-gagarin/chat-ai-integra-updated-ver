@@ -91,10 +91,10 @@ describe('PIC destinations', () => {
     expect(result.find((entry) => entry.routing_key === 'SALES')!.assignable).toBe(true);
   });
 
-  it('falls back to the six general desks and the misconduct desk when no product policy is loaded', async () => {
+  it('falls back to the six general desks, the project desk and the misconduct desk when no product policy is loaded', async () => {
     const withoutPolicy = new PicRegistryService(db([]) as never, { getPolicy: vi.fn(() => undefined) } as never);
     const result = await withoutPolicy.listDestinations();
-    expect(result).toHaveLength(7);
+    expect(result).toHaveLength(8);
     expect(result.filter((entry) => entry.kind === 'general')).toHaveLength(6);
   });
 

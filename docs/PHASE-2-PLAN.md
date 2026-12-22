@@ -203,6 +203,7 @@ summary of what needs attention, each line opening its tab; the PIC registry no 
 
 - **Built 2026-12-22, off by default** (migration `034`): `docs/EMAIL-CHANNEL-PLAN.md` says how it works, which defaults
   were chosen for the four open decisions, and what is still to do before it may answer anyone.
+- Follows the rules of the n8n workflow since the revision of the same day; admins change them in Settings.
 - Tested against a simulated Gmail and a real Postgres only. No real mailbox and no live model has been tried.
 - The n8n tracker defect (threads opened by message id) is live now and wave 4 is far away. Fix it in n8n.
 

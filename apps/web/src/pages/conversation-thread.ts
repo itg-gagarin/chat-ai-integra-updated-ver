@@ -23,7 +23,11 @@ export type MessageContent = {
   quoted?: string;
   /** Email: the names of its files, when there are several. */
   files?: string[];
+  /** Email: who it is from and to, and its subject. */
+  mail?: MailEnvelope;
 };
+
+export type MailEnvelope = { from: string | null; from_name: string | null; to: string[]; cc: string[]; subject: string | null };
 
 export type ThreadDelivery = {
   id: string; kind: string; status: string; attempted_at: string; last_ack_at: string | null;
@@ -84,6 +88,8 @@ export type ConversationTakeover = { by_admin_id: string | null; by_email: strin
 export type ThreadIntake = {
   /** Whose checklist it is; absent means SALES. */
   category?: string;
+  /** Set on an email intake: its questions are the email rules', not a checklist's. */
+  channel?: 'email';
   scope: 'full' | 'short';
   fields: Record<string, string>;
   asked_turns: number;
@@ -154,6 +160,8 @@ export type ConversationThread = {
   contact: { display_name: string | null; external_id: string | null };
   carried?: CarriedContext | null;
   previous?: PreviousConversation | null;
+  /** Email: whom a reply typed here goes to, copies included. */
+  reply_to?: { to: string; cc: string[] } | null;
   messages: ThreadMessage[];
   meta: { message_limit: number; total_messages: number; truncated: boolean };
 };
@@ -170,6 +178,8 @@ export type ConversationSummary = {
   takeover?: ConversationTakeover | null;
   /** At least one of its messages carries a manual label. */
   manually_labelled?: boolean;
+  /** Email: the thread's subject, how many mails it has and the names of its files. */
+  mail?: { subject: string | null; count: number; files: string[] };
 };
 
 export type ThreadEvent = {
@@ -197,6 +207,8 @@ const HELD_REASON: Record<string, string> = {
   email_off: 'the email channel is off', email_read_only: 'the email channel only reads', testing_mode: 'testing mode is on',
   category_off: 'email is not switched on for this category', reply_off: 'email replies are not switched on for this category',
   reply_limit: 'this sender already had the most automatic replies allowed',
+  already_answered: 'this thread already had the one answer its category gives',
+  staff_in_thread: 'a colleague is already answering in this thread',
 };
 
 /** Why an email was held back, in one line, or null when nothing was. */
@@ -401,6 +413,7 @@ const HANDOVER_REASON_LABEL: Record<string, string> = {
   subject_changed: 'the buyer moved on to something else',
   buyer_request: 'the buyer asked for something only Sales can send',
   unanswered: 'the buyer was not answering the questions',
+  forwarded_now: 'this kind of email goes to the PIC at once',
 };
 
 /** What a buyer asked Integra for, when that ended the intake. */

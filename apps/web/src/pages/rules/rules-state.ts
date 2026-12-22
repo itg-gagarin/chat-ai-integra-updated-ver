@@ -164,7 +164,7 @@ export function workflowStateFor(input: {
 export interface DestinationSummary {
   routing_key: string;
   label: string;
-  kind: 'general' | 'product' | 'misconduct' | 'archived' | 'unknown';
+  kind: 'general' | 'product' | 'project' | 'misconduct' | 'archived' | 'unknown';
   usable_pic_count: number;
 }
 

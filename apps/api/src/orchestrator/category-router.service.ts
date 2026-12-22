@@ -6,6 +6,7 @@ import {
   type MessageFlag,
   type OthersReason,
 } from '@integra/shared';
+import { PROJECT_DESK } from '../email/email-rules';
 import { returnsToDesk, type CarriedContext } from '../channels/carried-context';
 import { PicRegistryService, type PicContactRecord } from '../pic/pic-registry.service';
 import { RuleRegistryService } from '../rules/rule-registry.service';
@@ -166,6 +167,13 @@ export class CategoryRouterService {
     private readonly rules: RuleRegistryService,
     @Optional() private readonly products?: ProductRouterService,
   ) {}
+
+  /** The same route, at the project desk (email). Nobody on it: the Sales PIC already found keeps it. */
+  async projectDesk(route: CategoryRoute): Promise<CategoryRoute> {
+    return {
+      ...route, routing_key: PROJECT_DESK, product_group: null, pic: await this.picRegistry.resolveByKey(PROJECT_DESK) ?? route.pic,
+    };
+  }
 
   /**
    * Turns a category — and, for SALES only, a detected product — into the concrete plan for one

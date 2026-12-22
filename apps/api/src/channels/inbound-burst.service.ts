@@ -17,6 +17,9 @@ export const DEFAULT_INBOUND_DEBOUNCE_MS = 25_000;
 export const HISTORY_TURNS = 6;
 export const HISTORY_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const MAX_HISTORY_TURN_CHARS = 500;
+/** A mail thread is read back further than a chat, whole mails at a time, and however old it is. */
+const EMAIL_HISTORY_TURNS = 10;
+const MAX_EMAIL_TURN_CHARS = 3_000;
 
 export function inboundDebounceMs(): number {
   const configured = Number(process.env.INBOUND_DEBOUNCE_MS);
@@ -49,6 +52,8 @@ const CLAIM_CANDIDATE_LIMIT = 200;
 function candidate(row: ClaimRow): BurstCandidate {
   return { id: row.id, at_us: Number(row.at_us), processed_in_message_id: row.processed_in_message_id };
 }
+
+interface HistoryOwner { contact_id: string | null; chatbot_id: string; mail_thread?: string | null }
 
 export interface HistoryRow {
   direction: string;
@@ -117,7 +122,7 @@ export class InboundBurstService {
         `UPDATE conversation_messages SET processed_in_message_id = $1 WHERE id = ANY($2::uuid[])`,
         [anchor.id, burst.map((row) => row.id)],
       );
-      const history = await this.historyRows(client, conversationId, burst[0]!);
+      const history = await this.history(client, conversationId, burst[0]!);
 
       if (burst.length > 1) {
         // The other messages' jobs step aside; their ids are here so their correlation ids lead to this one.
@@ -126,7 +131,7 @@ export class InboundBurstService {
           merged_message_ids: burst.map((row) => row.id).filter((id) => id !== anchor.id),
         });
       }
-      return { action: 'process', message_ids: burst.map((row) => row.id), message: combineBurst(burst), history: formatHistory(history) };
+      return { action: 'process', message_ids: burst.map((row) => row.id), message: combineBurst(burst), history };
     });
   }
 
@@ -158,6 +163,30 @@ export class InboundBurstService {
     )).rows;
   }
 
+  private async history(client: PoolClient, conversationId: string, first: BurstMessageRow): Promise<string[]> {
+    const owner = (await client.query<HistoryOwner>(
+      `SELECT contact_id, chatbot_id, CASE WHEN channel = 'email' THEN external_session_id END AS mail_thread FROM conversations WHERE id = $1`,
+      [conversationId],
+    )).rows[0];
+    return owner?.mail_thread
+      ? emailHistory(await this.threadRows(client, owner.mail_thread, first), first)
+      : formatHistory(await this.historyRows(client, conversationId, owner, first));
+  }
+
+  /** Everything said in the thread, whichever of its people wrote and whichever conversation it is filed in. */
+  private async threadRows(client: PoolClient, thread: string, first: BurstMessageRow): Promise<HistoryRow[]> {
+    return (await client.query<HistoryRow>(
+      `SELECT direction, role, message_type, content FROM (
+         SELECT cm.direction, cm.role, cm.message_type, cm.content, cm.created_at, cm.id
+         FROM conversation_messages cm JOIN conversations cv ON cv.id = cm.conversation_id
+         WHERE cv.channel = 'email' AND cv.external_session_id = $1 AND cm.role IN ('USER', 'ASSISTANT')
+           AND (cm.created_at, cm.id) < ($2::timestamptz, $3::uuid)
+         ORDER BY cm.created_at DESC, cm.id DESC LIMIT $4
+       ) recent ORDER BY created_at ASC, id ASC`,
+      [thread, first.created_at, first.id, EMAIL_HISTORY_TURNS],
+    )).rows;
+  }
+
   /**
    * Recent turns from this CONTACT, not merely this conversation row.
    *
@@ -168,12 +197,7 @@ export class InboundBurstService {
    *
    * Falls back to the conversation when the row has no contact, which only older seeded rows do.
    */
-  private async historyRows(client: PoolClient, conversationId: string, first: BurstMessageRow): Promise<HistoryRow[]> {
-    const owner = (await client.query<{ contact_id: string | null; chatbot_id: string }>(
-      `SELECT contact_id, chatbot_id FROM conversations WHERE id = $1`,
-      [conversationId],
-    )).rows[0];
-
+  private async historyRows(client: PoolClient, conversationId: string, owner: HistoryOwner | undefined, first: BurstMessageRow): Promise<HistoryRow[]> {
     const scope = owner?.contact_id
       ? { clause: 'cv.contact_id = $1::uuid AND cv.chatbot_id = $6::uuid', key: owner.contact_id, extra: [owner.chatbot_id] }
       : { clause: 'cv.id = $1::uuid', key: conversationId, extra: [] as string[] };
@@ -232,11 +256,21 @@ export function combineBurst(rows: BurstMessageRow[]): IncomingMessage['message'
 }
 
 /** "Customer: …" / "Assistant: …" lines, which is what the classifier's HISTORY policy reads. */
-export function formatHistory(rows: HistoryRow[]): string[] {
+export function formatHistory(rows: HistoryRow[], limit = MAX_HISTORY_TURN_CHARS): string[] {
   return rows.map((row) => {
     const speaker = row.role === 'ASSISTANT' ? 'Assistant' : 'Customer';
     const text = bubbleText(contentOf(row.content), row.message_type).replace(/\s+/g, ' ').trim();
-    const clipped = text.length > MAX_HISTORY_TURN_CHARS ? `${text.slice(0, MAX_HISTORY_TURN_CHARS - 1)}…` : text;
+    const clipped = text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
     return `${speaker}: ${clipped || `[${row.message_type}]`}`;
   });
+}
+
+/**
+ * A mail thread as the model reads it. The first mail the platform saw may answer an older one it
+ * never did, and carries that one quoted: it is the only place its words can come from.
+ */
+export function emailHistory(rows: HistoryRow[], first: BurstMessageRow): string[] {
+  if (rows.length) return formatHistory(rows, MAX_EMAIL_TURN_CHARS);
+  const quoted = (contentOf(first.content) as { quoted?: unknown }).quoted;
+  return typeof quoted === 'string' && quoted.trim() ? [`Quoted under this mail: ${quoted.replace(/\s+/g, ' ').trim().slice(0, MAX_EMAIL_TURN_CHARS)}`] : [];
 }

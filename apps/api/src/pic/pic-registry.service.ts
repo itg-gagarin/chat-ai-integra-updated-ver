@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { MESSAGE_CATEGORIES, ROUTING_KEY_PATTERN, type MessageCategory } from '@integra/shared';
+import { PROJECT_DESK } from '../email/email-rules';
 import { DatabaseService } from '../database/database.service';
 import { CategoryCatalogService, type CatalogCategory } from '../rules/category-catalog.service';
 import { categoryOfDesk, policyCategories } from '../rules/category-list';
@@ -58,7 +59,7 @@ export interface PicDestination {
   /** What a business user calls it. */
   label: string;
   /** `misconduct`: the confidential HR desk, while reports of misconduct still go there (HR_MISCONDUCT). */
-  kind: 'general' | 'product' | 'misconduct' | 'archived' | 'unknown';
+  kind: 'general' | 'product' | 'project' | 'misconduct' | 'archived' | 'unknown';
   /** False for an archived or unrecognised desk: still shown, never offered for new work. */
   assignable: boolean;
   usable_pic_count: number;
@@ -253,6 +254,12 @@ export class PicRegistryService {
       routing_key: hrDesk, category: hr, product_code: null,
       label: 'Laporan pelanggaran (HRD)', kind: inUse ? 'misconduct' : 'archived', assignable: inUse,
       usable_pic_count: counts.get(hrDesk) ?? 0,
+    });
+
+    // Email enquiries for a building project (Email rules). Without a PIC the general Sales one has them.
+    if (codes.includes('SALES')) destinations.set(PROJECT_DESK, {
+      routing_key: PROJECT_DESK, category: 'SALES', product_code: null, label: 'Proyek (dari email)', kind: 'project', assignable: true,
+      usable_pic_count: counts.get(PROJECT_DESK) ?? 0,
     });
 
     for (const group of groups?.groups ?? []) {

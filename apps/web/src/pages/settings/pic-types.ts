@@ -30,8 +30,8 @@ export type Destination = {
   category: string;
   product_code: string | null;
   label: string;
-  /** `misconduct`: the confidential HR team misconduct reports go to until Internal audit is live (HR_MISCONDUCT). */
-  kind: 'general' | 'product' | 'misconduct' | 'archived' | 'unknown';
+  /** `misconduct`: the confidential HR team misconduct reports go to until Internal audit is live (HR_MISCONDUCT). `project`: Sales enquiries for a building project that came by email. */
+  kind: 'general' | 'product' | 'project' | 'misconduct' | 'archived' | 'unknown';
   /** False for archived or unrecognised desks — visible as history, never offered for new work. */
   assignable: boolean;
   usable_pic_count: number;

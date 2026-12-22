@@ -10,11 +10,14 @@ import { carriedBackground, withCarriedNote } from '../channels/carried-context'
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
 import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, intakeCategory, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
+import { emailLanguage } from '../email/email-rules';
+import { requestContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
 import { PromptService, UNCLEAR_REPLY_MAX_CHARACTERS, type PicContactDetails, type ReplyLanguage } from '../prompt/prompt.service';
 import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
+import { EmailTurnService } from './email-turn.service';
 import { misconductReplyProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
@@ -216,6 +219,7 @@ export class OrchestratorService {
     @Optional() private readonly retrieval?: RetrievalService,
     @Optional() private readonly intake?: SalesIntakeService,
     @Optional() private readonly sessions?: ConversationSessionService,
+    @Optional() private readonly email?: EmailTurnService,
   ) {}
 
   /**
@@ -309,6 +313,22 @@ export class OrchestratorService {
         mode: 'relay', new_matter: false, intake_state: session.intake ?? null,
         ...(session.matter ? { label_source: 'conversation' as const } : {}),
       });
+    }
+
+    // Email has rules of its own (Settings, Email rules). A report of misconduct and a question about
+    // an employee keep their approved answers there too, in the reply's language and with no contact.
+    if (this.email && requestContext()?.channel === 'email') {
+      if (route.misconduct_reply || route.privacy_reply) {
+        const reply = await this.autoReply({ ...classification, language: emailLanguage(classification.language) }, { ...route, include_pic_contact: false }, input.message, knowledge.context);
+        return this.assemble(input, classification, route, started, knowledge.hits, { auto_reply: reply, forward: this.forwardPlan(route, null) },
+          { mode: 'single_shot', new_matter: newMatter }, reply.validation, { model: reply.model, usage: reply.usage });
+      }
+      const answered = await this.email.run({
+        input, classification, route, session, newMatter, fresh, others_reason: classified.others_reason ?? null,
+        desk: (state) => this.deskForHandover(state, classification, route),
+      });
+      return this.assemble(input, classification, answered.route, started, knowledge.hits, answered.plan,
+        this.clarified(answered.conversation, answered.plan, session, refined), answered.validation, answered.trace);
     }
 
     // A complaint or a warning label skips the questionnaire entirely and takes the ordinary
