@@ -7,7 +7,7 @@ import { openableMediaUrl } from '../pic/media-download';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
-import { assertConversationVisible, scopeParameter } from './conversation-scope';
+import { assertConversationVisible, categoryInScopeSql, scopeParameter } from './conversation-scope';
 import { displayNumber } from './wa-number-mask';
 
 /**
@@ -61,6 +61,10 @@ export interface ConversationRow {
     carried?: CarriedContext | null;
   } | null;
   conversation_summary?: string | null;
+  closed_at?: Timestamp | null; resolved_at?: Timestamp | null; resolved_by_name?: string | null;
+  resolvable?: boolean;
+  /** The category the carried context came from is confidential now. */
+  carried_confidential?: boolean;
 }
 
 /** The collected checklist, as the dashboard shows it. Mirrors IntakeState in the intake module. */
@@ -398,7 +402,7 @@ function listCtes(options: { manualOnly: boolean }) {
       AND (NOT $4::boolean OR s.needs_manual_review)
       -- The caller's departments; null is no limit. A conversation with no category yet, or an
       -- OTHERS one, is in no department, so only a caller without a limit sees it.
-      AND ($5::text[] IS NULL OR s.category = ANY($5::text[]))${options.manualOnly ? `
+      AND ($5::text[] IS NULL OR ${categoryInScopeSql('s.category', '$5')})${options.manualOnly ? `
       AND s.manually_labelled` : ''}
   )`;
 }
@@ -538,9 +542,13 @@ export class ConversationHistoryService {
   async detail(id: string, scope: DataScope = { all: true }) {
     const conversation = (await this.database.query<ConversationRow>(
       `SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at, c.conversation_state, c.conversation_summary,
-              ct.display_name, ct.external_id
+              ct.display_name, ct.external_id, c.closed_at, c.resolved_at, c.resolved_by_name,
+              EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.resolvable) AS resolvable,
+              EXISTS (SELECT 1 FROM message_categories mc
+                WHERE mc.code = c.conversation_state->'carried'->>'category' AND mc.confidential) AS carried_confidential
        FROM conversations c
        LEFT JOIN contacts ct ON ct.id = c.contact_id
+       ${conversationCategoryJoins('c')}
        WHERE c.id = $1`,
       [id],
     )).rows[0];
@@ -571,7 +579,7 @@ export class ConversationHistoryService {
        JOIN conversations c ON c.contact_id = self.contact_id AND c.chatbot_id = self.chatbot_id
          AND (c.started_at, c.id) < (self.started_at, self.id)
        ${conversationCategoryJoins('c')}
-       WHERE self.id = $1 AND ($2::text[] IS NULL OR labelled.category = ANY($2::text[]))
+       WHERE self.id = $1 AND ($2::text[] IS NULL OR ${categoryInScopeSql('labelled.category', '$2')})
          AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = c.id)
        ORDER BY c.started_at DESC, c.id DESC LIMIT 1`,
       [id, scopeParameter(scope)],
@@ -582,9 +590,10 @@ export class ConversationHistoryService {
 export interface PreviousConversation { id: string; status: string; started_at: Timestamp; last_message_at: Timestamp; category: string | null }
 
 /** The carried context, only for a caller whose departments include the category it came from. */
-function carriedFor(carried: CarriedContext | null | undefined, scope: DataScope): CarriedContext | null {
-  const limit = scopeParameter(scope);
-  return carried && (limit === null || limit.includes(carried.category)) ? carried : null;
+function carriedFor(carried: CarriedContext | null | undefined, scope: DataScope, confidential: boolean): CarriedContext | null {
+  if (!carried) return null;
+  const visible = scope.all ? !(scope.hide_confidential && confidential) : scope.categories.includes(carried.category);
+  return visible ? carried : null;
 }
 
 export function buildThread(conversation: ConversationRow, messageRows: MessageRow[], deliveryRows: DeliveryRow[], scope: DataScope = { all: true }) {
@@ -611,11 +620,16 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
     intake: conversation.conversation_state?.intake ?? null,
     matter: conversation.conversation_state?.matter ?? null,
     /** What the customer's last conversation was about, copied in when this one started. */
-    carried: carriedFor(conversation.conversation_state?.carried, scope),
+    carried: carriedFor(conversation.conversation_state?.carried, scope, Boolean(conversation.carried_confidential)),
     /** For a CONTACT_SENT conversation: when its quiet window ends and the sweeper closes it. */
     quiet_until: quietUntil(conversation),
     /** Who took it over from the dashboard, and when. Stays after it closes. */
     takeover: toTakeover(conversation.conversation_state?.takeover),
+    closed_at: conversation.closed_at ?? null,
+    /** A person marked the matter settled. Separate from closed, and cleared when the customer writes here again. */
+    resolved: conversation.resolved_at ? { at: conversation.resolved_at, by_name: conversation.resolved_by_name ?? null } : null,
+    /** Whether this conversation's category has the Resolved button (Category routing). */
+    resolvable: Boolean(conversation.resolvable),
     /** Set when a customer message clarified this conversation out of OTHERS: which one, and into what. */
     refined: toRefinement(conversation.conversation_state?.refined),
     /** Set when the conversation went to the General PIC after its clarifying questions: which message, after how many. */

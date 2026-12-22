@@ -5,7 +5,7 @@ import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
 import { AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersRepliesCard } from './rules-response-editor';
-import { ForwardToCard, chainFor } from './rules-routing-editor';
+import { AccessCard, ForwardToCard, chainFor } from './rules-routing-editor';
 import { addCategory, categoryCodeProblem, removeCategory, toCategoryCode } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
 
@@ -75,7 +75,10 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
           ? <AutoReplyCard state={state} category={category} language={language} onLanguage={onLanguage} />
           : <Card title="Auto-reply"><Empty icon={Tag} title="Save the draft to set the reply"
             body="A new category starts without an auto-reply. Its reply texts and switches appear here after the first save." /></Card>}
-        <ForwardToCard state={state} category={category} onProductRouting={onProductRouting} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <ForwardToCard state={state} category={category} onProductRouting={onProductRouting} />
+          <AccessCard state={state} category={category} />
+        </div>
       </div>
       {category === 'OTHERS' && <OthersRepliesCard state={state} language={language} onLanguage={onLanguage} />}
       {category === 'HR' && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}

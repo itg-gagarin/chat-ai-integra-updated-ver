@@ -121,7 +121,7 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
             ? 'A super admin always sees every department.'
             : form.departments.length
               ? 'Sees only conversations, reports, knowledge and PICs of these departments, plus GENERAL knowledge.'
-              : 'None selected: sees every department, including OTHERS and messages not classified yet.'}</span>}
+              : 'None selected: sees every department except confidential ones, including OTHERS and messages not classified yet. Select a confidential department to give access to it.'}</span>}
       </fieldset>
 
       {!editing && <Input label="Initial password" type="password" autoComplete="new-password" value={form.password} disabled={busy}

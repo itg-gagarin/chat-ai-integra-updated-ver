@@ -5,7 +5,7 @@ import { RuleRegistryService } from '../rule-registry.service';
 import { RuleSourceAdapterService } from '../rule-source-adapter.service';
 import {
   PolicyNotDraftError,
-  type PolicyActor,
+  type PolicyActor, CategorySwitches,
   type RulePolicyAuditAction,
   type RulePolicyAuditEntry,
   type RulePolicyStoreService,
@@ -60,20 +60,23 @@ export class InMemoryPolicyStore implements Pick<RulePolicyStoreService,
   | 'findPublished' | 'findPublishedOrNull' | 'latestDraft' | 'listVersions' | 'listAudit' | 'recordAudit' | 'categories' | 'syncCategories'> {
   readonly rows: StoredRow[] = [];
   readonly audit: RulePolicyAuditEntry[] = [];
-  readonly catalog = new Map<string, { label: string; published: boolean }>();
+  readonly catalog = new Map<string, { label: string; published: boolean; confidential?: boolean; resolvable?: boolean }>();
   private sequence = 0;
   private clock = 0;
 
-  async categories() { return [...this.catalog].map(([code, row]) => ({ code, ...row })); }
+  async categories() { return [...this.catalog].map(([code, row]) => ({ code, ...row, confidential: row.confidential === true })); }
 
-  async syncCategories(categories: readonly PolicyCategory[], state: 'draft' | 'published'): Promise<void> {
+  async syncCategories(categories: readonly PolicyCategory[], state: 'draft' | 'published', switches: readonly CategorySwitches[] = []): Promise<void> {
     for (const { code, label } of categories) {
       const row = this.catalog.get(code);
       if (!row) this.catalog.set(code, { label, published: state === 'published' });
-      else if (state === 'published') this.catalog.set(code, { label, published: true });
+      else if (state === 'published') this.catalog.set(code, { ...row, label, published: true });
       else if (!row.published) row.label = label;
     }
-    if (state === 'published') return;
+    if (state === 'published') {
+      for (const { code, confidential, resolvable } of switches) Object.assign(this.catalog.get(code)!, { confidential, resolvable });
+      return;
+    }
     for (const [code, row] of this.catalog) if (!row.published && !categories.some((entry) => entry.code === code)) this.catalog.delete(code);
   }
 

@@ -24,9 +24,10 @@ describe('summary', () => {
     const summary = await new ReportingService({ query } as never).summary(7, SALES_ONLY);
 
     // Totals and categories only: the OTHERS breakdown is not even read.
-    expect(query).toHaveBeenCalledTimes(2);
-    for (const [sql, params] of query.mock.calls as unknown as Array<[string, unknown[]]>) {
-      expect(sql).toContain('WHERE category = ANY($2::text[])');
+    const calls = (query.mock.calls as unknown as Array<[string, unknown[]?]>).filter(([sql]) => !sql.includes('WHERE resolvable'));
+    expect(calls).toHaveLength(3);
+    for (const [sql, params] of calls) {
+      expect(sql).toContain('WHERE (category = ANY($2::text[])');
       expect(params).toEqual([7, ['SALES']]);
     }
     expect(summary.departments).toEqual(['SALES']);
@@ -37,8 +38,9 @@ describe('summary', () => {
   it('is unchanged for a caller without a limit', async () => {
     const query = vi.fn(async () => ({ rows: [] }));
     const summary = await new ReportingService({ query } as never).summary(7, { all: true });
-    expect(query).toHaveBeenCalledTimes(3);
-    for (const [sql, params] of query.mock.calls as unknown as Array<[string, unknown[]]>) {
+    const calls = (query.mock.calls as unknown as Array<[string, unknown[]?]>).filter(([sql]) => !sql.includes('WHERE resolvable'));
+    expect(calls).toHaveLength(4);
+    for (const [sql, params] of calls) {
       expect(sql).not.toContain('$2');
       expect(params).toEqual([7]);
     }

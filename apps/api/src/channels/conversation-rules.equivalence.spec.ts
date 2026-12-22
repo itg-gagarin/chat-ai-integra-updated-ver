@@ -170,7 +170,7 @@ async function realComplete(status: string, processResult: ProcessResult, option
 
 function simulation(processResult?: ProcessResult) {
   const orchestrator = { process: vi.fn(async () => structuredClone(processResult!)) };
-  const registry = { resolveChainByKey: vi.fn(async () => [PIC]) };
+  const registry = { isConfidential: vi.fn(async () => false), resolveChainByKey: vi.fn(async () => [PIC]) };
   const service = new PlaygroundSimulationService(
     orchestrator as never, new SalesIntakeService({} as never, rules() as never), new PromptService(rules() as never),
     new PicForwardPreviewService(registry as never),

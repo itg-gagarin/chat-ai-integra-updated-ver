@@ -448,6 +448,13 @@ export const RoutingRuleSchema = z.object({
   special_action: z.enum(SPECIAL_ACTIONS).nullable().default(null),
   /** Optional: a policy published before the choice existed means `ai`, which is what it did. */
   reply_mode: z.enum(REPLY_MODES).optional(),
+  /**
+   * Only this category's own PICs ever receive it, never the General PIC, and only super admins
+   * and accounts with this department see its conversations (Phase 2, item 8). Absent means no.
+   */
+  confidential: z.boolean().optional(),
+  /** Staff can mark its conversations resolved (item 14). Absent means no. */
+  resolvable: z.boolean().optional(),
 });
 
 export const RoutingSchema = VersionSchema.extend({
@@ -524,6 +531,13 @@ export const RoutingSchema = VersionSchema.extend({
       }
       if (rule.category !== 'OTHERS' && rule.include_pic_contact && !rule.forward.enabled) {
         ctx.addIssue({ ...at('include_pic_contact'), message: `${rule.category} is not forwarded, so it cannot hand out a PIC contact` });
+      }
+      if (rule.confidential && rule.category === 'OTHERS') {
+        ctx.addIssue({ ...at('confidential'), message: 'OTHERS cannot be confidential; it is where every unplaced message lands' });
+      }
+      // Another team's PICs would receive what only this one may read.
+      if (rule.confidential && rule.forward.pic_category !== rule.category) {
+        ctx.addIssue({ ...at('confidential'), message: `${rule.category} is confidential, so it must be sent to its own team` });
       }
       if (rule.category === 'OTHERS' && rule.include_pic_contact) {
         ctx.addIssue({ ...at('include_pic_contact'), message: 'OTHERS has no auto-reply, so it cannot include a PIC contact' });

@@ -95,8 +95,8 @@ describe('scopeOf', () => {
     expect(scopeOf(undefined)).toEqual({ all: true });
   });
 
-  it('gives an account without departments everything', () => {
-    expect(scopeOf(person('ANALYST', []))).toEqual({ all: true });
+  it('gives an account without departments everything but confidential categories (2026-12-22)', () => {
+    expect(scopeOf(person('ANALYST', []))).toEqual({ all: true, hide_confidential: true });
   });
 
   it('gives a super admin everything, whatever the list says', () => {

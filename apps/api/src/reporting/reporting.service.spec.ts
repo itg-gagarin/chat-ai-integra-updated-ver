@@ -18,7 +18,7 @@ const service = (totals: Record<string, unknown>, categories: unknown[], othersR
 };
 
 /** One summary runs three queries: totals, categories, and the OTHERS breakdown. */
-const QUERIES_PER_SUMMARY = 3;
+const QUERIES_PER_SUMMARY = 5;
 
 describe('ReportingService.summary — per conversation (2026-10-21)', () => {
   const categories = [

@@ -173,7 +173,9 @@ export type ConversationAlertReason =
   /** The classifier was down, so nobody knows what the customer wrote in the quiet window. */
   | 'quiet_unread'
   /** Staff took it over, went quiet for the take-over window, and the customer was still waiting. */
-  | 'takeover_unanswered';
+  | 'takeover_unanswered'
+  /** A confidential category has no PIC of its own, and nobody else may be sent it. */
+  | 'confidential_unrouted';
 
 /** At most one alert per conversation in this time. */
 export const ALERT_REPEAT_MS = 60 * 60 * 1000;

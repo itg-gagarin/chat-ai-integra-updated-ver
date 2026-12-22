@@ -181,6 +181,19 @@ export class PicRegistryService {
     }
   }
 
+  /**
+   * Whether only this category's own PICs may receive its messages. Either source saying yes is
+   * enough: the table outlives a rollback, and the running policy covers a table not yet updated.
+   * A table that cannot be read throws, and the job is retried, rather than guess "no".
+   */
+  async isConfidential(category: MessageCategory): Promise<boolean> {
+    const live = this.rules?.getPolicy<{ routing?: { rules?: Array<{ category?: string; confidential?: boolean }> } }>('EXECUTABLE')
+      ?.routing?.rules?.find((rule) => rule.category === category)?.confidential === true;
+    if (live) return true;
+    const row = (await this.database.query<{ confidential: boolean }>('SELECT confidential FROM message_categories WHERE code = $1', [category])).rows[0];
+    return row?.confidential === true;
+  }
+
   async resolveAll(): Promise<Record<MessageCategory, PicContactRecord[]>> {
     const entries = await Promise.all((await this.categories()).map(async ({ code: category }) => [category, await this.resolveChain(category)] as const));
     return Object.fromEntries(entries) as Record<MessageCategory, PicContactRecord[]>;

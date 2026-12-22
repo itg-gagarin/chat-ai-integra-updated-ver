@@ -342,7 +342,7 @@ describe('clarifiedBy: the message that clarified an OTHERS conversation (2026-1
 
 describe('alertReasonLabel', () => {
   it('has words for every reason the API raises', () => {
-    for (const reason of ['quiet_complaint', 'quiet_unread', 'takeover_unanswered']) assert.notEqual(alertReasonLabel(reason), reason.replace(/_/g, ' '));
+    for (const reason of ['quiet_complaint', 'quiet_unread', 'takeover_unanswered', 'confidential_unrouted']) assert.notEqual(alertReasonLabel(reason), reason.replace(/_/g, ' '));
     assert.equal(alertReasonLabel('something_new'), 'something new');
   });
 });

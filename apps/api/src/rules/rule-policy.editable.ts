@@ -136,6 +136,8 @@ export const EditableBehaviourSchema = z.object({
   include_pic_contact: z.boolean(),
   forward: z.boolean(),
   reply_mode: z.enum(REPLY_MODES),
+  confidential: z.boolean(),
+  resolvable: z.boolean(),
 });
 
 /**
@@ -299,7 +301,7 @@ export interface EditablePolicyView {
   };
   routing: {
     pic_category: Record<string, MessageCategory>;
-    behaviour: Record<string, { auto_reply: boolean; include_pic_contact: boolean; forward: boolean; reply_mode: ReplyMode }>;
+    behaviour: Record<string, { auto_reply: boolean; include_pic_contact: boolean; forward: boolean; reply_mode: ReplyMode; confidential: boolean; resolvable: boolean }>;
     /** Whether a message nobody could place is asked for more detail. Shipped on in the rule files. */
     others_replies: { unclear: boolean };
     /** Whether a bare salutation ("halo", "selamat pagi") is answered. On unless switched off. */
@@ -388,6 +390,8 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
         include_pic_contact: rule.include_pic_contact,
         forward: rule.forward.enabled,
         reply_mode: rule.reply_mode ?? 'ai',
+        confidential: rule.confidential === true,
+        resolvable: rule.resolvable === true,
       }])),
       // Defaults to off for a policy published before the reply existed, which is what those
       // versions did: the switch is new, the silence it replaced is not.
@@ -501,6 +505,11 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
     if (behaviour.include_pic_contact !== undefined) rule.include_pic_contact = behaviour.include_pic_contact;
     if (behaviour.forward !== undefined) rule.forward.enabled = behaviour.forward;
     if (behaviour.reply_mode !== undefined && behaviour.reply_mode !== (rule.reply_mode ?? 'ai')) rule.reply_mode = behaviour.reply_mode;
+    // Written only when it changes, so saving an untouched form leaves the document as it was.
+    for (const key of ['confidential', 'resolvable'] as const) {
+      const value = behaviour[key];
+      if (value !== undefined && value !== (rule[key] ?? false)) rule[key] = value;
+    }
   }
   if (patch.routing?.others_replies?.unclear !== undefined) {
     // Written one key at a time: the other five belong to the stored schema, and a patch that

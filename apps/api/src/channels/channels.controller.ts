@@ -10,6 +10,7 @@ import { ZodBody } from '../rules/zod-body.pipe';
 import { ChannelMessageService, type AgentActor } from './channel-message.service';
 import { ConversationExportService } from './conversation-export.service';
 import { ConversationHistoryService } from './conversation-history.service';
+import { ConversationResolutionService } from './conversation-resolution.service';
 import { InboundBurstService } from './inbound-burst.service';
 import { WebhookSignatureGuard } from './webhook-signature.guard';
 
@@ -40,6 +41,7 @@ export class ChannelsController {
     private readonly history: ConversationHistoryService,
     private readonly bursts: InboundBurstService,
     @Optional() private readonly exports?: ConversationExportService,
+    @Optional() private readonly resolutions?: ConversationResolutionService,
   ) {}
 
   /** The old intake path, kept for the gateway's service token. A person tests through Playground. */
@@ -157,6 +159,25 @@ export class ChannelsController {
   async closeConversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
     return { data: await this.messages.closeConversation(id) };
+  }
+
+  /** A person says the matter is settled (Phase 2, item 14). Only where the category has the button. */
+  @Post('conversations/:id/resolve')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async resolve(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.resolutions!.resolve(id, actorOf(request)) };
+  }
+
+  @Post('conversations/:id/unresolve')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async unresolve(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.resolutions!.reopen(id, actorOf(request)) };
   }
 
   /** The bot stops replying and forwarding for this conversation until it is closed. */

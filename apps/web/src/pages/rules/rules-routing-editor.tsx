@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Boxes, Forward, Settings } from 'lucide-react';
+import { AlertTriangle, Boxes, Forward, Settings, ShieldCheck } from 'lucide-react';
 import { Alert, Button, Card, Locked, Select, StatusPill, Toggle } from '../../components';
 import { CORE_CATEGORIES, type Category } from '../rules-policy.types';
 import { Problem, matcher } from './rules-shared';
@@ -10,6 +10,42 @@ export function chainFor(state: RulesPolicy, category: Category): PicChainEntry[
   const target = state.policy?.routing.pic_category[category];
   if (!state.pic || !target) return null;
   return state.pic.routing?.[target] ?? [];
+}
+
+/**
+ * Who may see a category, and whether staff can mark its conversations resolved (2026-12-22).
+ * Others has no confidential switch: every message nobody could place lands there.
+ */
+export function AccessCard({ state, category }: { state: RulesPolicy; category: Category }) {
+  const { policy, update, capabilities, draft, issues } = state;
+  const readOnly = !capabilities.edit || !draft;
+  if (!policy) return null;
+  const behaviour = policy.routing.behaviour[category]!;
+  const problem = matcher(issues, 'routing');
+
+  return <Card title="Access and follow-up" subtitle="Who sees these conversations, and how they are settled" icon={ShieldCheck}
+    data-testid={`rules-access-${category}`}>
+    <div className="flex flex-col gap-3">
+      {category === 'OTHERS'
+        ? <p className="m-0 text-small leading-[1.5] text-muted">Others cannot be confidential, because every message nobody could place lands here.</p>
+        : <Toggle checked={behaviour.confidential} disabled={readOnly} label="Confidential"
+          hint="Only this category's own PICs receive these messages, without copies. On the dashboard only super admins and accounts with this department see them."
+          onChange={(next) => update((draftPolicy) => {
+            draftPolicy.routing.behaviour[category]!.confidential = next;
+            // Another team's PICs would receive what only this one may read.
+            if (next) draftPolicy.routing.pic_category[category] = category;
+          })} />}
+      {behaviour.confidential && <Alert tone="info" title="Nobody else gets these messages">
+        When this category has no active PIC, the message is not sent to the General PIC. It waits on the dashboard and is
+        raised in Overview. An account without a department limit does not see these conversations until the department is
+        added to it in Settings.
+      </Alert>}
+      <Toggle checked={behaviour.resolvable} disabled={readOnly} label="Resolved button"
+        hint="Staff can mark a conversation resolved. Reporting counts it apart from closed."
+        onChange={(next) => update((draftPolicy) => { draftPolicy.routing.behaviour[category]!.resolvable = next; })} />
+      <Problem messages={problem(`rules.${Object.keys(policy.routing.behaviour).indexOf(category)}.confidential`)} />
+    </div>
+  </Card>;
 }
 
 /**
@@ -54,7 +90,7 @@ export function ForwardToCard({ state, category, onProductRouting }: {
         No PIC is told about them, and each new message gets the auto-reply again. A message with a warning label, a
         complaint or an attachment is still forwarded to the team below.
       </Alert>}
-      <Select label="Team" value={target} disabled={readOnly}
+      <Select label="Team" value={target} disabled={readOnly || behaviour.confidential}
         aria-label={`Team for ${policy.categories.definitions[category]?.label ?? category} messages`}
         onChange={(event) => update((next) => { next.routing.pic_category[category] = event.target.value; })}>
         {!options.some((destination) => destination.routing_key === target) && <option value={target}>{labelFor(target)}</option>}

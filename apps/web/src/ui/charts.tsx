@@ -126,7 +126,7 @@ export function BarChart({ data, height = 200, categorical, horizontal, format =
         <CartesianGrid vertical={horizontal} horizontal={!horizontal} stroke="var(--chart-grid)"/>
         {/* One axis per expression, never a Fragment: recharts 2 finds axes only among its direct children. */}
         {horizontal && <XAxis type="number" tick={AXIS_TICK} tickLine={false} axisLine={false} allowDecimals={false} tickFormatter={(value: number) => format(value)}/>}
-        {horizontal && <YAxis type="category" dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} width={96}/>}
+        {horizontal && <YAxis type="category" dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} width={120}/>}
         {!horizontal && <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} interval={0}/>}
         {!horizontal && <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={36} allowDecimals={false} tickFormatter={(value: number) => format(value)}/>}
         <RechartsTooltip cursor={false} isAnimationActive={false} content={<ChartTooltip format={format} named={valueLabel !== undefined}/>}/>

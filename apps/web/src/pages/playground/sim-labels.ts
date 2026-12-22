@@ -42,6 +42,7 @@ const REASON_LABEL: Record<string, string> = {
   quiet_complaint: 'a complaint or a warning after the PIC contact',
   quiet_unread: 'the AI could not read the message',
   takeover_unanswered: 'the take over ended before anyone answered',
+  confidential_unrouted: 'this category is confidential and has no active PIC, so nobody was sent it',
   taken_over: 'the conversation is taken over',
   category_has_no_auto_reply: 'this category sends no auto-reply',
   others_reason_is_silent: 'this OTHERS reason is never answered',

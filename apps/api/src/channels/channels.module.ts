@@ -11,8 +11,9 @@ import { ConversationAlertsModule } from '../observability/conversation-alerts.m
 import { SettingsModule } from '../settings/settings.module';
 import { ConversationExportService } from './conversation-export.service';
 import { ConversationHistoryService } from './conversation-history.service';
+import { ConversationResolutionService } from './conversation-resolution.service';
 import { InboundBurstService } from './inbound-burst.service';
 import { WebhookSignatureGuard } from './webhook-signature.guard';
 
-@Module({ imports: [BullModule.registerQueue({ name: QUEUES.incoming }), PicModule, IntakeModule, SettingsModule, ConversationAlertsModule], controllers: [ChannelsController], providers: [GatewayClientService, ChannelMessageService, ConversationHistoryService, ConversationExportService, InboundBurstService, AdminGuard, WebhookSignatureGuard], exports: [ChannelMessageService] })
+@Module({ imports: [BullModule.registerQueue({ name: QUEUES.incoming }), PicModule, IntakeModule, SettingsModule, ConversationAlertsModule], controllers: [ChannelsController], providers: [GatewayClientService, ChannelMessageService, ConversationHistoryService, ConversationExportService, ConversationResolutionService, InboundBurstService, AdminGuard, WebhookSignatureGuard], exports: [ChannelMessageService] })
 export class ChannelsModule {}

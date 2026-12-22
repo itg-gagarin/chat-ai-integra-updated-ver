@@ -54,6 +54,13 @@ export function policyCategories(document: CategoriesDocument | null | undefined
   }));
 }
 
+/** A policy's confidential and resolvable switches, for the copy the database keeps. */
+export function categorySwitches(document: { routing?: { rules?: Array<{ category: string; confidential?: boolean; resolvable?: boolean }> } } | null | undefined) {
+  return (document?.routing?.rules ?? []).map((rule) => ({
+    code: rule.category, confidential: rule.confidential === true, resolvable: rule.resolvable === true,
+  }));
+}
+
 /** The codes the classifier may answer with. */
 export function activeCategoryCodes(document: CategoriesDocument | null | undefined): string[] {
   return policyCategories(document).filter((category) => category.active).map((category) => category.code);

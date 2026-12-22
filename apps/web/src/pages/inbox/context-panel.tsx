@@ -9,6 +9,7 @@ import {
 import { ModelUsageSummary, type ModelCallsQuery } from './model-calls';
 import { aiLabelText, labellerName } from './manual-label';
 import { Fact, Facts, PanelSection } from './parts';
+import { Resolution } from './resolution';
 
 /**
  * The right-hand panel (300px): what the AI decided, where it was routed and whether it got
@@ -24,7 +25,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
   onHide(): void;
   onRequestClose(): void;
   closing: boolean;
-  /** The role may close a session (every role but VIEWER). */
+  /** The role may close a session and mark it resolved (every role but VIEWER). */
   canClose: boolean;
   className?: string;
 }) {
@@ -38,6 +39,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <Classification thread={thread}/>
       <Routing thread={thread}/>
       <Handover thread={thread}/>
+      <Resolution key={thread.id} thread={thread} canAct={canClose}/>
       {thread.carried && <LastConversation carried={thread.carried}/>}
       <ModelUsageSummary query={modelCalls}/>
       <ContactSection thread={thread} onRequestClose={onRequestClose} closing={closing} canClose={canClose}/>
@@ -107,6 +109,7 @@ function Handover({ thread }: { thread: ConversationThread }) {
         <Fact label="Taken over by">{thread.takeover.by_name || thread.takeover.by_email || '—'}</Fact>
         <Fact label="Taken over"><span className="tabular-nums">{formatTime(thread.takeover.at)}</span></Fact>
       </>}
+      {thread.closed_at && <Fact label="Closed"><span className="tabular-nums">{formatTime(thread.closed_at)}</span></Fact>}
     </Facts>
     {!matter && !thread.intake && !thread.takeover && <p className="m-0 text-small text-muted">No handover recorded for this session.</p>}
     {thread.intake && <Intake intake={thread.intake} status={thread.status}/>}

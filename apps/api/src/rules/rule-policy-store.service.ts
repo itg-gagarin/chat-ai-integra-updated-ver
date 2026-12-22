@@ -12,6 +12,9 @@ export type RulePolicyAuditAction =
   | 'PUBLISH' | 'ROLLBACK' | 'ARCHIVE' | 'YAML_RELOAD';
 
 /** Who did it. `id` is null for the machine principal, which may only ever read. */
+/** The two category switches the database needs a copy of (migration 031). */
+export interface CategorySwitches { code: string; confidential: boolean; resolvable: boolean }
+
 export interface PolicyActor { id: string | null; email: string; role: string; }
 
 export interface RulePolicyVersionRow {
@@ -103,9 +106,9 @@ export class RulePolicyStoreService {
 
   // --- message_categories (migration 029) --------------------------------------------------
 
-  async categories(): Promise<Array<{ code: string; label: string; published: boolean }>> {
-    const result = await this.database.query<{ code: string; label: string; published: boolean }>(
-      `SELECT code, label, first_published_at IS NOT NULL AS published FROM message_categories ORDER BY created_at, code`);
+  async categories(): Promise<Array<{ code: string; label: string; published: boolean; confidential: boolean }>> {
+    const result = await this.database.query<{ code: string; label: string; published: boolean; confidential: boolean }>(
+      `SELECT code, label, first_published_at IS NOT NULL AS published, confidential FROM message_categories ORDER BY created_at, code`);
     return result.rows;
   }
 
@@ -114,8 +117,11 @@ export class RulePolicyStoreService {
    *
    * A draft only names what is new: it must not rename a category that is live. It also clears
    * away codes an earlier draft tried and dropped, as long as nothing refers to them.
+   *
+   * `switches` are the published policy's own (migration 031); a draft's wait for its publish. A
+   * category without an entry keeps what it has.
    */
-  async syncCategories(categories: readonly PolicyCategory[], state: 'draft' | 'published'): Promise<void> {
+  async syncCategories(categories: readonly PolicyCategory[], state: 'draft' | 'published', switches: readonly CategorySwitches[] = []): Promise<void> {
     const codes = categories.map((category) => category.code);
     await this.database.query(`
       INSERT INTO message_categories (code, label, first_published_at)
@@ -125,7 +131,14 @@ export class RulePolicyStoreService {
         first_published_at = COALESCE(message_categories.first_published_at, EXCLUDED.first_published_at),
         updated_at = now()`,
     [codes, categories.map((category) => category.label), state === 'published']);
-    if (state === 'published') return;
+    if (state === 'published') {
+      if (switches.length) await this.database.query(`
+        UPDATE message_categories c SET confidential = s.confidential, resolvable = s.resolvable, updated_at = now()
+        FROM unnest($1::text[], $2::boolean[], $3::boolean[]) AS s(code, confidential, resolvable)
+        WHERE c.code = s.code AND (c.confidential, c.resolvable) IS DISTINCT FROM (s.confidential, s.resolvable)`,
+      [switches.map((entry) => entry.code), switches.map((entry) => entry.confidential), switches.map((entry) => entry.resolvable)]);
+      return;
+    }
     await this.database.query(`
       DELETE FROM message_categories c
       WHERE c.first_published_at IS NULL AND NOT (c.code = ANY($1::text[]))

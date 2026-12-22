@@ -8,7 +8,8 @@ import { conversationCategoryJoins } from '../reporting/conversation-category.sq
 export const CLOSED_CONVERSATIONS_SQL = `
   SELECT c.id, c.last_message_at, labelled.category,
          c.conversation_state->'matter' AS matter, c.conversation_state->'intake'->'fields' AS fields,
-         EXISTS (SELECT 1 FROM message_categorizations f WHERE f.conversation_id = c.id AND 'misconduct_report' = ANY(f.flags)) AS confidential
+         EXISTS (SELECT 1 FROM message_categorizations f WHERE f.conversation_id = c.id AND 'misconduct_report' = ANY(f.flags))
+           OR EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.confidential) AS confidential
   FROM conversations c
   ${conversationCategoryJoins('c')}
   WHERE c.chatbot_id = $1 AND c.contact_id = $2 AND c.last_message_at > now() - make_interval(days => $3)

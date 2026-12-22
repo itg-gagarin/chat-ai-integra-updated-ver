@@ -163,7 +163,7 @@ describe('overview stats', () => {
       categories: { definitions: Object.fromEntries(CODES.map((code) => [code, { active: true }])), discriminators: [{ pair: ['HR', 'EXIM'] }] },
       routing: {
         pic_category: Object.fromEntries(CODES.map((code) => [code, code])),
-        behaviour: Object.fromEntries(CODES.map((code) => [code, { auto_reply: code !== 'OTHERS', include_pic_contact: true, forward: true, reply_mode: 'ai' }])),
+        behaviour: Object.fromEntries(CODES.map((code) => [code, { auto_reply: code !== 'OTHERS', include_pic_contact: true, forward: true, reply_mode: 'ai', confidential: false, resolvable: false }])),
       },
       response_policy: { categories: Object.fromEntries(CODES.map((code) => [code, {}])) },
       product_routing: {
@@ -232,7 +232,7 @@ describe('overview stats', () => {
     const policy = overview().editable;
     addCategory(policy, { code: 'INTERNAL_AUDIT', label: 'Internal audit', summary: 'Audit.', example: 'Kapan audit?' });
     assert.deepEqual(Object.keys(policy.categories.definitions).slice(-2), ['INTERNAL_AUDIT', 'OTHERS']);
-    assert.deepEqual(policy.routing.behaviour.INTERNAL_AUDIT, { auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai' });
+    assert.deepEqual(policy.routing.behaviour.INTERNAL_AUDIT, { auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai', confidential: false, resolvable: false });
 
     policy.routing.pic_category.EXIM = 'INTERNAL_AUDIT';
     removeCategory(policy, 'INTERNAL_AUDIT');

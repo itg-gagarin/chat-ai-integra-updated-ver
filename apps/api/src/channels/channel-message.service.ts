@@ -204,7 +204,8 @@ export class ChannelMessageService {
         const conversation = existing ?? (await client.query<{ id: string; status: string }>(`INSERT INTO conversations(chatbot_id,contact_id,channel,external_session_id,conversation_state) VALUES($1,$2,$3,$4,$5) RETURNING id,status`, [chatbot.rows[0]!.id, contact.rows[0]!.id, message.channel, message.session_id, JSON.stringify(carried ? { carried } : {})])).rows[0]!;
         const inserted = await client.query<{ id: string }>(`INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content)
           VALUES($1,$2,$3,'INBOUND','USER',$4,$5) RETURNING id`, [conversation.id, message.channel, message.external_message_id, message.message.type, JSON.stringify(message.message)]);
-        await client.query('UPDATE conversations SET last_message_at=$2 WHERE id=$1', [conversation.id, message.timestamp]);
+        // The customer wrote again, so whatever was marked settled here is open once more.
+        await client.query('UPDATE conversations SET last_message_at=$2, resolved_at=NULL, resolved_by=NULL, resolved_by_name=NULL WHERE id=$1', [conversation.id, message.timestamp]);
         return { conversation_id: conversation.id, conversation_status: conversation.status, message_id: inserted.rows[0]!.id };
       });
       // One correlation id per inbound message: the webhook request's own, carried in the job so

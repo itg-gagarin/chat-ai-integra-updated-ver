@@ -52,7 +52,7 @@ doing them later means changing and retesting the riskiest code twice. Item 6 mo
 | 3 Visibility | 7, 11 | Bulk export runs in the background and is audited |
 | 4 Email | 3 | Matches n8n during the parallel run |
 
-Item 13 is already built. Each wave ships separately, using a new migration (next is `031`; never edit an old one).
+Item 13 is already built. Each wave ships separately, using a new migration (next is `032`; never edit an old one).
 
 ## 4. Work per item
 
@@ -134,6 +134,18 @@ unanswered messages are emailed to PICs: review the "Taken over" list before dep
   corrections, with no drop in the other categories. The number 10 is a starting guess.
 
 ### Items 8 and 14: Internal Audit and Resolved
+
+**Built (2026-12-22), migration `031`.** Two switches per category in Category routing, "Confidential"
+and "Resolved button", both off until published. Internal Audit was set up this way in the local app.
+
+- Whether a category is confidential is read from the database, not from the policy version. A rollback
+  or a fallback to the YAML rules therefore never opens one; only publishing the switch off does.
+- Its messages go out without the CC and BCC copies, and the alert email names no customer.
+- An account without a department limit now sees everything **except** confidential categories. Give it
+  the department by name, which also limits it to the departments it has been given.
+- Knowledge documents and the PIC registry are not hidden: they hold no customer messages.
+- Closed is counted by the time it closed, from this migration on. Older sessions have no closing time.
+- Misconduct reports still go to `HR_MISCONDUCT` until decision 1.
 
 - Create Internal Audit from the dashboard as the real test of item 2.
 - With no active Internal Audit PIC, raise an alert. Do not fall back to HR or the General PIC: a

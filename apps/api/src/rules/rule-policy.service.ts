@@ -271,7 +271,7 @@ export class RulePolicyService {
     if (open) throw new ConflictException(`Draft v${open.version} masih terbuka. Buang atau publikasikan draft itu sebelum rollback.`);
 
     // Validated before a version number is drawn, so a rejected rollback leaves no gap behind.
-    const normalised = this.normalise(target.snapshot, `versi v${targetVersion}`, targetVersion);
+    const normalised = this.normalise(await this.keepConfidential(target.snapshot), `versi v${targetVersion}`, targetVersion);
     const version = await this.store.nextVersion();
     const snapshot = this.stamp(normalised, version);
     const draft = await this.store.createDraft({
@@ -330,6 +330,20 @@ export class RulePolicyService {
     const yaml = this.registry.yamlPolicySnapshot()?.sales_intake;
     if (!yaml) return snapshot;
     return { ...snapshot, sales_intake: structuredClone(yaml) };
+  }
+
+  /**
+   * A category made confidential stays so through a rollback. The older version did not decide to
+   * open it, it only predates the switch; opening it takes a publish that says so.
+   */
+  private async keepConfidential(snapshot: RulePolicySnapshot): Promise<RulePolicySnapshot> {
+    const closed = new Set((await this.store.categories()).filter((entry) => entry.confidential).map((entry) => entry.code));
+    if (!closed.size) return snapshot;
+    const next = structuredClone(snapshot);
+    for (const rule of next.routing.routing.rules) {
+      if (closed.has(rule.category)) { rule.confidential = true; rule.forward.pic_category = rule.category; }
+    }
+    return next;
   }
 
   /** Rows for the draft's categories, so their PICs can be added before publishing. Null: no draft. */

@@ -68,6 +68,7 @@ describe('OrchestratorService (single shot)', () => {
     const resolveOne = vi.fn(async (routingKey: string) => (options.picMissing ? null : picFor(routingKey)));
     const picRegistry = {
       resolveByKey: resolveOne,
+      isConfidential: vi.fn(async () => false),
       resolveChainByKey: vi.fn(async (routingKey: string) => (options.picMissing ? [] : [picFor(routingKey)])),
       resolve: resolveOne,
       // The PIC a closed conversation already gave the customer, looked up again for a follow-up.

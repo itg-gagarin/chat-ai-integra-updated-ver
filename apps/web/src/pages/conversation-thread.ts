@@ -122,6 +122,8 @@ export type CarriedContext = {
 /** The customer's conversation before this one, when the signed-in departments may open it. */
 export type PreviousConversation = { id: string; status: string; started_at: string; last_message_at: string | null; category: string | null };
 
+export type ConversationResolution = { at: string; by_name: string | null };
+
 export type ConversationThread = {
   id: string; status: string; channel: string; started_at: string; last_message_at: string;
   /** What the assistant collected before handing the enquiry over, when it collected anything. */
@@ -130,6 +132,11 @@ export type ConversationThread = {
   /** CONTACT_SENT only: when the quiet window ends and the conversation closes. */
   quiet_until?: string | null;
   takeover?: ConversationTakeover | null;
+  closed_at?: string | null;
+  /** A person marked the matter settled. Cleared when the customer writes in this conversation again. */
+  resolved?: ConversationResolution | null;
+  /** This category has the Resolved button (Category routing). */
+  resolvable?: boolean;
   /** Set when a customer message said what an OTHERS conversation was about (2026-10-30). */
   refined?: ThreadRefinement | null;
   /** Set when the conversation went to the General PIC after its clarifying questions (2026-10-30). */
@@ -313,6 +320,7 @@ export function isQuietFollowUp(
 export function alertReasonLabel(reason: string): string {
   if (reason === 'quiet_complaint') return 'Complaint or warning after the PIC contact';
   if (reason === 'quiet_unread') return 'Message the AI could not read';
+  if (reason === 'confidential_unrouted') return 'Confidential message with no PIC to receive it';
   if (reason === 'takeover_unanswered') return 'Take over ended with messages nobody answered';
   return reason.replace(/_/g, ' ');
 }
@@ -320,7 +328,7 @@ export function alertReasonLabel(reason: string): string {
 /** Why a forward needs attention, in words an admin can act on. Null when it does not. */
 export function forwardAttention(status: string | null | undefined, quiet = false, takenOver = false): string | null {
   if (status === 'SKIPPED' && takenOver) return 'Not forwarded on purpose: an admin had taken this conversation over. Resend only if the PIC needs to see this.';
-  if (status === 'UNROUTED') return 'Not delivered: no active PIC with an email on this desk, its category or General PIC. Assign a PIC with an email in Settings, then resend.';
+  if (status === 'UNROUTED') return 'Not delivered: no active PIC with an email on any desk this message may go to. Assign a PIC with an email in Settings, then resend.';
   if (status === 'FAILED') return 'Not delivered: the email to every PIC failed. Check the SMTP settings or the PIC\'s address, then resend.';
   if (status === 'WITHHELD') return 'Not forwarded on purpose: forwarding is switched off for this kind of message in Category routing. Resend if the PIC does need to see it.';
   if (status === 'SKIPPED' && quiet) return 'Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.';

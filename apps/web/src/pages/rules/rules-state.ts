@@ -273,7 +273,7 @@ export function addCategory(policy: EditablePolicy, entry: { code: string; label
   };
   policy.categories.remove = policy.categories.remove?.filter((code) => code !== entry.code);
   policy.routing.pic_category[entry.code] = entry.code;
-  policy.routing.behaviour[entry.code] = { auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai' };
+  policy.routing.behaviour[entry.code] = { auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai', confidential: false, resolvable: false };
 }
 
 /** Takes a never-published category out of the draft on screen, with everything that names it. */

@@ -52,13 +52,40 @@ describe('editable categories', () => {
     resolveByKey: vi.fn(async (key: string) => ({ id: `pic-${key}`, name: key, wa_number: '+628120000000' })),
   } as never, registry);
 
+  describe('confidential and Resolved (items 8 and 14)', () => {
+    const closed = (confidential: boolean) => patch({ routing: { behaviour: { INTERNAL_AUDIT: { confidential, resolvable: true } } } });
+    const flags = async () => (await store.categories()).find((entry) => entry.code === 'INTERNAL_AUDIT');
+
+    it('copies the switches to the database at publish, not while drafting', async () => {
+      const version = await draftWith(adding(), closed(true));
+      expect(await flags()).toMatchObject({ confidential: false });
+      await service.publish(version, ACTORS.admin);
+      expect(await flags()).toMatchObject({ confidential: true, resolvable: true });
+    });
+
+    it('stays confidential through a rollback to a version from before the switch, and opens when published off', async () => {
+      await publish(adding());
+      const before = registry.activePolicy().version!;
+      await publish(closed(true));
+      await service.rollback(before, ACTORS.admin);
+      expect(await flags()).toMatchObject({ confidential: true, resolvable: false });
+      await publish(closed(false));
+      expect(await flags()).toMatchObject({ confidential: false });
+    });
+
+    it('refuses it for OTHERS, and for a category sent to another team', async () => {
+      expect(await refusal(patch({ routing: { behaviour: { OTHERS: { confidential: true } } } }))).toContain('OTHERS cannot be confidential');
+      expect(await refusal(patch({ routing: { behaviour: { EXIM: { confidential: true } }, pic_category: { EXIM: 'SALES' } } }))).toContain('must be sent to its own team');
+    });
+  });
+
   describe('adding one', () => {
     it('gives it routing and a reply in every language, silent and forwarding to its own team', async () => {
       const version = await draftWith(adding());
       const { editable, validation } = await service.getVersion(version);
       expect(validation).toEqual({ valid: true, issues: [] });
       expect(Object.keys(editable.categories.definitions)).toEqual(['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'INTERNAL_AUDIT', 'OTHERS']);
-      expect(editable.routing.behaviour.INTERNAL_AUDIT).toEqual({ auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai' });
+      expect(editable.routing.behaviour.INTERNAL_AUDIT).toEqual({ auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai', confidential: false, resolvable: false });
       expect(editable.routing.pic_category.INTERNAL_AUDIT).toBe('INTERNAL_AUDIT');
       expect(Object.values(editable.response_policy.categories.INTERNAL_AUDIT!.messages).every(Boolean)).toBe(true);
     });

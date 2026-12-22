@@ -37,6 +37,10 @@ export interface CategoryBehaviour {
   forward: boolean;
   /** `ai`: worded by the AI from the approved text. `exact`: that text, sent as written. */
   reply_mode: 'ai' | 'exact';
+  /** Only its own PICs receive it, and only super admins and accounts with this department see it. */
+  confidential: boolean;
+  /** Staff can mark its conversations resolved. */
+  resolvable: boolean;
 }
 
 export interface Discriminator {

@@ -29,6 +29,10 @@ const REASON_TEXT: Record<ConversationAlertReason, { title: string; detail: stri
     title: 'A taken-over conversation closed unanswered',
     detail: 'Staff took a conversation over and did not answer the customer\'s last messages within the take-over window. The conversation was closed and the messages were sent to the PIC.',
   },
+  confidential_unrouted: {
+    title: 'A confidential message reached nobody',
+    detail: 'A message in a confidential category could not be forwarded, because the category has no active PIC with an email address. It is not sent to anyone else. Add a PIC in Settings, then resend the message from the conversation.',
+  },
 };
 
 /**

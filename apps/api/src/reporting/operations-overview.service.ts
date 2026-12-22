@@ -6,7 +6,7 @@ import { DatabaseService } from '../database/database.service';
 import { CategoryCatalogService, reportedCategories } from '../rules/category-catalog.service';
 import { followUpRedirectHours } from '../intake/conversation-session.service';
 import type { DataScope } from '../auth/departments';
-import { conversationInScopeSql, scopeParameter } from '../channels/conversation-scope';
+import { categoryInScopeSql, conversationInScopeSql, departmentsOf, scopeParameter } from '../channels/conversation-scope';
 import { conversationFactsCte } from './conversation-facts.sql';
 
 /**
@@ -113,7 +113,7 @@ const todaySql = (scoped: boolean) => `
 
 const FACTS_TODAY = `WITH ${conversationFactsCte(DAY_START)}`;
 /** facts already carries the conversation's one category, so no lookup is needed there. */
-const factsWhere = (scoped: boolean) => (scoped ? 'WHERE category = ANY($2::text[])' : '');
+const factsWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('category', '$2')}` : '');
 
 /** Conversations started today, counted the way Reporting counts them. */
 const newConversationsSql = (scoped: boolean) => `${FACTS_TODAY}
@@ -229,9 +229,10 @@ export class OperationsOverviewService {
    */
   async overview(scope: DataScope = { all: true }): Promise<OperationsOverview> {
     const quietHours = followUpRedirectHours();
-    const departments = scopeParameter(scope);
-    const sql = departments ? SQL.scoped : SQL.all;
-    const plus = (params: unknown[]) => (departments ? [...params, departments] : params);
+    const departments = departmentsOf(scope);
+    const limit = scopeParameter(scope);
+    const sql = limit ? SQL.scoped : SQL.all;
+    const plus = (params: unknown[]) => (limit ? [...params, limit] : params);
     const [today, started, hourly, categories, sessions, attention, alerts, queue] = await Promise.all([
       this.database.query<Record<string, string | number | null>>(sql.today, plus([OVERVIEW_TIMEZONE])),
       this.database.query<Record<string, string | number | null>>(sql.started, plus([OVERVIEW_TIMEZONE])),

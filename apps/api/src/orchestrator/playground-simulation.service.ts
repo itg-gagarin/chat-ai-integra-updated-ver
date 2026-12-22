@@ -6,7 +6,7 @@ import {
   pickOpenConversation, planBurstClaim, quietWindowFrom, refinementRecord, relayWindowOver, replyDue, splitsIntoNewMatter,
   staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, stateAfterHandover, stateAfterIntake,
   takeoverDecision, takeoverHandover, takeoverWindowOver, turnSession, uuidOrNull,
-  type BurstCandidate, type ConversationHead, type DeliveryStatus, type EarlierTurns,
+  type BurstCandidate, type ConversationAlertReason, type ConversationHead, type DeliveryStatus, type EarlierTurns,
 } from '../channels/conversation-rules';
 import {
   HISTORY_TURNS, HISTORY_WINDOW_MS, combineBurst, formatHistory, inboundDebounceMs, type BurstMessageRow, type HistoryRow,
@@ -173,6 +173,7 @@ export class PlaygroundSimulationService {
 
     let delivered: { id: string; name: string; email?: string | null } | null = null;
     let forwardError: string | null = null;
+    let unroutedAlert: ConversationAlertReason | null = null;
     const action = forwardAction(plan, held);
     if (action === 'withhold') {
       outcome.forward = 'WITHHELD';
@@ -182,6 +183,7 @@ export class PlaygroundSimulationService {
         pic_id: picId, intake_summary: plan.forward.summary,
       }));
       outcome.forward = deliveryStatus(preview);
+      if (preview.unrouted && preview.confidential) unroutedAlert = 'confidential_unrouted';
       if (outcome.forward === 'SENT') delivered = preview.pic;
       forwardError = preview.error;
     }
@@ -223,7 +225,8 @@ export class PlaygroundSimulationService {
     // ConversationAlertsService.record: at most one an hour for this conversation.
     const lastAlert = Math.max(0, ...target.messages.filter((entry) => entry.result?.alert && entry.id !== anchor.id)
       .map((entry) => instant(entry.result!.classified_at) ?? 0));
-    const alert = session.alert && !held && alertDue(lastAlert ? new Date(lastAlert) : null, now) ? session.alert : null;
+    const raised = unroutedAlert ?? (held ? null : session.alert);
+    const alert = raised && alertDue(lastAlert ? new Date(lastAlert) : null, now) ? raised : null;
 
     anchor.result = {
       classified_at: now.toISOString(),
@@ -326,6 +329,7 @@ export class PlaygroundSimulationService {
       error: preview.error ? clip(preview.error, 400) : null,
     };
     if (forwarded === 'SENT') record.pic_name = preview.pic!.name;
+    if (preview.unrouted && preview.confidential) record.alert = 'confidential_unrouted';
 
     let contactSent = false;
     if (handoverLineDue({ forwarded, has_pic: Boolean(preview.pic), notify_buyer: options.notifyBuyer, held: heldByPerson(conversation.status, conversation.takeover) })) {
@@ -463,7 +467,7 @@ export class PlaygroundSimulationService {
         const result = byId.get(id)?.result;
         if (!result) continue;
         result.forward = { ...result.forward, status, pic_name: preview.pic?.name ?? null, pic_email: preview.pic?.email ?? null, summary: clip(handover.summary, 4000) };
-        if (id === handover.anchor_id) result.alert = 'takeover_unanswered';
+        if (id === handover.anchor_id) result.alert = preview.unrouted && preview.confidential ? 'confidential_unrouted' : 'takeover_unanswered';
       }
       addEvent(conversation, now, { code: 'unanswered_forwarded', status, pic_name: preview.pic?.name ?? null, pic_email: preview.pic?.email ?? null });
     }

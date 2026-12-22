@@ -5,6 +5,9 @@ import { ConversationSessionService } from '../intake/conversation-session.servi
 import { SessionWindowsService } from '../settings/session-windows.service';
 import { sessionWindows, useSavedWindows } from '../settings/session-windows';
 import { ChannelMessageService } from './channel-message.service';
+import type { DataScope } from '../auth/departments';
+import { ReportingService } from '../reporting/reporting.service';
+import { ConversationResolutionService } from './conversation-resolution.service';
 import { ConversationHistoryService } from './conversation-history.service';
 
 /**
@@ -146,6 +149,65 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     // A Sales viewer skips over the HR conversation to the Sales one before it.
     expect((await history.detail(current, { all: false, categories: ['SALES'] })).previous).toMatchObject({ id: sales });
     expect((await history.detail(sales)).previous).toBeNull();
+  });
+
+  it('shows a confidential category to its own department and super admins only (item 8)', async () => {
+    await client.query(`INSERT INTO message_categories(code, label, first_published_at, confidential, resolvable) VALUES ('ITEST_AUDIT', 'Audit', now(), true, true)`);
+    const audit = await conversation('CLOSED', {}, '2 days');
+    await message(audit, 'laporan', '2 days', { category: 'ITEST_AUDIT' });
+    await client.query(`UPDATE conversations SET closed_at = now() WHERE id = $1`, [audit]);
+    const current = await conversation('AI_ACTIVE', {}, '1 hour');
+    const history = new ConversationHistoryService(database as never);
+    const open = { all: true, hide_confidential: true } as const;
+    const its = { all: false, categories: ['ITEST_AUDIT'] } as const;
+    const ids = async (scope: DataScope) => (await history.list({ scope, search: number })).data.map((row) => row.id);
+
+    await expect(history.assertVisible(audit, open)).rejects.toThrow('not found');
+    await expect(history.assertVisible(current, open)).resolves.toBeUndefined();
+    await expect(history.assertVisible(audit, its)).resolves.toBeUndefined();
+    expect(await ids({ all: true })).toEqual([current, audit]);
+    // The one not classified yet stays visible to an account without a limit.
+    expect(await ids(open)).toEqual([current]);
+    expect(await ids(its)).toEqual([audit]);
+    expect((await history.detail(current, open)).previous).toBeNull();
+    expect((await history.detail(current)).previous).toMatchObject({ id: audit });
+
+    // The reports leave it out the same way, and nothing carries out of it.
+    const count = async (scope: DataScope) => (await new ReportingService(database as never).summary(30, scope)).categories.find((row) => row.category === 'ITEST_AUDIT');
+    expect(await count({ all: true })).toMatchObject({ conversations: 1, closed: 1, resolved: 0 });
+    expect(await count(open)).toBeUndefined();
+    await client.query(`UPDATE conversations SET status = 'CLOSED' WHERE id = $1`, [current]);
+    const next = await arrive('Halo') as { conversation_id: string };
+    expect((await sessions.load(next.conversation_id))!.carried).toBeNull();
+  });
+
+  it('marks a conversation resolved, keeps it apart from closed, and undoes it when the customer writes (item 14)', async () => {
+    await client.query(`INSERT INTO message_categories(code, label, first_published_at, resolvable) VALUES ('ITEST_AUDIT', 'Audit', now(), true)`);
+    const resolutions = new ConversationResolutionService(database as never);
+    const history = new ConversationHistoryService(database as never);
+    const actor = { id: 'not-an-admin', name: 'Sari' };
+    const sales = await conversation('HANDED_OVER', { matter }, '1 hour');
+    await message(sales, 'pintu', '1 hour', { category: 'SALES' });
+    await expect(resolutions.resolve(sales, actor)).rejects.toThrow('no Resolved button');
+    await expect(resolutions.resolve(randomUUID(), actor)).rejects.toThrow('not found');
+
+    await client.query(`UPDATE message_categories SET resolvable = true WHERE code = 'SALES'`);
+    await resolutions.resolve(sales, actor);
+    // A second press keeps the first name.
+    await resolutions.resolve(sales, { id: null, name: 'Budi' });
+    expect(await history.detail(sales)).toMatchObject({ status: 'HANDED_OVER', resolvable: true, resolved: { by_name: 'Sari' }, closed_at: null });
+
+    const again = await arrive('Masih ada masalah') as { conversation_id: string };
+    expect(again.conversation_id).toBe(sales);
+    expect((await history.detail(sales)).resolved).toBeNull();
+
+    // Closed is stamped by the database, and a closed conversation can still be resolved.
+    await client.query(`UPDATE conversations SET status = 'CLOSED' WHERE id = $1`, [sales]);
+    await resolutions.resolve(sales, actor);
+    const detail = await history.detail(sales);
+    expect(detail.closed_at).not.toBeNull();
+    expect(detail.resolved).toMatchObject({ by_name: 'Sari' });
+    expect(await resolutions.reopen(sales, actor)).toEqual({ id: sales, resolved: null });
   });
 
   it('saves the windows and applies them at once', async () => {

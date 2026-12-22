@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DELIVERY_KINDS, type MessageCategory } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import { ForwardRecipientsService } from '../mail/forward-recipients.service';
 import { MailerService, type OutgoingMail } from '../mail/mailer.service';
+import { ConversationAlertsService } from '../observability/conversation-alerts.service';
 import { logEvent } from '../observability/structured-log';
 import { deviceTokenHosts, downloadMedia, mediaAllowedHosts, mediaHost } from './media-download';
 import { PicRegistryService, type PicContactRecord } from './pic-registry.service';
@@ -127,8 +128,12 @@ const EXTENSION_BY_MIME: Record<string, string> = {
  *   the routed desk (SALES_DOORS) -> the category's desk (SALES) -> General PIC (OTHERS).
  * General PIC is the catch-all that makes "never drop a message" hold even when a whole category
  * is unstaffed.
+ *
+ * A confidential category stops at its own desk (Phase 2, item 8): the General PIC, or whoever
+ * else would get it, may be the person the message is about. It is reported as unrouted instead.
  */
-export function forwardDesks(message: Pick<ForwardMessage, 'routing_key' | 'category'>): string[] {
+export function forwardDesks(message: Pick<ForwardMessage, 'routing_key' | 'category'>, confidential = false): string[] {
+  if (confidential) return [...new Set([message.routing_key?.trim() || message.category, message.category])];
   return [...new Set([message.routing_key?.trim() || message.category, message.category, GENERAL_PIC_ROUTING_KEY])];
 }
 
@@ -141,10 +146,11 @@ export function forwardDesks(message: Pick<ForwardMessage, 'routing_key' | 'cate
  * empty `chain` means nobody can receive it, and `error` says why.
  */
 export async function resolveForwardChain(
-  registry: Pick<PicRegistryService, 'resolveChainByKey'>,
+  registry: Pick<PicRegistryService, 'resolveChainByKey' | 'isConfidential'>,
   message: Pick<ForwardMessage, 'routing_key' | 'category' | 'preferred_pic_id'>,
-): Promise<{ desks: string[]; staffed: PicContactRecord[]; chain: PicContactRecord[]; skipped: PicContactRecord[]; error: string }> {
-  const desks = forwardDesks(message);
+): Promise<{ desks: string[]; staffed: PicContactRecord[]; chain: PicContactRecord[]; skipped: PicContactRecord[]; error: string; confidential: boolean }> {
+  const confidential = await registry.isConfidential(message.category);
+  const desks = forwardDesks(message, confidential);
   const staffed: PicContactRecord[] = [];
   const seen = new Set<string>();
   for (const desk of desks) {
@@ -160,7 +166,7 @@ export async function resolveForwardChain(
   const skipped = staffed.filter((pic) => !chain.includes(pic));
   const path = desks.join(' -> ');
   const error = staffed.length ? `No active PIC with an email address for ${path}` : `No active PIC configured for ${path}`;
-  return { desks, staffed, chain, skipped, error };
+  return { desks, staffed, chain, skipped, error, confidential };
 }
 
 /**
@@ -216,6 +222,7 @@ export class PicForwardingService {
     private readonly database: DatabaseService,
     private readonly registry: PicRegistryService,
     private readonly recipients: ForwardRecipientsService,
+    @Optional() private readonly alerts?: ConversationAlertsService,
   ) {}
 
   /**
@@ -227,7 +234,7 @@ export class PicForwardingService {
    * and is passed over, exactly as an inactive PIC is.
    */
   async forwardToCategory(message: ForwardMessage, sender: ForwardSender): Promise<DeliveryOutcome> {
-    const { chain, skipped, error } = await resolveForwardChain(this.registry, message);
+    const { chain, skipped, error, confidential } = await resolveForwardChain(this.registry, message);
     if (skipped.length) logEvent(this.logger, 'warn', 'forward_pic_skipped', { reason: 'no_email', pics: skipped.map((pic) => `${pic.name} (${pic.routing_key})`) });
     if (!chain.length) {
       // Every desk in the chain is empty, General PIC included. That is a configuration gap, not
@@ -235,11 +242,15 @@ export class PicForwardingService {
       const key = deliveryKeys.forward(message.inbound_message_id, 'unresolved');
       logEvent(this.logger, 'error', 'forward_chain_empty', { inbound_message_id: message.inbound_message_id, error });
       await this.record(key, 'PIC_FORWARD', 'FAILED', message.conversation_message_id, { error });
+      // Nobody else is told, so a person has to be: an ordinary category would have reached the General PIC.
+      if (confidential && message.conversation_id) await this.alerts?.raise({
+        conversation_id: message.conversation_id, inbound_message_id: message.inbound_message_id, reason: 'confidential_unrouted', category: message.category,
+      });
       return { sent: false, unrouted: true, idempotency_key: key, kind: 'PIC_FORWARD', error };
     }
     let last: DeliveryOutcome | null = null;
     for (const pic of chain) {
-      last = await this.forwardContent(pic, message, sender);
+      last = await this.forwardContent(pic, message, sender, confidential);
       if (last.sent || last.duplicate) return last;
       logEvent(this.logger, 'warn', 'forward_pic_failed', { pic: pic.name, routing_key: pic.routing_key, priority: pic.priority, then: 'next_pic' });
     }
@@ -248,7 +259,7 @@ export class PicForwardingService {
 
 
   /** Delivers one message to one PIC's mailbox. */
-  async forwardContent(pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender): Promise<DeliveryOutcome> {
+  async forwardContent(pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender, confidential = false): Promise<DeliveryOutcome> {
     const key = deliveryKeys.forward(message.inbound_message_id, pic.id);
     const kind: DeliveryKind = 'PIC_FORWARD';
     // Checked before the attachment is fetched: a settled forward needs nothing downloaded.
@@ -256,7 +267,7 @@ export class PicForwardingService {
 
     const attachment = message.attachments ? await this.attachmentSet(message) : await this.attachment(message);
     const messageId = `<${key}@${await this.mailer.messageIdDomain()}>`;
-    const mail = this.compose(pic, message, sender, attachment, messageId, await this.threadRoot(message, pic));
+    const mail = this.compose(pic, message, sender, attachment, messageId, await this.threadRoot(message, pic), confidential);
     try {
       const sent = await this.mailer.send(mail);
       await this.record(key, kind, 'SENT', message.conversation_message_id, { responseCode: sent.response_code, gatewayMessageId: sent.message_id });
@@ -329,7 +340,7 @@ export class PicForwardingService {
 
   private compose(
     pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender,
-    attachment: AttachmentResult, messageId: string, threadRoot: string | null,
+    attachment: AttachmentResult, messageId: string, threadRoot: string | null, confidential: boolean,
   ): OutgoingMail {
     const number = this.displayNumber(sender.wa_number);
     const details = this.details(pic, message, sender, attachment);
@@ -350,7 +361,7 @@ export class PicForwardingService {
     const to = pic.email!.trim();
     return {
       to,
-      ...this.copies(to, message),
+      ...this.copies(to, message, confidential),
       // One subject for the whole conversation: Gmail threads on it together with In-Reply-To.
       subject: forwardSubject(message, sender.name ? `${sender.name} (${number})` : number),
       text: plain,
@@ -362,7 +373,8 @@ export class PicForwardingService {
   }
 
   /**
-   * The CC/BCC copies set in Settings, on every forward except a report of misconduct. The PIC it
+   * The CC/BCC copies set in Settings, on every forward except a report of misconduct or a
+   * confidential category. The PIC it
    * is addressed to is left out of both, so nobody gets the same email twice.
    *
    * A report of misconduct goes to its dedicated recipient only (2026-12-11): the global copy list
@@ -370,8 +382,8 @@ export class PicForwardingService {
    * record, not on the message's labels, so the first forward, a relayed follow-up, a resend, the
    * sweeper and the fallback to the HR PIC (still HR_MISCONDUCT on record) all go uncopied.
    */
-  private copies(to: string, message: Pick<ForwardMessage, 'routing_key'>): Required<Pick<OutgoingMail, 'cc' | 'bcc'>> {
-    if (isMisconductDesk(message.routing_key)) return { cc: [], bcc: [] };
+  private copies(to: string, message: Pick<ForwardMessage, 'routing_key'>, confidential: boolean): Required<Pick<OutgoingMail, 'cc' | 'bcc'>> {
+    if (confidential || isMisconductDesk(message.routing_key)) return { cc: [], bcc: [] };
     const { cc, bcc } = this.recipients.current();
     const self = to.toLowerCase();
     return { cc: cc.filter((address) => address !== self), bcc: bcc.filter((address) => address !== self) };

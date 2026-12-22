@@ -39,22 +39,24 @@ const mailerOk = () => mailerWith(vi.fn(async (mail: OutgoingMail) => ({ message
 const mailerFailing = (error = new Error('SMTP ECONNECTION: connect refused')) => mailerWith(vi.fn().mockRejectedValue(error));
 const sentMail = (mailer: MailerMock, index = 0): OutgoingMail => mailer.send.mock.calls[index]![0];
 
-const registryWith = (...chain: PicContactRecord[]) => ({ resolveChainByKey: vi.fn(async () => [...chain]) });
+const registryWith = (...chain: PicContactRecord[]) => ({ isConfidential: vi.fn(async () => false), resolveChainByKey: vi.fn(async () => [...chain]) });
 
 /** One chain per desk, so tests can tell the product desk from the general one. */
 const registryByKey = (desks: Record<string, PicContactRecord[]>) => ({
+  isConfidential: vi.fn(async (_category: string) => false),
   resolveChainByKey: vi.fn(async (key: string) => [...(desks[key] ?? [])]),
 });
 
 /** The CC/BCC lists from Settings → Email sender. Empty unless a test sets them. */
 const recipientsWith = (cc: string[] = [], bcc: string[] = []) => ({ current: vi.fn(() => ({ cc: [...cc], bcc: [...bcc] })) });
 
-const service = (parts: { mailer?: MailerMock; database?: unknown; registry?: unknown; recipients?: unknown } = {}) =>
+const service = (parts: { mailer?: MailerMock; database?: unknown; registry?: unknown; recipients?: unknown; alerts?: unknown } = {}) =>
   new PicForwardingService(
     (parts.mailer ?? mailerOk()) as never,
     (parts.database ?? freshDb()) as never,
     (parts.registry ?? registryWith(pic())) as never,
     (parts.recipients ?? recipientsWith()) as never,
+    parts.alerts as never,
   );
 
 const writeCalls = (database: { query: ReturnType<typeof vi.fn> }) =>
@@ -486,6 +488,36 @@ describe('PicForwardingService', () => {
     it('names every desk it tried when nobody at all is reachable', async () => {
       const result = await service({ registry: registryByKey({}) }).forwardToCategory(message({ routing_key: 'SALES_DOORS' }), sender);
       expect(result.error).toContain('SALES_DOORS -> SALES -> OTHERS');
+    });
+  });
+
+  describe('a confidential category (Phase 2, item 8)', () => {
+    const general = pic({ id: 'pic-others', category: 'OTHERS', routing_key: 'OTHERS', email: 'general@integra.test' });
+    const audit = pic({ id: 'pic-audit', category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT', email: 'audit@integra.test' });
+    const confidential = (desks: Record<string, PicContactRecord[]>) => ({ ...registryByKey(desks), isConfidential: vi.fn(async () => true) });
+    const report = message({ category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT', conversation_id: 'c-1' });
+
+    it('reaches nobody and raises an alert when its own team is unstaffed', async () => {
+      const mailer = mailerOk();
+      const alerts = { raise: vi.fn().mockResolvedValue(true) };
+      const result = await service({ mailer, alerts, registry: confidential({ OTHERS: [general], HR: [general] }) }).forwardToCategory(report, sender);
+      expect(result).toMatchObject({ sent: false, unrouted: true });
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(alerts.raise).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: 'c-1', reason: 'confidential_unrouted' }));
+    });
+
+    it('goes to its own PIC without the CC and BCC copies', async () => {
+      const mailer = mailerOk();
+      const result = await service({ mailer, registry: confidential({ INTERNAL_AUDIT: [audit], OTHERS: [general] }), recipients: recipientsWith(['boss@integra.test'], ['log@integra.test']) }).forwardToCategory(report, sender);
+      expect(result).toMatchObject({ sent: true, pic: { id: 'pic-audit' } });
+      expect(sentMail(mailer)).toMatchObject({ to: 'audit@integra.test', cc: [], bcc: [] });
+    });
+
+    it('is not sent on to the General PIC when its own mailbox fails', async () => {
+      const mailer = mailerFailing();
+      const result = await service({ mailer, registry: confidential({ INTERNAL_AUDIT: [audit], OTHERS: [general] }) }).forwardToCategory(report, sender);
+      expect(result.sent).toBe(false);
+      expect(mailer.send).toHaveBeenCalledOnce();
     });
   });
 
