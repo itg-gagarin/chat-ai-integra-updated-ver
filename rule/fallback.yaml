@@ -1,0 +1,52 @@
+version: "2.0"
+
+# What happens when the classifier is unsure or unavailable.
+# The invariant across every branch: the message is still forwarded. Nothing is dropped.
+
+fallback:
+
+  # FR-07: OTHERS gets no automatic reply. Flip to true to switch the acknowledgement on
+  # without a code change if the pilot shows a UX problem.
+  #
+  # Narrowed on 2026-09-25: this flag predates the six OTHERS reasons and used to acknowledge
+  # every OTHERS message, spam included — which `others_replies` in routing.yaml refuses to allow.
+  # It now reaches only the two reasons that may ever be answered (out_of_scope, media_no_caption),
+  # so the same rule is no longer locked at one door and open at another.
+  #
+  # On since 2026-10-21, as every published policy has had it since the pilot: a draft taken from
+  # these rule files used to switch it off again, and someone had to remember to switch it back.
+  others_auto_ack: true
+
+  low_confidence:
+    when:
+      confidence: low
+    category: OTHERS
+    needs_manual_review: true
+    auto_reply: false
+    forward: true
+    reason: "low_confidence"
+
+  provider_unavailable:
+    when:
+      llm_error: true
+    category: OTHERS
+    needs_manual_review: true
+    auto_reply: false
+    forward: true
+    reason: "provider_unavailable"
+    # The LLM layer already retries transient failures; this is the terminal behaviour.
+    retry_before_fallback: 2
+
+  invalid_output:
+    when:
+      schema_validation_failed: true
+    category: OTHERS
+    needs_manual_review: true
+    auto_reply: false
+    forward: true
+    reason: "invalid_classifier_output"
+
+  guarantees:
+    never_drop_message: true
+    always_forward: true
+    always_record_categorization: true

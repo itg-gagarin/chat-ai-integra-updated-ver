@@ -1,0 +1,238 @@
+import type { MessageCategory, MessageFlag } from '@integra/shared';
+
+/**
+ * Reports of misconduct by an Integra employee (2026-12-11, docs/MISCONDUCT-REPORT-PLAN.md).
+ *
+ * Someone, an employee or an outsider, reports what an employee did: fraud, theft, an illegal fee,
+ * abuse of authority, harassment, intimidation, or other mistreatment. Three things follow, and all
+ * of them are code rather than policy, so no edit in the dashboard can switch them off:
+ *
+ *  - the message is HR whatever category the model chose, because the report must never reach the
+ *    department of the person reported (a customer reporting a salesperson is not a Sales matter);
+ *  - it goes to the confidential HR_MISCONDUCT desk, then the ordinary HR desk if nobody staffs it,
+ *    then the usual fallback chain, and the conversation keeps that desk for its follow-ups;
+ *  - the reply is written by the model, following the user's approved wording with at most one
+ *    short line of concern, asking the sender for nothing, with no PIC contact,
+ *    and is checked by `misconductReplyProblems` before it is sent. Whatever fails falls back to
+ *    the approved text in response-policy.yaml (`misconduct_report`).
+ *
+ * It beats `employee_inquiry`: a message carrying both is a report, not a question about a person.
+ *
+ * Every value here is a literal rather than read from @integra/shared at runtime: a constant added
+ * to that package stays undefined in the dev container until its image is rebuilt.
+ */
+export const MISCONDUCT_FLAG = 'misconduct_report' satisfies MessageFlag;
+
+/** The category every report is filed and routed under, whoever sent it and whoever is reported. */
+export const MISCONDUCT_CATEGORY = 'HR' satisfies MessageCategory;
+
+/** The confidential desk under HR. Staffed in Settings → PIC; unstaffed, the ordinary HR desk takes it. */
+export const MISCONDUCT_ROUTING_KEY = 'HR_MISCONDUCT';
+
+/** Put in front of the forward email's subject, so the PIC sees what it is before opening it. */
+export const MISCONDUCT_SUBJECT_MARKER = '[Laporan pelanggaran – rahasia]';
+
+/** Why a report went to the ordinary HR desk instead of HR_MISCONDUCT. */
+export type DeskFallbackReason = 'no_active_pic_in_misconduct_desk';
+
+export function reportsMisconduct(flags?: readonly string[] | null): boolean {
+  return (flags ?? []).includes(MISCONDUCT_FLAG);
+}
+
+/** The category a message is filed and routed under: HR for a report, the model's own otherwise. */
+export function categoryForFlags(category: MessageCategory, flags?: readonly string[] | null): MessageCategory {
+  return reportsMisconduct(flags) ? MISCONDUCT_CATEGORY : category;
+}
+
+/** Whether a desk (a routing key, as stored on a matter or a forward) is the confidential one. */
+export function isMisconductDesk(routingKey?: string | null): boolean {
+  return routingKey === MISCONDUCT_ROUTING_KEY;
+}
+
+// --- checking a generated reply ----------------------------------------------------------------
+
+const PHONE_NUMBER = /\+?\d[\d\s-]{6,}\d/;
+const EMAIL_ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const LINK = /\bhttps?:\/\/|\bwww\.|\b[\w-]+\.(?:com|co\.id|id|net|org|biz|info)\b/i;
+
+/**
+ * The relevant team contacting the sender for further information (2026-12-11, the user's
+ * wording). That is the team reaching out, not a request to the sender, so it is taken out before
+ * the request check reads the text. Only the team, never a person, and never the sender's contact.
+ */
+const TEAM_WILL_CONTACT = [
+  /\b(?:tim\s+(?:terkait|kami)|kami)\s+akan\s+menghubungi\s+anda(?:\s+(?:untuk|guna)\s+(?:informasi|keterangan)\s+lebih\s+lanjut)?/gi,
+  /\b(?:the\s+relevant\s+team|our\s+team|the\s+team|we)\s+will\s+(?:contact|reach\s+out\s+to|get\s+in\s+touch\s+with)\s+you(?:\s+for\s+(?:further|more)\s+information)?/gi,
+  /相关团队(?:会|将)(?:与您联系|联系您)(?:[，,]?\s*以?(?:了解|获取)?(?:更多|进一步)的?(?:信息|情况))?/g,
+];
+
+/**
+ * Empathy laid on too thick (2026-12-11, the user's decision): one short line of concern is
+ * welcome; stacked phrases, deep regret, praise for courage and exclamation marks are not.
+ */
+const OVERDONE = [
+  /[!！]/,
+  /\bsangat\s+menyesal\b|\b(?:sudah|telah)\s+berani\b|\bkeberanian\s+anda\b|\bkeselamatan\s+(?:dan|serta)\s+kenyamanan\b|\bsangat\s+penting\s+bagi\s+kami\b/i,
+  /\b(?:deeply|truly|so|extremely|terribly)\s+sorry\b|\bbrave(?:ly)?\b|\bcourage(?:ous)?\b|\bsafety\s+and\s+(?:well-?being|comfort)\b|\bextremely\s+important\s+to\s+us\b/i,
+  /非常抱歉|深感遗憾|勇敢|勇气|安全和(?:舒适|身心健康)|非常重要/,
+];
+
+/** Short: the approved text is two sentences, one line of concern makes three. */
+const MAX_SENTENCES = 4;
+const MAX_WORDS = 60;
+
+function tooLong(text: string, language: 'id' | 'en' | 'zh'): boolean {
+  const sentences = text.split(/[.!?。！？]+/).filter((part) => part.trim().length > 0).length;
+  if (sentences > MAX_SENTENCES) return true;
+  return language !== 'zh' && (text.match(/\p{L}[\p{L}'-]*/gu) ?? []).length > MAX_WORDS;
+}
+
+/** A punishment or an outcome for the person reported. Nobody knows yet what will happen. */
+const PROMISES_OUTCOME = [
+  /\b(?:sanksi|dipecat|pemecatan|dihukum|hukuman|diberhentikan|pemberhentian|phk|dikeluarkan|ditindak\s+tegas|tindakan\s+tegas|tindakan\s+disiplin|dipidanakan|diproses\s+hukum)\b/i,
+  /\b(?:sanction(?:s|ed)?|punish(?:ed|ment)?|fired|dismiss(?:ed|al)?|terminat(?:e|ed|ion)|disciplinary|prosecut\w*|held\s+accountable|face\s+consequences)\b/i,
+  /处罚|惩罚|开除|解雇|辞退|追究/,
+];
+
+/** A time or a date for anything. "Soon" without a time is allowed; a time is a promise. */
+const PROMISES_TIME = [
+  /\b\d+\s*(?:x\s*)?(?:menit|jam|hari|minggu|bulan)\b/i,
+  /\b(?:besok|lusa|minggu\s+depan|bulan\s+depan|dalam\s+waktu|paling\s+lambat|selambat-lambatnya|sesegera\s+mungkin|secepatnya|senin|selasa|rabu|kamis|jum'?at|sabtu)\b/i,
+  /\b\d+\s*(?:minutes?|hours?|days?|weeks?|months?)\b/i,
+  /\b(?:tomorrow|next\s+(?:week|month)|within\s+(?:\d+|an?|one|two|three|the\s+next)|no\s+later\s+than|as\s+soon\s+as\s+possible|asap|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
+  /\d+\s*(?:分钟|小时|天|周|个月)|明天|下周|尽快|马上|立即|之内|以内/,
+];
+
+/** A verdict on the accusation, either way. The reply may care for the sender; it may not judge. */
+const JUDGES_ACCUSATION = [
+  /\b(?:terbukti|fitnah|tuduhan\s+palsu|tidak\s+benar|memang\s+benar|tidak\s+(?:dapat|bisa)\s+dibenarkan|keterlaluan)\b/i,
+  /\b(?:proven|unproven|unfounded|baseless|false\s+accusation|is\s+(?:not\s+)?true|untrue|unacceptable|inexcusable)\b/i,
+  /属实|诬告|诽谤|不可接受/,
+];
+
+/** Telling the sender to take it up with the person reported, or with their superior. */
+const SENDS_TO_REPORTED_PERSON = [
+  /\b(?:hubungi|menghubungi|temui|menemui|tegur|menegur|konfrontasi|bicarakan|membicarakan|selesaikan|menyelesaikan)\b[^.!?]{0,30}\b(?:yang\s+bersangkutan|ybs|beliau|orang\s+tersebut|orangnya|pelaku|atasan|supervisor|manajer|manager|dia)\b/i,
+  /\b(?:contact|speak\s+(?:to|with)|talk\s+(?:to|with)|confront|approach|raise\s+it\s+with|reach\s+out\s+to)\b[^.!?]{0,30}\b(?:the\s+person|him|her|them|your\s+(?:supervisor|manager|boss)|the\s+employee|the\s+staff\s+member)\b/i,
+  /(?:联系|找|和|与)(?:他|她|对方|当事人|该员工)/,
+];
+
+/**
+ * A request or an invitation for more information (2026-12-11, the user's decision): the reply
+ * asks the sender for nothing. Matched on the asking words, not on the topic: "the report you
+ * sent" and "terima kasih sudah menceritakan" are thanks and pass; "kirimkan buktinya" and "let us
+ * know" ask and do not. "The relevant team will contact you for further information" is taken out
+ * first (TEAM_WILL_CONTACT): it is the team reaching out, not a request.
+ */
+const INVITES_MORE_INFORMATION = [
+  /[?？]/,
+  // A question without its question mark: a sentence that opens with a question word.
+  /(?:^|[.!。！]\s*)(?:apakah|kapan|siapa|di\s?mana|bagaimana|bisakah|bolehkah|maukah|could\s+you|can\s+you|would\s+you|do\s+you|did\s+you|when\s+did|where\s+did|who\s+(?:is|was|did))\b/i,
+  /吗(?:[。！]|$)/,
+  /\b(?:menambahkan|tambahkan|kirimkan|ceritakan|jelaskan|lampirkan|silakan|silahkan|berkenan)\b/i,
+  /\b(?:informasi|keterangan|detail|data|cerita|foto)\s+(?:tambahan|lebih\s+lanjut|lengkap(?:nya)?|lainnya)\b/i,
+  /\bbukti(?:nya)?\b/i,
+  /\b(?:melalui|lewat|di)\s+(?:chat|percakapan|pesan)\s+ini\b/i,
+  /\b(?:share|provide|send|add|give|attach|tell\s+us)\b[^.!?]{0,40}?\b(?:more|further|additional|details?|information|evidence|proof|photos?|pictures?)\b/i,
+  /\b(?:more|further|additional|any)\s+(?:details?|information|evidence|proof)\b/i,
+  /\bevidence\b|\blet\s+us\s+know\b|\bif\s+you\s+wish\b|\bfeel\s+free\b|\bin\s+this\s+chat\b|\breply(?:ing)?\s+(?:here|to\s+this)\b/i,
+  /补充|提供更多|更多(?:的)?(?:信息|细节|详情|资料)|证据|告诉我们|如您愿意|如果您愿意|请(?:发送|提供|告知)/,
+  // Sending the sender to make the contact themselves: the team contacts them, not the other way.
+  /\banda\s+(?:dapat|bisa|boleh)\s+menghubungi\b|\byou\s+(?:can|may|could)\s+(?:contact|reach|call|message)\b|您可以(?:联系|致电)/i,
+];
+
+/**
+ * A department named. The report goes to "the relevant team": if the person reported works in HR,
+ * "your report has gone to HR" is the last thing the sender should read.
+ */
+const NAMES_A_DEPARTMENT = [/\b(?:hrd?|hrga|sdm|personalia|human\s+resources?)\b/i, /人力资源|人事部/];
+
+/** Words that look like names in a message but never are one. Compared lower-cased. */
+const NOT_A_NAME = new Set([
+  'integra', 'group', 'indonesia', 'whatsapp', 'saya', 'kami', 'anda', 'kamu', 'aku', 'dia', 'mereka', 'beliau',
+  'bapak', 'ibu', 'pak', 'bu', 'mas', 'mbak', 'kak', 'hrd', 'pic', 'the', 'and', 'this', 'that', 'yang', 'dan',
+  // What follows "kak" or "pak" in a chat is as often a verb as a name: "kak mau tanya".
+  'mau', 'mohon', 'ingin', 'boleh', 'tolong', 'minta', 'ada', 'apa', 'bisa', 'sudah', 'belum', 'tidak', 'ini', 'itu',
+  'untuk', 'dengan', 'karena', 'juga', 'kalau', 'kita', 'selamat', 'pagi', 'siang', 'sore', 'malam', 'halo', 'hello',
+  'januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember',
+  'january', 'february', 'march', 'may', 'june', 'july', 'august', 'october', 'december',
+  'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'minggu',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+]);
+
+/** A word after a form of address is a name, in any case: "pak budi" names Budi as surely as "Pak Budi". */
+const AFTER_ADDRESS = /(?:^|[^\p{L}])(?:pak|bapak|bu|ibu|mas|mbak|mba|bang|abang|kak|kakak|sdr|saudara|saudari|koh|cik|om|tante|mr|mrs|ms|miss|mister)\.?\s+(\p{L}[\p{L}'-]{1,})/giu;
+/** A Chinese name with a form of address or a title after it: 王经理, 李先生. */
+const HAN_NAME = /\p{Script=Han}{1,3}(?:先生|女士|小姐|经理|主管|组长|科长|部长|师傅|总监)/gu;
+const WORD = /\p{L}[\p{L}'-]*/gu;
+
+/**
+ * Who the sender may have named: words after a form of address, capitalised or upper-case words in
+ * the middle of a sentence, and Chinese names with a title. A message typed in Title Case ("Saya
+ * Mau Lapor") reads every word as a name, so there only the forms of address count. Words the
+ * approved reply itself uses are never names.
+ */
+export function namesInMessage(message: string, approved = ''): string[] {
+  const found = new Set<string>();
+  const approvedWords = new Set((approved.toLowerCase().match(WORD) ?? []));
+  const keep = (word: string) => {
+    const lower = word.toLowerCase();
+    if (lower.length >= 3 && !NOT_A_NAME.has(lower) && !approvedWords.has(lower)) found.add(lower);
+  };
+
+  for (const match of message.matchAll(AFTER_ADDRESS)) keep(match[1]!);
+  for (const match of message.matchAll(HAN_NAME)) found.add(match[0]);
+
+  const words = message.match(WORD) ?? [];
+  const long = words.filter((word) => word.length >= 3);
+  const titleCase = long.length > 0 && long.filter((word) => /^\p{Lu}/u.test(word)).length / long.length >= 0.6;
+  if (!titleCase) {
+    for (const sentence of message.split(/[.!?\n]+/)) {
+      const inSentence = sentence.match(WORD) ?? [];
+      // The first word of a sentence is capitalised whatever it is.
+      for (const word of inSentence.slice(1)) {
+        if (/^\p{Lu}\p{Ll}{2,}$/u.test(word) || /^\p{Lu}{3,}$/u.test(word)) keep(word);
+      }
+    }
+  }
+  return [...found];
+}
+
+function mentions(text: string, name: string): boolean {
+  if (/\p{Script=Han}/u.test(name)) return text.includes(name);
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\p{L}])${escaped}(?:[^\\p{L}]|$)`, 'iu').test(text);
+}
+
+/**
+ * What is wrong with a generated reply to a misconduct report, in the codes the validation result
+ * records. Any one of them sends the approved text instead.
+ *
+ * These are a net under the prompt, not a proof: they catch a name the sender wrote, a phone
+ * number, a time, a sanction, a verdict, a department, a question or a request for more
+ * information, overdone empathy, and a reply too long. "Confidential" is allowed but no longer
+ * required (2026-12-11): the user's wording does not use it. They cannot catch a paraphrase ("the
+ * person you mentioned in the warehouse"), a job title, or a judgement, a request or a gush worded
+ * in a way the lists do not know.
+ */
+export function misconductReplyProblems(
+  text: string,
+  context: { language: 'id' | 'en' | 'zh'; senderMessage: string; picNames: readonly string[]; approved?: string | null },
+): string[] {
+  const problems: string[] = [];
+  if (PHONE_NUMBER.test(text)) problems.push('contains_phone_number');
+  if (EMAIL_ADDRESS.test(text)) problems.push('contains_email');
+  if (LINK.test(text)) problems.push('contains_url');
+  if (context.picNames.some((name) => name.trim() && mentions(text, name.trim()))) problems.push('names_a_pic');
+  if (namesInMessage(context.senderMessage, context.approved ?? '').some((name) => mentions(text, name))) problems.push('names_reported_person');
+  if (NAMES_A_DEPARTMENT.some((pattern) => pattern.test(text))) problems.push('names_a_department');
+  if (PROMISES_OUTCOME.some((pattern) => pattern.test(text))) problems.push('promises_outcome');
+  if (PROMISES_TIME.some((pattern) => pattern.test(text))) problems.push('promises_time');
+  if (JUDGES_ACCUSATION.some((pattern) => pattern.test(text))) problems.push('judges_accusation');
+  if (SENDS_TO_REPORTED_PERSON.some((pattern) => pattern.test(text))) problems.push('sends_sender_to_reported_person');
+  const asked = TEAM_WILL_CONTACT.reduce((rest, pattern) => rest.replace(pattern, ' '), text);
+  if (INVITES_MORE_INFORMATION.some((pattern) => pattern.test(asked))) problems.push('asks_for_more_information');
+  if (OVERDONE.some((pattern) => pattern.test(text))) problems.push('overdone_empathy');
+  if (tooLong(text, context.language)) problems.push('too_long');
+  return problems;
+}

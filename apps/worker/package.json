@@ -1,0 +1,23 @@
+{
+  "name": "@integra/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node --watch --import tsx src/main.ts",
+    "start": "node dist/main.js",
+    "test": "node ../../scripts/node-test.mjs src"
+  },
+  "dependencies": {
+    "@integra/shared": "workspace:*",
+    "bullmq": "^5.40.3",
+    "dotenv": "^16.4.7",
+    "ioredis": "^5.5.0",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.5",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

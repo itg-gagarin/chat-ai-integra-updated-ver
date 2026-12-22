@@ -1,0 +1,65 @@
+version: "2.0"
+
+# PIC registry. Shape follows the pic_contacts table: every category holds a LIST of entries,
+# and a standby PIC is another entry with a larger priority — not a backup column.
+#
+# Numbers here are PLACEHOLDERS. Real numbers are seeded in Stage 5 from env/seed and are
+# never committed. Names are role labels for the same reason.
+
+pic:
+
+  resolution:
+    # One destination per message. Walk the category's active entries by ascending priority
+    # and send to the first one that resolves. This is a fallback chain, not a broadcast.
+    strategy: sequential_by_priority
+    skip_inactive: true
+    broadcast: false
+
+  placeholder_number: "+62XXXXXXXXXX"
+
+  contacts:
+
+    # Two entries on purpose: proves the list shape and the priority fallback.
+    SALES:
+      - name: "Sales PIC"
+        wa_number: "+62XXXXXXXXXX"
+        priority: 10
+        active: true
+      - name: "Sales PIC (standby)"
+        wa_number: "+62YYYYYYYYYY"
+        priority: 20
+        active: true
+
+    HR:
+      - name: "HR PIC"
+        wa_number: "+62XXXXXXXXXX"
+        priority: 10
+        active: true
+
+    SUPPLIER:
+      - name: "Purchasing Team"
+        wa_number: "+62XXXXXXXXXX"
+        priority: 10
+        active: true
+
+    JOB:
+      - name: "Recruitment Team"
+        wa_number: "+62XXXXXXXXXX"
+        priority: 10
+        active: true
+
+    EXIM:
+      - name: "Exim Dept"
+        wa_number: "+62XXXXXXXXXX"
+        priority: 10
+        active: true
+      - name: "Exim Dept (standby)"
+        wa_number: "+62YYYYYYYYYY"
+        priority: 20
+        active: false
+
+    OTHERS:
+      - name: "General PIC"
+        wa_number: "+62XXXXXXXXXX"
+        priority: 10
+        active: true

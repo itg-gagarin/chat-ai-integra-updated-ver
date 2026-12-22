@@ -1,0 +1,187 @@
+version: "2.0"
+
+# Auto-reply style per category x language. One short reply, sent once, in the sender's own
+# language (zh is answered in zh). The reply acknowledges and sets expectations — it never
+# answers the business question, because a PIC follows up manually.
+
+response_policy:
+
+  limits:
+    max_sentences: 3
+    max_characters: 480
+    emoji: false
+
+  reply_language:
+    rule: reply_in_the_language_of_the_incoming_message
+    supported: [id, en, zh]
+    fallback: id
+
+  # Nothing in this list may ever appear in an auto-reply, in any language. The prompt layer adds
+  # its own floor beneath this list (ALWAYS_FORBIDDEN_IN_REPLIES), so an edit here can add a ban
+  # but never lift one.
+  must_not_promise:
+    - price
+    - discount
+    - stock_availability
+    - delivery_schedule
+    - lead_time
+    - order_confirmation
+    - payment_terms
+    - job_offer_or_interview_schedule
+    - customs_clearance_outcome
+    - refund_or_compensation
+    - admission_of_fault
+    - confirmation_that_an_invoice_or_order_was_wrong
+    - specific_follow_up_date_or_time
+    - interest_or_rejection_of_a_supplier_offer
+    # Added 2026-10-14: asked about FSC balsa, a generated reply said yes. Balsa block is not FSC.
+    - certification_held_by_any_product
+
+  must_not_contain:
+    - placeholder_brackets
+    - raw_json
+    - invented_contact_details
+    - invented_person_names
+    - apology_for_being_an_ai
+    - any_detail_about_a_person_named_by_the_sender
+    - confirmation_that_someone_does_or_does_not_work_here
+    - saying_the_message_was_unclear_or_asking_to_resend_it
+    - em_dash
+
+  must_convey:
+    - message_received
+    - the_relevant_team_will_follow_up_manually
+
+  # Appended verbatim to the end of every non-OTHERS auto-reply, AFTER the model has finished.
+  # {name} and {number} are substituted by the system from pic_contacts — the model is never
+  # asked to write a phone number, so it cannot invent or alter a digit.
+  pic_contact_line:
+    id: "Kontak PIC kami: {name} - {number}"
+    en: "Your contact person: {name} - {number}"
+    zh: "您的对接人：{name} - {number}"
+
+  # Added on top of the category tone when the sender is unhappy. The two halves are both
+  # required: an unacknowledged complaint escalates, and an admitted fault is quoted back at us.
+  complaint_tone: >
+    Acknowledge the inconvenience and show that the complaint is taken seriously. Never admit
+    fault, never agree that something was wrong, never confirm an error, and never offer a
+    refund, a replacement, or compensation. The team establishes what happened, not this reply.
+
+  # The OTHERS replies. Sent verbatim, never generated: a decline and a "what is this file" have
+  # no room for improvisation. The one exception is the clarifying question for an unclear message,
+  # which the model may word itself (routing.yaml unclear_follow_up) with these texts as fallback.
+  others_messages:
+    out_of_scope:
+      id: "Mohon maaf, Integra tidak menyediakan barang tersebut. Kami memproduksi furnitur kayu, plywood, pintu, lantai kayu, dan balsa block. Bila kebutuhan Anda ada di lini tersebut, silakan sampaikan kepada kami."
+      en: "We are sorry, Integra does not supply that item. We manufacture wood furniture, plywood, doors, wood flooring, and balsa block. If you need anything in those lines, please let us know."
+      zh: "抱歉，Integra 不提供该商品。我们生产木制家具、胶合板、木门、木地板和轻木芯材。如果您需要这些产品，欢迎告知我们。"
+    media_no_caption:
+      id: "Terima kasih, berkas Anda sudah kami terima. Mohon sampaikan secara singkat kebutuhan Anda agar dapat kami arahkan ke tim yang tepat."
+      en: "Thank you, we have received your file. Please tell us briefly what you need so we can pass it to the right team."
+      zh: "谢谢，我们已收到您的文件。请简要说明您的需求，以便我们转交给合适的团队。"
+    # The clarifying question for a message nobody could place (routing.yaml unclear_follow_up).
+    # A list of variants per language; a conversation never receives the same one twice. With
+    # reply_mode llm the model words the question itself and these are its fallback: the first
+    # unclear turn falls back to the first variant, the second to the next. The second variant asks
+    # from another angle (what the customer wants to do). Names no team, because at this point
+    # nobody knows which one. A single string is still accepted as one variant.
+    unclear:
+      id:
+        - "Terima kasih sudah menghubungi Integra Group. Agar bisa kami arahkan ke tim yang tepat, boleh dijelaskan sedikit lebih rinci kebutuhan Anda?"
+        - "Baik, terima kasih. Boleh kami tahu apakah Anda ingin membeli produk, menawarkan barang atau jasa, melamar pekerjaan, atau ada keperluan lain?"
+        - "Terima kasih. Boleh disebutkan produk atau keperluan apa yang sedang Anda cari?"
+      en:
+        - "Thank you for contacting Integra Group. So we can direct this to the right team, could you tell us a little more about what you need?"
+        - "Thank you. May we know whether you would like to buy a product, offer goods or services, apply for a job, or something else?"
+        - "Thank you. Could you tell us which product or matter you are asking about?"
+      zh:
+        - "感谢您联系 Integra Group。为了转交给合适的团队，可以请您再详细说明一下您的需求吗？"
+        - "谢谢。请问您是想购买产品、提供商品或服务、应聘工作，还是有其他需求？"
+        - "谢谢。请问您咨询的是哪一类产品或事项？"
+    # Sent when the questions ran out and the conversation goes to the General PIC. Sent as
+    # written, a different variant each time. Names no team or person and promises no time.
+    unclear_handover:
+      id:
+        - "Baik, pesan Anda kami teruskan ke tim kami agar dapat ditindaklanjuti langsung."
+        - "Terima kasih atas penjelasannya. Pesan Anda sudah kami teruskan kepada tim kami untuk ditindaklanjuti."
+        - "Baik, terima kasih. Pesan Anda kami sampaikan kepada tim kami agar dapat ditangani lebih lanjut."
+      en:
+        - "Thank you, we have passed your message to our team so it can be followed up directly."
+        - "Thank you for the details. Your message has been passed to our team for follow-up."
+        - "Thank you. We have forwarded your message to our team so it can be handled further."
+      zh:
+        - "好的，我们已将您的信息转交给我们的团队，以便直接跟进。"
+        - "感谢您的说明。您的信息已转交给我们的团队跟进。"
+        - "好的，谢谢。我们已将您的信息转达给团队，以便进一步处理。"
+    # Answer to a bare salutation left on its own (routing.salutation_reply). Sent as written.
+    salutation:
+      id: "Halo, terima kasih sudah menghubungi Integra Group. Ada yang bisa kami bantu?"
+      en: "Hello, thank you for contacting Integra Group. How can we help you?"
+      zh: "您好，感谢您联系 Integra Group。请问有什么可以帮您？"
+
+  # The reply to a report of misconduct by an employee (label misconduct_report, 2026-12-11). The
+  # AI writes the reply for each sender, personal and caring, and never with a PIC contact. This
+  # text is sent as written when that reply fails its checks: a name from the report, a number, a
+  # time, a sanction, a verdict, a department, a question, a request for more information, or
+  # overdone empathy. The Indonesian text is the user's own wording (2026-12-11); the AI follows it
+  # closely and may add one short line of concern. The team contacting the sender is wanted; asking
+  # the sender to send or add anything is not. It names no team and no person, gives no contact
+  # detail, and promises no time and no outcome. No phone number or email here.
+  misconduct_report:
+    id: "Terima kasih sudah mempercayakan laporan ini kepada kami. Laporan Anda sudah kami terima dan akan ditangani, dan tim terkait akan menghubungi Anda untuk informasi lebih lanjut."
+    en: "Thank you for trusting us with this report. Your report has been received and will be handled, and the relevant team will contact you for further information."
+    zh: "感谢您信任我们并反映此事。您的举报已收到并将得到处理，相关团队会与您联系，以了解进一步的情况。"
+
+  categories:
+
+    SALES:
+      tone: "Warm, businesslike, no selling."
+      messages:
+        id: "Terima kasih sudah menghubungi Integra Group. Pesan Anda sudah kami terima dan diteruskan ke tim Sales kami. Tim kami akan menghubungi Anda langsung untuk menindaklanjuti."
+        en: "Thank you for contacting Integra Group. We have received your message and passed it to our Sales team. They will contact you directly to follow up."
+        zh: "感谢您联系 Integra Group。我们已收到您的信息并转交给销售团队，他们会直接与您联系跟进。"
+
+    # No promise of a direct follow-up: if a debt collector ever slips through the privacy check,
+    # this reply must not read as an undertaking to call them back about a named person.
+    # This text is also sent, exactly as written and without a PIC number, to an outsider asking
+    # about a named employee (label employee_inquiry). Keep it free of anything about a person.
+    # A report of misconduct (label misconduct_report) is HR too, but answered differently: see
+    # misconduct_report above.
+    HR:
+      tone: "Respectful, neutral, confidential. Never confirm anything about a named individual."
+      messages:
+        id: "Terima kasih, pesan Anda sudah kami terima dan diteruskan ke tim HR untuk ditinjau."
+        en: "Thank you, your message has been received and passed to our HR team for review."
+        zh: "谢谢，您的信息已收到并转交给人力资源部查看。"
+
+    SUPPLIER:
+      tone: "Polite, non-committal. No indication of interest or rejection."
+      messages:
+        id: "Terima kasih atas penawaran Anda. Informasi ini sudah kami teruskan ke tim Purchasing kami."
+        en: "Thank you for your offer. We have passed the details to our Purchasing team."
+        zh: "感谢您的报价。相关信息已转交我们的采购团队。"
+
+    JOB:
+      tone: "Encouraging but non-committal about the outcome."
+      # Every JOB reply must carry the career link, with or without a CV attached. {career_link} is
+      # filled in at send time from Settings → Tautan karier (2026-10-21); keep it in every language.
+      messages:
+        id: "Terima kasih atas ketertarikan Anda bergabung dengan Integra Group. Pesan Anda sudah kami terima dan diteruskan ke tim Rekrutmen. Lowongan terbaru dan formulir lamaran dapat dilihat di {career_link}"
+        en: "Thank you for your interest in joining Integra Group. Your message has been received and forwarded to our Recruitment team. Current openings and the application form are at {career_link}"
+        zh: "感谢您有意加入 Integra Group。您的信息已收到并转交招聘团队。最新职位空缺和申请表请见 {career_link}"
+
+    EXIM:
+      tone: "Precise and operational."
+      messages:
+        id: "Terima kasih, pesan Anda sudah kami terima dan diteruskan ke tim Ekspor-Impor kami. Berikut kontak PIC kami agar Anda dapat berkoordinasi langsung."
+        en: "Thank you, your message has been received and forwarded to our Export-Import team. Our PIC contact is attached so you can coordinate directly."
+        zh: "谢谢，您的信息已收到并转交进出口团队。附上我们对接人的联系方式，方便您直接沟通。"
+
+    # OTHERS receives no auto-reply while fallback.others_auto_ack is false. Kept so the flag
+    # can be switched on without a code change.
+    OTHERS:
+      tone: "Minimal acknowledgement only."
+      messages:
+        id: "Terima kasih, pesan Anda sudah kami terima dan sedang kami tinjau."
+        en: "Thank you, we have received your message and are reviewing it."
+        zh: "谢谢，我们已收到您的信息，正在查看。"

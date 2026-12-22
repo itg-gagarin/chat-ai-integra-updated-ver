@@ -1,0 +1,179 @@
+version: "1.0"
+
+# Product-based Sales routing.
+#
+# A SALES message may be narrowed to one product desk. Everything else about the pipeline is
+# unchanged: the message is still classified into one of the six categories first, still gets one
+# auto-reply, and is still forwarded to exactly one PIC.
+#
+# What this file does NOT do, by construction of its schema:
+#   - it cannot switch forwarding off, or add an auto-reply, or define any action at all;
+#   - it cannot route a message outside Sales — every routing_key must be SALES or a SALES_* key;
+#   - it cannot make the system trust a low-confidence product guess.
+#
+# When the product is unknown, ambiguous, below the confidence minimum, archived, unmapped, or has
+# no reachable PIC, the message goes to the general Sales desk. That is the only fallback, it is
+# not configurable, and it is what makes adding a group here safe.
+
+product_routing:
+
+  # Locked. Product routing narrows SALES and no other category.
+  applies_to_category: SALES
+
+  # Locked. The general Sales desk that every fallback path ends at.
+  default_routing_key: SALES
+
+  # Master switch. Off means every SALES message goes to the general desk, as before this feature.
+  enabled: true
+
+  # How sure the classifier must be before a product desk is used instead of the general one.
+  # Only `high` or `medium` may be configured; `low` is not an option the schema accepts.
+  minimum_confidence: medium
+
+  groups:
+
+    - code: WOOD_FURNITURE
+      label: "Furnitur Kayu"
+      description: >
+        Furnitur berbahan kayu solid maupun panel: meja, kursi, lemari, rak, tempat tidur,
+        dan set furnitur rumah atau kantor.
+      examples:
+        - "Butuh meja makan kayu jati 20 set untuk restoran"
+        - "Bisa produksi lemari kayu custom sesuai ukuran kami?"
+      retrieval_terms: [kayu, jati, mahoni, solid wood, meja, kursi, lemari, wood furniture]
+      routing_key: SALES_WOOD_FURNITURE
+      active: true
+
+    - code: NATURAL_FIBER_FURNITURE
+      label: "Furnitur Serat Alam"
+      description: >
+        Furnitur anyaman berbahan serat alam seperti rotan, eceng gondok, pandan, seagrass,
+        dan bambu.
+      examples:
+        - "Kami cari kursi rotan untuk hotel di Bali"
+        - "Ada keranjang anyaman eceng gondok untuk ekspor?"
+      retrieval_terms: [rotan, rattan, eceng gondok, water hyacinth, seagrass, pandan, bambu, anyaman]
+      routing_key: SALES_NATURAL_FIBER_FURNITURE
+      active: true
+
+    - code: OUTDOOR_METAL_FURNITURE
+      label: "Furnitur Outdoor & Metal"
+      description: >
+        Furnitur luar ruang dan berbahan logam: rangka besi, aluminium, stainless, kombinasi
+        metal dengan kayu atau rotan sintetis untuk taman, kolam, dan teras.
+      examples:
+        - "Perlu kursi taman rangka aluminium tahan cuaca"
+        - "Set meja outdoor besi untuk cafe rooftop"
+      retrieval_terms: [outdoor, taman, garden, besi, aluminium, stainless, metal, powder coating, teras]
+      routing_key: SALES_OUTDOOR_METAL_FURNITURE
+      active: true
+
+    - code: SCHOOL_FURNITURE
+      label: "Furnitur Sekolah"
+      description: >
+        Meja dan kursi sekolah, laboratorium, perpustakaan, serta furnitur institusi pendidikan
+        termasuk pengadaan pemerintah.
+      examples:
+        - "Pengadaan 500 set meja kursi siswa SD"
+        - "Kami butuh meja laboratorium untuk SMK"
+      # "pengadaan" on its own pulled in every government tender, school or not.
+      retrieval_terms: [sekolah, siswa, kelas, laboratorium, perpustakaan, pendidikan, school furniture, pengadaan sekolah, meubelair sekolah]
+      routing_key: SALES_SCHOOL_FURNITURE
+      active: true
+
+    - code: SOFA_UPHOLSTERY
+      label: "Sofa & Jok"
+      description: >
+        Sofa, kursi berlapis kain atau kulit, sandaran empuk, dan pekerjaan jok ulang
+        (reupholstery).
+      examples:
+        - "Sofa 3 seater bahan kulit untuk kantor"
+        - "Bisa jok ulang kursi kantor kami 40 unit?"
+      retrieval_terms: [sofa, jok, upholstery, kain, fabric, kulit, leather, busa, foam, reupholstery]
+      routing_key: SALES_SOFA_UPHOLSTERY
+      active: true
+
+    - code: PLYWOOD_LVL
+      label: "Plywood & LVL"
+      description: >
+        Panel kayu olahan: plywood, multiplek, blockboard, LVL (laminated veneer lumber),
+        dan veneer lembaran.
+      examples:
+        - "Harga plywood 18mm ukuran 122x244 berapa?"
+        - "Kami butuh LVL untuk struktur, ada stok?"
+      # "panel" alone collided with the wall panels that belong to Millwork.
+      retrieval_terms: [plywood, multiplek, triplek, blockboard, LVL, laminated veneer lumber, veneer, panel kayu olahan]
+      routing_key: SALES_PLYWOOD_LVL
+      active: true
+
+    - code: MILLWORK
+      label: "Millwork & Custom Interior"
+      description: >
+        Pekerjaan kayu custom terpasang: kitchen set, wardrobe built-in, panel dinding,
+        partisi, dan interior fit-out sesuai gambar kerja.
+      examples:
+        - "Kitchen set custom sesuai gambar arsitek"
+        - "Perlu panel dinding kayu untuk lobby hotel"
+      # "custom" alone swallowed ordinary custom-sized wood furniture.
+      retrieval_terms: [millwork, custom interior, custom built-in, kitchen set, wardrobe, built-in, panel dinding, partisi, fit-out, interior fit-out]
+      routing_key: SALES_MILLWORK
+      active: true
+
+    - code: DOORS
+      label: "Pintu"
+      description: >
+        Daun pintu dan kusen: pintu engineered, solid, panel, kaca, pintu tahan api, beserta
+        kusen dan kelengkapannya.
+      examples:
+        - "Butuh 120 unit pintu kamar hotel lengkap dengan kusen"
+        - "Ada pintu tahan api sertifikat 2 jam?"
+      retrieval_terms: [pintu, door, kusen, frame, daun pintu, engineered door, fire door, tahan api]
+      routing_key: SALES_DOORS
+      active: true
+
+    - code: TRUCK_TRAILER_FLOORING
+      label: "Lantai Truk & Trailer"
+      description: >
+        Panel lantai kendaraan niaga: apitong, keruing, plywood lantai kontainer, dan
+        flooring trailer tahan beban. Bukan ukuran muatan: "2 x 40HC" pada pesanan furnitur
+        berarti volume kiriman, bukan lantai kendaraan.
+      examples:
+        - "Perlu plywood apitong untuk lantai trailer 40 feet"
+        - "Lantai kontainer keruing ada ukuran berapa saja?"
+      # "kontainer" and "container" alone matched every export order that stated its volume in
+      # containers, which sent ordinary furniture enquiries to this desk. Only the compound terms
+      # that actually mean vehicle flooring are kept.
+      retrieval_terms: [truk, truck, trailer, apitong, keruing, lantai kendaraan, lantai kontainer, container flooring, lantai truk]
+      routing_key: SALES_TRUCK_TRAILER_FLOORING
+      active: true
+
+    - code: INTERIOR_FLOORING
+      label: "Lantai Interior"
+      description: >
+        Lantai kayu dalam ruangan: parket, solid flooring, engineered flooring, decking
+        interior, dan aksesori pemasangannya.
+      examples:
+        - "Harga lantai parket kayu jati per meter?"
+        - "Engineered flooring untuk apartemen 200 m2"
+      # "lantai" alone competed with truck and trailer flooring; the compounds do not.
+      retrieval_terms: [lantai kayu, lantai interior, flooring, parket, parquet, decking, engineered flooring, solid flooring, laminate]
+      routing_key: SALES_INTERIOR_FLOORING
+      active: true
+
+    # Added 2026-10-14 from Balsa_Block_Product (also in the knowledge base as PRODUCT_CATALOG).
+    - code: BALSA_BLOCK
+      label: "Balsa Block (Core Material)"
+      description: >
+        Blok dari bilah kayu balsa (Ochroma lagopus) kering kiln yang dilem dan dipres, dipakai
+        sebagai core material ringan: bilah turbin angin, panel sandwich, panel arsitektur, inti
+        pintu, bangunan portabel, dan barecore. Densitas 136–176 kg/m³, ukuran standar atau custom,
+        dijual per m³ dan per kontainer. Balsa untuk inti pintu masuk grup ini, bukan Pintu.
+      examples:
+        - "Butuh balsa block 2 kontainer untuk core wind turbine blade"
+        - "Need 120 m3 of end grain balsa core for sandwich panels"
+        - "Balsa untuk inti pintu (door core), 500 lembar ukuran 2100x900"
+        - "Do you supply balsa block 1220 x 610 mm, density 150 kg/m3?"
+      # No bare "core" or "panel": those belong to other desks' vocabulary as well.
+      retrieval_terms: [balsa, balsa block, kayu balsa, balsa wood, balsa core, end grain balsa, core material, barecore, wind turbine blade, bilah turbin angin, inti pintu balsa]
+      routing_key: SALES_BALSA_BLOCK
+      active: true

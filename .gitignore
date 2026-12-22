@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.bak
+.DS_Store
+coverage/
+*.log
+uploads/
+tmp/
+*.tsbuildinfo

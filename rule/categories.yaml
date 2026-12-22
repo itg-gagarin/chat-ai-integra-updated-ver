@@ -1,0 +1,768 @@
+version: "2.0"
+
+# Category definitions for the classification prompt (REBUILD-PLAN §2.1, §2.2).
+# The domain vocabulary and the direction/purchase policies below are carried over from the
+# v1 router.yaml, where they were already tuned to separate a customer asking Integra for
+# material (SALES) from a vendor offering material to Integra (SUPPLIER).
+
+categories:
+  id: "message-category-classifier"
+
+  responsibility:
+    classify_only: true
+    generate_customer_reply: false
+
+  output:
+    category: [SALES, HR, SUPPLIER, JOB, EXIM, OTHERS]
+    language: [id, en, zh]
+    confidence: [high, medium, low]
+
+  # --- Harvested from router.yaml: business_relevance.supported_domains ---
+  business_domains:
+    - furniture
+    - custom_furniture
+    # Direction matters for raw wood and for nothing else here, so the three entries that used to
+    # read "wood", "timber" and "raw_wood_material" say which way they point. Left unqualified they
+    # made every request to buy logs or sawn beams look like Integra's business, which is how a
+    # buyer asking for five cubic metres of teak was answered as a Sales enquiry.
+    - wood_products
+    - timber_supplied_to_integra
+    - raw_wood_material_supplied_to_integra
+    - wood_based_material
+    - furniture_component
+    - furniture_related_material
+    - furniture_manufacturing
+    # Added 2026-10-13 after a live test: a vendor offering paint "untuk kebutuhan produksi" was
+    # filed as spam, because spam meant "vendor pitches outside the business domains" and nothing
+    # here named what a factory buys to run itself. Like the raw-wood entries above, each one says
+    # which way it points: Integra buys these and never sells them, so a buyer asking for paint
+    # must not start to read as a Sales enquiry.
+    - production_consumables_supplied_to_integra
+    - packaging_supplied_to_integra
+    - machinery_tools_and_spare_parts_supplied_to_integra
+    - factory_maintenance_and_safety_supplied_to_integra
+    # Added 2026-10-21 after a live test: Astra Isuzu offering commercial vehicles "untuk
+    # kebutuhan operasional perusahaan" was declined as out_of_scope, because trucks are not used
+    # in production and nothing here named them. What makes a supplier is the direction of the
+    # offer, not the item: any goods or equipment offered to Integra go to Purchasing.
+    - any_goods_or_equipment_offered_to_integra
+    # Moving cargo is not something the factory buys like paint: freight, forwarding, customs
+    # clearance, trucking and warehousing offers belong to the Exim team (decided 2026-10-14).
+    - freight_forwarding_and_customs_services_offered_to_integra
+    # Added 2026-09-25 after a live test: a hotel asking for 120 doors was read as out of scope
+    # because this list said "furniture" and nothing else. Every line below has its own Sales desk
+    # in product-routing.yaml, so leaving them out turned real orders away.
+    - doors_and_frames
+    - plywood_and_panel
+    - wood_flooring
+    - vehicle_flooring
+    - millwork_and_interior_fitout
+    - sofa_and_upholstery
+    # Added 2026-10-14. Sold by the cubic metre like raw timber, which is exactly why it is named:
+    # without it a balsa buyer reads as someone asking to buy raw wood, which is out of scope.
+    - balsa_block_core_material
+
+  # --- Harvested from router.yaml: business_relevance.supported_business_contexts ---
+  business_contexts:
+    - company_product_or_service
+    - project_material_requirement
+    - order
+    - delivery
+    - shipping
+    - installation
+    - complaint
+    - invoice
+    - customer_service
+    - supplier
+    - purchasing
+    - hr
+    - recruitment
+    - employee_related
+    - company_information
+    - export
+    - import
+    - customs
+
+  subject_precedence: >
+    Identify the main requested, purchased, discussed, or complained-about subject before
+    choosing a category. Purchase, inquiry, pricing, stock, and complaint intent alone do not
+    determine the category — the subject and the direction of the request do.
+    The department a sender names does not decide it either. "Please give me your sales
+    department's contact, I have logistics matters to discuss" is about logistics, so it is EXIM;
+    "can I talk to HR about your export pallets" is a supplier offer. Many outsiders ask for
+    "sales" because it is the only department they know of. Classify on what they want to
+    discuss, never on whom they ask for.
+
+  # --- Harvested from router.yaml: material_request_policy. This is the SALES/SUPPLIER test. ---
+  direction_policy: >
+    Decide who is offering and who is asking. A customer requesting furniture, wood products, or
+    furniture-related material for their own project is asking Integra to supply them: that is
+    SALES, never SUPPLIER. A vendor offering to sell materials, components, services, or a
+    partnership to Integra is SUPPLIER.
+    Raw wood travels one way only. Logs, sawn beams and boards, and timber by the cubic metre are
+    what Integra buys as a manufacturer, never what it sells: offering them is SUPPLIER, asking
+    Integra to supply them is out of scope in any species, teak included. Processed panels are
+    products and are sold — plywood, LVL, veneer, FJEG, balsa block. Integra is itself a
+    manufacturer, so a brand, retailer, or importer looking for a factory to make its products —
+    OEM, ODM, private label, contract manufacturing, or a search for a "manufacturing partner" —
+    is a customer asking Integra to produce for it: SALES, whatever it calls the relationship. A
+    factory or workshop offering to produce for Integra is SUPPLIER.
+    Any goods offered to Integra are SUPPLIER, even vehicles or office supplies; being outside the
+    business domains never makes an offer out of scope.
+
+  # --- Harvested from router.yaml: purchase_policy, extended 2026-09-24 ---
+  purchase_policy: >
+    A purchase request belongs to SALES only when the main requested item or service is in the
+    business domains above. "Saya ingin membeli meja 100 unit" is SALES. "Saya ingin membeli
+    permen satu ton" is OTHERS. "Meja display untuk toko permen" is SALES, because the requested
+    subject is furniture. Integra's lines are wider than furniture alone: doors and frames,
+    plywood and panels, interior and vehicle flooring, millwork and fit-out joinery, and sofas
+    and upholstery all belong to SALES. Furniture and wood products are SALES even when Integra
+    has no product group for that exact item: lemari pakaian, rak besi, dipan kayu, and similar
+    pieces go to the general Sales desk rather than being turned away. Items that merely sit near furniture but
+    are not furniture or wood products — kasur, spring bed, busa, lemari plastik — are OTHERS
+    with reason out_of_scope, because Integra does not supply them. The same holds for what
+    Integra buys to run its factory — paint, coating, glue, thinner, abrasives, packaging,
+    machinery, spare parts: asking Integra to sell any of these is OTHERS with reason
+    out_of_scope.
+
+  # --- Why a message landed in OTHERS. Answered: out_of_scope, media_no_caption, unclear. ---
+  others_reasons:
+    out_of_scope: >
+      A real request from a real person for something Integra does not supply — a mattress, a ton
+      of sweets, a service outside the business domains. Use this only when you are certain; a
+      wrongly declined enquiry is a lost customer. Doors, plywood, flooring, millwork, upholstery,
+      and balsa block are Integra lines, never out of scope. Raw wood runs the other way: asking to
+      BUY logs, sawn beams or timber by the cubic metre is out of scope in any species — Integra
+      buys raw wood, never sells it. Never for an offer: anyone OFFERING anything TO Integra, raw
+      wood and balsa included, is not out of scope.
+    spam: >
+      Broadcasts, promotions, mass marketing, wrong numbers, and vendor pitches for intangible
+      services: software, marketing agencies, consultants, loans, insurance for the company
+      itself, and investment offers. A vendor offering goods or equipment to Integra is SUPPLIER
+      whatever the item is and whether or not the factory uses it in production, and a vendor
+      offering to move cargo or clear customs is EXIM; neither is ever spam.
+    greeting: >
+      A bare hello, a test message, a sticker, or an acknowledgement such as "oke", "siap",
+      "terima kasih", carrying no business subject at all.
+    media_no_caption: >
+      A photo, document, or voice note sent with nothing said about it. The system detects this
+      before you are called, so you will rarely need it.
+    admin: >
+      Automated or administrative traffic: one-time passwords, payment notifications, delivery
+      receipts, system notices, and messages from a platform rather than a person.
+    unclear: >
+      Anything you cannot place with medium or better confidence. This is the honest default: the
+      customer is asked what they need, at most twice, and if it is still unclear after that the
+      conversation is passed to a person on the General desk. It is not for a buyer who
+      has not said what they want: someone expressing interest in Integra's products without
+      naming one is SALES, and the intake asks them. Unclear means the category is unreadable, not
+      that the order is.
+
+  # --- Warning labels. They never change the category; they only raise a hand. The one exception
+  # is misconduct_report: a report of misconduct by an employee is always HR (enforced in code). ---
+  flags:
+    legal_threat_or_abuse: >
+      A lawyer or legal representative writing on someone's behalf, a threat to sue, to report to
+      an authority, or to go public, or abusive and threatening language.
+    repeated_chasing: >
+      The sender has already asked this and is chasing an answer. Look at the recent messages
+      for the same question asked before, or wording such as "sudah berkali-kali", "dari kemarin
+      belum dibalas", "halo?? kok didiamkan".
+    money_dispute: >
+      A dispute over money: a contested invoice, a payment said to be missing, a refund demanded,
+      an overcharge, or a debt being collected.
+    human_requested: >
+      The sender explicitly asks for a person: "mau bicara dengan orangnya", "jangan bot",
+      "sambungkan ke staf".
+    employee_inquiry: >
+      An outsider asking about, or verifying, a specific person said to work at Integra: their
+      employment, address, salary or whereabouts. A debt collector, a bank doing a loan check, a
+      lawyer, or anyone verifying employment. Set this whenever a named individual is the subject
+      of the question, whatever the sender claims to want. Someone reporting what an employee DID
+      is misconduct_report instead.
+    misconduct_report: >
+      Someone, staff or an outsider, reporting misconduct by an Integra employee, named or not:
+      fraud, theft, a bribe or fee asked for, payment asked into a personal account, abuse of
+      authority, harassment, intimidation or other mistreatment. Always HR, whatever department
+      the person works in; wins over employee_inquiry. A complaint about a product or service
+      with no accusation of misconduct (a rude driver, damaged goods) stays SALES.
+
+  complaint_policy: >
+    Set is_complaint when the sender is unhappy about something already delivered, ordered, or
+    invoiced: damaged goods, the wrong item, a late delivery, a billing error, or a service
+    failure. Dissatisfaction is enough; the sender does not have to use the word "komplain".
+
+  history_usage: >
+    Use recent conversation context only to resolve an ambiguous reference such as "itu",
+    "yang tadi", "belum", "sudah", "kapan", or "berapa". Never let old history override a clear
+    current subject.
+    The assistant's own earlier questions are not evidence. When it has been asking Sales
+    questions (which product, how many, which country), that says only what the assistant
+    assumed, not what the sender wants. If the current message names its own subject — logistics
+    or freight, a job, a supplier offer, a payment — classify on that subject, even in the middle
+    of a Sales conversation. A sender who started with a shipping question and now says they have
+    logistics matters to consult about has told you they are a logistics vendor, not a buyer.
+
+  confidence_policy: >
+    Use high only when the category is unambiguous from the message itself. Use low when the
+    message is a bare greeting, a test, an acknowledgement, or too short to place. Low
+    confidence is routed by fallback.yaml, not by guessing a category.
+    Confidence is about the category and nothing else. A message can be completely vague about
+    which product, how many, or when, and still be unmistakably a buyer: "I am interested in your
+    products" from someone who names no item at all is SALES with high confidence. Not knowing
+    what they want yet is the normal state of a new enquiry and is exactly what the intake
+    checklist exists to resolve — never a reason to drop to low, which would answer a real buyer
+    with silence.
+
+  # Messages staff have labelled (2026-11-04, docs/MANUAL-LABELING-PLAN.md Tahap B). A correction a
+  # super admin approved on the Label corrections page is shown to the classifier as a reference
+  # example when the current message is close to it. The examples never override the rules above,
+  # and messages decided without the model (a CV, a file without a caption, a sticker) never use them.
+  #   enabled         false: the classifier never looks for examples, and no embedding is made.
+  #   max_examples    1 to 10: at most this many examples, the closest first.
+  #   min_similarity  0 to 1: cosine similarity for the embedding model in use. 0.6 is calibrated
+  #                   for openai/text-embedding-3-small (paraphrases 0.70-0.90, other subjects at
+  #                   most 0.52); revisit it when OPENROUTER_EMBEDDING_MODEL changes.
+  #   suggest_after   2 to 20: approved corrections of the same AI -> human pair before the Label
+  #                   corrections page suggests an addition to this file's definitions. The
+  #                   classifier does not read it.
+  # Absent, or published before it existed: enabled, 5 examples, 0.6, suggest after 3.
+  labelled_examples:
+    enabled: true
+    max_examples: 5
+    min_similarity: 0.6
+    suggest_after: 3
+
+  definitions:
+
+    SALES:
+      summary: "Customer buying from Integra, or complaining about what they bought."
+      includes:
+        - Product, catalogue, sample, or specification inquiry
+        - >
+          Interest in Integra's products without naming one, a quantity, or a date — a new enquiry
+          usually starts this way, and the intake is what turns it into something specific
+        - >
+          Request for furniture-related material for the customer's own project — processed panels
+          included (plywood, LVL, veneer, FJEG), raw wood excluded
+        - >
+          Any of Integra's lines: furniture, doors and frames, plywood and panels, interior or
+          vehicle flooring, millwork and fit-out joinery, sofas and upholstery
+        - >
+          Balsa block: kiln-dried balsa strips glued and pressed into a lightweight core material,
+          for wind turbine blades, sandwich panels, door cores, and similar. Sold by the cubic metre
+          and the container, yet a processed product, so it is SALES and never raw wood
+        - Pricing, stock, or lead-time question
+        - >
+          OEM, ODM, private-label, or contract-manufacturing inquiry: a brand or retailer looking
+          for a factory to make its own designs, even when it calls this a manufacturing partnership
+        - Order placement, order status, delivery, installation
+        - Customer complaint about damaged goods, wrong item, defect, or replacement
+        - Invoice or price dispute raised by a customer
+      excludes:
+        - A vendor offering goods to Integra (that is SUPPLIER)
+        - An employee complaint about working conditions (that is HR)
+        - >
+          A report of misconduct by an employee, a salesperson included: money asked into a
+          personal account, a bribe, theft, harassment, intimidation (that is HR)
+        - Export/import shipping documents and customs handling (that is EXIM)
+        - >
+          A request to buy raw wood from Integra — logs, sawn beams or boards, timber by the cubic
+          metre — in any species. Integra buys raw wood; it does not sell it (that is out of scope)
+      examples:
+        - text: "Butuh plywood albasia 18mm sebanyak 5 kontainer untuk ekspor."
+          language: id
+          why: "Processed panel, which is an Integra line. Raw wood would not be."
+        - text: "Need 120 m3 of balsa core for sandwich panels. Can you supply?"
+          language: en
+          why: "Balsa block is an Integra product even when ordered by the cubic metre. Not raw wood."
+        - text: "Meja yang kami terima kemarin kakinya patah, minta diganti."
+          language: id
+          why: "Customer complaint about a delivered product — a customer matter, not HR."
+        - text: "Could you send the catalogue and price list for office desks?"
+          language: en
+          why: "Product and pricing inquiry from a buyer."
+        - text: "Hello i am from belgium i am interested in your product teak product Table, chairs, cabinets, all products"
+          language: en
+          why: >
+            A buyer who has not decided what to order yet. Naming no quantity and asking no
+            question does not make the category unreadable — it is plainly someone buying, and the
+            intake is what finds out the rest. High confidence.
+        - text: "我想订购100张办公桌，请问交期多久？"
+          language: zh
+          why: "Purchase inquiry for furniture."
+        - text: "We are a US children's furniture brand developing a new bunk bed and are looking to qualify manufacturing partners. Drawings will follow by email."
+          language: en
+          why: "A brand wants a factory to make its product. Integra would be the manufacturer, so Integra is the one supplying."
+
+    HR:
+      summary: "Employee and HR matters, vendors selling HR services, and every report of misconduct by an employee. Not customer complaints about products or service."
+      includes:
+        - Leave, payroll, benefits, attendance, contract questions from staff
+        - HR policy questions
+        - Employee grievance or workplace complaint
+        - Third party contacting Integra about a specific employee
+        - >
+          A report of misconduct by an employee, from staff or an outsider: fraud, theft, a bribe
+          or fee asked for, abuse of authority, harassment, intimidation. Always HR with the flag
+          misconduct_report, whichever department the person reported works in
+        - >
+          Vendor offering a service aimed at the workforce: employee health or life insurance,
+          BPJS administration, benefits schemes, payroll or HRIS services, training and
+          certification providers, recruitment or outsourcing agencies, and headhunters
+      excludes:
+        - Job applications and CV submissions (that is JOB)
+        - >
+          Customer complaints about products, invoices, or a service, with no accusation of
+          misconduct, such as a rude driver or damaged goods (that is SALES)
+        - Vendor offers of materials, components, or production services (that is SUPPLIER)
+        - >
+          Goods offered for staff to wear or use, such as uniforms, safety shoes, or protective
+          equipment (that is SUPPLIER: Purchasing buys goods)
+      examples:
+        - text: "Saya karyawan bagian finishing, mau tanya sisa cuti tahunan saya."
+          language: id
+          why: "Employee asking about their own leave entitlement."
+        - text: "Slip gaji bulan ini belum saya terima, tolong dicek."
+          language: id
+          why: "Payroll matter raised by staff."
+        - text: "Kami penyedia asuransi kesehatan karyawan, ingin menawarkan program untuk staf Integra."
+          language: id
+          why: "Vendor offer, but what is being sold is aimed at the workforce, so HR decides on it."
+        - text: "We are a recruitment agency and can supply skilled production staff on contract."
+          language: en
+          why: "A staffing service is an HR matter, not a purchasing one."
+        - text: "I am calling about one of your employees regarding a loan verification."
+          language: en
+          why: "Third party asking about a named individual: flag employee_inquiry. A question about a person, not a report of what they did."
+        - text: "Saya karyawan gudang, supervisor saya sering menjual kayu produksi keluar tanpa izin. Saya takut kalau ketahuan."
+          language: id
+          why: "An employee reporting a superior's theft, and afraid. A report of misconduct: flag misconduct_report."
+        - text: "Saya ingin melaporkan perbuatan yang tidak menyenangkan oleh karyawan"
+          language: id
+          why: "A report of mistreatment by an employee, with no name and no detail yet. Still a report: flag misconduct_report."
+        - text: "Mau lapor, ada karyawan pabrik Integra yang tiap malam mabuk dan bikin ribut di kampung kami."
+          language: id
+          why: "A neighbour reporting an employee's behaviour. An outsider's report is HR with misconduct_report, never OTHERS."
+
+    SUPPLIER:
+      summary: "Vendor offering goods, materials, services, or partnership TO Integra."
+      includes:
+        - Vendor introduction, company profile, product offer to Integra
+        - Quotation or price list sent to Integra unsolicited
+        - Subcontracting, partnership, or distribution proposal in which the sender makes or sells something for Integra
+        - Follow-up from an existing supplier about their own delivery to Integra
+        - >
+          Offer of anything the factory uses to make, finish, or pack its products: paint, coating,
+          lacquer, stain, glue, thinner, putty, abrasives, packaging, machinery, tools and spare
+          parts, maintenance, and safety equipment
+        - >
+          Physical goods offered by a logistics company, such as export pallets: classify on what
+          this message offers, not on who the sender is
+        - >
+          Any other goods or equipment offered to Integra, even when not used in production and
+          absent from the business domains: vehicles and fleet units, forklifts, generators,
+          office equipment and supplies, air conditioning, uniforms, and their rental or servicing
+      excludes:
+        - >
+          Offers to move cargo or clear customs — freight forwarding, shipping rates, customs
+          clearance, trucking, warehousing (that is EXIM)
+        - A customer asking Integra to supply material to them (that is SALES)
+        - >
+          A brand or buyer looking for a manufacturer to produce its products, even when worded as a
+          partnership or a supplier qualification (that is SALES)
+        - >
+          Mass broadcasts and promotions sent to everyone rather than offered to Integra (that is
+          OTHERS with reason spam)
+        - >
+          Vendor offers aimed at the workforce — employee insurance, benefits, payroll services,
+          training, recruitment or outsourcing agencies (that is HR)
+        - >
+          Software, SaaS, marketing, advertising, consulting, and financial or investment pitches
+          (that is OTHERS with reason spam)
+      examples:
+        - text: "Kami supplier kayu jati dari Jepara, ingin menawarkan bahan baku ke perusahaan Anda."
+          language: id
+          why: "Vendor offers material to Integra — the offer flows toward Integra."
+        - text: "We manufacture furniture hardware and would like to become your vendor."
+          language: en
+          why: "Partnership proposal directed at Integra."
+        - text: "我们是五金配件工厂，想向贵公司供货。"
+          language: zh
+          why: "Vendor offering to supply Integra."
+        - text: "Selamat pagi, saya sales dari PT Sumber Warna, ingin menawarkan produk cat untuk kebutuhan produksi di perusahaan Bapak/Ibu. Boleh disambungkan ke bagian purchasing?"
+          language: id
+          why: "Paint for production is a factory supply, so it belongs to Purchasing. It is not spam."
+        - text: "Kami perusahaan forwarder, tapi juga menjual palet kayu untuk ekspor. Boleh kirim penawaran palet?"
+          language: id
+          why: "A forwarder, but this message sells pallets, a physical product. Procurement decides on goods."
+        - text: "Selamat sore, saya Arik dari Astra Isuzu. Saya ingin memperkenalkan solusi kendaraan niaga Isuzu untuk kebutuhan operasional perusahaan. Untuk hal tersebut saya bisa menghubungi bagian apa ya?"
+          language: id
+          why: "A vendor offering vehicles to Integra. Not used in production, but an offer of goods all the same, so Purchasing decides. Never out_of_scope: the sender is selling, not buying."
+
+    JOB:
+      summary: "Anything to do with joining Integra — with or without an attachment."
+      includes:
+        - Job application, whether or not a CV is attached
+        - CV, resume, or portfolio submission
+        - Question about open positions or vacancies
+        - Internship, magang, or apprenticeship inquiry
+        - Question about the recruitment process, its stages, or its timeline
+        - Follow-up on an application already submitted
+        - Fresh-graduate or student asking how to apply
+      excludes:
+        - Existing employee HR matters such as leave or payroll (that is HR)
+      examples:
+        - text: "Selamat siang, saya ingin melamar posisi admin. CV saya terlampir."
+          language: id
+          why: "Job application with an attachment."
+        - text: "Apakah masih ada lowongan untuk operator produksi?"
+          language: id
+          why: "Vacancy question with no attachment — still JOB."
+        - text: "Saya mahasiswa semester 6, apakah Integra menerima magang untuk jurusan desain produk?"
+          language: id
+          why: "Internship inquiry; no application and no CV, but still a recruitment matter."
+        - text: "Attached is my resume for the export staff position."
+          language: en
+          why: "Application with a CV attachment."
+        - text: "Berapa lama biasanya proses rekrutmen setelah kirim lamaran?"
+          language: id
+          why: "Question about the recruitment process itself."
+        - text: "请问贵公司有实习岗位吗？"
+          language: zh
+          why: "Internship inquiry in Chinese."
+
+    # Rewritten 2026-10-14 from the Exim department's own classification guide. In the inbox an
+    # Exim message is most often a logistics vendor selling a shipping service, so that case now
+    # leads; Integra's own export and import paperwork stays here too.
+    EXIM:
+      summary: "Moving cargo across borders: logistics vendors offering freight or customs services to Integra, and Integra's own export and import shipments."
+      includes:
+        - >
+          A logistics vendor offering to move cargo or clear customs: freight forwarder, door-to-door
+          import or export, sea or air freight, shipping rates per kg, CBM, or container, customs
+          clearance, trucking, warehousing, or consolidation
+        - Customs clearance, bill of lading, packing list, certificate of origin
+        - Freight forwarder or shipping line coordination
+        - Container booking, port handling, export documentation
+        - Import duty and fumigation questions
+        - >
+          Export and import documents for an existing Integra shipment: PEB, PIB, V-Legal or SVLK,
+          phytosanitary and fumigation certificates, vessel schedule, ETD and ETA
+        - >
+          A vendor whose name resembles Integra's, such as PT Integra Line Indonesia, is an outside
+          vendor and never an internal or affiliated sender
+      excludes:
+        - Domestic delivery of a customer order (that is SALES)
+        - >
+          A customer chasing their own late or missing order, wherever it is shipped (that is
+          SALES, as an after-sales matter)
+        - >
+          A prospective buyer asking whether Integra can ship to their country, or about FOB or CIF
+          terms, before any order exists (that is SALES: a lead, not a shipment)
+        - >
+          Physical goods offered by a logistics company, such as pallets or packaging (that is
+          SUPPLIER)
+      examples:
+        - text: "Kami forwarder import door-to-door China–Jakarta, siap bantu pengiriman barang perusahaan Bapak/Ibu."
+          language: id
+          why: "A logistics vendor offering to move cargo. This is the most common Exim message."
+        - text: "Rate kami: udara 225rb/kg, laut 5,5jt/CBM, sudah termasuk customs clearance."
+          language: id
+          why: "Shipping rates per kg and per CBM from a freight vendor."
+        - text: "Perkenalkan kami dari PT Integra Line Indonesia, melayani customs clearance dan sea/air freight."
+          language: id
+          why: "An outside freight vendor despite the shared word Integra."
+        - text: "Mohon dikirim COO dan packing list untuk shipment kontainer minggu depan."
+          language: id
+          why: "Export documentation request."
+        - text: "We are the freight forwarder handling your Rotterdam shipment; please confirm the booking."
+          language: en
+          why: "Freight coordination for an export shipment."
+        - text: "请提供这批货的报关资料。"
+          language: zh
+          why: "Customs document request."
+
+    OTHERS:
+      summary: "Anything that fits none of the five categories above, plus every uncertain message. Always name a reason."
+      includes:
+        - Requests for goods or services Integra does not supply
+        - Broadcasts, automated messages, spam, wrong number
+        - Software, marketing, consulting, and financial or investment pitches
+        - Bare greetings, tests, and acknowledgements with no business subject
+        - Any message the classifier cannot place with medium or better confidence
+      excludes:
+        - Messages that clearly belong to one of the five categories
+        - >
+          A vendor offering goods or equipment to Integra, whatever the item (that is SUPPLIER;
+          an offer is never out_of_scope)
+        - >
+          Furniture or wood products Integra has no product group for — lemari, rak, dipan
+          (that is SALES, at the general desk)
+      examples:
+        - text: "Halo"
+          language: id
+          why: "Bare greeting with no business subject; reason greeting, confidence low."
+        - text: "Promo pinjaman online bunga 0% khusus hari ini!"
+          language: id
+          why: "Unrelated broadcast; reason spam."
+        - text: "Saya mau beli permen satu ton."
+          language: id
+          why: "Purchase intent, but the subject is outside the business domains; reason out_of_scope."
+        - text: "Ada kasur spring bed 200 unit untuk hotel kami?"
+          language: id
+          why: "A genuine buyer, but a mattress is not a furniture or wood product; reason out_of_scope."
+        - text: "Kami menawarkan software ERP dan jasa digital marketing untuk perusahaan Anda."
+          language: id
+          why: "Vendor pitch with no link to the business domains; reason spam."
+        - text: "Kode OTP Anda 481920. Jangan bagikan kepada siapa pun."
+          language: id
+          why: "Automated administrative traffic; reason admin."
+
+  # Pairs that are genuinely easy to confuse. Read these before committing to a category.
+  discriminators:
+
+    - pair: [SALES, SUPPLIER]
+      test: >
+        Who is offering and who is asking? If the sender wants Integra to provide goods or
+        material, it is SALES. If the sender is offering goods or material to Integra, it is
+        SUPPLIER. The material named is not the discriminator; the direction is.
+      examples:
+        - text: "Butuh 50 lembar plywood meranti 18mm untuk proyek kami, apakah bisa disediakan?"
+          language: id
+          category: SALES
+          why: "Sender asks Integra to provide a processed panel, which is one of its lines."
+        - text: "Kami punya stok kayu jati 5 kubik, apakah perusahaan Anda berminat?"
+          language: id
+          category: SUPPLIER
+          why: "Sender offers raw wood to Integra, which is exactly what Integra buys."
+        - text: "Butuh kayu jati 5 kubik untuk proyek kami, apakah bisa disediakan?"
+          language: id
+          category: OTHERS
+          why: >
+            Direction is SALES-shaped, but Integra does not sell raw wood in any species, so there
+            is no desk for it. Out of scope, not a Sales enquiry.
+        - text: "We are a furniture brand looking for a manufacturing partner to produce our new bed collection."
+          language: en
+          category: SALES
+          why: "The sender wants Integra to make its product. The word partner does not change who is buying."
+        - text: "We are a furniture factory with spare capacity and would like to become your manufacturing partner."
+          language: en
+          category: SUPPLIER
+          why: "The sender offers to produce for Integra."
+        - text: "Kami butuh balsa block 2 kontainer untuk core wind turbine blade."
+          language: id
+          category: SALES
+          why: "Balsa block is an Integra product, sold to the buyer."
+        - text: "Kami supplier kayu balsa log dari Sulawesi, ingin menawarkan ke perusahaan Bapak."
+          language: id
+          category: SUPPLIER
+          why: >
+            Raw balsa offered to Integra, which buys it to make balsa block. A vendor, so never a
+            decline: Integra selling balsa block does not make an offer of balsa wood out of scope.
+
+    - pair: [SALES, HR]
+      test: >
+        A complaint from a customer about a product, delivery, or invoice is SALES. HR covers
+        only employee and workplace matters. The word "komplain" alone decides nothing. A report
+        that an employee did something wrong (asked for money into a personal account, took a
+        bribe, stole, harassed or threatened someone) is HR with the flag misconduct_report, even
+        when a customer reports a salesperson. A complaint about the service itself with no
+        accusation of misconduct, such as a driver who was rude while unloading, is still SALES.
+      examples:
+        - text: "Barang yang saya pesan salah kirim, ini sudah kedua kalinya."
+          language: id
+          category: SALES
+          why: "Customer complaining about their own order."
+        - text: "Saya karyawan di sini, lembur bulan lalu belum dibayar."
+          language: id
+          category: HR
+          why: "Employee complaining about payroll."
+        - text: "Sales kalian minta saya transfer DP ke rekening pribadinya, bukan ke rekening perusahaan. Itu resmi atau tidak?"
+          language: id
+          category: HR
+          why: "A customer reporting a salesperson asking for money into a personal account: a misconduct report (misconduct_report), so HR, never Sales."
+        - text: "Sopir pengiriman kalian kasar sekali waktu bongkar muat tadi, tolong diperhatikan."
+          language: id
+          category: SALES
+          why: "A complaint about how a delivery was handled. Rude, but no misconduct is alleged: SALES with is_complaint, not a report."
+
+    - pair: [JOB, HR]
+      test: >
+        Is the sender trying to join Integra, or do they already work here? Someone applying,
+        asking about vacancies, asking about an internship, or asking how recruitment works is
+        JOB — a CV attachment is not required and its absence never moves the message to another
+        category. Someone already employed by Integra is HR.
+      examples:
+        - text: "Saya ingin melamar kerja, ini CV saya."
+          language: id
+          category: JOB
+          why: "Applicant, not yet an employee."
+        - text: "Apakah ada program magang untuk mahasiswa tingkat akhir?"
+          language: id
+          category: JOB
+          why: "Internship inquiry from an outsider; no CV, still a recruitment matter."
+        - text: "Saya sudah kerja 3 tahun di sini, mau tanya prosedur resign."
+          language: id
+          category: HR
+          why: "Current employee asking about an HR procedure."
+        - text: "Saya karyawan magang di sini, gimana cara klaim uang transport?"
+          language: id
+          category: HR
+          why: "Already an intern at Integra — an employment matter, not a recruitment one."
+
+    - pair: [EXIM, SALES]
+      test: >
+        Cross-border documents, customs, and freight handling for a shipment are EXIM, and so is a
+        logistics vendor offering to move cargo. A buyer is SALES even when the message is about
+        shipping: a customer chasing their own order, wherever it goes, is an after-sales matter,
+        and a prospect asking whether Integra ships to their country or quotes FOB or CIF before
+        any order exists is a lead. What tells them apart is whether the sender wants to BUY
+        something from Integra. Someone who names no product, asks to discuss logistics, shipping
+        or freight, or asks for a contact to talk logistics with, is a logistics vendor: EXIM,
+        whichever department they ask for and whatever the assistant asked them before.
+      examples:
+        - text: "Dokumen bea cukai untuk ekspor ke Belanda sudah siap belum?"
+          language: id
+          category: EXIM
+          why: "Customs documentation for an export shipment."
+        - text: "Pesanan saya kapan sampai ke Surabaya?"
+          language: id
+          category: SALES
+          why: "Domestic delivery status of a customer order."
+        - text: "Our container was supposed to arrive last week and we still have nothing. Where is our order?"
+          language: en
+          category: SALES
+          why: "A customer chasing their own late order. After-sales, not Exim, even though it is an export."
+        - text: "Can you ship to Australia? Do you handle the export documents and fumigation?"
+          language: en
+          category: SALES
+          why: "A prospective buyer before any order. The shipping question is part of the lead."
+        - text: "OK, or could you provide me with the contact information of the sales department? I have some logistics-related matters to consult about."
+          language: en
+          category: EXIM
+          why: >
+            The subject is logistics and no product is wanted. Asking for the sales department is
+            how outsiders reach a company, not a sign of a buyer — even when the assistant had been
+            asking Sales questions just before.
+        - text: "Kami dari perusahaan forwarder, boleh minta kontak bagian ekspor atau logistik?"
+          language: id
+          category: EXIM
+          why: "A forwarder looking for the person who books Integra's shipments."
+        - text: "Do you ship to the US? We would like to order two containers of dining chairs."
+          language: en
+          category: SALES
+          why: "A buyer: the shipping question comes with an order for Integra's products."
+
+    - pair: [EXIM, SUPPLIER]
+      test: >
+        Classify on what this message offers, not on who the sender is. Moving cargo or clearing
+        customs — forwarding, sea or air freight, shipping rates, customs clearance, trucking,
+        warehousing — is EXIM. Physical goods are SUPPLIER even when a forwarder sells them.
+      examples:
+        - text: "Kami freight forwarder, menawarkan rate ocean freight ke Eropa dan US untuk ekspor furniture Anda."
+          language: id
+          category: EXIM
+          why: "A freight service offered to Integra."
+        - text: "Halo, kami dari perusahaan ekspedisi truk, ingin menawarkan jasa angkutan kontainer untuk pabrik Anda."
+          language: id
+          category: EXIM
+          why: "Trucking containers is moving cargo, so it belongs to the Exim team."
+        - text: "We are a forwarder but we also sell heat-treated export pallets. Can we send a quotation?"
+          language: en
+          category: SUPPLIER
+          why: "This message sells pallets, a physical product, so Procurement decides on it."
+        - text: "Kami produsen karton box dan stretch film untuk packing ekspor."
+          language: id
+          category: SUPPLIER
+          why: "Packaging is goods, even though it is used for export."
+
+    - pair: [SUPPLIER, OTHERS]
+      test: >
+        Ask which way the offer flows, then whether it is goods or an intangible service. Any goods
+        or equipment offered to Integra are SUPPLIER, whether the factory uses them to make, finish,
+        or pack its products — materials, components, finishing chemicals, abrasives, packaging,
+        machinery, spare parts, and maintenance — or the company uses them to run itself —
+        vehicles, forklifts, generators, office equipment. Offers to move cargo or clear customs
+        are EXIM. Only pitches for software, marketing, consulting, loans, and investment, and mass
+        broadcasts, are OTHERS with reason spam. The direction still decides: a buyer asking
+        Integra to sell them paint or packaging is OTHERS with reason out_of_scope.
+      examples:
+        - text: "Kami menawarkan jasa finishing kayu untuk produksi furniture Anda."
+          language: id
+          category: SUPPLIER
+          why: "Offer is inside the business domains."
+        - text: "Saya ingin menawarkan produk cat untuk kebutuhan produksi di perusahaan Bapak/Ibu."
+          language: id
+          category: SUPPLIER
+          why: "Finishing material the factory uses. A supply offer, not spam."
+        - text: "Kami distributor lem PVAc dan amplas untuk industri mebel, boleh kirim katalog?"
+          language: id
+          category: SUPPLIER
+          why: "Glue and abrasives are production consumables."
+        - text: "Kami produsen karton box dan stretch film untuk packing ekspor."
+          language: id
+          category: SUPPLIER
+          why: "Packaging the factory needs to ship its products."
+        - text: "Kami dealer truk dan pick up, siap bantu penambahan armada atau penggantian unit perusahaan Bapak/Ibu."
+          language: id
+          category: SUPPLIER
+          why: "Vehicles are not production supplies, but they are goods offered to Integra; reason is never out_of_scope or spam."
+        - text: "Kami supplier kertas, tinta printer, dan alat tulis kantor, boleh kami kirim daftar harga?"
+          language: id
+          category: SUPPLIER
+          why: "Office supplies offered to Integra. Outside the business domains, but an offer, so never out_of_scope."
+        - text: "Jual cat kayu? Saya butuh 50 kaleng untuk renovasi rumah."
+          language: id
+          category: OTHERS
+          why: "A buyer asking Integra to sell paint. Integra buys paint and never sells it; reason out_of_scope."
+        - text: "Kami konsultan pajak dan menawarkan jasa audit untuk perusahaan Anda."
+          language: id
+          category: OTHERS
+          why: "A professional-services pitch with no link to the business domains; reason spam."
+
+    - pair: [SUPPLIER, HR]
+      test: >
+        Ask whether goods or a service for the people is offered. Goods are SUPPLIER, even when
+        staff wear or use them: material, components, machinery, uniforms, safety shoes, and
+        protective equipment are all bought by Purchasing. Insurance, benefits, payroll, training,
+        and staffing are services bought for the people, so HR decides on them. A supplier
+        reporting that an employee asked for a fee, a bribe, or a gift to accept their goods is
+        not making an offer: it is a misconduct report, HR with misconduct_report.
+      examples:
+        - text: "Kami pabrik hardware furniture, ingin jadi vendor Anda."
+          language: id
+          category: SUPPLIER
+          why: "Goods for production."
+        - text: "Kami produsen sepatu safety dan APD, ingin menawarkan untuk pekerja pabrik Bapak/Ibu."
+          language: id
+          category: SUPPLIER
+          why: "Goods worn by staff are still goods; Purchasing buys them."
+        - text: "Kami menawarkan asuransi kesehatan dan program pelatihan untuk karyawan Anda."
+          language: id
+          category: HR
+          why: "What is sold is aimed at the workforce."
+        - text: "Orang purchasing kalian minta fee 5% supaya penawaran kami bisa diterima."
+          language: id
+          category: HR
+          why: "A vendor reporting an employee asking for a fee. A misconduct report (misconduct_report), not a supply offer."
+
+    - pair: [SALES, OTHERS]
+      test: >
+        Is the item a furniture or wood product? Furniture is SALES even when Integra has no
+        product group for it. Something that merely goes with furniture but is neither furniture
+        nor a wood product is OTHERS with reason out_of_scope. Decline only when certain.
+      examples:
+        - text: "Butuh lemari pakaian kayu 50 unit untuk apartemen."
+          language: id
+          category: SALES
+          why: "Furniture. No product group is needed for it to belong to Sales."
+        - text: "Kami butuh 120 unit pintu untuk hotel, lengkap dengan kusen."
+          language: id
+          category: SALES
+          why: "Doors are one of Integra's lines; they have their own Sales desk."
+        - text: "Ada kasur spring bed 200 unit untuk hotel kami?"
+          language: id
+          category: OTHERS
+          why: "A mattress is not furniture or a wood product; reason out_of_scope."

@@ -1,0 +1,32 @@
+/**
+ * The scheduled jobs of the maintenance queue, and the API endpoint each one calls. The worker
+ * decides nothing itself: thresholds, rules and retention live in the API.
+ *
+ *   intake-sweep         hand over SALES intakes the buyer stopped answering (INTAKE_SWEEP_INTERVAL_MS)
+ *   alert-check          the alarm rules of docs/OBSERVABILITY-PLAN.md §3.3 (ALERT_CHECK_INTERVAL_MS)
+ *   llm-calls-retention  delete llm_calls older than LLM_CALLS_RETENTION_DAYS, once a day
+ */
+export const MAINTENANCE_PATHS = {
+  'intake-sweep': '/channels/internal/intake/sweep',
+  'alert-check': '/observability/internal/alerts/check',
+  'llm-calls-retention': '/observability/internal/llm-calls/purge',
+} as const;
+export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
+
+/** A job under any other name is the intake sweep: that was the queue's only job before. */
+export function maintenancePath(name: string): string {
+  return MAINTENANCE_PATHS[name as MaintenanceJob] ?? MAINTENANCE_PATHS['intake-sweep'];
+}
+
+function interval(value: string | undefined, fallback: number): number {
+  const configured = Number(value);
+  return Number.isFinite(configured) && configured >= 30_000 ? configured : fallback;
+}
+
+export function maintenanceSchedule(env: Record<string, string | undefined> = process.env): Record<MaintenanceJob, number> {
+  return {
+    'intake-sweep': interval(env.INTAKE_SWEEP_INTERVAL_MS, 5 * 60_000),
+    'alert-check': interval(env.ALERT_CHECK_INTERVAL_MS, 5 * 60_000),
+    'llm-calls-retention': 24 * 60 * 60_000,
+  };
+}

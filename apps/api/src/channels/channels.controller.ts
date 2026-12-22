@@ -1,0 +1,203 @@
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Optional, Param, ParseUUIDPipe, Post, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import type { AuthPrincipal } from '../auth/auth-token.service';
+import { scopeOf } from '../auth/departments';
+import { CONVERSATION_ACTION_ROLES, Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
+import { AdminGuard } from '../rules/admin.guard';
+import { ZodBody } from '../rules/zod-body.pipe';
+import { ChannelMessageService, type AgentActor } from './channel-message.service';
+import { ConversationExportService } from './conversation-export.service';
+import { ConversationHistoryService } from './conversation-history.service';
+import { InboundBurstService } from './inbound-burst.service';
+import { WebhookSignatureGuard } from './webhook-signature.guard';
+
+export { maskWaNumber } from './wa-number-mask';
+
+const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** WhatsApp's own limit on a text message is 4096 characters. */
+export const AGENT_REPLY_MAX_LENGTH = 4096;
+
+export const AgentReplySchema = z.object({
+  text: z.string().trim().min(1, 'Write a reply first').max(AGENT_REPLY_MAX_LENGTH),
+  /** Made by the browser once per reply and reused on a retry, so a retry never sends twice. */
+  client_message_id: z.string().uuid(),
+});
+
+/** RolesGuard has already refused a request without a person, so this only narrows the type. */
+function actorOf(request: { user?: AuthPrincipal }): AgentActor {
+  const user = request.user;
+  if (!user) throw new ForbiddenException('This action is for a signed-in user, not the service token');
+  return { id: user.sub, email: user.email, name: user.name || user.email };
+}
+
+@Controller('api/v1/channels')
+export class ChannelsController {
+  constructor(
+    private readonly messages: ChannelMessageService,
+    private readonly history: ConversationHistoryService,
+    private readonly bursts: InboundBurstService,
+    @Optional() private readonly exports?: ConversationExportService,
+  ) {}
+
+  /** The old intake path, kept for the gateway's service token. A person tests through Playground. */
+  @Post('messages')
+  @HttpCode(202)
+  @UseGuards(ServiceTokenOnlyGuard)
+  incoming(@Body() body: unknown) { return this.messages.accept(body); }
+
+  @Post('webhook')
+  @HttpCode(200)
+  @UseGuards(WebhookSignatureGuard)
+  webhook(@Headers('x-webhook-event') eventType: string | undefined, @Body() body: unknown) {
+    const bodyEventType = body && typeof body === 'object' && 'event_type' in body
+      ? (body as { event_type?: unknown }).event_type
+      : undefined;
+    if (eventType === 'test' || bodyEventType === 'test') {
+      return { status: 'verified' };
+    }
+    console.log("Webhook ------------------>", body);
+    return this.messages.accept(body);
+  }
+
+  /** Worker step 0: does this queued message process now, and together with which others. */
+  @Post('internal/claim')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  claim(@Body() body: { conversation_id: string; message_id: string }) {
+    return this.bursts.claim(body.conversation_id, body.message_id);
+  }
+
+  @Post('internal/complete')
+  @UseGuards(ServiceTokenOnlyGuard)
+  complete(@Body() body: Parameters<ChannelMessageService['complete']>[0]) { return this.messages.complete(body); }
+
+  /**
+   * Hands over intakes the buyer stopped answering, and archives conversations whose relay
+   * window has run out. Driven by the worker on a schedule, because the forward is deferred
+   * while an intake runs and nothing else would ever release it.
+   */
+  @Post('internal/intake/sweep')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  sweepIntakes(@Body() body: { limit?: number; relay_window_hours?: number } = {}) {
+    return this.messages.sweepIntakes(body ?? {});
+  }
+
+  /** Whether the WhatsApp line is connected, from the latest gateway connection event. */
+  @Get('status')
+  @UseGuards(AdminGuard)
+  async status() {
+    return { data: await this.history.channelStatus() };
+  }
+
+  /**
+   * The session list, one page at a time, with each conversation's category, PIC and delivery
+   * state. Searching and the review filter run here, over every conversation, not over the page
+   * the browser happens to hold.
+   *
+   * Customer numbers are masked here rather than in the browser: an unmasked number should not
+   * leave the API for a list view at all. Searching by number still works, server-side.
+   *
+   * Only the caller's departments (2026-11-19), searching by number included.
+   */
+  @Get('conversations')
+  @UseGuards(AdminGuard)
+  conversations(
+    @Req() request: { user?: AuthPrincipal },
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('page_size') pageSize?: string,
+    @Query('search') search?: string,
+    @Query('review_only') reviewOnly?: string,
+  ) {
+    return this.history.list({
+      status, page: Number(page), page_size: Number(pageSize), search,
+      review_only: reviewOnly === 'true' || reviewOnly === '1',
+      scope: scopeOf(request.user),
+    });
+  }
+
+  /**
+   * One conversation as an Excel file, for any admin. Unlike the views above it carries the full
+   * customer number and the whole chat, so each export is recorded against the admin who made it.
+   */
+  @Get('conversations/:id/export')
+  @UseGuards(AdminGuard)
+  async exportConversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    const actor = request.user
+      ? { id: request.user.sub, email: request.user.email }
+      : { id: null, email: 'service-token' };
+    const file = await this.exports!.export(id, actor);
+    return new StreamableFile(file.buffer, {
+      type: XLSX_CONTENT_TYPE,
+      disposition: `attachment; filename="${file.filename}"`,
+      length: file.buffer.length,
+    });
+  }
+
+  /** One session's full thread, oldest message first. Masked the same way as the list. */
+  @Get('conversations/:id')
+  @UseGuards(AdminGuard)
+  async conversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.history.detail(id) };
+  }
+
+  /**
+   * Closing, taking over and replying are for a signed-in person in any role but VIEWER
+   * (2026-10-23). The service token is refused: the worker never closes a conversation by hand.
+   */
+  @Post('conversations/:id/close')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async closeConversation(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.messages.closeConversation(id) };
+  }
+
+  /** The bot stops replying and forwarding for this conversation until it is closed. */
+  @Post('conversations/:id/takeover')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async takeOver(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.messages.takeOverConversation(id, actorOf(request)) };
+  }
+
+  /** A reply typed in the dashboard, sent to the customer from the business WhatsApp number. */
+  @Post('conversations/:id/messages')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async reply(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() request: { user?: AuthPrincipal },
+    @Body(new ZodBody(AgentReplySchema)) body: z.infer<typeof AgentReplySchema>,
+  ) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.messages.replyAsAgent(id, body, actorOf(request)) };
+  }
+
+  /**
+   * Re-forwards one inbound message whose forward is FAILED or UNROUTED, e.g. after a PIC is
+   * assigned. It emails a PIC, so it sits with the other conversation actions (audit 2026-11-19).
+   */
+  @Post('conversations/:id/messages/:messageId/resend-forward')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async resendForward(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('messageId', new ParseUUIDPipe()) messageId: string,
+    @Req() request: { user?: AuthPrincipal },
+  ) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.messages.resendForward(id, messageId) };
+  }
+}

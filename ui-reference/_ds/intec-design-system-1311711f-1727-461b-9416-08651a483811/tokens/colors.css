@@ -1,0 +1,35 @@
+:root{
+--itg-signal-green:#8DC63F;--itg-signal-green-hover:#7AB034;--itg-signal-green-ink:#062c12;--itg-green-ink-on-tint:#3f6212;
+--itg-commit-indigo:#4f46e5;--itg-commit-indigo-hover:#4338ca;--itg-sales-rose:#e11d48;
+--itg-page-ground:#f7f8fa;--itg-surface-white:#ffffff;--itg-ink:#0f1729;--itg-ink-muted:#64748b;--itg-hairline:#e2e8f0;--itg-row-hover:#f8fafc;--itg-chart-grid:#eef2f7;
+--itg-status-amber:#d97706;--itg-status-emerald:#059669;--itg-status-red:#dc2626;
+--slate-0:#ffffff;--slate-50:#f7f8fa;--slate-100:#f1f5f9;--slate-200:#e2e8f0;--slate-300:#cbd5e1;--slate-400:#94a3b8;--slate-500:#64748b;--slate-600:#475569;--slate-700:#334155;--slate-800:#1e293b;--slate-900:#0f1729;
+--green-50:#f2f9e8;--green-100:#e5f3d0;--green-200:#d9f99d;--green-300:#bfe57a;--green-400:#a5d84f;--green-500:#8DC63F;--green-600:#7AB034;--green-700:#3f6212;--green-800:#3f6212;--green-900:#062c12;
+--white:#ffffff;--black:#0f1729;
+
+--brand-advance:var(--itg-signal-green);--brand-advance-hover:var(--itg-signal-green-hover);--brand-advance-ink:var(--itg-signal-green-ink);
+--brand-commit:var(--itg-commit-indigo);--brand-commit-hover:var(--itg-commit-indigo-hover);--brand-sales:var(--itg-sales-rose);
+--text-default:var(--itg-ink);--text-muted:var(--itg-ink-muted);--text-on-commit:var(--white);--text-on-advance:var(--itg-signal-green-ink);--text-on-tint:var(--itg-green-ink-on-tint);
+--surface-page:var(--itg-page-ground);--surface-card:var(--itg-surface-white);--surface-hover:var(--itg-row-hover);
+--surface-tint:var(--green-50);--surface-tint-strong:var(--green-100);
+--surface-ink:var(--itg-ink);--surface-subtle:var(--slate-100);--text-on-ink:var(--white);
+--border-default:var(--itg-hairline);--border-strong:var(--slate-300);
+--chart-grid:var(--itg-chart-grid);
+--status-amber:var(--itg-status-amber);--status-emerald:var(--itg-status-emerald);--status-red:var(--itg-status-red);
+--success:var(--status-emerald);--warning:var(--status-amber);--error:var(--status-red);--info:var(--brand-commit);
+--on-color-advance:var(--itg-signal-green-ink);--on-color-commit:var(--white);--on-color-sales:var(--white);--on-color-amber:var(--black);--on-color-emerald:var(--black);--on-color-red:var(--white);
+--focus-ring-color:var(--brand-advance);
+--overlay:rgb(15 23 41 / .4);
+}
+[data-theme="dark"]{
+--brand-advance:#8DC63F;--brand-advance-hover:#9ed453;--brand-advance-ink:#062c12;
+--brand-commit:#6366f1;--brand-commit-hover:#7c7ff5;--brand-sales:#f43f5e;
+--text-default:#e8ecf3;--text-muted:#94a3b8;--text-on-commit:#ffffff;--text-on-advance:#062c12;--text-on-tint:#a5d84f;
+--surface-page:#0b0f1a;--surface-card:#141a29;--surface-hover:#1c2436;--surface-tint:#1e2a12;--surface-tint-strong:#2a3a18;
+--surface-ink:#e8ecf3;--surface-subtle:#1c2436;--text-on-ink:#0f1729;
+--border-default:#2a3346;--border-strong:#3a4560;--chart-grid:#232c40;
+--status-amber:#f59e0b;--status-emerald:#10b981;--status-red:#ef4444;
+--on-color-advance:#062c12;--on-color-commit:#ffffff;--on-color-sales:#0f1729;--on-color-amber:#0f1729;--on-color-emerald:#0f1729;--on-color-red:#0f1729;
+--overlay:rgb(0 0 0 / .6);
+color-scheme:dark;
+}

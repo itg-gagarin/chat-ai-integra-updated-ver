@@ -1,0 +1,220 @@
+import { MessageSquareReply, MessageSquareText, ShieldAlert } from 'lucide-react';
+import { Card, Field, Input, Segmented, StatusPill, Textarea, Toggle } from '../../components';
+import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
+import { PhraseList, Placeholder, Problem, ReplyBubble, SubHeading, matcher } from './rules-shared';
+import type { RulesPolicy } from './use-rules-policy';
+
+/** Made-up PIC details for the preview only. The real line is filled in by the system after the AI writes. */
+const SAMPLE_PIC = { name: 'Budi Santoso', number: '+62 812-3456-7890' };
+
+const languageOptions = LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }));
+
+/**
+ * One category's approved reply, one language at a time, with a preview of what the customer
+ * receives — including the contact line the system appends afterwards.
+ *
+ * The five business categories always reply; that is locked, so their header carries a pill
+ * rather than a switch. Others has a real switch (`fallback.others_auto_ack`), the same one that
+ * also sits in Advanced.
+ */
+export function AutoReplyCard({ state, category, language, onLanguage }: {
+  state: RulesPolicy; category: Category; language: Language; onLanguage(next: Language): void;
+}) {
+  const { policy, update, capabilities, draft, issues } = state;
+  const problem = matcher(issues, 'response_policy');
+  const fallbackProblem = matcher(issues, 'fallback');
+  const readOnly = !capabilities.edit || !draft;
+  if (!policy) return null;
+
+  const response = policy.response_policy;
+  const entry = response.categories[category];
+  const isOthers = category === 'OTHERS';
+  const contactLine = (response.pic_contact_line[language] ?? response.pic_contact_line.id)
+    .replaceAll('{name}', SAMPLE_PIC.name).replaceAll('{number}', SAMPLE_PIC.number);
+  const preview = [entry.messages[language], isOthers ? null : contactLine].filter(Boolean).join('\n\n');
+
+  return <Card title="Auto-reply" subtitle="One message, sent before forwarding" icon={MessageSquareReply}
+    actions={isOthers
+      ? <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly} ariaLabel="Send a short reply to Others messages"
+        onChange={(next) => update((draftPolicy) => { draftPolicy.fallback.others_auto_ack = next; })} />
+      : <StatusPill tone="emerald" title="Business categories always reply. This is locked by the system.">Always on</StatusPill>}>
+    <div className="space-y-4">
+      {isOthers && <Problem messages={fallbackProblem('others_auto_ack')} />}
+      <Segmented size="sm" label="Reply language" value={language} onChange={onLanguage} options={languageOptions} />
+
+      <Field label={`Reply text · ${LANGUAGE_LABEL[language]}`}
+        hint={`${entry.messages[language].length} characters · limit ${response.limits.max_characters}`}>
+        <Textarea rows={6} value={entry.messages[language]} disabled={readOnly}
+          data-testid={`rules-response-text-${category}-${language}`}
+          onChange={(event) => update((next) => { next.response_policy.categories[category].messages[language] = event.target.value; })} />
+        <Problem messages={problem(`categories.${category}.messages.${language}`)} />
+      </Field>
+
+      <Field label="Tone" hint="Style guidance for the AI. It is not sent to the sender.">
+        <Input value={entry.tone} disabled={readOnly}
+          onChange={(event) => update((next) => { next.response_policy.categories[category].tone = event.target.value; })} />
+        <Problem messages={problem(`categories.${category}.tone`)} />
+      </Field>
+
+      <div className="space-y-2">
+        <SubHeading>Preview</SubHeading>
+        {preview.trim() ? <ReplyBubble>{preview}</ReplyBubble> : <div className="text-small text-muted">No text for this language yet.</div>}
+        <p className="m-0 text-small leading-[1.5] text-muted">
+          {isOthers
+            ? 'Others messages never include the PIC contact.'
+            : 'The PIC contact line is added after the AI writes, from the PIC registry. The AI never sees or writes phone numbers. The preview uses made-up PIC details.'}
+        </p>
+      </div>
+    </div>
+  </Card>;
+}
+
+const OTHERS_MESSAGES = [
+  ['out_of_scope', 'Request outside the product line', 'Name what Integra makes, so the buyer knows where to come back to.'],
+  ['media_no_caption', 'File without a caption', 'Ask the sender to describe what they need in a few words. Do not guess what the file contains.'],
+  ['unclear', 'Message that cannot be placed', 'One question per paragraph; leave a blank line between them. The AI writes its own question about what the customer said and falls back to these, a different one each time. Name no team.'],
+  ['unclear_handover', 'Unplaceable message handed to the General PIC', 'Sent instead of a third question, when the conversation goes to the General PIC. One variant per paragraph. Name no team or person and promise no time.'],
+  ['salutation', 'Greeting with nothing else', 'Return the greeting and offer help. Only for greetings; thank-you messages get no reply.'],
+] as const;
+
+/** Replies that hold several variants, one per paragraph. */
+const VARIANT_MESSAGES: ReadonlySet<string> = new Set(['unclear', 'unclear_handover']);
+
+/** The fixed replies an Others message can receive. Which reasons earn one is locked. */
+export function OthersRepliesCard({ state, language, onLanguage }: {
+  state: RulesPolicy; language: Language; onLanguage(next: Language): void;
+}) {
+  const { policy, update, capabilities, draft, issues } = state;
+  const problem = matcher(issues, 'response_policy');
+  const readOnly = !capabilities.edit || !draft;
+  if (!policy) return null;
+  const response = policy.response_policy;
+
+  return <Card title="Replies for Others messages" subtitle="Sent as written, never with a PIC contact" icon={MessageSquareText}
+    actions={<Segmented size="sm" label="Language of the Others replies" value={language} onChange={onLanguage} options={languageOptions} />}>
+    <div className="space-y-4">
+      <p className="m-0 text-small leading-[1.5] text-muted">
+        Others messages get a reply in only these cases. The AI does not reword these texts, except the question to an
+        unplaceable message, which it writes itself and falls back to these when its own does not pass the checks. The
+        refusal is sent only when the AI is sure the goods are outside Integra&apos;s line; when in doubt, the message is
+        forwarded without a reply. Spam and automated messages are never answered, because replying to spam tells the
+        sender this number is active. An unplaceable message is asked about twice; the next one goes to the General PIC
+        with the handover line. The replies to unplaceable messages and to bare greetings each have their own switch in
+        Advanced.
+      </p>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {OTHERS_MESSAGES.map(([reason, title, hint]) => <Field key={reason} label={`${title} · ${LANGUAGE_LABEL[language]}`} hint={hint}>
+          <Textarea rows={VARIANT_MESSAGES.has(reason) ? 8 : 3} value={response.others_messages[reason][language]} disabled={readOnly}
+            data-testid={`rules-others-message-${reason}-${language}`}
+            onChange={(event) => update((next) => { next.response_policy.others_messages[reason][language] = event.target.value; })} />
+          <Problem messages={problem(`others_messages.${reason}.${language}`)} />
+        </Field>)}
+      </div>
+    </div>
+  </Card>;
+}
+
+/**
+ * The approved reply to a report of misconduct by an employee, in the user's own wording (2026-12-11):
+ * the AI follows it closely and may add one short line of concern. Shown with HR, where every report is
+ * filed. The AI writes its own reply for each sender; this text goes out when that reply does not
+ * pass the checks. The rules the reply follows are fixed by the system and are not edited here.
+ */
+export function MisconductReplyCard({ state, language, onLanguage }: {
+  state: RulesPolicy; language: Language; onLanguage(next: Language): void;
+}) {
+  const { policy, update, capabilities, draft, issues } = state;
+  const problem = matcher(issues, 'response_policy');
+  const readOnly = !capabilities.edit || !draft;
+  if (!policy) return null;
+  const text = policy.response_policy.misconduct_report[language];
+
+  return <Card title="Reply to a misconduct report" subtitle="Fallback text, never with a PIC contact" icon={ShieldAlert}
+    actions={<Segmented size="sm" label="Language of the misconduct report reply" value={language} onChange={onLanguage} options={languageOptions} />}>
+    <div className="space-y-4">
+      <p className="m-0 text-small leading-[1.5] text-muted">
+        A report of misconduct by an employee is always filed as HR and forwarded to the misconduct team (HR_MISCONDUCT),
+        or to the HR team while nobody is on it. The AI follows this text closely in the sender's language and may add
+        one short line of concern, never overdone. It never asks the sender for more information or asks a question,
+        never names the person reported, never judges the report, and promises no sanction, no outcome and no time.
+        When its reply does not pass those checks, this text is sent as written.
+      </p>
+      <Field label={`Reply text · ${LANGUAGE_LABEL[language]}`}
+        hint={`${text.length} characters · limit ${policy.response_policy.limits.max_characters}. No phone number, email or contact, and no request for more information.`}>
+        <Textarea rows={4} value={text} disabled={readOnly} data-testid={`rules-misconduct-report-${language}`}
+          onChange={(event) => update((next) => { next.response_policy.misconduct_report[language] = event.target.value; })} />
+        <Problem messages={problem(`misconduct_report.${language}`)} />
+      </Field>
+    </div>
+  </Card>;
+}
+
+const CONTENT_RULES = [
+  ['must_not_promise', 'Must not be promised', 'price', 'Things only staff may confirm.'],
+  ['must_not_contain', 'Must not appear in the text', 'invented product specifications', 'Content that must not appear, even when it is not a promise.'],
+  ['must_convey', 'Must come across', 'the message has been received', 'What every reply has to say.'],
+] as const;
+
+/** Limits, emoji, complaint tone, content rules and the PIC contact line: one set for every category. */
+export function GeneralReplySettings({ state }: { state: RulesPolicy }) {
+  const { policy, update, capabilities, draft, issues } = state;
+  const problem = matcher(issues, 'response_policy');
+  const readOnly = !capabilities.edit || !draft;
+  if (!policy) return null;
+  const response = policy.response_policy;
+
+  return <div className="space-y-5">
+    <div className="grid gap-4 sm:grid-cols-3">
+      <Field label="Maximum sentences" hint="1 to 10 sentences.">
+        <Input type="number" min={1} max={10} value={response.limits.max_sentences} disabled={readOnly}
+          onChange={(event) => update((next) => { next.response_policy.limits.max_sentences = Number(event.target.value); })} />
+      </Field>
+      <Field label="Maximum characters" hint="80 to 2,000 characters.">
+        <Input type="number" min={80} max={2000} value={response.limits.max_characters} disabled={readOnly}
+          onChange={(event) => update((next) => { next.response_policy.limits.max_characters = Number(event.target.value); })} />
+      </Field>
+      <div className="flex items-end pb-1">
+        <Toggle checked={response.limits.emoji} disabled={readOnly} label="Allow emoji"
+          hint="Off by default so replies stay formal."
+          onChange={(next) => update((draftPolicy) => { draftPolicy.response_policy.limits.emoji = next; })} />
+      </div>
+    </div>
+
+    <Field label="Tone for complaints"
+      hint="Added when the sender complains about goods, delivery or an invoice. Show empathy without admitting fault.">
+      <Textarea rows={3} value={response.complaint_tone} disabled={readOnly}
+        data-testid="rules-response-complaint-tone"
+        onChange={(event) => update((next) => { next.response_policy.complaint_tone = event.target.value; })} />
+      <Problem messages={problem('complaint_tone')} />
+    </Field>
+
+    <div className="space-y-4 rounded-md border border-hairline p-4">
+      <SubHeading hint={<>These three lists are read to the AI as written whenever it writes a reply. Adding lines is
+        safe. The four core promises (price, stock availability, delivery schedule and order confirmation) cannot be
+        removed: the draft is rejected if one is missing. On top of these lists, seven permanent bans live in the code
+        (among them offering a refund or discount, admitting fault and naming a date), and they always apply.</>}>
+        Content rules
+      </SubHeading>
+      {CONTENT_RULES.map(([key, title, placeholder, hint]) => <Field key={key} label={title} hint={hint}>
+        <PhraseList items={response[key]} readOnly={readOnly} label={title} placeholder={placeholder}
+          onChange={(items) => update((next) => { next.response_policy[key] = items; })} />
+        <Problem messages={problem(key)} />
+      </Field>)}
+    </div>
+
+    <div className="space-y-4 rounded-md border border-hairline p-4">
+      <SubHeading hint={<><Placeholder>{'{name}'}</Placeholder> and <Placeholder>{'{number}'}</Placeholder> are filled in by
+        the system from the PIC registry in Settings. Both are required and cannot be removed: the AI is never asked to
+        write a phone number itself.</>}>
+        PIC contact line format
+      </SubHeading>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {LANGUAGES.map((code) => <Field key={code} label={LANGUAGE_LABEL[code]}>
+          <Input value={response.pic_contact_line[code]} disabled={readOnly}
+            onChange={(event) => update((next) => { next.response_policy.pic_contact_line[code] = event.target.value; })} />
+          <Problem messages={problem('pic_contact_line', code)} />
+        </Field>)}
+      </div>
+    </div>
+  </div>;
+}

@@ -1,0 +1,142 @@
+version: "1.0"
+
+# What the assistant collects from a SALES enquiry before a salesperson takes over.
+#
+# The point of this file is that the bot asks, rather than answers. A SALES message is no longer
+# acknowledged and handed on in one breath: the assistant gathers the few facts a salesperson
+# would otherwise spend a day chasing over WhatsApp, then forwards the enquiry with those facts
+# attached.
+#
+# Three things about the shape below are deliberate:
+#
+#   - The QUESTIONS ARE WRITTEN HERE, not composed by the model. The model reads the reply and
+#     extracts values; it never invents the wording of a question. That is what keeps a
+#     conversational bot from drifting into promising a price or a delivery date.
+#   - THE BOT GIVES UP EARLY. `max_ask_turns` is small on purpose. A buyer who does not want to
+#     answer a form is a buyer a human should be talking to, and pushing a fourth time loses them.
+#   - LEAVING INTAKE ALWAYS FORWARDS. Every exit — complete, refused, timed out — ends with the
+#     enquiry on a salesperson's phone. Nothing the buyer does can make the message disappear.
+
+sales_intake:
+
+  # Master switch. Off means SALES behaves as it did before intake existed: one acknowledgement,
+  # forwarded immediately. Kept so the feature can be withdrawn without a deploy.
+  enabled: true
+
+  limits:
+    # How many times the bot may come back with questions before handing over regardless.
+    # Six, the schema's ceiling, raised from four on 2026-10-16: the export checklist now has six
+    # entries and the local one five, and at one question per reply four rounds left the last of
+    # them — certification, for export — never asked. It is a ceiling, not a count: the bot hands
+    # over as soon as the checklist is complete or the buyer stops wanting to answer.
+    max_ask_turns: 6
+    # One question per message. A buyer on WhatsApp answers a question; they ignore a form,
+    # and three questions in one bubble is a form however politely it is worded.
+    max_questions_per_message: 1
+    min_questions_per_message: 1
+    # Buyer goes quiet mid-intake: hand over with whatever was collected.
+    idle_handover_hours: 6
+    # An intake may not outlive this, however active it looks.
+    max_intake_hours: 24
+
+  # How the assistant decides which set of questions applies. Both checklists ask the same things in
+  # the same order; export asks volume per shipment and the destination country, a local order asks
+  # the number of units and no country (2026-10-16).
+  scope_policy: >
+    Use the full checklist when the enquiry looks like export or wholesale: it mentions export,
+    shipping, containers, a destination country, a tender, or a quantity large enough to ship in
+    containers. Use the short checklist for a domestic order of ordinary size. When the message
+    gives you nothing to judge by, use the short checklist: it does not ask for a destination
+    country, and the salesperson can always ask for more.
+
+  # The order below is the order the questions are asked in, so it is a priority list. Set by
+  # Sales on 2026-10-16, MOQ dropped:
+  #   export (full):  product, material, volume per shipment, country, timing, certification
+  #   local (short):  product, material, number of units, timing, certification
+  fields:
+
+    - key: items
+      label: "Produk yang dibutuhkan"
+      scope: any
+      questions:
+        id: "Boleh tahu produk apa yang Anda cari, dan untuk keperluan apa?"
+        en: "May I ask what you are looking for, and what it is for?"
+        zh: "请问您在找什么产品，用于什么用途呢？"
+
+    - key: material
+      label: "Material"
+      scope: any
+      questions:
+        id: "Ada material tertentu yang Anda inginkan, misalnya jenis kayu atau finishing-nya?"
+        en: "Do you have a material in mind, a particular wood or finish perhaps?"
+        zh: "您有特别想要的材料吗，比如某种木材或表面处理？"
+
+    # Volume and quantity hold the same place in the order: an export buyer is asked containers per
+    # shipment, a local buyer the number of units.
+    - key: quantity
+      label: "Jumlah"
+      scope: short
+      questions:
+        id: "Kira-kira berapa unit yang Anda butuhkan?"
+        en: "Roughly how many units would you need?"
+        zh: "大概需要多少件呢？"
+
+    - key: volume_containers
+      label: "Volume per pengiriman"
+      scope: full
+      questions:
+        id: "Untuk volumenya, kira-kira berapa kontainer per pengiriman?"
+        en: "And the volume, roughly how many containers per shipment?"
+        zh: "出货量方面，每批大概几个集装箱呢？"
+
+    - key: export_market
+      label: "Negara tujuan"
+      scope: full
+      questions:
+        id: "Pengirimannya ke negara atau wilayah mana, ya?"
+        en: "Where is the shipment headed, which country or region?"
+        zh: "这批货发往哪个国家或地区呢？"
+
+    - key: lead_time
+      label: "Target waktu"
+      scope: any
+      questions:
+        id: "Kapan kira-kira barangnya Anda butuhkan?"
+        en: "When would you need them by?"
+        zh: "大概什么时候需要交货呢？"
+
+    - key: certification
+      label: "Sertifikasi"
+      scope: any
+      questions:
+        # Names no certificate on purpose: offering "FSC or SVLK" as examples reads as a promise
+        # that both are available, and balsa block, for one, is not FSC certified.
+        id: "Apakah ada sertifikasi tertentu yang dibutuhkan untuk pesanan ini?"
+        en: "Does this order need any particular certification?"
+        zh: "这批订单需要特定的认证吗？"
+
+  # Sent verbatim, never generated. The lead-in sits in front of the one question being asked,
+  # so both halves have to read as one spoken sentence rather than as a form header.
+  messages:
+
+    opening:
+      id: "Terima kasih sudah menghubungi Integra Group. Supaya tim Sales kami bisa menyiapkan penawaran yang pas, kami tanya sedikit dulu ya."
+      en: "Thank you for contacting Integra Group. So our Sales team can put together the right offer, let me ask you one thing first."
+      zh: "感谢您联系 Integra Group。为了让销售团队准备合适的方案，先请教您一个问题。"
+
+    follow_up:
+      id: "Baik, terima kasih."
+      en: "Thank you, noted."
+      zh: "好的，谢谢您。"
+
+    handover:
+      id: "Terima kasih, informasi Anda sudah kami teruskan ke tim Sales kami beserta catatan kebutuhan Anda. Tim kami akan menghubungi Anda untuk menindaklanjuti."
+      en: "Thank you, we have passed your enquiry to our Sales team together with the details you gave us. They will contact you to follow up."
+      zh: "谢谢，我们已将您的需求连同细节转交销售团队，他们会与您联系跟进。"
+
+    # Used when the buyer asks for a person, refuses the questions, or the time limit is reached.
+    # It never says why, because "you did not answer" is not something to tell a customer.
+    handover_early:
+      id: "Baik, kami teruskan kebutuhan Anda ke tim Sales kami sekarang. Tim kami akan menghubungi Anda untuk menindaklanjuti."
+      en: "Of course, we are passing your enquiry to our Sales team now. They will contact you to follow up."
+      zh: "好的，我们现在就将您的需求转交销售团队，他们会与您联系跟进。"

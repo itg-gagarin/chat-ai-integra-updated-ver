@@ -1,0 +1,506 @@
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import type { CategoryClassification } from '@integra/shared';
+import { LlmService } from '../llm/llm.service';
+import { errorText, logEvent } from '../observability/structured-log';
+import { RuleRegistryService } from '../rules/rule-registry.service';
+
+export type IntakeScope = 'full' | 'short';
+
+/** The four approved lines in sales-intake.yaml. */
+export type IntakeMessageKey = 'opening' | 'follow_up' | 'handover' | 'handover_early';
+export type ReplyLanguage = 'id' | 'en' | 'zh';
+
+/**
+ * Why an intake ended. Every one of these forwards the enquiry; they differ only in what the
+ * salesperson is told about how complete it is.
+ */
+export type IntakeHandoverReason =
+  | 'complete'
+  | 'buyer_cannot_answer'
+  | 'human_requested'
+  | 'flagged'
+  | 'complaint'
+  | 'max_turns'
+  | 'idle_timeout'
+  | 'max_duration'
+  | 'staff_replied'
+  /** The buyer started asking about something else, so this enquiry goes as it stands. */
+  | 'subject_changed'
+  /** The buyer asked for something only Sales can give: a catalogue, prices, a quotation… */
+  | 'buyer_request'
+  /** The buyer went two turns without answering, or every open question was asked twice. */
+  | 'unanswered';
+
+/**
+ * What a buyer can ask Integra for that the assistant cannot provide in a chat. Asking for any of
+ * them ends the intake at once (2026-10-20): the buyer wants to see something before saying more,
+ * and a questionnaire in front of that request is what made the assistant feel pushy.
+ */
+export const BUYER_REQUESTS = ['catalog', 'price', 'quotation', 'sample', 'company_profile', 'factory_visit', 'other'] as const;
+export type BuyerRequest = (typeof BUYER_REQUESTS)[number];
+
+export const BUYER_REQUEST_LABEL: Record<BuyerRequest, string> = {
+  catalog: 'katalog produk',
+  price: 'daftar harga',
+  quotation: 'penawaran harga',
+  sample: 'sampel',
+  company_profile: 'profil perusahaan',
+  factory_visit: 'kunjungan atau pertemuan',
+  other: 'informasi dari tim Sales',
+};
+
+/** The checklist key that holds what the buyer wants; fixed by the system, as all field keys are. */
+const PRODUCT_FIELD = 'items';
+
+/** A question is asked at most this often; after that the intake moves past it. */
+const MAX_ASKS_PER_FIELD = 2;
+/** This many replies in a row that answer nothing, and the enquiry goes to a person. */
+const MAX_UNANSWERED_TURNS = 2;
+
+/** Lives in `conversations.conversation_state` under `intake`. */
+export interface IntakeState {
+  scope: IntakeScope;
+  /** Collected answers, keyed by the field key from sales-intake.yaml. */
+  fields: Record<string, string>;
+  /** How many times the assistant has come back with questions. */
+  asked_turns: number;
+  /** How often each field has been asked, so a question is not put a third time. */
+  asked_fields?: Record<string, number>;
+  /** Consecutive buyer replies, after a question, that added nothing to the checklist. */
+  unanswered_turns?: number;
+  /** What the buyer asked Integra for, when that is what ended the intake. */
+  buyer_request?: BuyerRequest | null;
+  started_at: string;
+  updated_at: string;
+  handover_reason?: IntakeHandoverReason | null;
+  handed_over_at?: string | null;
+}
+
+export interface IntakeField {
+  key: string;
+  label: string;
+  scope: 'any' | 'full' | 'short';
+  questions: Record<string, string>;
+}
+
+interface SalesIntakeDocument {
+  sales_intake?: {
+    enabled?: boolean;
+    limits?: {
+      max_ask_turns?: number;
+      max_questions_per_message?: number;
+      min_questions_per_message?: number;
+      idle_handover_hours?: number;
+      max_intake_hours?: number;
+    };
+    scope_policy?: string;
+    fields?: IntakeField[];
+    messages?: Record<string, Record<string, string>>;
+  };
+}
+
+/** What the model is asked to read out of one customer message. */
+export interface IntakeExtraction {
+  scope: IntakeScope;
+  fields: Record<string, string | null>;
+  /** The buyer said they do not know, cannot say yet, or would rather not answer. */
+  buyer_cannot_answer: boolean;
+  /** Something the buyer asked Integra to send or arrange, which only Sales can. */
+  buyer_request?: BuyerRequest | null;
+  /** The buyer asked a question or raised a point of their own instead of answering. */
+  buyer_asked?: boolean;
+}
+
+export type IntakeDecision =
+  | { action: 'ask'; state: IntakeState; text: string; asked: IntakeField[] }
+  /** Answer what the buyer said and ask nothing this turn; the checklist waits for the next one. */
+  | { action: 'acknowledge'; state: IntakeState; text: string }
+  | { action: 'handover'; state: IntakeState; text: string; reason: IntakeHandoverReason; summary: string };
+
+const DEFAULT_LIMITS = {
+  max_ask_turns: 3,
+  max_questions_per_message: 3,
+  min_questions_per_message: 2,
+  idle_handover_hours: 6,
+  max_intake_hours: 24,
+};
+
+/** One answer is a line in a WhatsApp forward, not an essay. */
+const MAX_FIELD_VALUE = 300;
+
+/**
+ * Collects what a salesperson would otherwise chase by hand, then hands the enquiry over.
+ *
+ * Two boundaries hold this together and are worth stating plainly:
+ *
+ *   - The model NEVER writes a question. It reads the customer's reply and returns values for a
+ *     fixed set of keys; the questions themselves come from rule/sales-intake.yaml, verbatim.
+ *     A bot that composes its own questions is a bot that can talk itself into quoting a price.
+ *   - EVERY EXIT FORWARDS. Complete, refused, flagged, timed out: each one produces a handover
+ *     with whatever was collected. Deferring the forward is only safe because leaving intake is
+ *     the one thing that cannot be skipped.
+ */
+@Injectable()
+export class SalesIntakeService {
+  private readonly logger = new Logger(SalesIntakeService.name);
+
+  constructor(
+    private readonly llm: LlmService,
+    @Optional() private readonly rules?: RuleRegistryService,
+  ) {}
+
+  enabled(): boolean {
+    return this.policy()?.enabled === true && this.fields().length > 0;
+  }
+
+  /**
+   * Whether the model words the intake replies (SALES_INTAKE_REPLY_MODE=llm), instead of the
+   * verbatim lead-in and question from this policy.
+   *
+   * An experiment, off unless switched on. The decisions — what is still missing, when to hand
+   * over, how many turns — stay here either way; only the wording moves to the model, and the
+   * verbatim text remains the fallback whenever a generated reply fails or is rejected.
+   */
+  conversational(): boolean {
+    return process.env.SALES_INTAKE_REPLY_MODE === 'llm';
+  }
+
+  limits() {
+    return { ...DEFAULT_LIMITS, ...(this.policy()?.limits ?? {}) };
+  }
+
+  fields(): IntakeField[] {
+    return this.policy()?.fields ?? [];
+  }
+
+  /** The fields one checklist asks for, in the order the policy lists them. */
+  fieldsFor(scope: IntakeScope): IntakeField[] {
+    return this.fields().filter((field) => field.scope === 'any' || field.scope === scope);
+  }
+
+  /** A fresh state for a conversation that has not started collecting anything yet. */
+  start(scope: IntakeScope = 'short', now = new Date()): IntakeState {
+    const at = now.toISOString();
+    return { scope, fields: {}, asked_turns: 0, started_at: at, updated_at: at, handover_reason: null, handed_over_at: null };
+  }
+
+  // --- reading the customer's reply ---------------------------------------------------------
+
+  /**
+   * Pulls values for the checklist out of one message.
+   *
+   * Never throws for the pipeline: a failed extraction means "learned nothing from this message",
+   * which costs one turn and no more. The alternative — failing the whole message — would strand
+   * an enquiry that the deferred forward has not yet delivered to anyone.
+   */
+  async extract(input: { message: string; state: IntakeState; history?: string[]; strict?: boolean }): Promise<IntakeExtraction> {
+    const fields = this.fields();
+    const empty: IntakeExtraction = { scope: input.state.scope, fields: {}, buyer_cannot_answer: false };
+    if (!fields.length) return empty;
+
+    try {
+      const result = await this.llm.structuredChat(
+        [
+          { role: 'system', content: this.extractionPrompt(fields) },
+          { role: 'user', content: this.extractionInput(input.message, input.history) },
+        ],
+        (value) => this.parseExtraction(value, fields),
+        { purpose: 'intake_extract', json_schema: intakeJsonSchema(fields), max_tokens: 600 },
+      );
+      return result.content;
+    } catch (error) {
+      // Treated as no new information this turn.
+      logEvent(this.logger, 'warn', 'intake_extraction_unavailable', { error: errorText(error) });
+      if (input.strict) throw error;
+      return empty;
+    }
+  }
+
+  /** Merge is one-way: a value already collected is never cleared by a later silence. */
+  merge(state: IntakeState, extraction: IntakeExtraction, now = new Date()): IntakeState {
+    const fields = { ...state.fields };
+    let learned = false;
+    for (const [key, value] of Object.entries(extraction.fields ?? {})) {
+      const text = (value ?? '').trim();
+      if (!text) continue;
+      if (!this.fields().some((field) => field.key === key)) continue;
+      if (!(fields[key] ?? '').trim()) learned = true;
+      fields[key] = text.length > MAX_FIELD_VALUE ? `${text.slice(0, MAX_FIELD_VALUE - 1)}…` : text;
+    }
+    // The scope may widen once — a buyer who turns out to be exporting gets the full checklist —
+    // but it never narrows, because the answers already collected would be thrown away.
+    const scope: IntakeScope = state.scope === 'full' || extraction.scope === 'full' ? 'full' : 'short';
+    // Only a reply to a question can leave it unanswered, so the opening message never counts.
+    const unanswered = learned || state.asked_turns === 0 ? 0 : (state.unanswered_turns ?? 0) + 1;
+    return {
+      ...state, scope, fields, unanswered_turns: unanswered,
+      buyer_request: extraction.buyer_request ?? state.buyer_request ?? null,
+      updated_at: now.toISOString(),
+    };
+  }
+
+  // --- deciding what happens next -----------------------------------------------------------
+
+  /**
+   * Ask again, or hand over. The order of the checks is the policy: anything that says "a person
+   * should be handling this" wins over collecting one more field.
+   */
+  decide(input: {
+    state: IntakeState;
+    classification: Pick<CategoryClassification, 'language' | 'flags' | 'is_complaint'>;
+    extraction?: Pick<IntakeExtraction, 'buyer_cannot_answer' | 'buyer_request' | 'buyer_asked'>;
+    now?: Date;
+  }): IntakeDecision {
+    const { state, classification } = input;
+    const now = input.now ?? new Date();
+    const language = classification.language;
+
+    const forced = this.forcedHandover(state, classification, input.extraction, now);
+    if (forced) return this.handover(state, forced, language, now);
+
+    const missing = this.missing(state);
+    if (!missing.length) return this.handover(state, 'complete', language, now);
+
+    const limits = this.limits();
+    if (state.asked_turns >= limits.max_ask_turns) return this.handover(state, 'max_turns', language, now);
+
+    // A questionnaire the buyer is not answering is a questionnaire in the way (2026-10-20):
+    // two replies in a row that answer nothing, or no question left that has not been put twice,
+    // and the enquiry goes to a person with what there is.
+    if ((state.unanswered_turns ?? 0) >= MAX_UNANSWERED_TURNS) return this.handover(state, 'unanswered', language, now);
+    const askable = missing.filter((field) => (state.asked_fields?.[field.key] ?? 0) < MAX_ASKS_PER_FIELD);
+    if (!askable.length) return this.handover(state, 'unanswered', language, now);
+
+    // The buyer asked something of their own instead of answering: answer that, and ask nothing
+    // this turn. The checklist picks up again with their next message, if they send one.
+    if (input.extraction?.buyer_asked && (state.unanswered_turns ?? 0) > 0) {
+      const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, updated_at: now.toISOString() };
+      return { action: 'acknowledge', state: next, text: this.message('follow_up', language) };
+    }
+
+    const asked = askable.slice(0, Math.max(1, limits.max_questions_per_message));
+    const askedFields = { ...state.asked_fields };
+    for (const field of asked) askedFields[field.key] = (askedFields[field.key] ?? 0) + 1;
+    const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, asked_fields: askedFields, updated_at: now.toISOString() };
+    return { action: 'ask', state: next, asked, text: this.questionText(asked, language, state.asked_turns === 0) };
+  }
+
+  /** The checks that end an intake regardless of how much is still missing. */
+  private forcedHandover(
+    state: IntakeState,
+    classification: Pick<CategoryClassification, 'flags' | 'is_complaint'>,
+    extraction: Pick<IntakeExtraction, 'buyer_cannot_answer' | 'buyer_request'> | undefined,
+    now: Date,
+  ): IntakeHandoverReason | null {
+    // A warning label means a person should already be reading this. Carrying on with a
+    // questionnaire in front of someone who is angry, chasing, or asking for a human is the
+    // single most expensive thing this feature could do.
+    if ((classification.flags ?? []).includes('human_requested')) return 'human_requested';
+    if ((classification.flags ?? []).length) return 'flagged';
+    if (classification.is_complaint) return 'complaint';
+    // A buyer who wants to see the catalogue first is not going to fill in a form first.
+    if (extraction?.buyer_request) return 'buyer_request';
+    if (extraction?.buyer_cannot_answer) return 'buyer_cannot_answer';
+    return this.expired(state, now);
+  }
+
+  /** Whether an intake has run out of time. Also used by the sweeper, without a new message. */
+  expired(state: IntakeState, now = new Date()): IntakeHandoverReason | null {
+    const limits = this.limits();
+    const hours = (from: string) => (now.getTime() - new Date(from).getTime()) / 3_600_000;
+    if (hours(state.started_at) >= limits.max_intake_hours) return 'max_duration';
+    if (hours(state.updated_at) >= limits.idle_handover_hours) return 'idle_timeout';
+    return null;
+  }
+
+  /**
+   * Whether the intake recorded what the buyer wants. Without a product there is no Sales lead
+   * to pass on, only a conversation that began looking like one.
+   */
+  namesProduct(state: IntakeState): boolean {
+    return Boolean((state.fields[PRODUCT_FIELD] ?? '').trim());
+  }
+
+  /** Checklist fields with nothing collected yet, in policy order. */
+  missing(state: IntakeState): IntakeField[] {
+    return this.fieldsFor(state.scope).filter((field) => !(state.fields[field.key] ?? '').trim());
+  }
+
+  private handover(state: IntakeState, reason: IntakeHandoverReason, language: ReplyLanguage, now: Date): IntakeDecision {
+    const next: IntakeState = { ...state, handover_reason: reason, handed_over_at: now.toISOString(), updated_at: now.toISOString() };
+    return {
+      action: 'handover',
+      state: next,
+      reason,
+      // "complete" is the only ending the customer is told about in those terms; the rest use the
+      // shorter line, because "you did not answer my questions" is not something to say to a buyer.
+      text: this.message(reason === 'complete' ? 'handover' : 'handover_early', language),
+      summary: this.summary(next),
+    };
+  }
+
+  // --- what the PIC receives ------------------------------------------------------------------
+
+  /**
+   * The collected checklist as the salesperson reads it. Missing entries are listed too: knowing
+   * that the destination country was never given is as useful as knowing the material.
+   */
+  summary(state: IntakeState): string {
+    const lines = this.fieldsFor(state.scope).map((field) => {
+      const value = (state.fields[field.key] ?? '').trim();
+      return `- ${field.label}: ${value || 'belum disebutkan'}`;
+    });
+    const collected = this.fieldsFor(state.scope).length - this.missing(state).length;
+    const header = `Ringkasan kebutuhan (${collected}/${this.fieldsFor(state.scope).length} terisi, ${HANDOVER_LABEL[state.handover_reason ?? 'complete']})`;
+    // The one thing the salesperson has to do first, so it goes at the top.
+    const request = state.buyer_request ? [`- Pembeli meminta: ${BUYER_REQUEST_LABEL[state.buyer_request]}`] : [];
+    return [header, ...request, ...lines].join('\n');
+  }
+
+  // --- wording --------------------------------------------------------------------------------
+
+  /**
+   * Questions come from policy, verbatim; only their order and their setting are decided here.
+   *
+   * One question runs on from the lead-in as ordinary speech, because that is what a person
+   * would send. A bulleted list is kept for the case where the policy allows more than one at a
+   * time: three questions in a row need the separation, and by then it already reads as a form.
+   */
+  private questionText(fields: IntakeField[], language: ReplyLanguage, first: boolean): string {
+    const lead = this.message(first ? 'opening' : 'follow_up', language);
+    const questions = fields.map((field) => field.questions[language] ?? field.questions.id ?? field.label);
+    return questions.length === 1
+      ? `${lead} ${questions[0]}`
+      : [lead, ...questions.map((question) => `- ${question}`)].join('\n');
+  }
+
+  message(key: IntakeMessageKey, language: ReplyLanguage): string {
+    const configured = this.policy()?.messages?.[key];
+    const fallback = FALLBACK_MESSAGES[key];
+    return configured?.[language] ?? configured?.id ?? fallback[language] ?? fallback.id;
+  }
+
+  // --- extraction prompt ------------------------------------------------------------------------
+
+  private extractionPrompt(fields: IntakeField[]): string {
+    const checklist = fields
+      .map((field) => `${field.key} (${field.scope}): ${field.label} — ${field.questions.id ?? ''}`)
+      .join('\n');
+    return [
+      'You read one WhatsApp message from a buyer contacting an Indonesian furniture and wood-products manufacturer, and record what it tells you. You never write a reply and you never ask a question.',
+      'Return one JSON object with keys scope, fields, buyer_cannot_answer, buyer_request, buyer_asked.',
+      `fields has one key per checklist entry below. Put the buyer's own words, shortened, or null when the message does not say. Never guess, never fill a field from a previous assumption, and never invent a quantity, a country, or a date.\n${checklist}`,
+      // "Tidak ada" to the certification question was being read as "the message says nothing",
+      // so the field stayed empty and the intake never completed (2026-10-16).
+      'A plain no is an answer, not silence. When the buyer replies to the assistant\'s last question with "tidak ada", "tidak perlu", "belum ada", "no", "none", "not needed" or the like, put that answer in the field the question asked about, in their words (for example "Tidak ada"). null means the message did not address the field at all.',
+      this.policy()?.scope_policy?.trim()
+        ? `scope is full or short. ${this.policy()!.scope_policy!.trim()}`
+        : 'scope is full for export or wholesale enquiries and short for ordinary domestic orders. When unsure, answer short.',
+      'buyer_cannot_answer is true when the buyer says they do not know, cannot say yet, would rather not answer, asks to speak to a person, or answers something other than what was asked twice over. It is the signal that questioning should stop.',
+      // The buyer who asked for the catalogue three times while being asked about containers
+      // (2026-10-18) is why this exists: a request only Sales can meet ends the questions.
+      `buyer_request names what the buyer asks Integra to send or arrange, if anything: catalog (a catalogue, product list, product photos, "produk apa saja"), price (a price list or "harganya berapa"), quotation (a quotation or offer), sample, company_profile, factory_visit (a visit, meeting or call), or other (any other material only a salesperson can provide). Also set it when the buyer says they are waiting for such material from us ("kami tunggu katalognya", "kami tunggu informasinya"). null when the message asks for nothing of the kind. Questions the assistant can simply acknowledge, such as "bisa kirim ke Jerman?", are not requests.`,
+      'buyer_asked is true when the buyer asks a question or raises a point of their own instead of answering what the assistant asked, for example "Integra bisa kapan?" in reply to a question about timing. False when the message answers the question, even if it also asks something.',
+    ].join('\n\n');
+  }
+
+  private extractionInput(message: string, history?: string[]): string {
+    const recent = (history ?? []).slice(-6);
+    return [
+      `RECENT MESSAGES:\n${recent.join('\n') || '(none)'}`,
+      `CURRENT MESSAGE:\n${message}`,
+    ].join('\n\n');
+  }
+
+  private parseExtraction(value: unknown, fields: IntakeField[]): IntakeExtraction {
+    const record = (value ?? {}) as Record<string, unknown>;
+    const raw = (record.fields ?? {}) as Record<string, unknown>;
+    const collected: Record<string, string | null> = {};
+    for (const field of fields) {
+      const answer = raw[field.key];
+      collected[field.key] = typeof answer === 'string' && answer.trim() ? answer.trim() : null;
+    }
+    return {
+      scope: record.scope === 'full' ? 'full' : 'short',
+      fields: collected,
+      buyer_cannot_answer: record.buyer_cannot_answer === true,
+      buyer_request: BUYER_REQUESTS.includes(record.buyer_request as BuyerRequest) ? record.buyer_request as BuyerRequest : null,
+      buyer_asked: record.buyer_asked === true,
+    };
+  }
+
+  private policy() {
+    return this.rules?.getPolicy<SalesIntakeDocument>('SALES_INTAKE')?.sales_intake;
+  }
+}
+
+/** How each ending reads in the forward, so the salesperson knows what they are looking at. */
+export const HANDOVER_LABEL: Record<IntakeHandoverReason, string> = {
+  complete: 'lengkap',
+  buyer_cannot_answer: 'pembeli belum bisa menjawab',
+  human_requested: 'pembeli minta bicara dengan staf',
+  flagged: 'ada penanda yang perlu perhatian',
+  complaint: 'komplain, tidak ditanyai lebih lanjut',
+  max_turns: 'batas pertanyaan tercapai',
+  idle_timeout: 'pembeli berhenti membalas',
+  max_duration: 'batas waktu intake tercapai',
+  // The key stays as it is because running sessions carry it in conversation_state, but the
+  // wording had to go: the only thing that raises this is someone closing the session from the
+  // dashboard, and the PIC was reading "a colleague already answered your customer" when nobody had.
+  staff_replied: 'sesi ditutup dari dashboard',
+  subject_changed: 'pembeli beralih ke urusan lain',
+  buyer_request: 'pembeli meminta materi dari tim Sales',
+  unanswered: 'pertanyaan tidak dijawab',
+};
+
+/** Used only if the policy document is missing wording; the YAML is the real source. */
+const FALLBACK_MESSAGES: Record<IntakeMessageKey, Record<ReplyLanguage, string>> = {
+  opening: {
+    id: 'Terima kasih sudah menghubungi Integra Group. Agar tim Sales kami dapat menyiapkan penawaran yang tepat, boleh kami tanyakan beberapa hal berikut.',
+    en: 'Thank you for contacting Integra Group. So our Sales team can prepare the right offer, may we ask you a few things.',
+    zh: '感谢您联系 Integra Group。为了让销售团队准备合适的方案，想先请教您几个问题。',
+  },
+  follow_up: {
+    id: 'Terima kasih atas informasinya. Beberapa hal lagi yang kami butuhkan.',
+    en: 'Thank you for the details. Just a few more things we need.',
+    zh: '感谢您提供的信息。我们还需要了解几点。',
+  },
+  handover: {
+    id: 'Terima kasih, informasi Anda sudah kami teruskan ke tim Sales kami beserta catatan kebutuhan Anda. Tim kami akan menghubungi Anda untuk menindaklanjuti.',
+    en: 'Thank you, we have passed your enquiry to our Sales team together with the details you gave us. They will contact you to follow up.',
+    zh: '谢谢，我们已将您的需求连同细节转交销售团队，他们会与您联系跟进。',
+  },
+  handover_early: {
+    id: 'Baik, kami teruskan kebutuhan Anda ke tim Sales kami sekarang. Tim kami akan menghubungi Anda untuk menindaklanjuti.',
+    en: 'Of course, we are passing your enquiry to our Sales team now. They will contact you to follow up.',
+    zh: '好的，我们现在就将您的需求转交销售团队，他们会与您联系跟进。',
+  },
+};
+
+/**
+ * Built per request from the policy's field keys, so the provider itself can only answer about
+ * fields that exist. `anyOf` rather than a nullable enum, and no `maxItems` anywhere: both forms
+ * are rejected outright by the Anthropic structured-output validator.
+ */
+export function intakeJsonSchema(fields: IntakeField[]): Record<string, unknown> {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['scope', 'fields', 'buyer_cannot_answer', 'buyer_request', 'buyer_asked'],
+    properties: {
+      scope: { type: 'string', enum: ['full', 'short'] },
+      fields: {
+        type: 'object',
+        additionalProperties: false,
+        required: fields.map((field) => field.key),
+        properties: Object.fromEntries(fields.map((field) => [
+          field.key,
+          { anyOf: [{ type: 'string', maxLength: MAX_FIELD_VALUE }, { type: 'null' }] },
+        ])),
+      },
+      buyer_cannot_answer: { type: 'boolean' },
+      buyer_request: { anyOf: [{ type: 'string', enum: [...BUYER_REQUESTS] }, { type: 'null' }] },
+      buyer_asked: { type: 'boolean' },
+    },
+  };
+}

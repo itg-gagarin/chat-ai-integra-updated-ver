@@ -1,0 +1,133 @@
+version: "2.1"
+
+# Category -> action mapping. Mirrors the action matrix in REBUILD-PLAN §2.3 (revised 2026-09-02).
+# The adapter turns each entry into one executable rule matched on `category`.
+#
+# Two deliberate, approved departures from the PRD:
+#   FR-05 withdrawn  — JOB forwards unconditionally; a CV attachment is no longer a gate.
+#   FR-06 reshaped   — the PIC contact is no longer a separate message for Exim only. All five
+#                      non-OTHERS categories carry it INSIDE the auto-reply text, so the sender
+#                      receives one message, not two.
+
+routing:
+
+  default_category: OTHERS
+
+  # The only exceptions to "OTHERS never replies", decided per reason (2026-09-24).
+  #   out_of_scope     a real person asking for something we do not sell is told so, and told what
+  #                    we do sell. Only at high confidence; anything softer is forwarded in silence.
+  #   media_no_caption a bare photo or file is asked what it is about, because guessing from the
+  #                    file type is how a purchase order becomes a job application.
+  #   unclear          a message nobody could place is asked to say a little more, so a buyer who
+  #                    wrote too briefly gets a second chance at being understood. On since
+  #                    2026-10-21, as every published policy has had it since the pilot. How often
+  #                    it is asked, and what happens after, is unclear_follow_up below.
+  # Spam, greetings and OTPs are refused by the schema, not merely set to false here: answering
+  # any of them costs more than it earns.
+  others_replies:
+    out_of_scope: true
+    media_no_caption: true
+    spam: false
+    greeting: false
+    admin: false
+    unclear: true
+
+  # A bare salutation ("halo", "selamat pagi kak") left on its own for the whole 25-second quiet
+  # period is greeted back with others_messages.salutation (2026-10-14). Thanks, "oke" and the
+  # other acknowledgements filed under `greeting` are still never answered; that reason stays
+  # locked above. Whether it is forwarded is decided by others_forwards.greeting below.
+  salutation_reply: true
+
+  # Which OTHERS messages reach the General PIC, per reason (2026-10-20). Greetings and thanks,
+  # messages nobody could place, spam such as loan promotions, and automated traffic such as OTPs
+  # stay on the dashboard, where they can still be forwarded by hand. A request for something we
+  # do not sell, and a file sent without a word, still go to a person; media_no_caption cannot be
+  # switched off.
+  # Whatever these say, a message is forwarded when it carries a warning label, a complaint or an
+  # attachment, when the classifier guessed a business category but was unsure, or when
+  # classification failed outright.
+  #
+  # `unclear: false` keeps the first max_asks unclear turns of a conversation from the PIC, while
+  # the customer is still being asked. The exception is unclear_follow_up below: the turn after the
+  # last question is forwarded to the General PIC whatever this says.
+  others_forwards:
+    out_of_scope: true
+    media_no_caption: true
+    spam: false
+    greeting: false
+    admin: false
+    unclear: false
+
+  # A message nobody could place, in a conversation the assistant still holds (2026-10-30). The
+  # first max_asks unclear turns are each answered with a clarifying question that refers to what
+  # the customer wrote, every one different; greetings neither count nor reset the count, and a
+  # turn with a business category resets it. The next unclear turn is told it goes to the team and
+  # is forwarded to the General PIC with the earlier messages, reason unclear_escalated, and the
+  # conversation is HANDED_OVER from then on.
+  #   max_asks     1 to 5. After this many questions the conversation goes to a person.
+  #   reply_mode   llm: the model words the question, checked before it is sent, and falls back to
+  #                response-policy others_messages.unclear when it fails. template: those texts only.
+  # Absent, or published before it existed: max_asks 2, reply_mode llm.
+  unclear_follow_up:
+    max_asks: 2
+    reply_mode: llm
+
+  rules:
+
+    - id: "category-sales"
+      category: SALES
+      auto_reply: true
+      include_pic_contact: true
+      forward:
+        enabled: true
+        pic_category: SALES
+      special_action: null
+
+    - id: "category-hr"
+      category: HR
+      auto_reply: true
+      include_pic_contact: true
+      forward:
+        enabled: true
+        pic_category: HR
+      special_action: null
+
+    - id: "category-supplier"
+      category: SUPPLIER
+      auto_reply: true
+      include_pic_contact: true
+      forward:
+        enabled: true
+        pic_category: SUPPLIER
+      special_action: null
+
+    # Every job matter is forwarded — application, vacancy question, internship, process question,
+    # with or without a CV. `has_cv` still reaches Recruitment as information, but gates nothing.
+    - id: "category-job"
+      category: JOB
+      auto_reply: true
+      include_pic_contact: true
+      forward:
+        enabled: true
+        pic_category: JOB
+      special_action: null
+
+    - id: "category-exim"
+      category: EXIM
+      auto_reply: true
+      include_pic_contact: true
+      forward:
+        enabled: true
+        pic_category: EXIM
+      special_action: null
+
+    # No auto-reply (FR-07), so no contact line either. The message is still forwarded — it must
+    # never be dropped.
+    - id: "category-others"
+      category: OTHERS
+      auto_reply: false
+      include_pic_contact: false
+      forward:
+        enabled: true
+        pic_category: OTHERS
+      special_action: null

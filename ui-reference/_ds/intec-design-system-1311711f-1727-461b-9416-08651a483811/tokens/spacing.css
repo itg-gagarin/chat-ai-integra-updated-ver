@@ -1,0 +1,5 @@
+:root{
+--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;
+--space-cell:var(--space-2);--space-gap:var(--space-3);--space-card:var(--space-4);--space-section:var(--space-6);--space-page:var(--space-8);
+--control-height:32px;--control-height-lg:36px;--input-height:36px;--row-height:40px;
+}

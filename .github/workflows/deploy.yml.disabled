@@ -1,0 +1,150 @@
+# Deploy ke produksi setiap ada push ke main (atau dijalankan manual dari tab Actions).
+# Job berjalan di self-hosted runner pada server produksi "orchestrator" dan memperbarui salinan
+# kerja di DEPLOY_DIR, lalu menjalankan `make build-prod`. Panduan pemasangan: docs/DEPLOY.md.
+#
+# JANGAN menambah pemicu pull_request / pull_request_target di sini atau di workflow lain yang
+# memakai label runner ini: kode dari PR (termasuk fork) akan berjalan di server produksi.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  # Bisa diganti lewat repository variable DEPLOY_DIR (Settings -> Secrets and variables -> Actions).
+  DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/chat-ai-integra' }}
+
+jobs:
+  deploy:
+    name: Deploy ke produksi
+    runs-on: [self-hosted, linux, integra-prod]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Periksa salinan kerja produksi
+        id: before
+        run: |
+          set -euo pipefail
+          if [ ! -d "$DEPLOY_DIR/.git" ]; then
+            echo "::error::$DEPLOY_DIR bukan repository git (atur variable DEPLOY_DIR bila lokasinya berbeda)."
+            exit 1
+          fi
+          cd "$DEPLOY_DIR"
+          echo "before=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Commit sekarang: $(git log -1 --format='%h %s (%an, %ci)')"
+
+          branch="$(git rev-parse --abbrev-ref HEAD)"
+          if [ "$branch" != "main" ]; then
+            echo "::error::Salinan kerja di $DEPLOY_DIR tidak berada di branch main (sekarang: $branch). Bila ini rollback darurat yang disengaja, jalankan 'git checkout main' di server untuk mengaktifkan auto deploy lagi."
+            exit 1
+          fi
+
+          dirty="$(git status --porcelain --untracked-files=no)"
+          if [ -n "$dirty" ]; then
+            echo "::error::Ada perubahan lokal pada file yang di-track di $DEPLOY_DIR. Deploy dibatalkan agar perubahan di server tidak tertimpa. Periksa dengan 'git status' dan 'git diff' di server, lalu commit ke repo atau buang perubahannya."
+            echo "$dirty"
+            exit 1
+          fi
+
+      - name: Ambil kode terbaru dari origin/main
+        id: pull
+        env:
+          BEFORE: ${{ steps.before.outputs.before }}
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          git fetch --prune origin main
+
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::HEAD di server ($(git rev-parse --short HEAD)) bukan leluhur origin/main: server punya commit yang tidak ada di GitHub, atau main di GitHub ditulis ulang (force push). Selesaikan manual di server."
+            exit 1
+          fi
+          if ! git merge --ff-only origin/main; then
+            echo "::error::git merge --ff-only origin/main gagal (mis. file untracked di server bentrok dengan file baru). Selesaikan manual di server."
+            exit 1
+          fi
+
+          echo "after=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Commit baru yang di-deploy:"
+          git log --oneline "$BEFORE..HEAD"
+
+      - name: make build-prod
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          make build-prod
+
+      - name: Health check API
+        id: health
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          port="$(sed -n 's/^[[:space:]]*API_PORT[[:space:]]*=[[:space:]]*//p' .env 2>/dev/null | tail -n 1 | tr -d "\"' \r")"
+          url="http://127.0.0.1:${port:-3000}/health"
+
+          body=""
+          healthy=false
+          for attempt in $(seq 1 20); do
+            if body="$(curl -fsS --max-time 5 "$url" 2>&1)" && printf '%s' "$body" | grep -q '"status":"ok"'; then
+              healthy=true
+              break
+            fi
+            echo "Percobaan $attempt: belum sehat ($body)"
+            sleep 3
+          done
+
+          echo "--- pm2 status ---"
+          pm2 status || true
+
+          if [ "$healthy" != true ]; then
+            echo "result=GAGAL: $url -> $(printf '%s' "$body" | tr -d '\r\n' | cut -c1-200)" >> "$GITHUB_OUTPUT"
+            echo "::error::Health check $url gagal setelah 20 percobaan: $body"
+            exit 1
+          fi
+          echo "result=OK: $url -> $(printf '%s' "$body" | tr -d '\r\n' | cut -c1-200)" >> "$GITHUB_OUTPUT"
+          echo "Sehat: $body"
+
+      - name: Ringkasan
+        if: always()
+        env:
+          BEFORE: ${{ steps.before.outputs.before }}
+          AFTER: ${{ steps.pull.outputs.after }}
+          HEALTH: ${{ steps.health.outputs.result }}
+          JOB_STATUS: ${{ job.status }}
+          TRIGGER: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          TRIGGER_SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          short() { [ -n "$1" ] && printf '`%s`' "${1:0:7}" || printf '_tidak diketahui_'; }
+          {
+            echo "## Deploy produksi"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Direktori | \`$DEPLOY_DIR\` |"
+            echo "| Pemicu | $TRIGGER oleh $ACTOR, commit $(short "$TRIGGER_SHA") |"
+            echo "| Commit sebelum | $(short "$BEFORE") |"
+            echo "| Commit sesudah | $(short "$AFTER") |"
+            echo "| Health check | ${HEALTH:-_tidak dijalankan_} |"
+            echo "| Status job | $JOB_STATUS |"
+            if [ -n "$BEFORE" ] && [ -n "$AFTER" ] && [ -d "$DEPLOY_DIR/.git" ]; then
+              echo
+              echo "### Commit yang di-deploy"
+              echo
+              echo '```'
+              git -C "$DEPLOY_DIR" log --oneline "$BEFORE..$AFTER" || true
+              [ "$BEFORE" = "$AFTER" ] && echo "(tidak ada commit baru; kode yang sama di-build ulang)"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

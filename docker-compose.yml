@@ -1,0 +1,109 @@
+name: integra-ai-assistant
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: integra_ai
+      POSTGRES_USER: integra
+      POSTGRES_PASSWORD: integra
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U integra -d integra_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [integra]
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [integra]
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+    env_file: ${INTEGRA_ENV_FILE:-.env}
+    environment:
+      DATABASE_URL: postgresql://integra:integra@postgres:5432/integra_ai
+      REDIS_URL: redis://redis:6379
+      RULES_DIR: /app/rule
+    command: sh -c "pnpm db:migrate && pnpm rules:validate && pnpm dev"
+    ports:
+      - "${API_HOST_PORT:-3000}:3000"
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+      # Mounted, not baked in: otherwise a new migration needs a full image rebuild before
+      # `make migrate` can even see it.
+      - ./apps/api/migrations:/app/apps/api/migrations:ro
+      - ./rule:/app/rule:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [integra]
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker/Dockerfile
+    env_file: ${INTEGRA_ENV_FILE:-.env}
+    environment:
+      DATABASE_URL: postgresql://integra:integra@postgres:5432/integra_ai
+      REDIS_URL: redis://redis:6379
+      API_INTERNAL_URL: http://api:3000/api/v1
+      RULES_DIR: /app/rule
+    command: pnpm dev
+    volumes:
+      - ./apps/worker/src:/app/apps/worker/src
+      - ./rule:/app/rule:ro
+    depends_on:
+      api: { condition: service_healthy }
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [integra]
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:3000/api/v1}
+    command: pnpm dev --host 0.0.0.0
+    ports:
+      - "${WEB_HOST_PORT:-5173}:5173"
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+      - ./apps/web/index.html:/app/apps/web/index.html
+      - ./apps/web/tailwind.config.ts:/app/apps/web/tailwind.config.ts
+      - ./apps/web/postcss.config.js:/app/apps/web/postcss.config.js
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [integra]
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  integra:
+    driver: bridge

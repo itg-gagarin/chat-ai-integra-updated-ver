@@ -1,0 +1,8 @@
+{
+  "compilerOptions": { "target": "ES2022", "useDefineForClassFields": true, "lib": ["ES2022", "DOM", "DOM.Iterable"], "allowJs": false, "skipLibCheck": true, "esModuleInterop": true, "allowSyntheticDefaultImports": true, "strict": true, "forceConsistentCasingInFileNames": true, "module": "ESNext", "moduleResolution": "Bundler", "resolveJsonModule": true, "isolatedModules": true, "noEmit": true, "allowImportingTsExtensions": true, "jsx": "react-jsx" },
+  "include": ["src"],
+  // Test files run under Node, not in the browser bundle, and use node: builtins the web
+  // tsconfig has no types for. They are executed by `pnpm test`, which is the real check.
+  "exclude": ["src/**/*.test.ts"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}

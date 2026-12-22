@@ -1,0 +1,90 @@
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { LlmCallRecorder } from './llm-call-recorder.service';
+import {
+  CHAT_PROVIDER, EMBEDDING_PROVIDER,
+  type ChatMessage, type ChatOptions, type ChatProvider, type EmbeddingProvider, type LlmPurpose, type LlmResponse,
+} from './llm.types';
+
+/** Every call through the facade says why it is made; that is what `llm_calls.purpose` records. */
+export type RecordedChatOptions = ChatOptions & { purpose: LlmPurpose };
+
+/**
+ * Facade over the split providers: chat/structuredChat run on Anthropic, embed stays on OpenRouter.
+ *
+ * It is also the one place every chat call passes, so each one is recorded here (LlmCallRecorder):
+ * purpose, model, tokens, latency and outcome. A failed call is recorded and then rethrown
+ * unchanged, so callers keep their own fallbacks.
+ */
+@Injectable()
+export class LlmService {
+  constructor(
+    @Inject(CHAT_PROVIDER) private readonly chatProvider: ChatProvider,
+    @Inject(EMBEDDING_PROVIDER) private readonly embeddingProvider: EmbeddingProvider,
+    @Optional() private readonly recorder?: LlmCallRecorder,
+  ) {}
+
+  chat(messages: ChatMessage[], options: RecordedChatOptions) {
+    return this.recorded(options, process.env.ANTHROPIC_MODEL, () => this.chatProvider.chat(messages, options));
+  }
+
+  structuredChat<T>(messages: ChatMessage[], parse: (value: unknown) => T, options: RecordedChatOptions) {
+    return this.recorded(options, process.env.ANTHROPIC_CLASSIFIER_MODEL || process.env.ANTHROPIC_MODEL,
+      () => this.chatProvider.structuredChat(messages, parse, options));
+  }
+
+  embed(texts: string[]) { return this.embeddingProvider.embed(texts); }
+
+  /**
+   * The embedding model in use, which a stored vector is tagged with. Null when none is configured,
+   * in which case nothing that needs an embedding is attempted.
+   */
+  embeddingModel(): string | null {
+    return process.env.OPENROUTER_EMBEDDING_MODEL?.trim() || null;
+  }
+
+  /**
+   * An embedding recorded in `llm_calls` like a chat call (purpose, model, tokens when the provider
+   * reports them, latency, outcome). The knowledge base's own embeddings still go through `embed`.
+   */
+  async embedRecorded(texts: string[], options: { purpose: LlmPurpose }): Promise<{ vectors: number[][]; model: string }> {
+    const started = performance.now();
+    const configured = this.embeddingModel();
+    try {
+      const result = this.embeddingProvider.embedDetailed
+        ? await this.embeddingProvider.embedDetailed(texts)
+        : { vectors: await this.embeddingProvider.embed(texts), model: configured };
+      const model = result.model || configured || 'unknown';
+      this.recorder?.record({ purpose: options.purpose, model, usage: 'usage' in result ? result.usage : undefined, latency_ms: performance.now() - started, status: 'ok' });
+      return { vectors: result.vectors, model };
+    } catch (error) {
+      this.recorder?.record({
+        purpose: options.purpose, model: configured, latency_ms: performance.now() - started, status: 'error',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Latency is the caller's wait, retries included, not only the provider's last attempt. A
+   * failed call has no response, so its model is the one the provider would have used.
+   */
+  private async recorded<R extends LlmResponse<unknown>>(options: RecordedChatOptions, defaultModel: string | undefined, call: () => Promise<R>): Promise<R> {
+    const started = performance.now();
+    try {
+      const response = await call();
+      this.recorder?.record({
+        purpose: options.purpose, model: response.model, usage: response.usage,
+        latency_ms: performance.now() - started, status: 'ok',
+      });
+      return response;
+    } catch (error) {
+      this.recorder?.record({
+        purpose: options.purpose, model: options.model || defaultModel || null,
+        latency_ms: performance.now() - started, status: 'error',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+:root{
+--font-display:'Inter',ui-sans-serif,system-ui,sans-serif;
+--font-body:'Inter',ui-sans-serif,system-ui,sans-serif;
+--font-numeric:'Inter',ui-sans-serif,system-ui,sans-serif;
+--font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+--fs-display:32px;--fs-h1:24px;--fs-h2:20px;--fs-h3:16px;--fs-h4:14px;--fs-body:13px;--fs-small:12px;--fs-caption:11px;--fs-label:12px;--fs-numeric:13px;--fs-stat:24px;
+--lh-tight:1.2; /* @kind font */
+--lh-snug:1.3; /* @kind font */
+--lh-heading-sm:1.4; /* @kind font */
+--lh-normal:1.5; /* @kind font */
+--fw-regular:400; /* @kind font */
+--fw-medium:500; /* @kind font */
+--fw-semibold:600; /* @kind font */
+--fw-bold:700; /* @kind font */
+--ls-tight:-0.01em; /* @kind font */
+--ls-label:0em; /* @kind font */
+--text-title:var(--fs-h1);--text-body:var(--fs-body);
+}
+.t-display{font:600 32px/1.2 var(--font-display);letter-spacing:-0.02em}
+.t-h1{font:600 24px/1.3 var(--font-display);letter-spacing:-0.01em}
+.t-h2{font:600 20px/1.3 var(--font-display);letter-spacing:-0.01em}
+.t-h3{font:600 16px/1.4 var(--font-display)}
+.t-h4{font:600 14px/1.4 var(--font-display)}
+.t-body{font:400 13px/1.5 var(--font-body)}
+.t-small{font:400 12px/1.5 var(--font-body)}
+.t-caption{font:400 11px/1.5 var(--font-body)}
+.t-label{font:500 12px/1.4 var(--font-body);color:var(--text-muted)}
+.t-numeric{font:500 13px/1.5 var(--font-numeric);font-variant-numeric:tabular-nums}
+.t-code{font:500 12px/1.5 var(--font-mono)}

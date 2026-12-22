@@ -1,0 +1,40 @@
+import { Controller, ForbiddenException, Get, Query, Req, UseGuards } from '@nestjs/common';
+import type { AuthPrincipal } from '../auth/auth-token.service';
+import { scopeOf } from '../auth/departments';
+import { AdminGuard } from '../rules/admin.guard';
+import { ModelUsageService } from './model-usage.service';
+import { OperationsOverviewService } from './operations-overview.service';
+import { ReportingService } from './reporting.service';
+
+@UseGuards(AdminGuard)
+@Controller('api/v1/reporting')
+export class ReportingController {
+  constructor(
+    private readonly reporting: ReportingService,
+    private readonly operations: OperationsOverviewService,
+    private readonly models: ModelUsageService,
+  ) {}
+
+  /** Over the caller's departments only (Tahap 3 of docs/DEPARTMENT-SCOPING-PLAN.md). */
+  @Get('summary')
+  async summary(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
+    return { data: await this.reporting.summary(days ? Number(days) : 30, scopeOf(request.user)) };
+  }
+
+  /** Today's traffic, the sessions in flight, and what went wrong in the last 24 hours, in the caller's departments. */
+  @Get('overview')
+  async overview(@Req() request: { user?: AuthPrincipal }) {
+    return { data: await this.operations.overview(scopeOf(request.user)) };
+  }
+
+  /**
+   * Model calls and tokens over the same window as the summary, per day, purpose and model. Only
+   * for a caller without a department limit: the cost is the whole assistant's and cannot be split
+   * by department (Tahap 3).
+   */
+  @Get('model-usage')
+  async modelUsage(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
+    if (!scopeOf(request.user).all) throw new ForbiddenException('Model usage is only for accounts without a department limit');
+    return { data: await this.models.usage(days ? Number(days) : 30) };
+  }
+}

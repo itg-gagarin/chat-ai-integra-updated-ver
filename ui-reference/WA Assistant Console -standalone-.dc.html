@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ext-resource-dependency" content="https://unpkg.com/react@18.3.1/umd/react.production.min.js" data-resource-id="https://unpkg.com/react@18.3.1/umd/react.production.min.js">
+<meta name="ext-resource-dependency" content="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" data-resource-id="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/bell.svg" data-resource-id="ic_bell">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/refresh-cw.svg" data-resource-id="ic_refresh-cw">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/activity.svg" data-resource-id="ic_activity">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/pie-chart.svg" data-resource-id="ic_pie-chart">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/triangle-alert.svg" data-resource-id="ic_triangle-alert">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/messages-square.svg" data-resource-id="ic_messages-square">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/search.svg" data-resource-id="ic_search">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/bot.svg" data-resource-id="ic_bot">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/panel-right.svg" data-resource-id="ic_panel-right">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/x.svg" data-resource-id="ic_x">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/paperclip.svg" data-resource-id="ic_paperclip">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/send.svg" data-resource-id="ic_send">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/hand.svg" data-resource-id="ic_hand">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/tag.svg" data-resource-id="ic_tag">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/circle-x.svg" data-resource-id="ic_circle-x">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/rotate-ccw.svg" data-resource-id="ic_rotate-ccw">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/play.svg" data-resource-id="ic_play">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/scan-search.svg" data-resource-id="ic_scan-search">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/list-checks.svg" data-resource-id="ic_list-checks">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/history.svg" data-resource-id="ic_history">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/flask-conical.svg" data-resource-id="ic_flask-conical">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/upload.svg" data-resource-id="ic_upload">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/plus.svg" data-resource-id="ic_plus">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/message-square-reply.svg" data-resource-id="ic_message-square-reply">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/forward.svg" data-resource-id="ic_forward">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/settings.svg" data-resource-id="ic_settings">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/arrow-left-right.svg" data-resource-id="ic_arrow-left-right">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/ellipsis.svg" data-resource-id="ic_ellipsis">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/megaphone.svg" data-resource-id="ic_megaphone">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/download.svg" data-resource-id="ic_download">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/user-plus.svg" data-resource-id="ic_user-plus">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chart-column.svg" data-resource-id="ic_chart-column">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/users.svg" data-resource-id="ic_users">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/phone.svg" data-resource-id="ic_phone">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/pencil.svg" data-resource-id="ic_pencil">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/trash-2.svg" data-resource-id="ic_trash-2">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/shield.svg" data-resource-id="ic_shield">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/check.svg" data-resource-id="ic_check">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chevron-left.svg" data-resource-id="ic_chevron-left">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chevron-right.svg" data-resource-id="ic_chevron-right">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/file-text.svg" data-resource-id="ic_file-text">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/calendar-clock.svg" data-resource-id="ic_calendar-clock">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/circle-check.svg" data-resource-id="ic_circle-check">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/truck.svg" data-resource-id="ic_truck">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chart-no-axes-column.svg" data-resource-id="ic_chart-no-axes-column">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/arrow-left.svg" data-resource-id="ic_arrow-left">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/layout-grid.svg" data-resource-id="ic_layout-grid">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/package.svg" data-resource-id="ic_package">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/life-buoy.svg" data-resource-id="ic_life-buoy">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/panel-left.svg" data-resource-id="ic_panel-left">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/minus.svg" data-resource-id="ic_minus">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chevron-down.svg" data-resource-id="ic_chevron-down">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/trending-up.svg" data-resource-id="ic_trending-up">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chart-pie.svg" data-resource-id="ic_chart-pie">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/chevrons-up-down.svg" data-resource-id="ic_chevrons-up-down">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/info.svg" data-resource-id="ic_info">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/circle-alert.svg" data-resource-id="ic_circle-alert">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/loader.svg" data-resource-id="ic_loader">
+<meta name="ext-resource-dependency" content="https://unpkg.com/lucide-static@0.469.0/icons/arrow-right.svg" data-resource-id="ic_arrow-right">
+<script src="./support.js"></script>
+</head>
+<body>
+<template id="__bundler_thumbnail" data-bg-color="#1f6f54"><svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="400" fill="#1f6f54"/><path d="M120 130h160a20 20 0 0 1 20 20v90a20 20 0 0 1-20 20h-90l-50 40v-40h-20a20 20 0 0 1-20-20v-90a20 20 0 0 1 20-20z" fill="#fff"/><circle cx="160" cy="195" r="11" fill="#1f6f54"/><circle cx="200" cy="195" r="11" fill="#1f6f54"/><circle cx="240" cy="195" r="11" fill="#1f6f54"/></svg></template>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/tokens/fonts.css">
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/tokens/colors.css">
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/tokens/typography.css">
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/tokens/spacing.css">
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/tokens/shape.css">
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/tokens/base.css">
+  <link rel="stylesheet" href="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/styles.css">
+  <script src="_ds/intec-design-system-1311711f-1727-461b-9416-08651a483811/_ds_bundle.standalone.js"></script>
+  <style>body{margin:0;background:#f7f8fa}a{color:var(--brand-commit);text-decoration:none}a:hover{color:var(--brand-commit-hover);text-decoration:underline}textarea{font:inherit}</style>
+</helmet>
+
+<div data-theme="{{ theme }}" style="display:flex;height:100vh;min-height:640px;background:var(--surface-page);color:var(--text-default);font:400 13px/1.5 var(--font-body);overflow:hidden">
+
+  <!-- Sidebar -->
+  <aside style="width:228px;flex:none;display:flex;flex-direction:column;background:var(--surface-card);border-right:1px solid var(--border-default)">
+    <div style="height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--border-default)">
+      <span style="font:700 16px/1 var(--font-display);letter-spacing:-0.02em">AI ITG<br></span>
+      <span style="font:500 12px/1 var(--font-body);color:var(--text-muted)">WA Assistant</span>
+    </div>
+    <nav style="flex:1;overflow:auto;padding:12px 8px;display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{ navGroups }}" as="g" hint-placeholder-count="3">
+        <div style="font:500 11px/1 var(--font-body);color:var(--text-muted);padding:12px 8px 6px">{{ g.label }}</div>
+        <sc-for list="{{ g.items }}" as="n" hint-placeholder-count="3">
+          <button onClick="{{ n.go }}" style="display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border:0;border-radius:6px;background:{{ n.bg }};color:{{ n.color }};font:{{ n.weight }} 13px/1 var(--font-body);cursor:pointer;text-align:left;transition:background 120ms" style-hover="background:var(--surface-subtle)">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="{{ n.icon }}" size="{{ 16 }}" hint-size="16px,16px"></x-import>
+            <span style="flex:1">{{ n.label }}</span>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.CountBadge" count="{{ n.count }}" tone="{{ n.countTone }}" hint-size="0px,18px"></x-import>
+          </button>
+        </sc-for>
+      </sc-for>
+    </nav>
+    <div style="border-top:1px solid var(--border-default);padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="width:6px;height:6px;border-radius:999px;background:var(--status-emerald)"></span>
+        <div style="min-width:0">
+          <div style="font:500 12px/1.3 var(--font-body)">WhatsApp connected</div>
+          <div style="font:400 11px/1.3 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums">+62 21 5091 8800</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="width:28px;height:28px;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">RA</span>
+        <div style="min-width:0;flex:1">
+          <div style="font:500 12px/1.3 var(--font-body)">Rina Anggraini</div>
+          <div style="font:400 11px/1.3 var(--font-body);color:var(--text-muted)">Supervisor</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <header style="height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--surface-card);border-bottom:1px solid var(--border-default)">
+      <div style="flex:1;min-width:0">
+        <h1 style="margin:0;font:600 16px/1.2 var(--font-display);letter-spacing:-0.01em">{{ title }}</h1>
+      </div>
+      <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="emerald" dot="{{ true }}" hint-size="110px,20px">Policy v13 live</x-import>
+      <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="neutral" hint-size="110px,20px">Testing mode off</x-import>
+      <x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="bell" label="Notifications" variant="ghost" hint-size="32px,32px"></x-import>
+    </header>
+
+    <div style="flex:1;min-height:0;overflow:auto">
+
+      <!-- ===== OVERVIEW ===== -->
+      <sc-if value="{{ is.overview }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:flex;flex-direction:column;gap:16px;max-width:1400px">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="flex:1;color:var(--text-muted)">Today since 00:00 WIB. Problems cover the last 24 hours.</div>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="outline" icon="refresh-cw" hint-size="90px,32px">Refresh</x-import>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="New conversations" value="128" delta="+12% vs yesterday" accent="advance" hint-size="100%,110px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Auto-replied" value="121" delta="+9%" caption="First reply after 6s on average" accent="commit" hint-size="100%,110px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Reached a PIC" value="124" delta="+11%" caption="After 14s, intake included" accent="emerald" hint-size="100%,110px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Waiting for an agent" value="7" delta="+3" deltaTone="red" caption="Handed over by rule or AI could not place" accent="amber" hint-size="100%,110px"></x-import>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Messages by hour" subtitle="Today, WIB" icon="activity" hint-size="100%,300px">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.LineChart" data="{{ hourly }}" height="{{ 220 }}" hint-size="100%,220px"></x-import>
+            </x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Categories today" subtitle="One category per conversation" icon="pie-chart" hint-size="100%,300px">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.DonutChart" data="{{ catToday }}" size="{{ 150 }}" centerLabel="Total" centerValue="128" hint-size="100%,220px"></x-import>
+            </x-import>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Needs attention" subtitle="Last 24 hours" icon="triangle-alert" hint-size="100%,280px">
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <sc-for list="{{ attention }}" as="a" hint-placeholder-count="4">
+                  <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border-default);border-radius:8px">
+                    <div style="flex:1;min-width:0">
+                      <div style="font:500 13px/1.3 var(--font-body)">{{ a.label }}</div>
+                      <div style="font:400 12px/1.4 var(--font-body);color:var(--text-muted)">{{ a.hint }}</div>
+                    </div>
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ a.tone }}" hint-size="28px,20px">{{ a.value }}</x-import>
+                  </div>
+                </sc-for>
+              </div>
+            </x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Latest conversations" icon="messages-square" padding="0" hint-size="100%,280px">
+              <div style="margin-top:12px;border-top:1px solid var(--border-default)">
+                <sc-for list="{{ convList }}" as="c" hint-placeholder-count="5">
+                  <div onClick="{{ c.openInInbox }}" style="display:flex;align-items:center;gap:12px;padding:0 16px;height:48px;border-bottom:1px solid var(--border-default);cursor:pointer" style-hover="background:var(--surface-hover)">
+                    <span style="width:28px;height:28px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">{{ c.initials }}</span>
+                    <div style="flex:1;min-width:0">
+                      <div style="font:500 13px/1.3 var(--font-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</div>
+                      <div style="font:400 12px/1.3 var(--font-body);color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.preview }}</div>
+                    </div>
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.catTone }}" hint-size="60px,20px">{{ c.cat }}</x-import>
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.statusTone }}" dot="{{ true }}" hint-size="90px,20px">{{ c.statusLabel }}</x-import>
+                    <span style="width:44px;text-align:right;font:400 12px/1 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums">{{ c.time }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </x-import>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== INBOX ===== -->
+      <sc-if value="{{ is.inbox }}" hint-placeholder-val="{{ true }}">
+        <div style="height:100%;display:flex;flex-direction:column">
+          <div style="flex:none;display:flex;align-items:center;gap:12px;padding:10px 24px;border-bottom:1px solid var(--border-default);background:var(--surface-card)">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Segmented" options="{{ filterOptions }}" value="{{ filter }}" onChange="{{ setFilter }}" hint-size="420px,32px"></x-import>
+            <div style="flex:1"></div>
+            <span style="font:500 12px/1 var(--font-body);color:var(--text-muted)">Layout</span>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Segmented" options="{{ layoutOptions }}" value="{{ inboxLayout }}" onChange="{{ setLayout }}" hint-size="260px,32px"></x-import>
+          </div>
+
+          <div style="flex:1;min-height:0;display:flex;overflow-x:auto">
+
+            <!-- A: conversation list -->
+            <sc-if value="{{ lay.list }}" hint-placeholder-val="{{ true }}">
+              <div style="width:{{ listWidth }};flex:none;display:flex;flex-direction:column;background:var(--surface-card);border-right:1px solid var(--border-default)">
+                <div style="padding:12px">
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" icon="search" placeholder="Search name, number or PIC" compact="{{ true }}" hint-size="100%,32px"></x-import>
+                </div>
+                <div style="flex:1;overflow:auto">
+                  <sc-for list="{{ convList }}" as="c" hint-placeholder-count="6">
+                    <div onClick="{{ c.open }}" style="display:flex;gap:10px;padding:12px;border-bottom:1px solid var(--border-default);cursor:pointer;background:{{ c.rowBg }};box-shadow:{{ c.rowEdge }}" style-hover="background:var(--surface-hover)">
+                      <span style="width:32px;height:32px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">{{ c.initials }}</span>
+                      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+                        <div style="display:flex;align-items:center;gap:6px">
+                          <span style="flex:1;font:{{ c.nameWeight }} 13px/1.3 var(--font-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</span>
+                          <span style="font:400 11px/1 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums">{{ c.time }}</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px">
+                          <span style="flex:1;font:400 12px/1.4 var(--font-body);color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.preview }}</span>
+                          <x-import component-from-global-scope="INTECDesignSystem_131171.CountBadge" count="{{ c.unread }}" tone="advance" hint-size="0px,18px"></x-import>
+                        </div>
+                        <div style="display:flex;gap:4px;flex-wrap:wrap">
+                          <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.catTone }}" hint-size="56px,20px">{{ c.cat }}</x-import>
+                          <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.statusTone }}" dot="{{ true }}" hint-size="90px,20px">{{ c.statusLabel }}</x-import>
+                        </div>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- B: queue board -->
+            <sc-if value="{{ lay.board }}" hint-placeholder-val="{{ false }}">
+              <div style="flex:1;min-width:0;overflow:auto;padding:16px 24px;display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:16px;align-items:start">
+                <sc-for list="{{ boardCols }}" as="col" hint-placeholder-count="4">
+                  <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                    <div style="display:flex;align-items:center;gap:8px;padding:0 2px 4px">
+                      <span style="width:6px;height:6px;border-radius:999px;background:{{ col.dot }}"></span>
+                      <span style="font:600 13px/1 var(--font-body)">{{ col.label }}</span>
+                      <span style="font:500 12px/1 var(--font-numeric);color:var(--text-muted)">{{ col.count }}</span>
+                    </div>
+                    <div style="font:400 12px/1.4 var(--font-body);color:var(--text-muted);padding:0 2px 4px">{{ col.hint }}</div>
+                    <sc-for list="{{ col.items }}" as="c" hint-placeholder-count="2">
+                      <div onClick="{{ c.open }}" style="background:var(--surface-card);border:1px solid {{ c.cardBorder }};border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;cursor:pointer" style-hover="border-color:var(--border-strong)">
+                        <div style="display:flex;align-items:center;gap:8px">
+                          <span style="width:24px;height:24px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 10px/1 var(--font-body);color:var(--text-muted)">{{ c.initials }}</span>
+                          <span style="flex:1;font:500 13px/1.3 var(--font-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</span>
+                          <span style="font:400 11px/1 var(--font-numeric);color:var(--text-muted)">{{ c.time }}</span>
+                        </div>
+                        <div style="font:400 12px/1.45 var(--font-body);color:var(--text-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ c.preview }}</div>
+                        <div style="display:flex;align-items:center;gap:6px">
+                          <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.catTone }}" hint-size="56px,20px">{{ c.cat }}</x-import>
+                          <span style="flex:1;text-align:right;font:400 11px/1 var(--font-body);color:var(--text-muted)">{{ c.pic }}</span>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+
+            <!-- C: table -->
+            <sc-if value="{{ lay.table }}" hint-placeholder-val="{{ false }}">
+              <div style="flex:1;min-width:0;overflow:auto;padding:16px 24px">
+                <div style="background:var(--surface-card);border:1px solid var(--border-default);border-radius:12px;overflow:hidden">
+                  <table style="width:100%;border-collapse:separate;border-spacing:0">
+                    <thead>
+                      <tr>
+                        <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Contact</th>
+                        <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Status</th>
+                        <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Category</th>
+                        <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">PIC</th>
+                        <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Auto-reply</th>
+                        <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Forward</th>
+                        <th style="text-align:right;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Last activity</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <sc-for list="{{ convList }}" as="c" hint-placeholder-count="6">
+                        <tr onClick="{{ c.open }}" style="cursor:pointer;background:{{ c.rowBg }}" style-hover="background:var(--surface-hover)">
+                          <td style="padding:0 16px;height:48px;border-bottom:1px solid var(--border-default)">
+                            <div style="display:flex;align-items:center;gap:10px">
+                              <span style="width:28px;height:28px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">{{ c.initials }}</span>
+                              <div style="min-width:0">
+                                <div style="font:500 13px/1.3 var(--font-body);white-space:nowrap">{{ c.name }}</div>
+                                <div style="font:400 11px/1.3 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums">{{ c.phone }}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.statusTone }}" dot="{{ true }}" hint-size="90px,20px">{{ c.statusLabel }}</x-import></td>
+                          <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">
+                            <div style="display:flex;align-items:center;gap:6px">
+                              <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.catTone }}" hint-size="56px,20px">{{ c.cat }}</x-import>
+                              <span style="font:400 11px/1 var(--font-body);color:var(--text-muted)">{{ c.conf }} · {{ c.lang }}</span>
+                            </div>
+                          </td>
+                          <td style="padding:0 16px;border-bottom:1px solid var(--border-default);white-space:nowrap">{{ c.pic }}</td>
+                          <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.replyTone }}" hint-size="50px,20px">{{ c.reply }}</x-import></td>
+                          <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ c.fwdTone }}" hint-size="50px,20px">{{ c.fwd }}</x-import></td>
+                          <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font:400 12px/1 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap">{{ c.time }}</td>
+                        </tr>
+                      </sc-for>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- Thread -->
+            <sc-if value="{{ showThread }}" hint-placeholder-val="{{ true }}">
+              <section style="flex:{{ threadFlex }};width:{{ threadWidth }};min-width:360px;display:flex;flex-direction:column;background:var(--surface-page);border-left:{{ threadBorder }}">
+                <div style="height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--surface-card);border-bottom:1px solid var(--border-default)">
+                  <span style="width:32px;height:32px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">{{ sel.initials }}</span>
+                  <div style="flex:1;min-width:0">
+                    <div style="font:600 14px/1.3 var(--font-display)">{{ sel.name }}</div>
+                    <div style="font:400 12px/1.3 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums">{{ sel.phone }} · {{ sel.company }}</div>
+                  </div>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ sel.statusTone }}" dot="{{ true }}" hint-size="90px,20px">{{ sel.statusLabel }}</x-import>
+                  <sc-if value="{{ sel.isAgent }}" hint-placeholder-val="{{ false }}">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="outline" size="sm" icon="bot" onClick="{{ returnToAi }}" hint-size="110px,28px">Return to AI</x-import>
+                  </sc-if>
+                  <sc-if value="{{ showDetailsBtn }}" hint-placeholder-val="{{ false }}">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="panel-right" label="Details" variant="ghost" onClick="{{ toggleDetails }}" hint-size="32px,32px"></x-import>
+                  </sc-if>
+                  <sc-if value="{{ lay.notList }}" hint-placeholder-val="{{ false }}">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="x" label="Close" variant="ghost" onClick="{{ closeThread }}" hint-size="32px,32px"></x-import>
+                  </sc-if>
+                </div>
+
+                <div style="flex:1;min-height:0;overflow:auto;padding:20px 24px;display:flex;flex-direction:column;gap:12px">
+                  <sc-for list="{{ sel.msgs }}" as="m" hint-placeholder-count="4">
+                    <div style="display:flex;justify-content:{{ m.justify }}">
+                      <sc-if value="{{ m.isSystem }}" hint-placeholder-val="{{ false }}">
+                        <div style="display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--surface-subtle);font:500 11px/1.4 var(--font-body);color:var(--text-muted)">
+                          <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="{{ m.icon }}" size="{{ 12 }}" hint-size="12px,12px"></x-import>
+                          <span>{{ m.text }}</span>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ m.isBubble }}" hint-placeholder-val="{{ true }}">
+                        <div style="max-width:72%;display:flex;flex-direction:column;gap:4px;align-items:{{ m.align }}">
+                          <div style="font:500 11px/1 var(--font-body);color:var(--text-muted);display:flex;align-items:center;gap:4px">
+                            <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="{{ m.icon }}" size="{{ 12 }}" hint-size="12px,12px"></x-import>
+                            <span>{{ m.who }} · {{ m.time }}</span>
+                          </div>
+                          <div style="padding:10px 12px;border-radius:12px;background:{{ m.bg }};border:1px solid {{ m.border }};font:400 13px/1.5 var(--font-body);white-space:pre-wrap;text-wrap:pretty">{{ m.text }}</div>
+                        </div>
+                      </sc-if>
+                    </div>
+                  </sc-for>
+                </div>
+
+                <div style="flex:none;padding:12px 16px;background:var(--surface-card);border-top:1px solid var(--border-default)">
+                  <sc-if value="{{ sel.isAgent }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <sc-for list="{{ quickReplies }}" as="q" hint-placeholder-count="3">
+                          <button onClick="{{ q.use }}" style="height:24px;padding:0 10px;border:1px solid var(--border-default);border-radius:999px;background:var(--surface-card);font:500 12px/1 var(--font-body);color:var(--text-default);cursor:pointer" style-hover="background:var(--surface-subtle)">{{ q.label }}</button>
+                        </sc-for>
+                      </div>
+                      <div style="display:flex;align-items:flex-end;gap:8px">
+                        <x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="paperclip" label="Attach" variant="ghost" hint-size="32px,32px"></x-import>
+                        <textarea value="{{ draft }}" onChange="{{ onDraft }}" onKeyDown="{{ onDraftKey }}" placeholder="Reply as Rina. Enter to send, Shift+Enter for a new line" rows="2" style="flex:1;resize:none;border:1px solid var(--border-default);border-radius:6px;padding:8px 10px;background:var(--surface-card);color:var(--text-default);font:400 13px/1.5 var(--font-body);outline:none" style-focus="border-color:var(--brand-advance);box-shadow:var(--focus-ring-input)"></textarea>
+                        <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="advance" icon="send" onClick="{{ send }}" hint-size="80px,32px">Send</x-import>
+                      </div>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ sel.isNotAgent }}" hint-placeholder-val="{{ true }}">
+                    <div style="display:flex;align-items:center;gap:12px">
+                      <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="{{ sel.bannerIcon }}" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+                      <div style="flex:1;min-width:0">
+                        <div style="font:500 13px/1.4 var(--font-body)">{{ sel.bannerTitle }}</div>
+                        <div style="font:400 12px/1.4 var(--font-body);color:var(--text-muted)">{{ sel.bannerBody }}</div>
+                      </div>
+                      <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="advance" icon="hand" onClick="{{ takeOver }}" hint-size="110px,32px">Take over</x-import>
+                    </div>
+                  </sc-if>
+                </div>
+              </section>
+            </sc-if>
+
+            <!-- Context panel -->
+            <sc-if value="{{ showContext }}" hint-placeholder-val="{{ true }}">
+              <aside style="width:300px;flex:none;overflow:auto;background:var(--surface-card);border-left:1px solid var(--border-default);display:flex;flex-direction:column">
+                <div style="padding:16px;border-bottom:1px solid var(--border-default);display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;align-items:center;gap:8px;font:600 13px/1 var(--font-body)">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="scan-search" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+                    AI classification
+                  </div>
+                  <div style="display:grid;grid-template-columns:96px 1fr;row-gap:8px;font:400 12px/1.4 var(--font-body)">
+                    <span style="color:var(--text-muted)">Category</span>
+                    <span><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ sel.catTone }}" hint-size="56px,20px">{{ sel.cat }}</x-import></span>
+                    <span style="color:var(--text-muted)">Confidence</span><span>{{ sel.conf }}</span>
+                    <span style="color:var(--text-muted)">Language</span><span>{{ sel.langLabel }}</span>
+                    <span style="color:var(--text-muted)">Product group</span><span>{{ sel.product }}</span>
+                  </div>
+                  <div style="padding:8px 10px;border:1px solid var(--border-default);border-radius:8px;font:400 12px/1.5 var(--font-body);color:var(--text-muted)">{{ sel.reason }}</div>
+                </div>
+                <div style="padding:16px;border-bottom:1px solid var(--border-default);display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;align-items:center;gap:8px;font:600 13px/1 var(--font-body)">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="git-fork" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+                    Routing and delivery
+                  </div>
+                  <div style="display:grid;grid-template-columns:96px 1fr;row-gap:8px;font:400 12px/1.4 var(--font-body);align-items:center">
+                    <span style="color:var(--text-muted)">Routing key</span><span style="font:500 12px/1.4 var(--font-mono)">{{ sel.routingKey }}</span>
+                    <span style="color:var(--text-muted)">PIC</span><span>{{ sel.pic }}</span>
+                    <span style="color:var(--text-muted)">Fallback</span><span>{{ sel.fallback }}</span>
+                    <span style="color:var(--text-muted)">Auto-reply</span><span><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ sel.replyTone }}" hint-size="50px,20px">{{ sel.reply }}</x-import></span>
+                    <span style="color:var(--text-muted)">Forward</span><span><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ sel.fwdTone }}" hint-size="50px,20px">{{ sel.fwd }}</x-import></span>
+                  </div>
+                </div>
+                <div style="padding:16px;border-bottom:1px solid var(--border-default);display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;align-items:center;gap:8px;font:600 13px/1 var(--font-body)">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="arrow-left-right" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+                    Handover
+                  </div>
+                  <div style="font:400 12px/1.5 var(--font-body);color:var(--text-muted)">{{ sel.handover }}</div>
+                </div>
+                <div style="padding:16px;display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;align-items:center;gap:8px;font:600 13px/1 var(--font-body)">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="contact" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+                    Contact
+                  </div>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap">
+                    <sc-for list="{{ sel.tags }}" as="t" hint-placeholder-count="2">
+                      <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="neutral" hint-size="60px,20px">{{ t }}</x-import>
+                    </sc-for>
+                  </div>
+                  <div style="font:400 12px/1.5 var(--font-body);color:var(--text-muted)">{{ sel.history }}</div>
+                  <div style="display:flex;gap:8px;margin-top:4px">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="outline" size="sm" icon="tag" hint-size="100px,28px">Reclassify</x-import>
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="destructive" size="sm" icon="circle-x" hint-size="110px,28px">Close session</x-import>
+                  </div>
+                </div>
+              </aside>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== PLAYGROUND ===== -->
+      <sc-if value="{{ is.playground }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;max-width:1400px;height:calc(100% - 48px);box-sizing:content-box">
+          <div style="background:var(--surface-card);border:1px solid var(--border-default);border-radius:12px;display:flex;flex-direction:column;min-height:520px;overflow:hidden">
+            <div style="padding:12px 16px;border-bottom:1px solid var(--border-default);display:flex;align-items:center;gap:8px">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="smartphone" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+              <div style="flex:1">
+                <div style="font:600 14px/1.3 var(--font-display)">Test as a customer</div>
+                <div style="font:400 12px/1.3 var(--font-body);color:var(--text-muted)">Nothing is sent to WhatsApp or forwarded to a PIC</div>
+              </div>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="ghost" size="sm" icon="rotate-ccw" onClick="{{ resetPlay }}" hint-size="70px,28px">Reset</x-import>
+            </div>
+            <div style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--surface-page)">
+              <sc-for list="{{ playMsgs }}" as="m" hint-placeholder-count="2">
+                <div style="display:flex;justify-content:{{ m.justify }}">
+                  <div style="max-width:78%;padding:10px 12px;border-radius:12px;background:{{ m.bg }};border:1px solid {{ m.border }};font:400 13px/1.5 var(--font-body);white-space:pre-wrap">{{ m.text }}</div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="padding:12px 16px;border-top:1px solid var(--border-default);display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <sc-for list="{{ samples }}" as="s" hint-placeholder-count="4">
+                  <button onClick="{{ s.use }}" style="height:24px;padding:0 10px;border:1px solid var(--border-default);border-radius:999px;background:var(--surface-card);font:500 12px/1 var(--font-body);color:var(--text-default);cursor:pointer" style-hover="background:var(--surface-subtle)">{{ s.label }}</button>
+                </sc-for>
+              </div>
+              <div style="display:flex;gap:8px">
+                <input value="{{ playDraft }}" onChange="{{ onPlayDraft }}" onKeyDown="{{ onPlayKey }}" placeholder="Type a customer message" style="flex:1;height:36px;border:1px solid var(--border-default);border-radius:6px;padding:0 10px;background:var(--surface-card);color:var(--text-default);font:400 13px/1 var(--font-body);outline:none" style-focus="border-color:var(--brand-advance);box-shadow:var(--focus-ring-input)">
+                <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="advance" icon="play" onClick="{{ runPlay }}" hint-size="80px,36px">Run</x-import>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Decision" subtitle="What the assistant would do with the last message" icon="scan-search" hint-size="100%,220px">
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+                <div style="padding:12px;border:1px solid var(--border-default);border-radius:8px;display:flex;flex-direction:column;gap:6px">
+                  <span style="font:500 12px/1 var(--font-body);color:var(--text-muted)">Category</span>
+                  <span><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ play.catTone }}" hint-size="56px,20px">{{ play.cat }}</x-import></span>
+                </div>
+                <div style="padding:12px;border:1px solid var(--border-default);border-radius:8px;display:flex;flex-direction:column;gap:6px">
+                  <span style="font:500 12px/1 var(--font-body);color:var(--text-muted)">Confidence</span>
+                  <span style="font:600 16px/1.2 var(--font-display)">{{ play.conf }}</span>
+                </div>
+                <div style="padding:12px;border:1px solid var(--border-default);border-radius:8px;display:flex;flex-direction:column;gap:6px">
+                  <span style="font:500 12px/1 var(--font-body);color:var(--text-muted)">Forward to</span>
+                  <span style="font:600 13px/1.3 var(--font-body)">{{ play.pic }}</span>
+                </div>
+              </div>
+              <div style="margin-top:12px;padding:10px 12px;border:1px solid var(--border-default);border-radius:8px;font:400 12px/1.5 var(--font-body);color:var(--text-muted)">{{ play.reason }}</div>
+            </x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Pipeline" subtitle="Each step, in order" icon="list-checks" hint-size="100%,260px">
+              <div style="display:flex;flex-direction:column">
+                <sc-for list="{{ play.steps }}" as="st" hint-placeholder-count="5">
+                  <div style="display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border-default)">
+                    <span style="width:20px;height:20px;flex:none;border-radius:999px;display:grid;place-items:center;background:{{ st.dotBg }};color:{{ st.dotFg }}">
+                      <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="{{ st.icon }}" size="{{ 12 }}" hint-size="12px,12px"></x-import>
+                    </span>
+                    <div style="flex:1;min-width:0">
+                      <div style="font:500 13px/1.4 var(--font-body)">{{ st.label }}</div>
+                      <div style="font:400 12px/1.4 var(--font-body);color:var(--text-muted)">{{ st.detail }}</div>
+                    </div>
+                    <span style="font:400 12px/1.4 var(--font-numeric);color:var(--text-muted)">{{ st.ms }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </x-import>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== CATEGORY ROUTING ===== -->
+      <sc-if value="{{ is.routing }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;min-height:100%">
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--surface-card);border-bottom:1px solid var(--border-default)">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="amber" dot="{{ true }}" hint-size="90px,20px">Draft v14</x-import>
+            <span style="flex:1;color:var(--text-muted)">2 unpublished changes · edited by Rina Anggraini 10 minutes ago</span>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="ghost" icon="history" hint-size="90px,32px">History</x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="outline" icon="flask-conical" onClick="{{ goPlayground }}" hint-size="100px,32px">Simulate</x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="advance" icon="upload" hint-size="140px,32px">Publish draft</x-import>
+          </div>
+          <div style="flex:1;display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;padding:24px;max-width:1400px">
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div style="font:500 12px/1 var(--font-body);color:var(--text-muted);padding:0 4px 4px">Categories</div>
+              <sc-for list="{{ cats }}" as="k" hint-placeholder-count="6">
+                <button onClick="{{ k.pick }}" style="display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid {{ k.border }};border-radius:8px;background:var(--surface-card);text-align:left;cursor:pointer;box-shadow:{{ k.ring }}">
+                  <div style="display:flex;align-items:center;gap:8px;width:100%">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ k.tone }}" hint-size="56px,20px">{{ k.code }}</x-import>
+                    <span style="flex:1;font:500 13px/1 var(--font-body);color:var(--text-default)">{{ k.name }}</span>
+                    <span style="font:500 12px/1 var(--font-numeric);color:var(--text-muted)">{{ k.today }}</span>
+                  </div>
+                  <span style="font:400 12px/1.4 var(--font-body);color:var(--text-muted)">{{ k.pic }}</span>
+                </button>
+              </sc-for>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="{{ cat.title }}" subtitle="{{ cat.desc }}" icon="tag" hint-size="100%,220px">
+                <div style="display:flex;flex-direction:column;gap:12px">
+                  <div style="font:500 12px/1 var(--font-body);color:var(--text-muted)">Example messages the AI should place here</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <sc-for list="{{ cat.examples }}" as="e" hint-placeholder-count="3">
+                      <span style="padding:4px 10px;border:1px solid var(--border-default);border-radius:8px;font:400 12px/1.4 var(--font-body)">{{ e }}</span>
+                    </sc-for>
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="ghost" size="sm" icon="plus" hint-size="110px,28px">Add example</x-import>
+                  </div>
+                </div>
+              </x-import>
+              <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px">
+                <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Auto-reply" subtitle="One message, sent before forwarding" icon="message-square-reply" actions="{{ replyToggle }}" hint-size="100%,260px">
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <textarea rows="6" value="{{ cat.reply }}" onChange="{{ onReplyEdit }}" style="width:100%;box-sizing:border-box;resize:vertical;border:1px solid var(--border-default);border-radius:6px;padding:8px 10px;background:var(--surface-card);color:var(--text-default);font:400 13px/1.5 var(--font-body);outline:none" style-focus="border-color:var(--brand-advance);box-shadow:var(--focus-ring-input)"></textarea>
+                    <div style="font:400 12px/1.5 var(--font-body);color:var(--text-muted)">The PIC contact line is added after the AI writes, from the PIC registry. The AI never sees or writes phone numbers.</div>
+                  </div>
+                </x-import>
+                <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Forward to" subtitle="Tried in order, one PIC per message" icon="forward" hint-size="100%,260px">
+                  <div style="display:flex;flex-direction:column;gap:8px">
+                    <sc-for list="{{ cat.chain }}" as="p" hint-placeholder-count="2">
+                      <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-default);border-radius:8px">
+                        <span style="width:20px;font:600 12px/1 var(--font-numeric);color:var(--text-muted)">{{ p.n }}</span>
+                        <div style="flex:1;min-width:0">
+                          <div style="font:500 13px/1.3 var(--font-body)">{{ p.name }}</div>
+                          <div style="font:400 11px/1.3 var(--font-numeric);color:var(--text-muted)">{{ p.number }}</div>
+                        </div>
+                        <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ p.tone }}" hint-size="60px,20px">{{ p.role }}</x-import>
+                      </div>
+                    </sc-for>
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="ghost" size="sm" icon="settings" onClick="{{ goSettings }}" hint-size="160px,28px">Manage in PIC registry</x-import>
+                  </div>
+                </x-import>
+              </div>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Handover to an agent" subtitle="When the AI stops and a person takes the conversation" icon="arrow-left-right" hint-size="100%,240px">
+                <div style="display:flex;flex-direction:column;gap:14px">
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Segmented" options="{{ handoverOptions }}" value="{{ handoverMode }}" onChange="{{ setHandover }}" hint-size="320px,32px"></x-import>
+                  <div style="display:flex;flex-direction:column;border:1px solid var(--border-default);border-radius:8px">
+                    <sc-for list="{{ handoverRules }}" as="r" hint-placeholder-count="4">
+                      <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border-default);opacity:{{ r.opacity }}">
+                        <div style="flex:1;min-width:0">
+                          <div style="font:500 13px/1.3 var(--font-body)">{{ r.label }}</div>
+                          <div style="font:400 12px/1.4 var(--font-body);color:var(--text-muted)">{{ r.hint }}</div>
+                        </div>
+                        <x-import component-from-global-scope="INTECDesignSystem_131171.Toggle" checked="{{ r.on }}" onChange="{{ r.flip }}" disabled="{{ r.disabled }}" hint-size="36px,20px"></x-import>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </x-import>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== KNOWLEDGE ===== -->
+      <sc-if value="{{ is.knowledge }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:flex;flex-direction:column;gap:16px;max-width:1400px">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="flex:1;min-width:240px;color:var(--text-muted)">Reference material the AI reads as context. It never answers customers from it directly.</div>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Input" icon="search" placeholder="Search documents" compact="{{ true }}" style="{{ searchW }}" hint-size="240px,32px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="advance" icon="upload" hint-size="130px,32px">Upload file</x-import>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Documents in use" value="23" accent="advance" caption="2 archived" hint-size="100%,96px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Chunks indexed" value="1,842" accent="commit" hint-size="100%,96px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Processing" value="1" accent="amber" caption="Price list Q4 2026.pdf" hint-size="100%,96px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Failed" value="1" accent="red" caption="Retry or relabel" hint-size="100%,96px"></x-import>
+          </div>
+          <div style="background:var(--surface-card);border:1px solid var(--border-default);border-radius:12px;overflow:hidden">
+            <table style="width:100%;border-collapse:separate;border-spacing:0">
+              <thead>
+                <tr>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Document</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Label</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Department</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Language</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Chunks</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Status</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Updated</th>
+                  <th style="width:40px;border-bottom:1px solid var(--border-default)"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{ docs }}" as="d" hint-placeholder-count="6">
+                  <tr style-hover="background:var(--surface-hover)">
+                    <td style="padding:0 16px;height:44px;border-bottom:1px solid var(--border-default)">
+                      <div style="display:flex;align-items:center;gap:10px">
+                        <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="file-text" size="{{ 16 }}" color="var(--text-muted)" hint-size="16px,16px"></x-import>
+                        <span style="font:500 13px/1.3 var(--font-body)">{{ d.title }}</span>
+                      </div>
+                    </td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">{{ d.label }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">{{ d.dept }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);color:var(--text-muted)">{{ d.lang }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ d.chunks }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ d.tone }}" dot="{{ true }}" hint-size="70px,20px">{{ d.status }}</x-import></td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;color:var(--text-muted);font-variant-numeric:tabular-nums">{{ d.updated }}</td>
+                    <td style="padding:0 8px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="ellipsis" label="More" variant="ghost" size="{{ 28 }}" hint-size="28px,28px"></x-import></td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== BROADCAST ===== -->
+      <sc-if value="{{ is.broadcast }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:16px;max-width:1400px;align-items:start">
+          <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Broadcasts" subtitle="Sent with approved WhatsApp templates" icon="megaphone" padding="0" hint-size="100%,360px">
+            <table style="width:100%;border-collapse:separate;border-spacing:0;margin-top:12px">
+              <thead>
+                <tr>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Name</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Audience</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Sent</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Read</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{ broadcasts }}" as="b" hint-placeholder-count="5">
+                  <tr style-hover="background:var(--surface-hover)">
+                    <td style="padding:0 16px;height:48px;border-bottom:1px solid var(--border-default)">
+                      <div style="font:500 13px/1.3 var(--font-body)">{{ b.name }}</div>
+                      <div style="font:400 11px/1.3 var(--font-mono);color:var(--text-muted)">{{ b.template }}</div>
+                    </td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">{{ b.audience }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ b.sent }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ b.read }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ b.tone }}" dot="{{ true }}" hint-size="70px,20px">{{ b.status }}</x-import></td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </x-import>
+          <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="New broadcast" icon="plus" footer="{{ bcFooter }}" hint-size="100%,480px">
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Name" defaultValue="Year-end price update — furniture buyers" hint-size="100%,58px"></x-import>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Select" label="Template" options="{{ bcTemplates }}" defaultValue="price_update_v2" hint-size="100%,58px"></x-import>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Select" label="Audience" options="{{ bcAudiences }}" defaultValue="sales-furniture" hint="412 contacts opted in · 6 excluded for opt-out" hint-size="100%,76px"></x-import>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span style="font:500 12px/1 var(--font-body);color:var(--text-muted)">Preview</span>
+                <div style="padding:16px;border:1px solid var(--border-default);border-radius:8px;background:var(--surface-page)">
+                  <div style="max-width:88%;padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-default);font:400 13px/1.5 var(--font-body);white-space:pre-wrap">Halo Bapak/Ibu Andi, harga baru untuk koleksi Wood Furniture berlaku mulai 2026-11-01. Balas pesan ini bila ingin menerima katalog terbaru dari tim Sales Integra.</div>
+                </div>
+              </div>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Toggle" label="Replies go through the AI and are routed like any inbound message" defaultChecked="{{ true }}" hint-size="100%,20px"></x-import>
+            </div>
+          </x-import>
+        </div>
+      </sc-if>
+
+      <!-- ===== CONTACTS ===== -->
+      <sc-if value="{{ is.contacts }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:flex;flex-direction:column;gap:16px;max-width:1400px">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Input" icon="search" placeholder="Search name, company or number" compact="{{ true }}" style="{{ searchW }}" hint-size="280px,32px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Segmented" options="{{ contactSeg }}" defaultValue="all" hint-size="300px,32px"></x-import>
+            <div style="flex:1"></div>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="outline" icon="download" hint-size="90px,32px">Export</x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="advance" icon="user-plus" hint-size="120px,32px">Add contact</x-import>
+          </div>
+          <div style="background:var(--surface-card);border:1px solid var(--border-default);border-radius:12px;overflow:hidden">
+            <table style="width:100%;border-collapse:separate;border-spacing:0">
+              <thead>
+                <tr>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Name</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Company</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Tags</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Last category</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Owner PIC</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Conversations</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Last contact</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{ contacts }}" as="p" hint-placeholder-count="8">
+                  <tr style-hover="background:var(--surface-hover)">
+                    <td style="padding:0 16px;height:48px;border-bottom:1px solid var(--border-default)">
+                      <div style="display:flex;align-items:center;gap:10px">
+                        <span style="width:28px;height:28px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">{{ p.initials }}</span>
+                        <div>
+                          <div style="font:500 13px/1.3 var(--font-body)">{{ p.name }}</div>
+                          <div style="font:400 11px/1.3 var(--font-numeric);color:var(--text-muted);font-variant-numeric:tabular-nums">{{ p.phone }}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">{{ p.company }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">
+                      <div style="display:flex;gap:4px">
+                        <sc-for list="{{ p.tags }}" as="t" hint-placeholder-count="1">
+                          <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="neutral" hint-size="60px,20px">{{ t }}</x-import>
+                        </sc-for>
+                      </div>
+                    </td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ p.catTone }}" hint-size="56px,20px">{{ p.cat }}</x-import></td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)">{{ p.pic }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ p.convs }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;color:var(--text-muted);font-variant-numeric:tabular-nums">{{ p.last }}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ===== REPORTING ===== -->
+      <sc-if value="{{ is.reporting }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:flex;flex-direction:column;gap:16px;max-width:1400px">
+          <div style="display:flex;align-items:center;gap:12px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Segmented" options="{{ rangeOptions }}" defaultValue="14" hint-size="200px,32px"></x-import>
+            <span style="flex:1;color:var(--text-muted)">2026-10-09 to 2026-10-22</span>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Button" variant="outline" icon="download" hint-size="110px,32px">Export CSV</x-import>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Conversations" value="1,612" delta="+8% vs prior 14 days" accent="advance" hint-size="100%,110px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Classified with high confidence" value="91.4" unit="%" delta="+2.1 pts" accent="commit" hint-size="100%,110px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Handed to an agent" value="148" delta="-6%" deltaTone="emerald" caption="9.2% of conversations" accent="amber" hint-size="100%,110px"></x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.StatTile" label="Forward failures" value="3" delta="-4" deltaTone="emerald" accent="red" hint-size="100%,110px"></x-import>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px">
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Conversations per day" icon="activity" hint-size="100%,290px">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.LineChart" data="{{ daily }}" height="{{ 220 }}" hint-size="100%,220px"></x-import>
+            </x-import>
+            <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="By category" icon="chart-column" hint-size="100%,290px">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.BarChart" data="{{ byCat }}" height="{{ 220 }}" hint-size="100%,220px"></x-import>
+            </x-import>
+          </div>
+          <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="PIC follow-up" subtitle="After the AI forwards, how fast each desk picks it up" icon="users" padding="0" hint-size="100%,260px">
+            <table style="width:100%;border-collapse:separate;border-spacing:0;margin-top:12px">
+              <thead>
+                <tr>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">PIC</th>
+                  <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Desk</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Received</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Taken over</th>
+                  <th style="text-align:right;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Median first reply</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{ picPerf }}" as="r" hint-placeholder-count="5">
+                  <tr>
+                    <td style="padding:0 16px;height:40px;border-bottom:1px solid var(--border-default);font-weight:500">{{ r.name }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ r.tone }}" hint-size="56px,20px">{{ r.desk }}</x-import></td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ r.recv }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ r.took }}</td>
+                    <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ r.median }}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </x-import>
+        </div>
+      </sc-if>
+
+      <!-- ===== SETTINGS ===== -->
+      <sc-if value="{{ is.settings }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:24px;display:grid;grid-template-columns:{{ settingsCols }};gap:24px;max-width:1200px">
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <sc-for list="{{ settingsTabs }}" as="t" hint-placeholder-count="4">
+              <button onClick="{{ t.go }}" style="height:32px;padding:0 10px;border:0;border-radius:6px;text-align:left;background:{{ t.bg }};color:{{ t.color }};font:{{ t.weight }} 13px/1 var(--font-body);cursor:pointer" style-hover="background:var(--surface-subtle)">{{ t.label }}</button>
+            </sc-for>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+            <sc-if value="{{ st.wa }}" hint-placeholder-val="{{ true }}">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="WhatsApp number" subtitle="Messages arrive through the WA Gateway" icon="phone" hint-size="100%,260px">
+                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Business number" defaultValue="+62 21 5091 8800" mono="{{ true }}" disabled="{{ true }}" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Display name" defaultValue="Integra Group" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Phone number ID" defaultValue="108223519984412" mono="{{ true }}" disabled="{{ true }}" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Career link sent with JOB replies" defaultValue="https://career.integragroup.co.id" hint-size="100%,58px"></x-import>
+                </div>
+                <div style="margin-top:16px;display:flex;align-items:center;gap:8px">
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="emerald" dot="{{ true }}" hint-size="90px,20px">Connected</x-import>
+                  <span style="color:var(--text-muted)">Webhook verified 2026-10-22 06:02 · HMAC signature on</span>
+                </div>
+              </x-import>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Testing mode" subtitle="Only allowlisted numbers are processed while on" icon="flask-conical" hint-size="100%,120px">
+                <x-import component-from-global-scope="INTECDesignSystem_131171.Toggle" label="Process allowlisted numbers only" hint-size="100%,20px"></x-import>
+              </x-import>
+            </sc-if>
+            <sc-if value="{{ st.pic }}" hint-placeholder-val="{{ false }}">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="PIC registry" subtitle="Lowest priority number is the main PIC; the rest are backups" icon="users" padding="0" actions="{{ addPicBtn }}" hint-size="100%,400px">
+                <div style="overflow-x:auto;margin-top:12px">
+                <table style="width:100%;min-width:720px;border-collapse:separate;border-spacing:0">
+                  <thead>
+                    <tr>
+                      <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Name</th>
+                      <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Category</th>
+                      <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Team</th>
+                      <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">WhatsApp</th>
+                      <th style="text-align:right;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Priority</th>
+                      <th style="text-align:left;padding:0 16px;height:36px;border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-body);color:var(--text-muted)">Active</th>
+                      <th style="width:80px;position:sticky;right:0;background:var(--surface-card);border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default)"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <sc-for list="{{ pics }}" as="p" hint-placeholder-count="6">
+                      <tr>
+                        <td style="padding:0 16px;height:44px;border-bottom:1px solid var(--border-default);font-weight:500">{{ p.name }}</td>
+                        <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ p.tone }}" hint-size="56px,20px">{{ p.cat }}</x-import></td>
+                        <td style="padding:0 16px;border-bottom:1px solid var(--border-default);font:500 12px/1 var(--font-mono);color:var(--text-muted)">{{ p.key }}</td>
+                        <td style="padding:0 16px;border-bottom:1px solid var(--border-default);font-variant-numeric:tabular-nums">{{ p.number }}</td>
+                        <td style="padding:0 16px;border-bottom:1px solid var(--border-default);text-align:right;font-variant-numeric:tabular-nums">{{ p.prio }}</td>
+                        <td style="padding:0 16px;border-bottom:1px solid var(--border-default)"><x-import component-from-global-scope="INTECDesignSystem_131171.Toggle" checked="{{ p.active }}" onChange="{{ p.toggle }}" hint-size="36px,20px"></x-import></td>
+                        <td style="padding:0 8px;position:sticky;right:0;background:var(--surface-card);border-left:1px solid var(--border-default);border-bottom:1px solid var(--border-default)">
+                          <div style="display:flex;gap:2px;justify-content:flex-end">
+                            <x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="pencil" label="Edit PIC" variant="ghost" size="{{ 28 }}" onClick="{{ p.edit }}" hint-size="28px,28px"></x-import>
+                            <x-import component-from-global-scope="INTECDesignSystem_131171.IconButton" icon="trash-2" label="Delete PIC" variant="ghost" size="{{ 28 }}" onClick="{{ p.del }}" hint-size="28px,28px"></x-import>
+                          </div>
+                        </td>
+                      </tr>
+                    </sc-for>
+                  </tbody>
+                </table>
+                </div>
+              </x-import>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Dialog" open="{{ editOpen }}" title="{{ editTitle }}" description="Changes apply to the next message routed to this team." onClose="{{ closeEdit }}" footer="{{ editFooter }}" width="{{ 520 }}" hint-size="0px,0px">
+                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Name" value="{{ ed.name }}" onChange="{{ ed.onName }}" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="WhatsApp number" value="{{ ed.number }}" onChange="{{ ed.onNumber }}" mono="{{ true }}" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Select" label="Category" options="{{ catOptions }}" value="{{ ed.cat }}" onChange="{{ ed.onCat }}" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Select" label="Team" options="{{ ed.keyOptions }}" value="{{ ed.key }}" onChange="{{ ed.onKey }}" hint-size="100%,58px"></x-import>
+                  <x-import component-from-global-scope="INTECDesignSystem_131171.Input" label="Priority" hint="1 is the main PIC; higher numbers are backups" value="{{ ed.prio }}" onChange="{{ ed.onPrio }}" hint-size="100%,76px"></x-import>
+                  <div style="display:flex;align-items:center;padding-top:20px">
+                    <x-import component-from-global-scope="INTECDesignSystem_131171.Toggle" label="Active" checked="{{ ed.active }}" onChange="{{ ed.onActive }}" hint-size="80px,20px"></x-import>
+                  </div>
+                </div>
+              </x-import>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Dialog" open="{{ delOpen }}" title="Delete this PIC?" onClose="{{ closeDel }}" footer="{{ delFooter }}" width="{{ 440 }}" hint-size="0px,0px">
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <div>{{ delText }}</div>
+                  <div style="color:var(--text-muted);font-size:12px">{{ delHint }}</div>
+                </div>
+              </x-import>
+              <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border-default);border-radius:8px;background:var(--surface-card)">
+                <x-import component-from-global-scope="INTECDesignSystem_131171.Icon" name="triangle-alert" size="{{ 16 }}" color="var(--status-amber)" hint-size="16px,16px"></x-import>
+                <span>SALES_MILLWORK has no active PIC. Its messages go to Sales Umum until one is added.</span>
+              </div>
+            </sc-if>
+            <sc-if value="{{ st.team }}" hint-placeholder-val="{{ false }}">
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="Team and roles" subtitle="Who can reply, edit rules and publish" icon="shield" padding="0" hint-size="100%,320px">
+                <div style="margin-top:12px;border-top:1px solid var(--border-default)">
+                  <sc-for list="{{ team }}" as="u" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:center;gap:12px;padding:0 16px;height:52px;border-bottom:1px solid var(--border-default)">
+                      <span style="width:28px;height:28px;flex:none;border-radius:999px;background:var(--surface-subtle);display:grid;place-items:center;font:600 11px/1 var(--font-body);color:var(--text-muted)">{{ u.initials }}</span>
+                      <div style="flex:1;min-width:0">
+                        <div style="font:500 13px/1.3 var(--font-body)">{{ u.name }}</div>
+                        <div style="font:400 12px/1.3 var(--font-body);color:var(--text-muted)">{{ u.email }}</div>
+                      </div>
+                      <x-import component-from-global-scope="INTECDesignSystem_131171.StatusPill" tone="{{ u.tone }}" hint-size="90px,20px">{{ u.role }}</x-import>
+                      <span style="width:120px;text-align:right;font:400 12px/1 var(--font-body);color:var(--text-muted)">{{ u.seen }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </x-import>
+              <x-import component-from-global-scope="INTECDesignSystem_131171.Card" title="What each role can do" icon="list-checks" hint-size="100%,200px">
+                <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+                  <sc-for list="{{ roles }}" as="r" hint-placeholder-count="4">
+                    <div style="padding:12px;border:1px solid var(--border-default);border-radius:8px;display:flex;flex-direction:column;gap:6px">
+                      <span style="font:600 13px/1.3 var(--font-body)">{{ r.name }}</span>
+                      <span style="font:400 12px/1.5 var(--font-body);color:var(--text-muted)">{{ r.can }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </x-import>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;},&quot;inboxLayout&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;three-pane&quot;,&quot;board&quot;,&quot;table&quot;],&quot;default&quot;:&quot;three-pane&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;startScreen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;overview&quot;,&quot;inbox&quot;,&quot;playground&quot;,&quot;routing&quot;,&quot;knowledge&quot;,&quot;broadcast&quot;,&quot;contacts&quot;,&quot;reporting&quot;,&quot;settings&quot;],&quot;default&quot;:&quot;inbox&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+const CAT = {
+  SALES: { tone: 'sales', name: 'Sales', key: 'SALES', pic: 'Dimas Pratama' },
+  HR: { tone: 'commit', name: 'Human resources', key: 'HR', pic: 'Sari Wulandari' },
+  SUPPLIER: { tone: 'amber', name: 'Supplier offers', key: 'SUPPLIER', pic: 'Hendra Gunawan' },
+  JOB: { tone: 'emerald', name: 'Jobs and internships', key: 'JOB', pic: 'Recruitment desk' },
+  EXIM: { tone: 'advance', name: 'Export and import', key: 'EXIM', pic: 'Yohanes Kurnia' },
+  OTHERS: { tone: 'neutral', name: 'Others', key: 'OTHERS', pic: 'General PIC' },
+};
+const STATUS = {
+  review: { label: 'Waiting agent', tone: 'amber' },
+  ai: { label: 'AI handled', tone: 'emerald' },
+  agent: { label: 'With agent', tone: 'commit' },
+  failed: { label: 'Forward failed', tone: 'red' },
+  closed: { label: 'Closed', tone: 'neutral' },
+};
+const LANG = { id: 'Indonesian', en: 'English', zh: 'Mandarin' };
+const sysMsg = (text, icon, time) => ({ from: 'system', text, icon, time });
+
+const CONVS = [
+  { id: 'c1', name: 'PT Mebel Nusantara', initials: 'MN', phone: '+62 812-••••-4471', company: 'Furniture retailer, Surabaya', cat: 'SALES', product: 'Doors', routingKey: 'SALES_DOORS', pic: 'Dimas Pratama', fallback: 'Sales Umum', conf: 'High', lang: 'id', status: 'review', unread: 2, time: '09:42', reply: 'Sent', fwd: 'Sent',
+    reason: 'Customer asks Integra to supply solid wood doors and wants a price. Direction is customer → Integra, so SALES, not SUPPLIER.',
+    handover: 'Auto-handover: customer asked for a price and wrote "komplain" in a follow-up. Rule "Complaint keywords" moved it to the agent queue.',
+    tags: ['Repeat buyer', 'Surabaya'], history: '4 conversations since 2026-03 · last order SO-2026-00142',
+    msgs: [
+      { from: 'customer', text: 'Selamat pagi, kami butuh 120 unit pintu solid merbau ukuran 90x210. Bisa minta penawaran harga?', time: '09:31' },
+      { from: 'ai', text: 'Selamat pagi, terima kasih sudah menghubungi Integra Group. Permintaan Anda sudah kami terima dan diteruskan ke tim Sales Pintu. Tim kami akan menghubungi Anda segera.\n\nKontak: Dimas Pratama — +62 811-3300-218', time: '09:31' },
+      sysMsg('Forwarded to Dimas Pratama · SALES_DOORS', 'forward', '09:31'),
+      { from: 'customer', text: 'Pesanan bulan lalu juga ada komplain, 6 pintu datang retak. Tolong sekalian dibantu.', time: '09:40' },
+      sysMsg('Handed over to agent queue by rule: complaint keywords', 'arrow-left-right', '09:40'),
+      { from: 'customer', text: 'Saya tunggu kabarnya hari ini ya.', time: '09:42' },
+    ] },
+  { id: 'c2', name: 'Liu Wei', initials: 'LW', phone: '+86 138-••••-0921', company: 'Guangzhou Timber Trading', cat: 'EXIM', product: '—', routingKey: 'EXIM', pic: 'Yohanes Kurnia', fallback: 'General PIC', conf: 'High', lang: 'zh', status: 'ai', unread: 0, time: '09:18', reply: 'Sent', fwd: 'Sent',
+    reason: 'Asks about container shipment schedule and export documents to Guangzhou.',
+    handover: 'No handover. Rules checked: confidence high, no complaint keywords, customer did not ask for a person.',
+    tags: ['Overseas'], history: 'First conversation',
+    msgs: [
+      { from: 'customer', text: '你好，我们想了解从泗水到广州的集装箱出口文件要求。', time: '09:17' },
+      { from: 'ai', text: '您好，感谢您联系 Integra Group。您的咨询已转交给我们的进出口团队，他们会尽快与您联系。\n\n联系人：Yohanes Kurnia — +62 812-3090-114', time: '09:18' },
+      sysMsg('Forwarded to Yohanes Kurnia · EXIM', 'forward', '09:18'),
+    ] },
+  { id: 'c3', name: 'Andika Saputra', initials: 'AS', phone: '+62 857-••••-3380', company: '—', cat: 'JOB', product: '—', routingKey: 'JOB', pic: 'Recruitment desk', fallback: 'General PIC', conf: 'High', lang: 'id', status: 'ai', unread: 0, time: '08:55', reply: 'Sent', fwd: 'Sent',
+    reason: 'Asks about internship openings and attached a CV.',
+    handover: 'No handover. JOB always forwards to Recruitment.',
+    tags: ['Applicant', 'Has CV'], history: 'First conversation',
+    msgs: [
+      { from: 'customer', text: 'Permisi, apakah ada lowongan magang bagian produksi? Saya lampirkan CV.', time: '08:54' },
+      sysMsg('Attachment saved · CV_Andika.pdf', 'paperclip', '08:54'),
+      { from: 'ai', text: 'Terima kasih atas minat Anda bergabung dengan Integra Group. Lowongan terbaru ada di career.integragroup.co.id. Pesan dan CV Anda sudah kami teruskan ke tim Rekrutmen.\n\nKontak: Recruitment desk — +62 31-8990-221', time: '08:55' },
+    ] },
+  { id: 'c4', name: '+62 878-••••-1102', initials: '?', phone: '+62 878-••••-1102', company: 'Unknown', cat: 'OTHERS', product: '—', routingKey: 'OTHERS', pic: 'General PIC', fallback: '—', conf: 'Low', lang: 'id', status: 'review', unread: 1, time: '08:41', reply: 'None', fwd: 'Sent',
+    reason: 'Message too short to place. Low confidence → OTHERS with manual review. No auto-reply by policy.',
+    handover: 'Auto-handover: confidence below Medium.',
+    tags: ['New'], history: 'First conversation',
+    msgs: [
+      { from: 'customer', text: 'halo, ini dengan siapa ya', time: '08:41' },
+      sysMsg('No auto-reply for OTHERS · forwarded to General PIC', 'forward', '08:41'),
+      sysMsg('Handed over: confidence low', 'arrow-left-right', '08:41'),
+    ] },
+  { id: 'c5', name: 'CV Kayu Prima', initials: 'KP', phone: '+62 813-••••-5530', company: 'Sawmill, Jepara', cat: 'SUPPLIER', product: '—', routingKey: 'SUPPLIER', pic: 'Hendra Gunawan', fallback: 'General PIC', conf: 'Medium', lang: 'id', status: 'agent', unread: 0, time: '08:20', reply: 'Sent', fwd: 'Sent',
+    reason: 'Vendor offers sengon logs to Integra. Direction vendor → Integra, so SUPPLIER.',
+    handover: 'Taken over manually by Hendra Gunawan at 08:16.',
+    tags: ['Vendor'], history: '2 conversations since 2026-08',
+    msgs: [
+      { from: 'customer', text: 'Kami menawarkan kayu sengon log diameter 30 up, 200 m³ per bulan. Boleh kirim penawaran?', time: '08:10' },
+      { from: 'ai', text: 'Terima kasih atas penawarannya. Pesan Anda sudah kami teruskan ke tim Purchasing Integra.\n\nKontak: Hendra Gunawan — +62 811-3300-405', time: '08:10' },
+      sysMsg('Hendra Gunawan took over from AI', 'hand', '08:16'),
+      { from: 'agent', who: 'Hendra', text: 'Selamat pagi Pak, silakan kirim spesifikasi dan harga per m³ franco Jepara. Kami cek minggu ini.', time: '08:18' },
+      { from: 'customer', text: 'Baik pak, saya kirim siang ini.', time: '08:20' },
+    ] },
+  { id: 'c6', name: 'Maya Kartika', initials: 'MK', phone: '+62 821-••••-7712', company: 'Integra staff · Plant 2', cat: 'HR', product: '—', routingKey: 'HR', pic: 'Sari Wulandari', fallback: 'General PIC', conf: 'High', lang: 'id', status: 'closed', unread: 0, time: 'Yesterday', reply: 'Sent', fwd: 'Sent',
+    reason: 'Employee asks about leave balance. HR, not a customer complaint.',
+    handover: 'No handover.',
+    tags: ['Employee'], history: 'Closed by Sari Wulandari',
+    msgs: [
+      { from: 'customer', text: 'Bu, sisa cuti saya tahun ini berapa ya?', time: '16:02' },
+      { from: 'ai', text: 'Terima kasih, pertanyaan Anda sudah diteruskan ke tim HR.\n\nKontak: Sari Wulandari — +62 811-3300-112', time: '16:02' },
+      sysMsg('Session closed', 'circle-check', '16:40'),
+    ] },
+  { id: 'c7', name: 'Hartono Building Supply', initials: 'HB', phone: '+62 811-••••-9045', company: 'Contractor, Jakarta', cat: 'SALES', product: 'Plywood / LVL', routingKey: 'SALES_PLYWOOD_LVL', pic: 'Agus Setiawan', fallback: 'Sales Umum', conf: 'High', lang: 'en', status: 'failed', unread: 0, time: 'Yesterday', reply: 'Sent', fwd: 'Failed',
+    reason: 'Asks for LVL beam stock for a project. Product group matched from the catalog.',
+    handover: 'Forward to Agus Setiawan failed twice. Backup PIC not set for SALES_PLYWOOD_LVL.',
+    tags: ['Project'], history: '1 conversation',
+    msgs: [
+      { from: 'customer', text: 'Hi, do you have LVL beams 45x240 in stock for a project in Bekasi? Need around 300 pcs.', time: '14:12' },
+      { from: 'ai', text: 'Thank you for contacting Integra Group. Your request has been passed to our Plywood & LVL sales team, who will contact you shortly.\n\nContact: Agus Setiawan — +62 811-3300-330', time: '14:12' },
+      sysMsg('Forward to Agus Setiawan failed · gateway timeout', 'circle-alert', '14:13'),
+    ] },
+];
+
+const PLAY_RULES = [
+  { re: /lamar|lowongan|magang|kerja|job|cv|intern|career/i, cat: 'SALES_NOPE' },
+];
+function classify(text) {
+  const t = text.toLowerCase();
+  if (/lamar|lowongan|magang|internship|vacanc|\bcv\b|career/.test(t)) return { cat: 'JOB', conf: 'High', reason: 'Asks about a job or internship. JOB always forwards to Recruitment and includes the career link.' };
+  if (/menawarkan|penawaran kami|kami supplier|we supply|vendor|offer you/.test(t)) return { cat: 'SUPPLIER', conf: 'High', reason: 'A vendor offers goods to Integra. Direction vendor → Integra, so SUPPLIER.' };
+  if (/cuti|gaji|slip|karyawan|bpjs|payroll/.test(t)) return { cat: 'HR', conf: 'High', reason: 'An employee matter. Not a customer complaint.' };
+  if (/ekspor|export|impor|import|container|kontainer|shipment|bl\b/.test(t)) return { cat: 'EXIM', conf: 'High', reason: 'Export or import logistics question.' };
+  if (/harga|price|pintu|door|plywood|lvl|meja|kursi|furniture|order|pesan|stok|stock|komplain|rusak/.test(t)) return { cat: 'SALES', conf: /komplain|rusak/.test(t) ? 'Medium' : 'High', reason: 'Customer asks Integra to supply a product. Direction customer → Integra, so SALES.' };
+  return { cat: 'OTHERS', conf: 'Low', reason: 'Could not place this message. Low confidence → OTHERS, manual review, no auto-reply.' };
+}
+function productOf(text) {
+  const t = text.toLowerCase();
+  if (/pintu|door/.test(t)) return { key: 'SALES_DOORS', pic: 'Dimas Pratama', label: 'Doors' };
+  if (/plywood|lvl/.test(t)) return { key: 'SALES_PLYWOOD_LVL', pic: 'Agus Setiawan', label: 'Plywood / LVL' };
+  if (/meja|kursi|furniture/.test(t)) return { key: 'SALES_WOOD_FURNITURE', pic: 'Fitri Handayani', label: 'Wood furniture' };
+  return { key: 'SALES', pic: 'Sales Umum', label: 'None detected' };
+}
+const REPLIES = {
+  SALES: 'Terima kasih sudah menghubungi Integra Group. Permintaan Anda sudah kami terima dan diteruskan ke tim Sales. Tim kami akan menghubungi Anda segera.',
+  HR: 'Terima kasih, pertanyaan Anda sudah diteruskan ke tim HR.',
+  SUPPLIER: 'Terima kasih atas penawarannya. Pesan Anda sudah kami teruskan ke tim Purchasing Integra.',
+  JOB: 'Terima kasih atas minat Anda bergabung dengan Integra Group. Lowongan terbaru ada di career.integragroup.co.id. Pesan Anda sudah kami teruskan ke tim Rekrutmen.',
+  EXIM: 'Terima kasih, pertanyaan Anda sudah kami teruskan ke tim Exim.',
+  OTHERS: null,
+};
+
+class Component extends DCLogic {
+  state = {
+    screen: null, layout: null, selId: 'c1', filter: 'all', convs: CONVS, draft: '', details: false,
+    playDraft: '', playMsgs: [], playLast: null, routeCat: 'SALES', handoverMode: 'both',
+    rules: { lowConf: true, human: true, keywords: true, others: true, hours: false },
+    replyOn: {}, replies: { ...REPLIES }, settingsTab: 'pic', editPic: null, delId: null,
+    pics: [
+      { id: 'p1', name: 'Dimas Pratama', cat: 'SALES', key: 'SALES_DOORS', number: '+62 811-3300-218', prio: 1, active: true },
+      { id: 'p2', name: 'Agus Setiawan', cat: 'SALES', key: 'SALES_PLYWOOD_LVL', number: '+62 811-3300-330', prio: 1, active: true },
+      { id: 'p3', name: 'Fitri Handayani', cat: 'SALES', key: 'SALES_WOOD_FURNITURE', number: '+62 811-3300-221', prio: 1, active: true },
+      { id: 'p4', name: 'Rudi Hartanto', cat: 'SALES', key: 'SALES', number: '+62 811-3300-219', prio: 2, active: true },
+      { id: 'p5', name: 'Sari Wulandari', cat: 'HR', key: 'HR', number: '+62 811-3300-112', prio: 1, active: true },
+      { id: 'p6', name: 'Hendra Gunawan', cat: 'SUPPLIER', key: 'SUPPLIER', number: '+62 811-3300-405', prio: 1, active: true },
+      { id: 'p7', name: 'Recruitment desk', cat: 'JOB', key: 'JOB', number: '+62 31-8990-221', prio: 1, active: true },
+      { id: 'p8', name: 'Yohanes Kurnia', cat: 'EXIM', key: 'EXIM', number: '+62 812-3090-114', prio: 1, active: true },
+      { id: 'p9', name: 'Bambang Susilo', cat: 'SALES', key: 'SALES_MILLWORK', number: '+62 811-3300-250', prio: 1, active: false },
+    ],
+  };
+
+  componentDidMount() {
+    this.onResize = () => this.setState({ vw: window.innerWidth });
+    window.addEventListener('resize', this.onResize); this.onResize();
+    this.runPlayText('Selamat siang, saya mau pesan 40 unit pintu merbau, berapa harganya?');
+  }
+
+  picDialogs(s) {
+    const ns = window.INTECDesignSystem_131171, B = ns && ns.Button;
+    const e = s.editPic, d = s.pics.find(p => p.id === s.delId);
+    const set = (k) => (v) => { const val = v && v.target ? v.target.value : v; this.setState(st => ({ editPic: { ...st.editPic, [k]: val, ...(k === 'cat' ? { key: val } : {}) } })); };
+    const closeEdit = () => this.setState({ editPic: null });
+    const saveEdit = () => this.setState(st => ({ pics: st.pics.map(p => p.id === st.editPic.id ? { ...st.editPic, prio: Number(st.editPic.prio) || 1 } : p), editPic: null }));
+    const closeDel = () => this.setState({ delId: null });
+    const doDel = () => this.setState(st => ({ pics: st.pics.filter(p => p.id !== st.delId), delId: null }));
+    const salesKeys = ['SALES', 'SALES_DOORS', 'SALES_PLYWOOD_LVL', 'SALES_WOOD_FURNITURE', 'SALES_MILLWORK'];
+    const ed = e ? { ...e, prio: String(e.prio), onName: set('name'), onNumber: set('number'), onCat: set('cat'), onKey: set('key'), onPrio: set('prio'), onActive: set('active'),
+      keyOptions: (e.cat === 'SALES' ? salesKeys : [e.cat]).map(k => ({ value: k, label: k === 'SALES' ? 'SALES · Sales Umum' : k })) } : { keyOptions: [] };
+    const sameDesk = d ? s.pics.filter(p => p.key === d.key && p.id !== d.id && p.active) : [];
+    return {
+      editOpen: !!e, editTitle: e ? 'Edit ' + e.name : '', closeEdit, ed,
+      catOptions: Object.keys(CAT).map(k => ({ value: k, label: k + ' · ' + CAT[k].name })),
+      editFooter: B ? React.createElement(React.Fragment, null, React.createElement(B, { variant: 'outline', onClick: closeEdit }, 'Cancel'), React.createElement(B, { variant: 'commit', onClick: saveEdit }, 'Save changes')) : null,
+      delOpen: !!d, closeDel,
+      delText: d ? d.name + ' (' + d.key + ', ' + d.number + ') will no longer receive forwarded messages.' : '',
+      delHint: d ? (sameDesk.length ? 'Messages for ' + d.key + ' go to ' + sameDesk[0].name + ' next.' : 'No other active PIC on ' + d.key + '. Its messages will fall back to ' + (d.cat === 'SALES' ? 'Sales Umum' : 'General PIC') + '.') : '',
+      delFooter: B ? React.createElement(React.Fragment, null, React.createElement(B, { variant: 'outline', onClick: closeDel }, 'Cancel'), React.createElement(B, { variant: 'destructive', icon: 'trash-2', onClick: doDel }, 'Delete PIC')) : null,
+    };
+  }
+  componentWillUnmount() { window.removeEventListener('resize', this.onResize); }
+  updateConv(id, fn) { this.setState(s => ({ convs: s.convs.map(c => c.id === id ? fn(c) : c) })); }
+  now() { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
+  runPlayText(text) {
+    if (!text.trim()) return;
+    const r = classify(text);
+    const prod = r.cat === 'SALES' ? productOf(text) : null;
+    const pic = prod ? prod.pic : CAT[r.cat].pic;
+    const reply = this.state.replies[r.cat];
+    const msgs = [{ from: 'customer', text }];
+    if (reply) msgs.push({ from: 'ai', text: reply + '\n\nKontak: ' + pic + ' — +62 811-3300-218' });
+    this.setState(s => ({ playMsgs: [...s.playMsgs, ...msgs], playDraft: '', playLast: { ...r, prod, pic, text, replied: !!reply } }));
+  }
+
+  renderVals() {
+    const s = this.state;
+    const screen = s.screen || this.props.startScreen || 'inbox';
+    const layout = s.layout || this.props.inboxLayout || 'three-pane';
+    const theme = this.props.theme || 'light';
+    const go = (k) => () => this.setState({ screen: k });
+    const reviewCount = s.convs.filter(c => c.status === 'review').length;
+
+    const nav = (key, label, icon, count, countTone) => ({
+      label, icon, count: count || 0, countTone: countTone || 'neutral', go: go(key),
+      bg: screen === key ? 'var(--surface-subtle)' : 'transparent',
+      color: screen === key ? 'var(--text-default)' : 'var(--text-muted)',
+      weight: screen === key ? '600' : '500',
+    });
+    const navGroups = [
+      { label: 'Monitor', items: [nav('overview', 'Overview', 'gauge'), nav('inbox', 'Conversations', 'messages-square', reviewCount, 'red'), nav('reporting', 'Reporting', 'chart-column')] },
+      { label: 'Assistant', items: [nav('playground', 'Playground', 'flask-conical'), nav('routing', 'Category routing', 'git-fork'), nav('knowledge', 'Knowledge base', 'book-open')] },
+      { label: 'Engage', items: [nav('broadcast', 'Broadcast', 'megaphone'), nav('contacts', 'Contacts', 'contact')] },
+      { label: 'Workspace', items: [nav('settings', 'Settings', 'settings')] },
+    ];
+    const titles = { overview: 'Overview', inbox: 'Conversations', playground: 'Playground', routing: 'Category routing', knowledge: 'Knowledge base', broadcast: 'Broadcast', contacts: 'Contacts', reporting: 'Reporting', settings: 'Settings' };
+    const is = {}; Object.keys(titles).forEach(k => is[k] = screen === k);
+
+    const filterFn = { all: () => true, review: c => c.status === 'review', ai: c => c.status === 'ai', agent: c => c.status === 'agent', failed: c => c.status === 'failed' }[s.filter];
+    const decorate = (c) => {
+      const cm = CAT[c.cat], st = STATUS[c.status], on = c.id === s.selId;
+      return { ...c, catTone: cm.tone, statusLabel: st.label, statusTone: st.tone, langLabel: LANG[c.lang], lang: c.lang.toUpperCase(),
+        replyTone: c.reply === 'Sent' ? 'emerald' : 'neutral', fwdTone: c.fwd === 'Sent' ? 'emerald' : c.fwd === 'Failed' ? 'red' : 'neutral',
+        rowBg: on && (layout !== 'board') ? 'var(--surface-hover)' : 'transparent',
+        rowEdge: on ? 'inset 3px 0 0 var(--brand-advance)' : 'none',
+        cardBorder: on && s.details !== null ? (s.selId === c.id && s.openThread ? 'var(--border-strong)' : 'var(--border-default)') : 'var(--border-default)',
+        nameWeight: c.unread ? '600' : '500',
+        preview: c.msgs.filter(m => m.from !== 'system').slice(-1)[0].text.split('\n')[0],
+        open: () => this.setState({ selId: c.id, openThread: true, details: false }),
+        openInInbox: () => this.setState({ selId: c.id, openThread: true, screen: 'inbox' }),
+      };
+    };
+    const convList = s.convs.filter(filterFn).map(decorate);
+    const boardDefs = [
+      ['review', 'Waiting agent', 'var(--status-amber)', 'Handed over by rule or AI could not place'],
+      ['agent', 'With agent', 'var(--brand-commit)', 'A person is replying'],
+      ['ai', 'AI handled', 'var(--status-emerald)', 'Auto-replied and forwarded to PIC'],
+      ['failed', 'Forward failed', 'var(--status-red)', 'Needs a retry or a backup PIC'],
+    ];
+    const allDec = s.convs.map(decorate);
+    const boardCols = boardDefs.map(([k, label, dot, hint]) => { const items = allDec.filter(c => c.status === k); return { label, dot, hint, items, count: items.length }; });
+
+    const selRaw = s.convs.find(c => c.id === s.selId) || s.convs[0];
+    const sd = decorate(selRaw);
+    const msgs = selRaw.msgs.map(m => {
+      const isC = m.from === 'customer', isA = m.from === 'ai', isG = m.from === 'agent';
+      return { ...m, isSystem: m.from === 'system', isBubble: m.from !== 'system',
+        justify: m.from === 'system' ? 'center' : isC ? 'flex-start' : 'flex-end',
+        align: isC ? 'flex-start' : 'flex-end',
+        who: isC ? sd.name : isA ? 'AI auto-reply' : (m.who || 'Rina') + ' · agent',
+        icon: m.icon || (isC ? 'user' : isA ? 'bot' : 'headset'),
+        bg: isC ? 'var(--surface-card)' : isA ? 'var(--surface-subtle)' : 'color-mix(in oklch, var(--brand-commit) 8%, var(--surface-card))',
+        border: isC ? 'var(--border-default)' : isA ? 'transparent' : 'color-mix(in oklch, var(--brand-commit) 18%, var(--surface-card))',
+      };
+    });
+    const isAgent = selRaw.status === 'agent';
+    const banner = {
+      review: ['hand', 'Waiting for an agent', 'The AI stopped after its first reply. Take over to answer the customer.'],
+      ai: ['bot', 'The AI is handling this conversation', 'It replied once and forwarded to ' + selRaw.pic + '. Take over to reply yourself.'],
+      failed: ['circle-alert', 'Forward to the PIC failed', 'Take over to reply, or add a backup PIC in Settings.'],
+      closed: ['circle-check', 'Session closed', 'The customer\'s next message starts a new conversation.'],
+    }[selRaw.status] || ['bot', '', ''];
+    const sel = { ...sd, msgs, isAgent, isNotAgent: !isAgent, bannerIcon: banner[0], bannerTitle: banner[1], bannerBody: banner[2] };
+
+    const lay = { list: layout === 'three-pane', board: layout === 'board', table: layout === 'table', notList: layout !== 'three-pane' };
+    const showThread = lay.list || !!s.openThread;
+    const wide = (s.vw || 1440) >= 1280;
+    const showContext = lay.list ? (wide || !!s.details) : (showThread && !!s.details);
+
+    const takeOver = () => this.updateConv(selRaw.id, c => ({ ...c, status: 'agent', unread: 0, msgs: [...c.msgs, sysMsg('Rina Anggraini took over from AI', 'hand', this.now())], handover: 'Taken over manually by Rina Anggraini.' }));
+    const returnToAi = () => this.updateConv(selRaw.id, c => ({ ...c, status: 'ai', msgs: [...c.msgs, sysMsg('Returned to AI by Rina Anggraini', 'bot', this.now())], handover: 'Returned to AI. The next message is classified again.' }));
+    const send = () => {
+      const text = s.draft.trim(); if (!text) return;
+      this.updateConv(selRaw.id, c => ({ ...c, msgs: [...c.msgs, { from: 'agent', who: 'Rina', text, time: this.now() }] }));
+      this.setState({ draft: '' });
+    };
+
+    // Playground
+    const pl = s.playLast;
+    const play = pl ? {
+      cat: pl.cat, catTone: CAT[pl.cat].tone, conf: pl.conf, pic: pl.pic, reason: pl.reason,
+      steps: [
+        { label: 'Message received', detail: 'Webhook accepted, queued for the worker', ms: '12 ms', icon: 'check', dotBg: 'color-mix(in oklch, var(--status-emerald) 14%, var(--surface-card))', dotFg: 'var(--status-emerald)' },
+        { label: 'Knowledge retrieved', detail: pl.cat === 'SALES' ? '3 catalog chunks · PRODUCT_CATALOG + SALES' : '2 reference chunks', ms: '180 ms', icon: 'check', dotBg: 'color-mix(in oklch, var(--status-emerald) 14%, var(--surface-card))', dotFg: 'var(--status-emerald)' },
+        { label: 'Classified as ' + pl.cat, detail: 'Confidence ' + pl.conf.toLowerCase(), ms: '640 ms', icon: pl.conf === 'Low' ? 'triangle-alert' : 'check', dotBg: pl.conf === 'Low' ? 'color-mix(in oklch, var(--status-amber) 14%, var(--surface-card))' : 'color-mix(in oklch, var(--status-emerald) 14%, var(--surface-card))', dotFg: pl.conf === 'Low' ? 'var(--status-amber)' : 'var(--status-emerald)' },
+        { label: 'Product group', detail: pl.prod ? pl.prod.label + ' → ' + pl.prod.key : 'Not SALES, skipped', ms: pl.prod ? '410 ms' : '—', icon: pl.prod ? 'check' : 'minus', dotBg: 'var(--surface-subtle)', dotFg: 'var(--text-muted)' },
+        { label: pl.replied ? 'Auto-reply drafted' : 'No auto-reply', detail: pl.replied ? 'Validated: no price, stock or schedule promised' : 'OTHERS never replies by policy', ms: pl.replied ? '1.2 s' : '—', icon: pl.replied ? 'check' : 'minus', dotBg: pl.replied ? 'color-mix(in oklch, var(--status-emerald) 14%, var(--surface-card))' : 'var(--surface-subtle)', dotFg: pl.replied ? 'var(--status-emerald)' : 'var(--text-muted)' },
+        { label: 'Forward to ' + pl.pic, detail: pl.conf === 'Low' ? 'Also handed over to the agent queue' : 'Simulated, not sent', ms: '—', icon: 'forward', dotBg: 'var(--surface-subtle)', dotFg: 'var(--text-muted)' },
+      ],
+    } : { cat: '—', catTone: 'neutral', conf: '—', pic: '—', reason: 'Run a message to see the decision.', steps: [] };
+    const playMsgs = s.playMsgs.map(m => ({ ...m, justify: m.from === 'customer' ? 'flex-start' : 'flex-end', bg: m.from === 'customer' ? 'var(--surface-card)' : 'var(--surface-subtle)', border: m.from === 'customer' ? 'var(--border-default)' : 'transparent' }));
+    const samples = [
+      ['Door order', 'Selamat siang, saya mau pesan 40 unit pintu merbau, berapa harganya?'],
+      ['Internship', 'Permisi, apakah ada lowongan magang? Saya lampirkan CV.'],
+      ['Vendor offer', 'Kami menawarkan kayu sengon log 200 m³ per bulan.'],
+      ['Container', 'Do you handle export container shipment to Rotterdam?'],
+      ['Unclear', 'halo'],
+    ].map(([label, text]) => ({ label, use: () => this.runPlayText(text) }));
+
+    // Routing
+    const codes = Object.keys(CAT);
+    const todayCounts = { SALES: 54, HR: 9, SUPPLIER: 14, JOB: 31, EXIM: 8, OTHERS: 12 };
+    const cats = codes.map(k => ({ code: k, name: CAT[k].name, tone: CAT[k].tone, today: todayCounts[k], pic: 'Forward to ' + CAT[k].pic,
+      border: s.routeCat === k ? 'var(--border-strong)' : 'var(--border-default)', ring: s.routeCat === k ? 'inset 3px 0 0 var(--brand-advance)' : 'none',
+      pick: () => this.setState({ routeCat: k }) }));
+    const catDesc = {
+      SALES: 'Customers asking Integra to supply products, including complaints about delivered goods.',
+      HR: 'Employee matters such as leave, payroll and BPJS. Not customer complaints.',
+      SUPPLIER: 'Vendors offering goods or services to Integra. Direction decides, not the product.',
+      JOB: 'Every job and internship enquiry. Always forwarded to Recruitment with the career link.',
+      EXIM: 'Export and import logistics, documents and shipments.',
+      OTHERS: 'Anything the AI cannot place. Forwarded without an auto-reply.',
+    };
+    const catEx = {
+      SALES: ['Minta harga pintu merbau 90x210', 'Need LVL beams for a project', '6 meja datang rusak'],
+      HR: ['Sisa cuti saya berapa?', 'Slip gaji bulan ini belum masuk'],
+      SUPPLIER: ['Kami menawarkan kayu sengon', 'We supply glue for plywood'],
+      JOB: ['Ada lowongan magang?', 'Saya ingin melamar operator'],
+      EXIM: ['Jadwal container ke Rotterdam', '出口文件要求'],
+      OTHERS: ['halo', 'ini siapa ya'],
+    };
+    const chains = {
+      SALES: [{ n: 1, name: 'Dimas Pratama', number: '+62 811-3300-218', role: 'Main', tone: 'emerald' }, { n: 2, name: 'Rudi Hartanto', number: '+62 811-3300-219', role: 'Backup', tone: 'neutral' }],
+      HR: [{ n: 1, name: 'Sari Wulandari', number: '+62 811-3300-112', role: 'Main', tone: 'emerald' }],
+      SUPPLIER: [{ n: 1, name: 'Hendra Gunawan', number: '+62 811-3300-405', role: 'Main', tone: 'emerald' }],
+      JOB: [{ n: 1, name: 'Recruitment desk', number: '+62 31-8990-221', role: 'Main', tone: 'emerald' }],
+      EXIM: [{ n: 1, name: 'Yohanes Kurnia', number: '+62 812-3090-114', role: 'Main', tone: 'emerald' }, { n: 2, name: 'Lina Marlina', number: '+62 812-3090-115', role: 'Backup', tone: 'neutral' }],
+      OTHERS: [{ n: 1, name: 'General PIC', number: '+62 31-8990-200', role: 'Main', tone: 'emerald' }],
+    };
+    const rc = s.routeCat;
+    const replyEnabled = rc === 'OTHERS' ? false : s.replyOn[rc] !== false;
+    const cat = { title: rc + ' · ' + CAT[rc].name, desc: catDesc[rc], examples: catEx[rc], chain: chains[rc], reply: s.replies[rc] || 'OTHERS never sends an auto-reply. This is locked by policy.' };
+    const ns = window.INTECDesignSystem_131171;
+    const replyToggle = ns ? React.createElement(ns.Toggle, { checked: replyEnabled, disabled: rc === 'OTHERS', onChange: v => this.setState(st => ({ replyOn: { ...st.replyOn, [rc]: v } })) }) : null;
+    const auto = s.handoverMode !== 'manual';
+    const ruleDefs = [
+      ['lowConf', 'Confidence below Medium', 'Move to the agent queue instead of guessing', true],
+      ['human', 'Customer asks for a person', '"bisa bicara dengan admin", "talk to someone"', true],
+      ['keywords', 'Complaint keywords', 'komplain, rusak, retak, salah kirim, refund', true],
+      ['others', 'Every OTHERS message', 'Nothing is lost when the AI cannot place it', true],
+      ['hours', 'Outside office hours', 'Hold for the morning shift, 08:00–17:00 WIB', true],
+    ];
+    const handoverRules = ruleDefs.map(([k, label, hint]) => ({ label, hint, on: auto && s.rules[k], disabled: !auto, opacity: auto ? 1 : 0.5,
+      flip: v => this.setState(st => ({ rules: { ...st.rules, [k]: v } })) }));
+
+    const B = ns && ns.Button;
+    const bcFooter = B ? React.createElement(React.Fragment, null,
+      React.createElement(B, { variant: 'outline' }, 'Save draft'),
+      React.createElement(B, { variant: 'advance', icon: 'send' }, 'Schedule broadcast')) : null;
+    const addPicBtn = B ? React.createElement(B, { variant: 'outline', size: 'sm', icon: 'plus' }, 'Add PIC') : null;
+
+    const tabs = [['wa', 'WhatsApp number'], ['pic', 'PIC registry'], ['team', 'Team and roles']];
+    const settingsTabs = tabs.map(([k, label]) => ({ label, go: () => this.setState({ settingsTab: k }),
+      bg: s.settingsTab === k ? 'var(--surface-subtle)' : 'transparent', color: s.settingsTab === k ? 'var(--text-default)' : 'var(--text-muted)', weight: s.settingsTab === k ? '600' : '500' }));
+
+    return {
+      theme, title: titles[screen], navGroups, is, lay,
+      filter: s.filter, setFilter: v => this.setState({ filter: v }),
+      filterOptions: [{ value: 'all', label: 'All' }, { value: 'review', label: 'Waiting agent · ' + reviewCount }, { value: 'agent', label: 'With agent' }, { value: 'ai', label: 'AI handled' }, { value: 'failed', label: 'Failed' }],
+      inboxLayout: layout, setLayout: v => this.setState({ layout: v, openThread: v === 'three-pane' ? s.openThread : false, details: false }),
+      layoutOptions: [{ value: 'three-pane', label: 'A · Three-pane' }, { value: 'board', label: 'B · Queue board' }, { value: 'table', label: 'C · Table' }],
+      convList, boardCols, sel, showThread, showContext,
+      showDetailsBtn: lay.notList || !wide, settingsCols: (s.vw || 1440) < 1100 ? '150px minmax(0,1fr)' : '200px minmax(0,1fr)', listWidth: (s.vw || 1440) < 1100 ? '260px' : '320px',
+      threadFlex: lay.list ? '1' : 'none', threadWidth: lay.list ? 'auto' : '480px', threadBorder: lay.list ? '0' : '1px solid var(--border-default)',
+      toggleDetails: () => this.setState({ details: !s.details }), closeThread: () => this.setState({ openThread: false, details: false }),
+      takeOver, returnToAi, send, draft: s.draft,
+      onDraft: e => this.setState({ draft: e.target.value }),
+      onDraftKey: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } },
+      quickReplies: ['Kami cek dan kabari hari ini', 'Mohon kirim foto barangnya', 'Boleh minta nomor PO?'].map(t => ({ label: t, use: () => this.setState({ draft: t }) })),
+      hourly: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((h, i) => ({ label: String(h).padStart(2, '0') + ':00', value: [3, 11, 22, 18, 15, 9, 14, 17, 12, 7][i] })),
+      catToday: codes.map(k => ({ label: k, value: todayCounts[k] })),
+      attention: [
+        { label: 'Waiting for an agent', hint: 'Handed over by rule, no one has taken it yet', value: reviewCount, tone: reviewCount ? 'amber' : 'neutral' },
+        { label: 'Forward failed', hint: 'Delivery to the PIC failed', value: 1, tone: 'red' },
+        { label: 'Desk without a PIC', hint: 'SALES_MILLWORK falls back to Sales Umum', value: 1, tone: 'amber' },
+        { label: 'Not processed yet', hint: 'Older than 2 minutes with no result', value: 0, tone: 'neutral' },
+      ],
+      playMsgs, play, samples, playDraft: s.playDraft,
+      onPlayDraft: e => this.setState({ playDraft: e.target.value }),
+      onPlayKey: e => { if (e.key === 'Enter') this.runPlayText(s.playDraft); },
+      runPlay: () => this.runPlayText(s.playDraft),
+      resetPlay: () => this.setState({ playMsgs: [], playLast: null }),
+      cats, cat, replyToggle, handoverRules, handoverMode: s.handoverMode,
+      setHandover: v => this.setState({ handoverMode: v }),
+      handoverOptions: [{ value: 'auto', label: 'Auto by rules' }, { value: 'manual', label: 'Agent takes over' }, { value: 'both', label: 'Both' }],
+      onReplyEdit: e => this.setState(st => ({ replies: { ...st.replies, [rc]: e.target.value } })),
+      goPlayground: go('playground'), goSettings: () => this.setState({ screen: 'settings', settingsTab: 'pic' }),
+      searchW: { width: 260 },
+      docs: [
+        { title: 'Product catalog — Doors 2026.pdf', label: 'Product catalog', dept: 'Sales', lang: 'id', chunks: 214, status: 'Ready', tone: 'emerald', updated: '2026-10-14' },
+        { title: 'Plywood & LVL spec sheet.pdf', label: 'Product catalog', dept: 'Sales', lang: 'en', chunks: 96, status: 'Ready', tone: 'emerald', updated: '2026-10-02' },
+        { title: 'Price list Q4 2026.pdf', label: 'Reference', dept: 'Sales', lang: 'id', chunks: 0, status: 'Processing', tone: 'amber', updated: '2026-10-22' },
+        { title: 'Company profile.pdf', label: 'Company', dept: 'General', lang: 'en', chunks: 58, status: 'Ready', tone: 'emerald', updated: '2026-09-18' },
+        { title: 'Export documents FAQ.docx', label: 'FAQ', dept: 'Exim', lang: 'en', chunks: 41, status: 'Ready', tone: 'emerald', updated: '2026-09-11' },
+        { title: 'Wood furniture catalog.pdf', label: 'Unlabelled', dept: '—', lang: 'id', chunks: 0, status: 'Failed', tone: 'red', updated: '2026-10-20' },
+        { title: 'Employee handbook 2025.pdf', label: 'Policy', dept: 'HR', lang: 'id', chunks: 132, status: 'Archived', tone: 'neutral', updated: '2026-06-30' },
+      ],
+      broadcasts: [
+        { name: 'Year-end price update', template: 'price_update_v2', audience: 'Sales · furniture buyers', sent: '—', read: '—', status: 'Draft', tone: 'neutral' },
+        { name: 'Plant visit invitation', template: 'event_invite_v1', audience: 'Key accounts', sent: '86', read: '71%', status: 'Sent', tone: 'emerald' },
+        { name: 'Internship batch 2027', template: 'career_open_v1', audience: 'Applicants 2026', sent: '1,204', read: '64%', status: 'Sent', tone: 'emerald' },
+        { name: 'Holiday office hours', template: 'notice_hours_v1', audience: 'All opted-in', sent: '—', read: '—', status: 'Scheduled', tone: 'commit' },
+        { name: 'Supplier audit reminder', template: 'vendor_notice_v1', audience: 'Vendors', sent: '38', read: '—', status: 'Sending', tone: 'amber' },
+      ],
+      bcTemplates: [{ value: 'price_update_v2', label: 'price_update_v2 · Marketing' }, { value: 'event_invite_v1', label: 'event_invite_v1 · Marketing' }, { value: 'notice_hours_v1', label: 'notice_hours_v1 · Utility' }],
+      bcAudiences: [{ value: 'sales-furniture', label: 'Sales · furniture buyers (412)' }, { value: 'key', label: 'Key accounts (92)' }, { value: 'all', label: 'All opted-in (3,860)' }],
+      bcFooter, addPicBtn,
+      contactSeg: [{ value: 'all', label: 'All' }, { value: 'cust', label: 'Customers' }, { value: 'vendor', label: 'Vendors' }, { value: 'app', label: 'Applicants' }],
+      contacts: [
+        { name: 'PT Mebel Nusantara', initials: 'MN', phone: '+62 812-••••-4471', company: 'Mebel Nusantara', tags: ['Repeat buyer'], cat: 'SALES', catTone: 'sales', pic: 'Dimas Pratama', convs: 4, last: '2026-10-22' },
+        { name: 'Liu Wei', initials: 'LW', phone: '+86 138-••••-0921', company: 'Guangzhou Timber', tags: ['Overseas'], cat: 'EXIM', catTone: 'advance', pic: 'Yohanes Kurnia', convs: 1, last: '2026-10-22' },
+        { name: 'CV Kayu Prima', initials: 'KP', phone: '+62 813-••••-5530', company: 'Kayu Prima', tags: ['Vendor'], cat: 'SUPPLIER', catTone: 'amber', pic: 'Hendra Gunawan', convs: 2, last: '2026-10-22' },
+        { name: 'Andika Saputra', initials: 'AS', phone: '+62 857-••••-3380', company: '—', tags: ['Applicant'], cat: 'JOB', catTone: 'emerald', pic: 'Recruitment desk', convs: 1, last: '2026-10-22' },
+        { name: 'Hartono Building Supply', initials: 'HB', phone: '+62 811-••••-9045', company: 'Hartono BS', tags: ['Project'], cat: 'SALES', catTone: 'sales', pic: 'Agus Setiawan', convs: 1, last: '2026-10-21' },
+        { name: 'Maya Kartika', initials: 'MK', phone: '+62 821-••••-7712', company: 'Integra · Plant 2', tags: ['Employee'], cat: 'HR', catTone: 'commit', pic: 'Sari Wulandari', convs: 3, last: '2026-10-21' },
+        { name: 'Toko Jati Makmur', initials: 'JM', phone: '+62 815-••••-2209', company: 'Jati Makmur', tags: ['Retail'], cat: 'SALES', catTone: 'sales', pic: 'Fitri Handayani', convs: 6, last: '2026-10-18' },
+        { name: 'Global Freight Asia', initials: 'GF', phone: '+65 9••• 4410', company: 'GFA Singapore', tags: ['Forwarder'], cat: 'EXIM', catTone: 'advance', pic: 'Yohanes Kurnia', convs: 2, last: '2026-10-15' },
+      ],
+      rangeOptions: [{ value: '7', label: '7 days' }, { value: '14', label: '14 days' }, { value: '30', label: '30 days' }],
+      daily: [96, 104, 88, 121, 133, 72, 54, 118, 127, 109, 140, 131, 61, 128].map((v, i) => ({ label: String(9 + i).padStart(2, '0'), value: v })),
+      byCat: [{ label: 'SALES', value: 702 }, { label: 'JOB', value: 388 }, { label: 'SUPPLIER', value: 176 }, { label: 'OTHERS', value: 148 }, { label: 'HR', value: 112 }, { label: 'EXIM', value: 86 }],
+      picPerf: [
+        { name: 'Dimas Pratama', desk: 'SALES', tone: 'sales', recv: 318, took: 41, median: '11 min' },
+        { name: 'Fitri Handayani', desk: 'SALES', tone: 'sales', recv: 204, took: 22, median: '18 min' },
+        { name: 'Recruitment desk', desk: 'JOB', tone: 'emerald', recv: 388, took: 9, median: '2 h 10 min' },
+        { name: 'Hendra Gunawan', desk: 'SUPPLIER', tone: 'amber', recv: 176, took: 30, median: '46 min' },
+        { name: 'Yohanes Kurnia', desk: 'EXIM', tone: 'advance', recv: 86, took: 14, median: '25 min' },
+      ],
+      settingsTabs, st: { wa: s.settingsTab === 'wa', pic: s.settingsTab === 'pic', team: s.settingsTab === 'team' },
+      pics: s.pics.map(p => ({ ...p, tone: CAT[p.cat].tone,
+        toggle: v => this.setState(st => ({ pics: st.pics.map(x => x.id === p.id ? { ...x, active: v } : x) })),
+        edit: () => this.setState({ editPic: { ...p } }),
+        del: () => this.setState({ delId: p.id }) })),
+      ...this.picDialogs(s),
+      team: [
+        { name: 'Rina Anggraini', initials: 'RA', email: 'rina.a@integragroup.co.id', role: 'Super admin', tone: 'sales', seen: 'Online' },
+        { name: 'Dimas Pratama', initials: 'DP', email: 'dimas.p@integragroup.co.id', role: 'Agent', tone: 'neutral', seen: '5 min ago' },
+        { name: 'Hendra Gunawan', initials: 'HG', email: 'hendra.g@integragroup.co.id', role: 'Agent', tone: 'neutral', seen: '20 min ago' },
+        { name: 'Teguh Wibowo', initials: 'TW', email: 'teguh.w@integragroup.co.id', role: 'Rule editor', tone: 'commit', seen: 'Yesterday' },
+        { name: 'Sari Wulandari', initials: 'SW', email: 'sari.w@integragroup.co.id', role: 'Supervisor', tone: 'amber', seen: '2 h ago' },
+      ],
+      roles: [
+        { name: 'Agent', can: 'Take over and reply to conversations on their desk. Return them to AI.' },
+        { name: 'Supervisor', can: 'Everything an agent can, on every desk. Reassign and close sessions.' },
+        { name: 'Rule editor', can: 'Edit categories, replies and handover rules in a draft. Run simulations.' },
+        { name: 'Super admin', can: 'Publish and roll back policy. Manage PICs, team, number and knowledge.' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

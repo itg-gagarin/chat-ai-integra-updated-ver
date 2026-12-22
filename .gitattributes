@@ -1,0 +1,2 @@
+# Keep shell scripts LF on every checkout; CRLF makes bash fail with "$'\r': command not found".
+*.sh text eol=lf
