@@ -11,7 +11,7 @@ import { Avatar, Fact, Facts, PanelSection } from '../inbox/parts';
 import { MODE_LABEL, reasonLabel, wouldLabel } from './sim-labels';
 import {
   QUICK_ADVANCES, contactProblem, conversationCategory, lastSaid, newestResult, offsetLabel, parseAdvance, sortedConversations,
-  type ContactEntry, type DurationUnit, type SimConversation,
+  type ContactEntry, type DurationUnit, type SimConversation, quietUntilOf,
 } from './sim-store';
 
 /**
@@ -194,8 +194,8 @@ function Handover({ conversation, quietHours }: { conversation: SimConversation;
         <Fact label="PIC">{matter.pic_name ?? 'None recorded'}</Fact>
         <Fact label="Handed over"><span className="tabular-nums">{formatDateTime(matter.handed_over_at)}</span></Fact>
       </>}
-      {conversation.status === 'CONTACT_SENT' && matter && <Fact label="Quiet until">
-        <span className="tabular-nums">{formatDateTime(Date.parse(matter.handed_over_at) + quietHours * 3_600_000)}</span>
+      {quietUntilOf(conversation, quietHours) && <Fact label="Quiet until">
+        <span className="tabular-nums">{formatDateTime(quietUntilOf(conversation, quietHours))}</span>
       </Fact>}
       {takeover && <>
         <Fact label="Taken over by">{takeover.by_name || takeover.by_email || '—'}</Fact>

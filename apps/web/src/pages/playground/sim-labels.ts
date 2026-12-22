@@ -29,7 +29,7 @@ export const MODE_LABEL: Record<SimResult['mode'], string> = {
   intake_ask: 'Collecting details',
   handover: 'Handed over to Sales',
   relay: 'Relayed to the PIC',
-  redirect: 'Quiet after the PIC contact',
+  redirect: 'After the PIC contact',
   taken_over: 'Held by a person',
 };
 
@@ -38,6 +38,9 @@ const REASON_LABEL: Record<string, string> = {
   handed_over_relay: 'a PIC already has this matter',
   closed_follow_up_silent: 'the customer already has the PIC contact',
   closed_after_contact: 'the customer already has the PIC contact',
+  closed_follow_up_unread: 'the AI could not read the message',
+  quiet_complaint: 'a complaint or a warning after the PIC contact',
+  quiet_unread: 'the AI could not read the message',
   taken_over: 'the conversation is taken over',
   category_has_no_auto_reply: 'this category sends no auto-reply',
   others_reason_is_silent: 'this OTHERS reason is never answered',

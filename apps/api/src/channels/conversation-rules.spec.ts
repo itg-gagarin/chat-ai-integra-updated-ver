@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OTHERS_NOT_FORWARDED } from '../rules/rule-policy.schema';
 import { stateAfterHandover, stateAfterIntake } from '../intake/conversation-session.service';
 import {
-  abandonedIntake, changesMatter, clarifiedReason, clarifiesMatter, closableBySweeper, contactWindowOver, escalationRecord,
+  abandonedIntake, alertDue, changesMatter, clarifiedReason, clarifiesMatter, closableBySweeper, contactWindowOver, escalationRecord, quietStep,
   escalationSummary, forwardAction, forwardMessage, openForInbound, pickOpenConversation, pickVariant, planBurstClaim, refinementRecord,
   relayWindowOver, repeatsReply, replyDue, splitsIntoNewMatter, staleIntakeReason, turnSession, unclearStep, unclearTurnsSince, uuidOrNull,
   type TurnLabel,
@@ -12,9 +12,13 @@ const NOW = new Date('2026-10-28T12:00:00Z');
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 
 describe('accepting a message', () => {
-  it('treats CONTACT_SENT as open only inside its quiet window, measured from the handover', () => {
+  it('treats CONTACT_SENT as open only inside its quiet window, measured from the later of contact and last message', () => {
     const inside = { status: 'CONTACT_SENT', last_message_at: hoursAgo(30), handed_over_at: hoursAgo(23) };
-    const over = { status: 'CONTACT_SENT', last_message_at: hoursAgo(1), handed_over_at: hoursAgo(24) };
+    // Still writing an hour ago: the window moved with them, however long ago the contact went out.
+    const writing = { status: 'CONTACT_SENT', last_message_at: hoursAgo(1), handed_over_at: hoursAgo(40) };
+    const over = { status: 'CONTACT_SENT', last_message_at: hoursAgo(24), handed_over_at: hoursAgo(25) };
+    expect(openForInbound(writing, NOW, 24)).toBe(true);
+    expect(contactWindowOver(writing, NOW, 24)).toBe(false);
     expect(openForInbound(inside, NOW, 24)).toBe(true);
     expect(openForInbound(over, NOW, 24)).toBe(false);
     expect(contactWindowOver(over, NOW, 24)).toBe(true);
@@ -37,6 +41,21 @@ describe('accepting a message', () => {
     ], NOW, 24);
     expect(picked?.id).toBe('new');
     expect(pickOpenConversation([], NOW, 24)).toBeNull();
+  });
+});
+
+describe('the quiet window after the contact', () => {
+  it('answers a complaint or any warning label, forwards what nothing could read, and files the rest', () => {
+    expect(quietStep({ is_complaint: true, flags: [] })).toEqual({ action: 'answer', alert: 'quiet_complaint' });
+    expect(quietStep({ flags: ['repeated_chasing'] })).toEqual({ action: 'answer', alert: 'quiet_complaint' });
+    expect(quietStep({ classification_failed: true, flags: [] })).toEqual({ action: 'forward', alert: 'quiet_unread' });
+    expect(quietStep({ flags: [], is_complaint: false })).toEqual({ action: 'file' });
+  });
+
+  it('raises at most one alert an hour', () => {
+    expect(alertDue(null, NOW)).toBe(true);
+    expect(alertDue(hoursAgo(0.99), NOW)).toBe(false);
+    expect(alertDue(hoursAgo(1), NOW)).toBe(true);
   });
 });
 
@@ -134,6 +153,14 @@ describe('the matter a message belongs to', () => {
     expect(clarifiesMatter(handedOver('OTHERS'), report('HR', 'low'))).toBe(true);
   });
 
+  it('notices a change of subject in the quiet window after the contact', () => {
+    const quiet = { status: 'CONTACT_SENT', matter: matter('SALES') };
+    expect(changesMatter(quiet, clear('JOB'))).toBe(true);
+    expect(changesMatter(quiet, clear('SALES'))).toBe(false);
+    expect(changesMatter(quiet, clear('JOB', 'low'))).toBe(false);
+    expect(changesMatter(quiet, clear('OTHERS'))).toBe(false);
+  });
+
   it('clarifies a handed-over OTHERS matter with a clear category, and nothing else', () => {
     expect(clarifiesMatter(handedOver('OTHERS'), clear('SUPPLIER'))).toBe(true);
     expect(clarifiesMatter(handedOver('OTHERS'), clear('SALES', 'medium'))).toBe(true);
@@ -142,8 +169,9 @@ describe('the matter a message belongs to', () => {
     expect(clarifiesMatter(handedOver('OTHERS'), clear('SUPPLIER', 'low'))).toBe(false);
     // A real matter is not clarified, it is changed (or followed up).
     expect(clarifiesMatter(handedOver('SALES'), clear('SUPPLIER'))).toBe(false);
-    // The quiet window, a person holding it, an intake and a fresh conversation are left alone.
-    for (const status of ['CONTACT_SENT', 'TAKEN_OVER', 'INTAKE', 'AI_ACTIVE']) {
+    expect(clarifiesMatter({ status: 'CONTACT_SENT', matter: matter('OTHERS') }, clear('SUPPLIER'))).toBe(true);
+    // A person holding it, an intake and a fresh conversation are left alone.
+    for (const status of ['TAKEN_OVER', 'INTAKE', 'AI_ACTIVE']) {
       expect(clarifiesMatter({ status, matter: matter('OTHERS') }, clear('SUPPLIER'))).toBe(false);
     }
     expect(clarifiesMatter(null, clear('SUPPLIER'))).toBe(false);

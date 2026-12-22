@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { SESSION_STATUS, followUpRedirectHours } from '../intake/conversation-session.service';
+import { SESSION_STATUS, followUpRedirectHours, quietWindowFrom } from '../intake/conversation-session.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { ACTIVE_CORRECTION, MANUAL_LABEL_COLUMNS, toManualLabel, type ManualLabel, type ManualLabelRow } from '../labels/manual-label';
 import { openableMediaUrl } from '../pic/media-download';
@@ -155,7 +155,8 @@ export function authorOf(raw: unknown): MessageAuthor | null {
 function quietUntil(conversation: ConversationRow): string | null {
   const handedOverAt = conversation.conversation_state?.matter?.handed_over_at;
   if (conversation.status !== SESSION_STATUS.contactSent || !handedOverAt) return null;
-  const at = new Date(handedOverAt).getTime() + followUpRedirectHours() * 3_600_000;
+  const from = quietWindowFrom({ handed_over_at: handedOverAt, last_message_at: conversation.last_message_at });
+  const at = (from ?? NaN) + followUpRedirectHours() * 3_600_000;
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
 }
 

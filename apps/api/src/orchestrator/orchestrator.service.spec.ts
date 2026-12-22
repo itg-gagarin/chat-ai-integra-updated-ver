@@ -986,20 +986,64 @@ describe('OrchestratorService (single shot)', () => {
       expect(llm.structuredChat).not.toHaveBeenCalled();
     });
 
-    it('files the message under the conversation\'s category without calling the classifier', async () => {
-      const { service, classifier, retrieval } = harness({
+    it('reads the message and files it under the conversation\'s category', async () => {
+      const { service, classifier } = harness({
         classification: classification({ category: 'OTHERS', others_reason: 'greeting', confidence: 'low', needs_manual_review: true }),
         session: closed(),
       });
       const result = await service.process({ message: 'baik pak', conversation_id: 'c-1' });
 
-      expect(classifier.classifyMessage).not.toHaveBeenCalled();
-      expect(retrieval.retrieve).not.toHaveBeenCalled();
-      expect(result.conversation.label_source).toBe('conversation');
-      expect(result.classification).toMatchObject({
-        category: 'SALES', language: 'en', needs_manual_review: false, others_reason: null, flags: [],
-      });
+      expect(classifier.classifyMessage).toHaveBeenCalledTimes(1);
+      expect(result.conversation).toMatchObject({ label_source: 'conversation' });
+      expect(result.conversation.alert).toBeUndefined();
+      expect(result.classification).toMatchObject({ category: 'SALES', needs_manual_review: false, others_reason: null, flags: [] });
+      expect(result.route).toMatchObject({ routing_key: 'SALES_DOORS', pic: null });
+    });
+
+    it('answers a complaint without repeating the contact, forwards it to the same PIC and raises an alert', async () => {
+      const { service, llm } = harness({ classification: classification({ category: 'SALES', is_complaint: true }), session: closed(20) });
+      const result = await service.process({ message: 'Barang saya rusak dan tidak ada yang balas', conversation_id: 'c-1' });
+
+      expect(result.conversation).toMatchObject({ mode: 'redirect', new_matter: false, label_source: 'conversation', alert: 'quiet_complaint' });
+      expect(result.plan.auto_reply).toMatchObject({ send: true, includes_pic_contact: false });
+      expect(result.plan.auto_reply.text).not.toMatch(/\d{8}/);
+      expect(result.plan.forward).toMatchObject({ send: true, pic_id: 'pic-1', pic_name: 'Budi Sales' });
       expect(result.route.routing_key).toBe('SALES_DOORS');
+      const system = (llm.chat.mock.calls[0]![0] as Array<{ content: string }>)[0]!.content;
+      expect(system).toContain('was given the contact');
+      expect(system).toContain('COMPLAINT:');
+    });
+
+    it('treats a chase the classifier could not place as urgent too', async () => {
+      const { service } = harness({
+        classification: classification({ category: 'OTHERS', others_reason: 'unclear', confidence: 'low', flags: ['repeated_chasing'] }), session: closed(),
+      });
+      const result = await service.process({ message: 'halo?? kok didiamkan', conversation_id: 'c-1' });
+      expect(result.classification.category).toBe('SALES');
+      expect(result.plan.auto_reply.send).toBe(true);
+      expect(result.plan.forward.send).toBe(true);
+      expect(result.conversation.alert).toBe('quiet_complaint');
+    });
+
+    it('forwards what the classifier could not read, without answering it', async () => {
+      const { service, llm } = harness({
+        classification: { ...classification({ category: 'OTHERS', others_reason: 'unclear', confidence: 'low' }), classification_failed: true } as never,
+        session: closed(),
+      });
+      const result = await service.process({ message: 'Barang saya rusak', conversation_id: 'c-1' });
+      expect(result.plan.auto_reply).toMatchObject({ send: false, reason: 'closed_follow_up_unread' });
+      expect(result.plan.forward).toMatchObject({ send: true, pic_id: 'pic-1' });
+      expect(result.conversation.alert).toBe('quiet_unread');
+      expect(llm.chat).not.toHaveBeenCalled();
+    });
+
+    it('sends a report of misconduct to its own desk in a conversation of its own, without the alert', async () => {
+      const { service } = harness({ classification: classification({ category: 'HR', flags: ['misconduct_report'] }), session: closed() });
+      const result = await service.process({ message: 'Sales Anda minta uang ke rekening pribadi', conversation_id: 'c-1' });
+      expect(result.conversation.new_matter).toBe(true);
+      expect(result.conversation.alert).toBeUndefined();
+      expect(result.route.routing_key).toBe('HR_MISCONDUCT');
+      expect(result.plan.auto_reply.includes_pic_contact).toBe(false);
     });
 
     it('stays silent even for a greeting, which is otherwise greeted back', async () => {
@@ -1012,13 +1056,13 @@ describe('OrchestratorService (single shot)', () => {
       expect(result.plan.forward.send).toBe(false);
     });
 
-    it('stays silent for a clearly different subject too, until the window ends', async () => {
-      const { service, llm } = harness({ classification: classification({ category: 'JOB' }), llmAnswer: JOB_REPLY, session: closed(23) });
+    it('answers and forwards a clearly different subject as a conversation of its own', async () => {
+      const { service } = harness({ classification: classification({ category: 'JOB' }), llmAnswer: JOB_REPLY, session: closed(23) });
       const result = await service.process({ message: 'Apakah ada lowongan admin?', conversation_id: 'c-1' });
-      expect(result.conversation).toMatchObject({ mode: 'redirect', new_matter: false });
-      expect(result.plan.auto_reply.send).toBe(false);
-      expect(result.plan.forward.send).toBe(false);
-      expect(llm.chat).not.toHaveBeenCalled();
+      expect(result.conversation).toMatchObject({ mode: 'single_shot', new_matter: true });
+      expect(result.plan.auto_reply.send).toBe(true);
+      expect(result.plan.forward.send).toBe(true);
+      expect(result.route.category).toBe('JOB');
     });
 
     it('treats a message in a conversation the sweeper has closed as a new enquiry', async () => {

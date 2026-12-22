@@ -76,6 +76,8 @@ export const SimResultSchema = z.object({
     summary: short(4000).nullable().default(null),
     error: short(400).nullable().default(null),
   }),
+  /** A person would be alerted to this conversation: the ConversationAlertReason. Null when none is due. */
+  alert: short(60).nullable().default(null),
   /** How many bubbles this burst merged. */
   merged: z.number().int().min(1).max(20),
   validation_errors: z.array(short(80)).max(10).default([]),

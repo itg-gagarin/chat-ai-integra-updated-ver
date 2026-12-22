@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  DEFAULT_RELAY_WINDOW_HOURS, abandonedIntake, agentReplyAllowed, clarifiedReason, closableBySweeper, closeHandsOverIntake,
+  DEFAULT_RELAY_WINDOW_HOURS, abandonedIntake, agentReplyAllowed, alertDue, clarifiedReason, closableBySweeper, closeHandsOverIntake,
   contactSentInTurn, contactWindowOver, deliveryStatus, escalationRecord, failedSteps, forwardAction, forwardMessage, handoverLineDue, instant,
   pickOpenConversation, planBurstClaim, quietWindowFrom, refinementRecord, relayWindowOver, replyDue, splitsIntoNewMatter,
   staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, stateAfterHandover, stateAfterIntake,
@@ -216,6 +216,11 @@ export class PlaygroundSimulationService {
       applyAdvance(target, turn.advance);
     }
 
+    // ConversationAlertsService.record: at most one an hour for this conversation.
+    const lastAlert = Math.max(0, ...target.messages.filter((entry) => entry.result?.alert && entry.id !== anchor.id)
+      .map((entry) => instant(entry.result!.classified_at) ?? 0));
+    const alert = session.alert && !held && alertDue(lastAlert ? new Date(lastAlert) : null, now) ? session.alert : null;
+
     anchor.result = {
       classified_at: now.toISOString(),
       category: classification.category,
@@ -250,6 +255,7 @@ export class PlaygroundSimulationService {
         }).summary ?? '', 4000) : null,
         error: forwardError ? clip(forwardError, 400) : null,
       },
+      alert,
       merged,
       validation_errors: result.validation.valid ? [] : result.validation.errors.slice(0, 10),
       model: result.debug.model ?? null,

@@ -287,7 +287,7 @@ export function canResendForward(status: string | null | undefined): boolean {
 
 /**
  * A follow-up filed after the PIC's contact was sent: labelled from the conversation and, by
- * design, neither answered nor forwarded. Not a failure, so it is not shown as one.
+ * design, neither answered nor forwarded. A complaint in the same window is both, so it is not one. Not a failure, so it is not shown as one.
  */
 export function isQuietFollowUp(
   categorization: Pick<ThreadCategorization, 'label_source' | 'forward_status'> & Partial<Pick<ThreadCategorization, 'manual_label'>> | null | undefined,
@@ -295,6 +295,13 @@ export function isQuietFollowUp(
   // A manual label changes the label only: a follow-up the AI filed from the conversation stays one.
   const fromConversation = categorization?.label_source === 'conversation' || categorization?.manual_label?.ai.label_source === 'conversation';
   return Boolean(fromConversation) && categorization?.forward_status === 'SKIPPED';
+}
+
+/** Why a conversation was raised in Overview "Needs attention" (ConversationAlertReason in the API). */
+export function alertReasonLabel(reason: string): string {
+  if (reason === 'quiet_complaint') return 'Complaint or warning after the PIC contact';
+  if (reason === 'quiet_unread') return 'Message the AI could not read';
+  return reason.replace(/_/g, ' ');
 }
 
 /** Why a forward needs attention, in words an admin can act on. Null when it does not. */
@@ -313,7 +320,7 @@ export function sessionPresentation(status: string): { label: string; tone: Tone
   // Collecting, so nothing has been forwarded yet. That is the expected state, not a stuck one.
   if (status === 'INTAKE') return { label: 'Collecting details', tone: 'commit' };
   if (status === 'HANDED_OVER') return { label: 'With the PIC', tone: 'emerald' };
-  // The customer has the PIC's contact; follow-ups are filed in silence until it closes itself.
+  // The customer has the PIC's contact; ordinary follow-ups are filed in silence until it closes itself.
   if (status === 'CONTACT_SENT') return { label: 'Contact sent', tone: 'commit' };
   // An admin holds it: the assistant neither answers nor forwards until it is closed.
   if (status === 'TAKEN_OVER') return { label: 'Taken over', tone: 'advance' };

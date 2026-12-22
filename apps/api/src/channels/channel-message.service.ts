@@ -7,6 +7,7 @@ import { QUEUES, type CategoryClassification, type IncomingMessage, type Message
 import { DatabaseService } from '../database/database.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { requestContext, updateRequestContext } from '../observability/request-context';
+import { ConversationAlertsService } from '../observability/conversation-alerts.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import {
   ConversationSessionService, SESSION_STATUS, followUpRedirectHours, heldByPerson, type SessionEscalation, type SessionRefinement,
@@ -25,7 +26,7 @@ import {
   DEFAULT_RELAY_WINDOW_HOURS, abandonedIntake, agentReplyAllowed, clarifiedReason, closeHandsOverIntake, contactSentInTurn,
   deliveryStatus, escalationRecord, failedSteps, forwardAction, forwardMessage, handoverLineDue, pickOpenConversation, refinementRecord, replyDue,
   splitsIntoNewMatter, staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, turnSession, uuidOrNull,
-  type ConversationHead, type DeliveryStatus,
+  type ConversationAlertReason, type ConversationHead, type DeliveryStatus,
 } from './conversation-rules';
 
 /** The delivery plan produced by the orchestrator, as it arrives over the internal HTTP hop. */
@@ -54,6 +55,8 @@ interface OrchestratorResult {
     label_source?: 'classifier' | 'conversation';
     /** This turn hands an unclear conversation to the General PIC after its clarifying questions. */
     escalation?: { reason?: string; asked?: number } | null;
+    /** A person should look at this conversation now. */
+    alert?: ConversationAlertReason | null;
   };
   debug?: Record<string, unknown>;
 }
@@ -105,6 +108,7 @@ export class ChannelMessageService {
     @Optional() private readonly intake?: SalesIntakeService,
     @Optional() private readonly prompts?: PromptService,
     @Optional() private readonly testing?: TestingModeService,
+    @Optional() private readonly alerts?: ConversationAlertsService,
   ) {}
 
   async accept(input: unknown) {
@@ -547,6 +551,15 @@ export class ChannelMessageService {
       logEvent(this.logger, 'error', 'forward_unrouted', {
         conversation_id: input.conversation_id, inbound_message_id: input.inbound_message_id,
         category: classification.category, routing_key: route?.routing_key ?? classification.category,
+      });
+    }
+
+    // Before the throw: a complaint whose forward just failed needs a person more, not less. A
+    // retry of the same message finds this alert and raises no second one.
+    if (session.alert && !heldByAgent) {
+      await this.alerts?.raise({
+        conversation_id: conversationId, inbound_message_id: input.inbound_message_id, reason: session.alert,
+        category: classification.category, pic_name: deliveredPicName,
       });
     }
 

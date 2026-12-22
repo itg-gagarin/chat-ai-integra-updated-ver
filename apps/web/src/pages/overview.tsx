@@ -10,7 +10,7 @@ import {
   categoryColor, categoryTone, formatClock, type PillTone,
 } from '../components';
 import { api, cn } from '../lib';
-import { formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from './conversation-thread';
+import { alertReasonLabel, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from './conversation-thread';
 
 type Overview = {
   generated_at: string;
@@ -30,7 +30,11 @@ type Overview = {
     /** Held by an admin from the dashboard. Optional so an API older than the take over still renders. */
     taken_over?: number;
   };
-  attention: { reply_failed: number; forward_failed: number; unrouted: number; unprocessed: number; needs_manual_review: number };
+  attention: { reply_failed: number; forward_failed: number; unrouted: number; unprocessed: number; needs_manual_review: number;
+    /** Conversations raised for a person. Optional so an API older than the alerts still renders. */
+    customer_alerts?: number;
+    alerts?: Array<{ conversation_id: string; reason: string; category: string | null; at: string }>;
+  };
   queue: { reachable: boolean; waiting: number; delayed: number; active: number; failed: number };
 };
 type ActivePolicy = { source: 'YAML' | 'DATABASE'; version: number | null; published_at: string | null; published_by_email: string | null; degraded_reason: string | null };
@@ -148,7 +152,7 @@ export function Overview() {
                 <Row label="Collecting details" hint="Sales intake asking its checklist" value={data.sessions.collecting} tone="commit"/>
                 <Row label="With the PIC" hint={`Handed over, follow-ups relayed · active in the last ${data.sessions.open_session_days} days`} value={data.sessions.with_pic} tone="emerald"/>
                 <Row label="Quiet after contact" hint={data.sessions.quiet_window_hours > 0
-                  ? `PIC contact sent less than ${data.sessions.quiet_window_hours}h ago; follow-ups are filed under it, not answered`
+                  ? `The customer has the PIC contact and wrote in the last ${data.sessions.quiet_window_hours}h; only complaints and warnings are answered`
                   : 'Quiet window is switched off'} value={data.sessions.quiet_after_contact} tone="neutral"/>
                 <Row label="Taken over" hint="An admin is answering from the dashboard; the bot is silent until the session is closed"
                   value={data.sessions.taken_over ?? 0} tone={(data.sessions.taken_over ?? 0) > 0 ? 'advance' : 'neutral'}/>
@@ -185,7 +189,10 @@ function Notices({ testing, policy }: { testing?: TestingMode; policy?: ActivePo
 }
 
 function Attention({ attention }: { attention: Overview['attention'] }) {
+  const alerts = attention.alerts ?? [];
+  const alerted = attention.customer_alerts ?? 0;
   const items: Array<{ label: string; hint: string; value: number; tone: PillTone }> = [
+    { label: 'Customer needs a person', hint: 'A complaint, a warning label or an unread message after the PIC contact was sent', value: alerted, tone: 'red' },
     { label: 'Auto-reply failed', hint: 'The customer did not get the reply', value: attention.reply_failed, tone: 'red' },
     { label: 'Forward failed', hint: 'Delivery to the PIC failed', value: attention.forward_failed, tone: 'red' },
     { label: 'No PIC to forward to', hint: 'UNROUTED: no active PIC on the desk or General PIC', value: attention.unrouted, tone: 'red' },
@@ -198,6 +205,17 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
     <div className="flex flex-col gap-2">{items.map((item) =>
       <Row key={item.label} label={item.label} hint={item.hint} value={item.value} tone={item.value > 0 ? item.tone : 'neutral'}/>)}
     </div>
+    {alerts.length > 0 && <div className="mt-3">
+      <div className="text-label text-muted">{alerted > alerts.length ? `Newest ${alerts.length} of ${alerted} that need a person` : 'Conversations that need a person'}</div>
+      <ul className="m-0 mt-1 list-none p-0">{alerts.map((alert) => <li key={alert.conversation_id}>
+        <Link to={`/conversations/${alert.conversation_id}`}
+          className="-mx-2 flex min-h-9 items-center gap-2 rounded-md px-2 text-small text-ink transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none">
+          <span className="min-w-0 flex-1 truncate leading-[1.3]">{alertReasonLabel(alert.reason)}</span>
+          {alert.category && <StatusPill tone={categoryTone(alert.category)}>{alert.category}</StatusPill>}
+          <span className="shrink-0 text-muted tabular-nums" title={formatTime(alert.at)}>{shortTime(alert.at)}</span>
+        </Link>
+      </li>)}</ul>
+    </div>}
     {total > 0 && <ButtonLink to="/conversations" variant="ghost" size="sm" iconRight={ArrowRight} className="-ml-2 mt-3">
       Open Conversations to see which ones
     </ButtonLink>}

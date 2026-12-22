@@ -1,7 +1,8 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { CategoryClassification, MessageCategory } from '@integra/shared';
 import {
-  changesMatter, clarifiesMatter, escalationSummary, pickVariant, repeatsReply, unclearStep, type EarlierTurns,
+  changesMatter, clarifiesMatter, escalationSummary, pickVariant, quietStep, repeatsReply, unclearStep,
+  type ConversationAlertReason, type EarlierTurns,
 } from '../channels/conversation-rules';
 import { ClassifierService, type MessageAttachment } from '../classifier/classifier.service';
 import { isPureSalutation } from '../classifier/salutation';
@@ -105,6 +106,8 @@ export interface ConversationPlan {
    * questions (2026-10-30). The channel layer records it with the handover, once the forward went.
    */
   escalation?: { reason: 'unclear_escalated'; asked: number } | null;
+  /** Raise the conversation in Overview "Needs attention" and by email (docs/PHASE-2-PLAN.md item 1). */
+  alert?: ConversationAlertReason | null;
 }
 
 export interface ProcessResult {
@@ -231,11 +234,6 @@ export class OrchestratorService {
       ? input.session
       : (input.conversation_id && this.sessions ? await this.sessions.load(input.conversation_id) : null);
 
-    // The customer already holds the PIC's contact. Until the window ends nothing is answered or
-    // forwarded, so there is nothing for a classifier to decide: the message is filed under the
-    // conversation's own category without a model call (2026-10-19).
-    if (isQuietWindow(session)) return this.silentAfterContact(input, session!, started);
-
     // An admin holds the conversation: classified so the reports stay true, nothing else.
     if (session?.status === SESSION_STATUS.takenOver) return this.heldByAgent(input, session, started);
 
@@ -253,6 +251,9 @@ export class OrchestratorService {
     const refined = clarifiesMatter(session, classified);
     // Either way nothing from the conversation so far carries into this turn's intake.
     const fresh = newMatter || refined;
+    // The customer already holds the PIC's contact and is still on the same matter.
+    if (isQuietWindow(session) && !fresh) return this.afterContact(input, classified, session!, started, knowledge);
+
     const classification = this.inContext(classified, session, newMatter);
 
     // The product signal only ever narrows SALES; CategoryRouterService ignores it otherwise.
@@ -527,45 +528,62 @@ export class OrchestratorService {
   }
 
   /**
-   * A message in a CONTACT_SENT conversation, inside its quiet window.
+   * A message about the same matter, written after the PIC's contact was sent (2026-12-22).
    *
-   * No reply, no forward, no intake, not even for a new subject or a greeting (2026-10-16). The
-   * customer has the PIC's contact, and a second answer from the assistant would only talk over the
-   * person they were sent to. Nor is it classified (2026-10-19): with nothing to decide, it is
-   * filed under the conversation's category, so "baik pak" after a Sales enquiry is Sales in the
-   * reports rather than an OTHERS greeting waiting for review. The mode keeps its old name,
-   * `redirect`, so stored results read as before.
+   * Until then everything in this window was filed unread, a complaint included. Now it is
+   * classified like any other message, and quietStep decides: a complaint or a warning label is
+   * answered and goes to the same PIC, a message the classifier could not read goes to the PIC
+   * unanswered, and the rest is filed as before. The label stays the conversation's, as with a
+   * relayed follow-up, so one enquiry never counts as two.
    */
-  private async silentAfterContact(input: ProcessInput, session: SessionSnapshot, started: number): Promise<ProcessResult> {
+  private async afterContact(
+    input: ProcessInput, classified: CategoryClassification & { classification_failed?: boolean },
+    session: SessionSnapshot, started: number, knowledge: { context: string; hits: number },
+  ): Promise<ProcessResult> {
     const matter = session.matter!;
-    const classification: CategoryClassification = {
-      category: matter.category,
-      language: matter.language ?? 'id',
-      confidence: 'high',
-      has_cv: false,
-      needs_manual_review: false,
-      summary: 'Pesan setelah kontak PIC dikirim. Tidak diklasifikasi; label mengikuti percakapan.',
-      others_reason: null,
-      flags: [],
-      is_complaint: false,
-      product_category: null,
-      product_confidence: 'unknown',
-      product_reason: '',
+    const step = quietStep(classified);
+    const labelled = this.labelFromConversation(classified, matter);
+    const route = await this.router.route(matter.category, undefined, {
+      flags: labelled.flags, is_complaint: labelled.is_complaint, others_reason: labelled.others_reason,
+    });
+    const conversation: ConversationPlan = {
+      mode: 'redirect', new_matter: false, intake_state: session.intake ?? null, label_source: 'conversation',
+      ...(step.action === 'file' ? {} : { alert: step.alert }),
     };
-    const route = await this.router.route(matter.category);
-    const deskOfRecord: CategoryRoute = { ...route, routing_key: matter.routing_key, pic: null };
-    return this.assemble(input, classification, deskOfRecord, started, 0, {
-      auto_reply: { send: false, text: null, language: classification.language, includes_pic_contact: false, reason: 'closed_follow_up_silent' },
-      forward: { send: false, pic_id: null, pic_name: null, pic_wa_number: null, reason: 'closed_after_contact' },
-    }, { mode: 'redirect', new_matter: false, intake_state: session.intake ?? null, label_source: 'conversation' });
+    const silent = {
+      send: false, text: null, language: labelled.language, includes_pic_contact: false,
+      reason: step.action === 'forward' ? 'closed_follow_up_unread' : 'closed_follow_up_silent',
+    };
+    // Filed, nobody is sent it, so no PIC is named on the record.
+    const desk: CategoryRoute = { ...route, routing_key: matter.routing_key, ...(step.action === 'file' ? { pic: null } : {}) };
+    if (step.action === 'file') {
+      return this.assemble(input, labelled, desk, started, knowledge.hits, {
+        auto_reply: silent,
+        forward: { send: false, pic_id: null, pic_name: null, pic_wa_number: null, reason: 'closed_after_contact' },
+      }, conversation);
+    }
+
+    const reply = step.action === 'answer'
+      ? await this.autoReply(labelled, { ...desk, include_pic_contact: false }, input.message, knowledge.context, { contactAlreadySent: true })
+      : null;
+    return this.assemble(input, labelled, desk, started, knowledge.hits, {
+      auto_reply: reply ?? silent,
+      forward: {
+        send: true,
+        pic_id: matter.pic_id ?? route.pic?.id ?? null,
+        pic_name: matter.pic_name ?? route.pic?.name ?? null,
+        pic_wa_number: route.pic?.wa_number ?? null,
+        reason: step.alert,
+      },
+    }, conversation, reply?.validation, reply ? { model: reply.model, usage: reply.usage } : {});
   }
 
   /**
    * A message in a conversation an admin took over (2026-10-23).
    *
-   * Like the quiet window, nothing is answered, forwarded or asked — no intake, no salutation —
+   * Nothing is answered, forwarded or asked — no intake, no salutation —
    * and a change of subject does not split the conversation: the person holding it reads the
-   * whole exchange. Unlike the quiet window, the message IS classified, under its own label,
+   * whole exchange. The message is still classified, under its own label,
    * because the person answering it has not told the reports what it was about.
    */
   private async heldByAgent(input: ProcessInput, session: SessionSnapshot, started: number): Promise<ProcessResult> {
@@ -930,6 +948,7 @@ export class OrchestratorService {
     route: CategoryRoute,
     senderMessage: string,
     knowledge: string,
+    options: { contactAlreadySent?: boolean } = {},
   ): Promise<DeliveryPlan['auto_reply'] & { validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const language = classification.language;
     const empty = { valid: true, errors: [], warnings: [] };
@@ -978,6 +997,7 @@ export class OrchestratorService {
         this.prompts.buildAutoReply({
           category: classification.category, language, senderMessage, knowledgeContext: knowledge, pic,
           isComplaint: classification.is_complaint,
+          ...(options.contactAlreadySent ? { contactAlreadySent: true } : {}),
         }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
       );

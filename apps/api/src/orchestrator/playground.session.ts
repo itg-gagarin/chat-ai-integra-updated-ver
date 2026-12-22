@@ -42,7 +42,6 @@ const MatterSchema = z.object({
   handed_over_at: z.string().datetime({ offset: true }),
   // Kept, or the next turn could never be answered as a follow-up to a contact-closed conversation.
   contact_closed: z.boolean().optional(),
-  // The language quiet-window messages are filed in, since they are not classified.
   language: z.enum(['id', 'en', 'zh']).optional(),
 });
 

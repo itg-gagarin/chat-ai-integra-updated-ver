@@ -31,6 +31,8 @@ export interface AutoReplyContext {
   pic?: PicContactDetails | null;
   /** Adds the complaint tone: empathy about the inconvenience, never an admission of fault. */
   isComplaint?: boolean;
+  /** The customer was already given the PIC's contact, so the reply neither repeats nor promises it. */
+  contactAlreadySent?: boolean;
 }
 
 /** One intake turn, as the model is asked to word it. The decision itself is already made. */
@@ -146,7 +148,7 @@ export class PromptService {
     return [
       {
         role: 'system',
-        content: this.systemPrompt(context.category, context.language, Boolean(context.pic), Boolean(context.isComplaint)),
+        content: this.systemPrompt(context.category, context.language, Boolean(context.pic), Boolean(context.isComplaint), Boolean(context.contactAlreadySent)),
         cache: true,
       },
       { role: 'user', content: this.userPrompt(context) },
@@ -302,7 +304,7 @@ export class PromptService {
   // --- prompt parts -----------------------------------------------------------------------
 
   /** Stable for a given category/language/complaint combination — nothing volatile enters it. */
-  private systemPrompt(category: MessageCategory, language: ReplyLanguage, appendsContact: boolean, isComplaint: boolean): string {
+  private systemPrompt(category: MessageCategory, language: ReplyLanguage, appendsContact: boolean, isComplaint: boolean, contactAlreadySent = false): string {
     const policy = this.policy();
     const limits = policy?.limits;
     const maxSentences = limits?.max_sentences ?? 3;
@@ -329,6 +331,9 @@ export class PromptService {
       template ? `Base your wording on this approved template. Keep its meaning and its promises exactly, and reproduce any URL in it character for character. Adjust only enough to sound natural for this sender.\n"""\n${template}\n"""` : '',
       appendsContact
         ? 'Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name. The system appends the correct contact details after your message; anything you write yourself would be wrong.'
+        : '',
+      contactAlreadySent
+        ? 'This customer already wrote earlier in this conversation and was given the contact of the person handling it. Respond to what they say now; do not greet them as a new customer. Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name, and do not say that a contact will follow.'
         : '',
       category === 'JOB'
         ? 'Do not promise an interview or assess the sender\'s suitability. A CV is not required to be forwarded.'

@@ -373,12 +373,12 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
       reason: 'idle_timeout', status: 'SENT', pic_name: 'SALES PIC', pic_email: 'sales@example.test',
     });
 
-    // A thank-you inside the quiet window is filed under the conversation, unanswered, unclassified.
+    // A thank-you inside the quiet window is read, then filed under the conversation, unanswered.
     const followUp = await sim.say('baik pak terima kasih', 8 * HOUR);
     expect(followUp).toMatchObject({ conversation_id: opened.conversation_id, created: false });
     const calls = classifier.classifyMessage.mock.calls.length;
     await sim.process(followUp.conversation_id, followUp.message_id, 8 * HOUR + 1);
-    expect(classifier.classifyMessage.mock.calls.length).toBe(calls);
+    expect(classifier.classifyMessage.mock.calls.length).toBe(calls + 1);
     const quiet = sim.conversation(opened.conversation_id);
     expect(quiet.messages.filter((m) => m.kind === 'assistant')).toHaveLength(1);
     expect(quiet.messages.find((m) => m.id === followUp.message_id)!.result).toMatchObject({
@@ -386,7 +386,9 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
     });
     expect(quiet.status).toBe('CONTACT_SENT');
 
-    // +25 hours: the window is over, the sweeper closed it, and the next message starts anew.
+    // 24 hours after the last message the window is over: the sweeper closed it, and the next message starts anew.
+    await sim.advance(31 * HOUR);
+    expect(sim.conversation(opened.conversation_id).status).toBe('CONTACT_SENT');
     await sim.advance(33 * HOUR);
     expect(sim.conversation(opened.conversation_id).status).toBe('CLOSED');
     expect(sim.conversation(opened.conversation_id).messages.some((m) => m.event?.code === 'closed' && m.event.reason === 'quiet_window')).toBe(true);

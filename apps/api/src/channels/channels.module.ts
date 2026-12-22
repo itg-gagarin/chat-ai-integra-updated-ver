@@ -7,11 +7,12 @@ import { GatewayClientService } from './gateway-client.service';
 import { ChannelMessageService } from './channel-message.service';
 import { ChannelsController } from './channels.controller';
 import { IntakeModule } from '../intake/intake.module';
+import { ConversationAlertsModule } from '../observability/conversation-alerts.module';
 import { SettingsModule } from '../settings/settings.module';
 import { ConversationExportService } from './conversation-export.service';
 import { ConversationHistoryService } from './conversation-history.service';
 import { InboundBurstService } from './inbound-burst.service';
 import { WebhookSignatureGuard } from './webhook-signature.guard';
 
-@Module({ imports: [BullModule.registerQueue({ name: QUEUES.incoming }), PicModule, IntakeModule, SettingsModule], controllers: [ChannelsController], providers: [GatewayClientService, ChannelMessageService, ConversationHistoryService, ConversationExportService, InboundBurstService, AdminGuard, WebhookSignatureGuard], exports: [ChannelMessageService] })
+@Module({ imports: [BullModule.registerQueue({ name: QUEUES.incoming }), PicModule, IntakeModule, SettingsModule, ConversationAlertsModule], controllers: [ChannelsController], providers: [GatewayClientService, ChannelMessageService, ConversationHistoryService, ConversationExportService, InboundBurstService, AdminGuard, WebhookSignatureGuard], exports: [ChannelMessageService] })
 export class ChannelsModule {}

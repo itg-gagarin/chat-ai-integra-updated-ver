@@ -63,8 +63,7 @@ export interface SessionMatter {
   /** The conversation ended because the customer was given this PIC's contact. */
   contact_closed?: boolean;
   /**
-   * The customer's language at handover. Messages in the quiet window are not classified, so this
-   * is what they are recorded in.
+   * The customer's language at handover. Older conversations have none.
    */
   language?: 'id' | 'en' | 'zh';
 }
@@ -88,9 +87,9 @@ export interface SessionRefinement {
 }
 
 /**
- * How long a conversation stays in CONTACT_SENT after the PIC's contact went out: the customer's
- * further messages are stored under it, unanswered and not forwarded, instead of starting a new
- * enquiry. 0 turns the window off, and the conversation closes as soon as the contact is sent.
+ * How long a conversation stays in CONTACT_SENT after the PIC's contact went out, or after the
+ * customer's last message in it: what they add about the same matter is filed under it instead of
+ * starting a new enquiry, and only a complaint or a warning label is answered and forwarded. 0 turns the window off, and the conversation closes as soon as the contact is sent.
  */
 export function followUpRedirectHours(): number {
   const configured = Number(process.env.FOLLOW_UP_REDIRECT_HOURS);
@@ -222,7 +221,7 @@ export function planSessionAdvance(input: {
   // A relay adds nothing: the matter already names its desk, and rewriting it on every follow-up
   // would move a lead off the salesperson who has been handling it.
   if (input.mode === 'relay') return { kind: 'unchanged' };
-  // A follow-up after the contact was sent changes nothing: the window runs from the contact.
+  // A follow-up after the contact was sent changes nothing: accepting it already moved the window on.
   if (input.mode === 'redirect') return { kind: 'unchanged' };
   // A person holds the conversation: nothing the assistant decided may move it.
   if (input.mode === 'taken_over') return { kind: 'unchanged' };
@@ -281,9 +280,14 @@ export interface ConversationHead {
 
 type WindowFields = Pick<ConversationHead, 'status' | 'last_message_at' | 'handed_over_at'>;
 
-/** Where the quiet window after the PIC's contact runs from: the handover, else the last message. */
+/**
+ * Where the quiet window after the PIC's contact runs from: the contact or the customer's last
+ * message, whichever is later (2026-12-22). Counted from the contact alone, a customer still
+ * writing at hour 24 was cut off and met as a stranger.
+ */
 export function quietWindowFrom(conversation: Pick<ConversationHead, 'last_message_at' | 'handed_over_at'>): number | null {
-  return instant(conversation.handed_over_at) ?? instant(conversation.last_message_at);
+  const times = [instant(conversation.handed_over_at), instant(conversation.last_message_at)].filter((time) => time !== null);
+  return times.length ? Math.max(...times) : null;
 }
 
 /**
@@ -595,13 +599,13 @@ export class ConversationSessionService {
 
   /**
    * CONTACT_SENT conversations whose quiet window has run out, so they can be closed. Read in the
-   * order the window runs from (handover, else last message), judged by `contactWindowOver`.
+   * order the window runs from (the later of handover and last message), judged by `contactWindowOver`.
    */
   async expiredContactWindows(hours: number, limit = 100, now = new Date()): Promise<string[]> {
     const rows = (await this.database.query<{ id: string; status: string; last_message_at: Date | string | null; handed_over_at: string | null }>(
       `SELECT id, status, last_message_at, conversation_state->'matter'->>'handed_over_at' AS handed_over_at FROM conversations
        WHERE status = $1
-       ORDER BY COALESCE((conversation_state->'matter'->>'handed_over_at')::timestamptz, last_message_at) ASC NULLS LAST
+       ORDER BY GREATEST((conversation_state->'matter'->>'handed_over_at')::timestamptz, last_message_at) ASC NULLS LAST
        LIMIT $2`,
       [SESSION_STATUS.contactSent, limit],
     )).rows;

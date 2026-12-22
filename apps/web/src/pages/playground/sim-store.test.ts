@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { SIMULATION_NOTICE, eventLabel, wouldLabel } from './sim-labels.ts';
 import {
   MAX_REQUEST_BYTES, MAX_STORE_BYTES, SCHEMA_VERSION, STORAGE_KEY, addContact, advanceClock, applyServerContact, contactProblem,
-  dueBursts, emptyStore, loadStore, offsetLabel, parseAdvance, parseStore, pendingBursts, removeContact, requestTooLarge, saveStore,
+  dueBursts, emptyStore, loadStore, offsetLabel, parseAdvance, parseStore, pendingBursts, quietUntilOf, removeContact, requestTooLarge, saveStore,
   messageStamp, secondsLeft, simNow, sortedMessages, suggestNumber, threadStamps, updateContact,
   type SimContact, type SimConversation, type SimMessage,
 } from './sim-store.ts';
@@ -178,6 +178,17 @@ describe('times in the thread', () => {
     assert.equal(stamps.get(uuid(3)), '2026-10-29 15:21');
     assert.equal(stamps.get(uuid(4)), '15:30');
     assert.equal(messageStamp(local(29, 9), null), '2026-10-29 09:00');
+  });
+});
+
+describe('the quiet window', () => {
+  it('ends the set hours after the later of the contact and the last message', () => {
+    const matter = { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: iso(0) };
+    const at = (last_message_at: string | null, status: SimConversation['status'] = 'CONTACT_SENT') =>
+      quietUntilOf({ status, matter, last_message_at }, 24);
+    assert.equal(at(null), iso(24 * 3600));
+    assert.equal(at(iso(3600)), iso(25 * 3600));
+    assert.equal(at(iso(3600), 'CLOSED'), null);
   });
 });
 

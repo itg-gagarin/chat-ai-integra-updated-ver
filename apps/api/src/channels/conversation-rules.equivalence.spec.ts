@@ -85,6 +85,8 @@ interface RealOutcome {
   }>;
   moved: boolean;
   forwards: number;
+  /** Why the conversation was raised for a person, if it was. */
+  alert: string | null;
 }
 
 interface Scenario {
@@ -145,8 +147,10 @@ async function realComplete(status: string, processResult: ProcessResult, option
     startNewMatter: vi.fn().mockResolvedValue('conversation-2'),
   };
   const intake = new SalesIntakeService({} as never, rules() as never);
+  const alerts = { raise: vi.fn().mockResolvedValue(true) };
   const service = new ChannelMessageService(
     database as never, gateway as never, {} as never, forwarding as never, undefined, sessions as never, intake, new PromptService(rules() as never),
+    undefined, alerts as never,
   );
   const payload: IncomingMessage = {
     channel: 'whatsapp', session_id: 's', external_message_id: 'wa-1', sender: { id: CONTACT, name: 'Budi' },
@@ -158,6 +162,7 @@ async function realComplete(status: string, processResult: ProcessResult, option
     auto_reply: done.auto_reply, forward: done.forward, writes,
     moved: sessions.startNewMatter.mock.calls.length > 0,
     forwards: forwarding.forwardToCategory.mock.calls.length,
+    alert: (alerts.raise.mock.calls[0]?.[0] as { reason?: string } | undefined)?.reason ?? null,
   };
 }
 
@@ -191,7 +196,7 @@ const categorized = (id: string, at: string): SimMessage => customer(id, at, 'Bu
     classified_at: at, category: 'SALES', confidence: 'high', language: 'id', has_cv: false, needs_manual_review: false,
     summary: 'Earlier enquiry.', others_reason: null, flags: [], is_complaint: false, product_category: null, routing_key: 'SALES',
     product_fallback_reason: null, special_action: null, label_source: 'classifier', mode: 'intake_ask', new_matter: false,
-    handover_reason: null, session_state: 'intake', pic_name: null,
+    handover_reason: null, session_state: 'intake', pic_name: null, alert: null,
     auto_reply: { status: 'SENT', reason: null, generated: false },
     forward: { status: 'SKIPPED', reason: null, pic_name: null, pic_email: null, summary: null, error: null },
     merged: 1, validation_errors: [], model: null, latency_ms: null, knowledge_hits: null,
@@ -232,6 +237,9 @@ describe('equivalence: completing a turn (ChannelMessageService.complete vs the 
     ['an OTHERS greeting kept on the dashboard', 'AI_ACTIVE', () => result({ classification: classification({ category: 'OTHERS', others_reason: 'greeting' }), reply: { send: false, text: null }, forward: { send: false, reason: OTHERS_NOT_FORWARDED } })],
     ['a relayed follow-up', 'HANDED_OVER', () => result({ reply: { send: false, text: null }, conversation: { mode: 'relay', label_source: 'conversation' } })],
     ['a message in the quiet window', 'CONTACT_SENT', () => result({ reply: { send: false, text: null }, forward: { send: false, reason: 'closed_after_contact' }, conversation: { mode: 'redirect' } })],
+    ['a complaint in the quiet window', 'CONTACT_SENT', () => result({ classification: classification({ is_complaint: true }), forward: { reason: 'quiet_complaint' }, conversation: { mode: 'redirect', label_source: 'conversation', alert: 'quiet_complaint' } })],
+    ['a quiet-window message nothing could read', 'CONTACT_SENT', () => result({ reply: { send: false, text: null }, forward: { reason: 'quiet_unread' }, conversation: { mode: 'redirect', label_source: 'conversation', alert: 'quiet_unread' } })],
+    ['a new matter in the quiet window', 'CONTACT_SENT', () => result({ classification: classification({ category: 'JOB' }), reply: { includes_pic_contact: true }, conversation: { mode: 'single_shot', new_matter: true } })],
     ['a taken-over conversation', 'TAKEN_OVER', () => result({ reply: { send: false, text: null }, forward: { send: false, reason: 'taken_over' }, conversation: { mode: 'taken_over' } }), { takeover: true }],
     ['a new matter leaving an intake with a product', 'INTAKE', () => result({ classification: classification({ category: 'JOB' }), conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState() }],
     ['a new matter leaving an intake without a product', 'INTAKE', () => result({ classification: classification({ category: 'JOB' }), conversation: { mode: 'single_shot', new_matter: true } }), { previousIntake: intakeState({ fields: {} }) }],
@@ -278,6 +286,7 @@ describe('equivalence: completing a turn (ChannelMessageService.complete vs the 
         // So does an unclear conversation handed to the General PIC after its questions.
         expect(stripEscalated(target.escalated as SessionEscalation | null)).toEqual(write.escalated);
       }
+      expect(sim.anchor.result!.alert).toBe(real.alert);
       // As many forwards: the burst's own, plus an abandoned intake handed over on the way out.
       const handedOver = original!.messages.filter((message) => message.event?.code === 'intake_handed_over').length;
       expect(handedOver + (sim.anchor.result!.forward.status === 'SENT' ? 1 : 0)).toBe(real.forwards);
@@ -437,8 +446,9 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     const conversations = [
       conversation({ id: uuid(51), status: 'HANDED_OVER', last_message_at: hoursAgo(25) }),
       conversation({ id: uuid(52), status: 'HANDED_OVER', last_message_at: hoursAgo(2) }),
-      conversation({ id: uuid(53), status: 'CONTACT_SENT', matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
+      conversation({ id: uuid(53), status: 'CONTACT_SENT', last_message_at: hoursAgo(26), matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
       conversation({ id: uuid(54), status: 'CONTACT_SENT', matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(3) } }),
+      conversation({ id: uuid(56), status: 'CONTACT_SENT', last_message_at: hoursAgo(2), matter: { category: 'SALES', routing_key: 'SALES', pic_id: null, pic_name: null, handed_over_at: hoursAgo(30) } }),
       conversation({ id: uuid(55), status: 'TAKEN_OVER', last_message_at: hoursAgo(90) }),
     ];
     // The session service's sweeper queries, over the same rows.

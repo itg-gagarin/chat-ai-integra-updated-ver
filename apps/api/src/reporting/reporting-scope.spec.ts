@@ -55,7 +55,7 @@ describe('overview', () => {
     const overview = await new OperationsOverviewService({ query } as never, queue as never).overview(SALES_ONLY);
 
     const calls = query.mock.calls as unknown as Array<[string, unknown[]]>;
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
     for (const [sql, params] of calls) {
       expect(params.at(-1)).toEqual(['SALES']);
       expect(sql).toMatch(/ANY\(\$\d::text\[\]\)/);

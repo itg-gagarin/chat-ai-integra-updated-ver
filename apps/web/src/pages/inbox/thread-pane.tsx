@@ -595,7 +595,7 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
     };
     case 'CONTACT_SENT': return {
       icon: Contact, title: `The customer was given ${pic ? `${pic}’s` : 'the PIC’s'} contact`,
-      body: `Until ${thread.quiet_until ? formatTime(thread.quiet_until) : 'the quiet window ends'}, anything they send is filed under this conversation as ${thread.matter?.category ?? 'its category'}, without a reply and without a forward. Then the session closes and the next message starts a new conversation.`,
+      body: `Until ${thread.quiet_until ? formatTime(thread.quiet_until) : 'the quiet window ends'}, what they add about the same matter is filed as ${thread.matter?.category ?? 'its category'}, without a reply or a forward. A complaint or a warning is answered, forwarded to the same PIC and raised in Overview. A different subject starts a new conversation. Each message restarts the window.`,
     };
     case 'TAKEN_OVER': return {
       icon: Headset, title: `Taken over by ${takeoverName(thread)} · ${formatTime(thread.takeover?.at)}`,

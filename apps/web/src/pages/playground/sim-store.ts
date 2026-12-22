@@ -44,6 +44,8 @@ export type SimResult = {
   new_matter: boolean; handover_reason: string | null; session_state: string; pic_name: string | null;
   auto_reply: { status: DeliveryStatus; reason: string | null; generated: boolean };
   forward: { status: DeliveryStatus; reason: string | null; pic_name: string | null; pic_email: string | null; summary: string | null; error: string | null };
+  /** Why a person would be alerted; absent in a snapshot from before alerts existed. */
+  alert?: string | null;
   merged: number; validation_errors: string[]; model: string | null; latency_ms: number | null; knowledge_hits: number | null;
   /** Approved corrections the classifier was shown as examples; absent in a snapshot from before they existed. */
   labelled_examples?: Array<{ id: string; similarity: number }>;
@@ -78,6 +80,13 @@ export type SimConversation = {
   escalated?: { reason: string; asked: number; inbound_message_id: string; at: string } | null;
   messages: SimMessage[];
 };
+
+/** When the quiet window ends: counted from the contact or the last message, whichever is later. */
+export function quietUntilOf(conversation: Pick<SimConversation, 'status' | 'matter' | 'last_message_at'>, quietHours: number): string | null {
+  if (conversation.status !== 'CONTACT_SENT' || !conversation.matter) return null;
+  const from = Math.max(Date.parse(conversation.matter.handed_over_at), conversation.last_message_at ? Date.parse(conversation.last_message_at) : 0);
+  return new Date(from + quietHours * HOUR).toISOString();
+}
 
 export type SimContact = { id: string; name: string; number: string; conversations: SimConversation[] };
 

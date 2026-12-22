@@ -132,7 +132,10 @@ export function changesMatter(session: MatterView | null | undefined, classifica
     ?? (session?.status === SESSION_STATUS.intake ? ('SALES' as MessageCategory) : null);
   if (!current || !session) return false;
   if (current === 'OTHERS') return false;
-  if (session.status !== SESSION_STATUS.handedOver && session.status !== SESSION_STATUS.intake) return false;
+  // CONTACT_SENT counts too (2026-12-22): a job application two hours after a Sales reply is a new
+  // enquiry, not a follow-up to be filed in silence.
+  if (session.status !== SESSION_STATUS.handedOver && session.status !== SESSION_STATUS.intake
+    && session.status !== SESSION_STATUS.contactSent) return false;
   // A conversation about a report of misconduct never splits (2026-12-11). Whatever the reporter
   // sends next, the evidence, a question, a name, belongs with the confidential desk; read on its
   // own it could be filed SALES and land with the department the report is about.
@@ -153,12 +156,54 @@ export function changesMatter(session: MatterView | null | undefined, classifica
  * off as a new matter either: it is answered and forwarded as a first SUPPLIER message would be,
  * and the conversation's matter and status are replaced.
  *
- * Only a HANDED_OVER conversation: an intake or a fresh conversation has no OTHERS matter, the
- * quiet window after a contact classifies nothing, and a person holding the conversation decides
- * for themselves. A message that is still OTHERS, or a low-confidence guess, is relayed as before.
+ * Only a HANDED_OVER conversation, or one in the quiet window after a contact: an intake or a fresh
+ * conversation has no OTHERS matter, and a person holding the conversation decides for themselves. A message that is still OTHERS, or a low-confidence guess, is relayed as before.
  */
 export function clarifiesMatter(session: MatterView | null | undefined, classification: ReadingView): boolean {
-  return session?.status === SESSION_STATUS.handedOver && session.matter?.category === 'OTHERS' && clearCategory(classification);
+  return (session?.status === SESSION_STATUS.handedOver || session?.status === SESSION_STATUS.contactSent)
+    && session.matter?.category === 'OTHERS' && clearCategory(classification);
+}
+
+// --- 3a. the quiet window after the PIC's contact (2026-12-22) ------------------------------------
+
+/** Why a person should look at a conversation now. Stored in conversation_alerts.reason. */
+export type ConversationAlertReason =
+  /** A complaint or a warning label after the customer was given the PIC's contact. */
+  | 'quiet_complaint'
+  /** The classifier was down, so nobody knows what the customer wrote in the quiet window. */
+  | 'quiet_unread';
+
+/** At most one alert per conversation in this time. */
+export const ALERT_REPEAT_MS = 60 * 60 * 1000;
+
+/** Whether an alert is due, given when the conversation's last one was raised. */
+export function alertDue(last: string | Date | null | undefined, now: Date): boolean {
+  const at = instant(last);
+  return at === null || at <= now.getTime() - ALERT_REPEAT_MS;
+}
+
+export type QuietStep =
+  /** Filed under the conversation: not answered, not forwarded. */
+  | { action: 'file' }
+  /** Answered without the PIC's contact, forwarded to the same PIC, and raised as an alert. */
+  | { action: 'answer'; alert: ConversationAlertReason }
+  /** Forwarded to the same PIC and raised as an alert, but not answered: nothing read the message. */
+  | { action: 'forward'; alert: ConversationAlertReason };
+
+/**
+ * What a message in the quiet window does, once it is known to be about the same matter
+ * (changesMatter and clarifiesMatter are asked first, and take the normal path).
+ *
+ * A complaint or a warning label is answered and reaches the PIC: on 2026-12-20 one was filed in
+ * silence for a day. Everything else stays filed, as before: thanks, greetings, spam and OTPs for
+ * good, and ordinary new details until that decision is made (docs/PHASE-2-PLAN.md, decision 2).
+ */
+export function quietStep(classification: {
+  flags?: readonly string[] | null; is_complaint?: boolean; classification_failed?: boolean;
+}): QuietStep {
+  if (classification.classification_failed) return { action: 'forward', alert: 'quiet_unread' };
+  if (classification.is_complaint || classification.flags?.length) return { action: 'answer', alert: 'quiet_complaint' };
+  return { action: 'file' };
 }
 
 /**

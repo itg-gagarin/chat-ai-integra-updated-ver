@@ -52,11 +52,16 @@ doing them later means changing and retesting the riskiest code twice. Item 6 mo
 | 3 Visibility | 7, 11 | Bulk export runs in the background and is audited |
 | 4 Email | 3 | Matches n8n during the parallel run |
 
-Item 13 is already built. Each wave ships separately, using a new migration (next is `030`; never edit an old one).
+Item 13 is already built. Each wave ships separately, using a new migration (next is `031`; never edit an old one).
 
 ## 4. Work per item
 
 ### Item 1: quiet window
+
+**Built (2026-12-22), except the row that waits for decision 2:** ordinary new details about the same
+subject are still filed without a reply or a forward, as before. Alerts live in `conversation_alerts`
+(migration `030`); the email carries no customer name, number or text. The rule is `quietStep` in
+`conversation-rules.ts`.
 
 In `CONTACT_SENT`, classify every message, then:
 
