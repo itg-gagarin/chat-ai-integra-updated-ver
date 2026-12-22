@@ -51,8 +51,12 @@ export function EmptyList({ list }: { list: ListState }) {
   if (list.meta && list.meta.total > 0) {
     return <Empty title="No conversations on this page" body={`${list.meta.total.toLocaleString()} in total. Go back a page to see them.`}/>;
   }
+  if (list.channel === 'email' && !list.filtered) {
+    return <Empty icon={MessagesSquare} title={`No email conversations yet${scope}`}
+      body="Customers' mail appears here once a super admin switches on the email channel in Settings."/>;
+  }
   return list.filtered
-    ? <Empty icon={MessagesSquare} title="No conversations match" body="Nothing matches this search or filter. Clear it to see every conversation."/>
+    ? <Empty icon={MessagesSquare} title="No conversations match" body="Nothing matches this search or filter. Clear it to see the whole list."/>
     : <Empty icon={MessagesSquare} title={`No conversations yet${scope}`} body={scope
       ? 'Conversations appear here once a customer message is filed under one of your departments.'
       : 'Messages from WhatsApp and the customer mailbox appear here with their category and delivery state.'}/>;

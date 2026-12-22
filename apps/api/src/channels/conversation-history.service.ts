@@ -20,6 +20,10 @@ import { displayNumber } from './wa-number-mask';
 export const CONVERSATION_LIST_LIMIT = 100;
 export const CONVERSATION_PAGE_SIZE = 25;
 
+/** The channels the dashboard lists apart from each other. */
+export const LIST_CHANNELS = ['whatsapp', 'email'] as const;
+export type ListChannel = (typeof LIST_CHANNELS)[number];
+
 export interface ConversationListQuery {
   status?: string;
   /** 1-based. */
@@ -31,6 +35,8 @@ export interface ConversationListQuery {
   review_only?: boolean;
   /** Only conversations with at least one message a super admin labelled by hand. */
   manual_only?: boolean;
+  /** One channel only; anything that is not a channel means all of them. */
+  channel?: string;
   /**
    * The caller's departments (Tahap 2 of docs/DEPARTMENT-SCOPING-PLAN.md). Required, so no list
    * can be read without deciding what the caller may see; `{ all: true }` for everything.
@@ -356,7 +362,9 @@ const DELIVERIES_SQL = `
  * newer inbound message whose worker job is pending or failed has no categorization yet; it is
  * counted in unclassified_newer_inbound rather than hidden.
  */
-function listCtes(options: { manualOnly: boolean }) {
+interface ListOptions { manualOnly: boolean; channel: ListChannel | null }
+
+function listCtes(options: ListOptions) {
   return `
   WITH summarized AS (
     SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at,
@@ -400,7 +408,8 @@ function listCtes(options: { manualOnly: boolean }) {
       WHERE x.conversation_id = c.id AND x.forward_status = 'SENT'
       ORDER BY x.forwarded_at DESC NULLS LAST LIMIT 1
     ) delivered ON true
-    WHERE ($1::text IS NULL OR c.status = $1)
+    WHERE ($1::text IS NULL OR c.status = $1)${options.channel ? `
+      AND c.channel = '${options.channel}'` : ''}
   ),
   matching AS (
     SELECT * FROM summarized s
@@ -418,10 +427,10 @@ function listCtes(options: { manualOnly: boolean }) {
 }
 
 /** How many conversations match, for a page past the end, where the page query returns no row. */
-const countSql = (options: { manualOnly: boolean }) => `${listCtes(options)}
+const countSql = (options: ListOptions) => `${listCtes(options)}
   SELECT count(*)::int AS total FROM matching`;
 
-const listSql = (options: { manualOnly: boolean }) => `${listCtes(options)},
+const listSql = (options: ListOptions) => `${listCtes(options)},
   page AS (
     SELECT matching.*, count(*) OVER () AS total_count
     FROM matching
@@ -478,11 +487,6 @@ const listSql = (options: { manualOnly: boolean }) => `${listCtes(options)},
   ) pending ON true
   ORDER BY p.last_message_at DESC, p.id DESC`;
 
-const LIST_SQL = listSql({ manualOnly: false });
-const COUNT_SQL = countSql({ manualOnly: false });
-const MANUAL_LIST_SQL = listSql({ manualOnly: true });
-const MANUAL_COUNT_SQL = countSql({ manualOnly: true });
-
 /** What the dashboard's sidebar says about the WhatsApp line. */
 export interface ChannelStatus {
   /** True only while the latest connection event says the session is `open`. */
@@ -531,13 +535,14 @@ export class ConversationHistoryService {
       scopeParameter(query.scope),
       pageSize, (page - 1) * pageSize,
     ];
-    // The manual filter is a fixed clause rather than a parameter, so the parameters are the same either way.
-    const manualOnly = Boolean(query.manual_only);
-    const result = await this.database.query<ListRow>(manualOnly ? MANUAL_LIST_SQL : LIST_SQL, values);
+    // Both are fixed clauses rather than parameters, so the parameters are the same either way. The
+    // channel comes out of the constant list, never from the request itself.
+    const options: ListOptions = { manualOnly: Boolean(query.manual_only), channel: LIST_CHANNELS.find((channel) => channel === query.channel) ?? null };
+    const result = await this.database.query<ListRow>(listSql(options), values);
     // A page past the end returns no row to carry the total, so it is counted on its own.
     const total = result.rows.length
       ? Number(result.rows[0]!.total_count ?? 0)
-      : page > 1 ? Number((await this.database.query<{ total: number }>(manualOnly ? MANUAL_COUNT_SQL : COUNT_SQL, values.slice(0, 5))).rows[0]?.total ?? 0) : 0;
+      : page > 1 ? Number((await this.database.query<{ total: number }>(countSql(options), values.slice(0, 5))).rows[0]?.total ?? 0) : 0;
     return {
       data: result.rows.map(toListItem),
       meta: { page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize)), count: result.rows.length },

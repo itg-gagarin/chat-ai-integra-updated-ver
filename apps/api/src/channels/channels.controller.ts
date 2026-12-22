@@ -113,10 +113,11 @@ export class ChannelsController {
     @Query('page_size') pageSize?: string,
     @Query('search') search?: string,
     @Query('review_only') reviewOnly?: string,
+    @Query('channel') channel?: string,
   ) {
     return this.history.list({
       status, page: Number(page), page_size: Number(pageSize), search,
-      review_only: reviewOnly === 'true' || reviewOnly === '1',
+      review_only: reviewOnly === 'true' || reviewOnly === '1', channel,
       scope: scopeOf(request.user),
     });
   }

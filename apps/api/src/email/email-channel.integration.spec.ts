@@ -137,6 +137,10 @@ describe.skipIf(!DATABASE_URL)('the email channel in Postgres', () => {
     const [reply] = await rows(second);
     expect(reply!.conversation_id).toBe(stored!.conversation_id);
     expect(reply!.content).toMatchObject({ text: 'Jadi 250 ya' });
+    // The dashboard lists email and WhatsApp apart.
+    const listed = async (name: string | undefined) => (await new ConversationHistoryService(database as never)
+      .list({ scope: { all: true }, page_size: 100, channel: name })).data.some((row) => row.id === stored!.conversation_id);
+    expect([await listed('email'), await listed('whatsapp'), await listed(undefined)]).toEqual([true, false, true]);
     // Another thread of the same person is another conversation.
     const other = arrive({ thread: `t-${randomUUID()}`, subject: 'Lowongan' });
     await sync.sync();

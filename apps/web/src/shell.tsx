@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -8,7 +8,9 @@ import {
   Gauge,
   GitFork,
   LogOut,
+  Mail,
   Menu,
+  MessageCircle,
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -18,21 +20,25 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { IconButton, StatusPill, formatDateTime, type PillTone } from "./components";
+import { CHANNEL_LABEL, channelOf, type Channel } from "./channels";
 import { api, cn } from "./lib";
 import { useAuth, type AdminUser } from "./auth";
 import { isLimited, scopeLabel } from "./departments";
 import { ThemeToggle } from "./theme";
 import type { ActivePolicy, PolicyOverview } from "./pages/rules-policy.types";
 
-/** `roles`: only these roles see the item (the API enforces the same). Absent: every role. */
-type NavItem = { label: string; to: string; icon: LucideIcon; roles?: ReadonlyArray<AdminUser["role"]> };
+/** `roles`: only these roles see the item (the API enforces the same). Absent: every role. `channels`: sub-items, the same page for one channel. */
+type NavItem = { label: string; to: string; icon: LucideIcon; roles?: ReadonlyArray<AdminUser["role"]>; channels?: ReadonlyArray<{ channel: Channel; icon: LucideIcon }> };
 
 const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavItem> }> = [
   {
     label: "Monitor",
     items: [
       { label: "Overview", to: "/", icon: Gauge },
-      { label: "Conversations", to: "/conversations", icon: MessagesSquare },
+      {
+        label: "Conversations", to: "/conversations", icon: MessagesSquare,
+        channels: [{ channel: "email", icon: Mail }, { channel: "whatsapp", icon: MessageCircle }],
+      },
       { label: "Reporting", to: "/reporting", icon: ChartColumn },
     ],
   },
@@ -58,10 +64,13 @@ const EXTRA_TITLES: Record<string, string> = {
   "/logs": "Logs",
 };
 
-export function pageTitle(pathname: string) {
+export function pageTitle(pathname: string, search = "") {
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
-      if (item.to === "/" ? pathname === "/" : pathname === item.to || pathname.startsWith(`${item.to}/`)) return item.label;
+      if (item.to === "/" ? pathname === "/" : pathname === item.to || pathname.startsWith(`${item.to}/`)) {
+        const channel = item.channels && channelOf(new URLSearchParams(search));
+        return channel ? `${item.label} · ${CHANNEL_LABEL[channel]}` : item.label;
+      }
     }
   }
   return EXTRA_TITLES[pathname] ?? "WA Assistant";
@@ -105,6 +114,15 @@ function Wordmark() {
 
 function NavItems({ collapsed }: { collapsed?: boolean }) {
   const { user } = useAuth();
+  const { pathname, search } = useLocation();
+  const channel = channelOf(new URLSearchParams(search));
+  const itemClass = (active: boolean) =>
+    cn(
+      "flex h-8 items-center gap-2.5 rounded-sm px-2 text-body leading-none no-underline transition-colors duration-fast ease-standard",
+      "hover:bg-subtle hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
+      active ? "bg-subtle font-semibold text-ink" : "font-medium text-muted",
+      collapsed && "justify-center px-0",
+    );
   const visible = (item: NavItem) => !item.roles || (user ? item.roles.includes(user.role) : false);
   return (
     <>
@@ -115,27 +133,39 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
           ) : (
             <div className="px-2 pb-1.5 pt-3 text-[11px] font-medium leading-none text-muted">{group.label}</div>
           )}
-          {group.items.filter(visible).map(({ label, to, icon: Icon }) => (
+          {group.items.filter(visible).map(({ label, to, icon: Icon, channels }) => {
+            // On a sub-item only that one is marked, so the menu says which list is on screen.
+            const shown = channels && (pathname === to || pathname.startsWith(`${to}/`)) ? channel : null;
+            return (
+            <div key={to} className="flex flex-col gap-0.5">
             <NavLink
-              key={to}
               to={to}
               end={to === "/"}
               title={collapsed ? label : undefined}
               // The text disappears when collapsed; the name must not disappear with it.
               aria-label={collapsed ? label : undefined}
-              className={({ isActive }) =>
-                cn(
-                  "flex h-8 items-center gap-2.5 rounded-sm px-2 text-body leading-none no-underline transition-colors duration-fast ease-standard",
-                  "hover:bg-subtle hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
-                  isActive ? "bg-subtle font-semibold text-ink" : "font-medium text-muted",
-                  collapsed && "justify-center px-0",
-                )
-              }
+              aria-current={shown ? "true" : undefined}
+              className={({ isActive }) => itemClass(isActive && !shown)}
             >
               <Icon size={16} aria-hidden="true" className="shrink-0" />
               {!collapsed && <span className="min-w-0 flex-1 truncate leading-[1.3]">{label}</span>}
             </NavLink>
-          ))}
+            {channels?.map(({ channel: value, icon: ChannelIcon }) => (
+              <Link
+                key={value}
+                to={`${to}?channel=${value}`}
+                aria-current={shown === value ? "page" : undefined}
+                aria-label={`${CHANNEL_LABEL[value]} ${label.toLowerCase()}`}
+                title={collapsed ? CHANNEL_LABEL[value] : undefined}
+                className={cn(itemClass(shown === value), !collapsed && "ml-6")}
+              >
+                <ChannelIcon size={collapsed ? 14 : 16} aria-hidden="true" className="shrink-0" />
+                {!collapsed && <span className="min-w-0 flex-1 truncate leading-[1.3]">{CHANNEL_LABEL[value]}</span>}
+              </Link>
+            ))}
+            </div>
+            );
+          })}
         </div>
       ))}
     </>
@@ -253,7 +283,7 @@ export function Shell() {
   // Navigating is the whole point of the drawer, so it closes itself once the route changes.
   useEffect(() => {
     setDrawerOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   // The lock is a class, not an inline style: the media query in index.css means it simply does
   // not apply at desktop widths, so a drawer left open while the window grows cannot strand the
@@ -310,7 +340,7 @@ export function Shell() {
     }
   }, [drawerOpen]);
 
-  const title = pageTitle(location.pathname);
+  const title = pageTitle(location.pathname, location.search);
 
   return (
     <FullBleedContext.Provider value={setFullBleed}>

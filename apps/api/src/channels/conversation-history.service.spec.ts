@@ -315,6 +315,15 @@ describe('ConversationHistoryService.list', () => {
     expect(sql).toContain('AND (NOT $4::boolean OR s.needs_manual_review)');
   });
 
+  it('lists one channel only when asked, and never puts an unknown one in the SQL', async () => {
+    const { history, query } = service({ list: [], total: 0 });
+    await history.list({ scope: ALL, channel: 'email', page: 2 });
+    // The list and, past the end, its total.
+    expect(query.mock.calls.map(([sql]) => String(sql).includes("AND c.channel = 'email'"))).toEqual([true, true]);
+    await history.list({ scope: ALL, channel: "x' OR 1=1" });
+    expect(String(query.mock.calls[2]![0])).not.toMatch(/c\.channel =|1=1/);
+  });
+
   it('passes the status filter through and orders the summary by the categorized message, not classified_at', async () => {
     const { history, query } = service({ list: [] });
 
