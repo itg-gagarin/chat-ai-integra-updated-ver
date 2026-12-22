@@ -52,7 +52,7 @@ doing them later means changing and retesting the riskiest code twice. Item 6 mo
 | 3 Visibility | 7, 11 | Bulk export runs in the background and is audited |
 | 4 Email | 3 | Matches n8n during the parallel run |
 
-Item 13 is already built. Each wave ships separately, using a new migration (next is `032`; never edit an old one).
+Item 13 is already built. Each wave ships separately, using a new migration (next is `033`; never edit an old one).
 
 ## 4. Work per item
 
@@ -171,7 +171,16 @@ has a card "Questions before forwarding". The questions live in the policy docum
 
 - 15 (original note): generalise `SalesIntakeService` to read a checklist per category. The status `INTAKE` currently
   implies SALES in `changesMatter` and in the report SQL; store the category in the intake state first.
-- 5, 9: monthly jobs on the `maintenance` queue. A person still publishes every change.
+**Items 5 and 9 built (2026-12-22), migration `032`.** Label corrections has a tab "Monthly review"
+(super admin). After a month ends (Jakarta time) the worker's `monthly-review` job makes it once:
+
+- Others by reason against the month before, counted like Reporting.
+- What kept coming back in Others: one model call over at most 150 masked messages, groups of three or
+  more, each marked as a possible new category or as one an existing category should have taken. Only
+  counts and conversation ids are stored; the examples are read live, so a cleared chat leaves it too.
+- One evaluation of the live policy, skipped when neither the policy nor a correction changed since the
+  last run. At most 500 model calls; `MONTHLY_EVALUATION_ENABLED=false` switches it off.
+- Nobody is notified: the tab shows "to review". A person still publishes every change.
 - 7: frontend only. Follow the `intec-ui` skill.
 - 11: background job, super admin only, date and department filters, audit row, file that expires.
 

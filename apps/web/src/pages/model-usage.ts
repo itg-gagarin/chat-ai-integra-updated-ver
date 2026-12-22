@@ -71,6 +71,7 @@ const PURPOSE_LABEL: Record<string, string> = {
   label_evaluation: 'Label evaluation',
   label_evaluation_lookup: 'Label evaluation lookup',
   label_suggestion: 'Rule suggestion wording',
+  monthly_review: 'Monthly review',
 };
 
 /** What the call was for, in words. An unknown code is shown as it came. */

@@ -63,6 +63,7 @@ describe('maintenance queue', () => {
     assert.equal(maintenancePath('intake-sweep'), '/channels/internal/intake/sweep');
     assert.equal(maintenancePath('alert-check'), '/observability/internal/alerts/check');
     assert.equal(maintenancePath('llm-calls-retention'), '/observability/internal/llm-calls/purge');
+    assert.equal(maintenancePath('monthly-review'), '/monthly-reviews/internal/check');
     assert.equal(maintenancePath('something-old'), '/channels/internal/intake/sweep');
   });
 

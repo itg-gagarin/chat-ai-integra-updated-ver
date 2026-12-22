@@ -16,6 +16,7 @@ import {
 import { correctionsTab } from './label-evaluation';
 import { EvaluationPanel } from './label-evaluation-panel';
 import { SuggestionsPanel } from './label-suggestions-panel';
+import { MonthlyReviewPanel } from './monthly-review-panel';
 
 const ACTION_ICON: Record<ReviewAction, LucideIcon> = { approve: Check, reject: X, disable: Ban, enable: RotateCcw };
 
@@ -38,15 +39,15 @@ export function LabelCorrections() {
   return <CorrectionsTabs/>;
 }
 
-const PAGE_TABS = [{ id: 'review', label: 'Review' }, { id: 'evaluation', label: 'Evaluation' }, { id: 'suggestions', label: 'Suggestions' }] as const;
+const PAGE_TABS = [{ id: 'review', label: 'Review' }, { id: 'evaluation', label: 'Evaluation' }, { id: 'suggestions', label: 'Suggestions' }, { id: 'monthly', label: 'Monthly review' }] as const;
 
-/** Review (the approval queue), Evaluation (Tahap C) and Suggestions (Tahap D); the open one is in the URL (`tab=`). */
+/** Review (the approval queue), Evaluation (Tahap C), Suggestions (Tahap D) and the monthly review; the open one is in the URL (`tab=`). */
 function CorrectionsTabs() {
   const [params, setParams] = useSearchParams();
   const tab = correctionsTab(params);
   return <div className="flex flex-col gap-4">
     <Tabs value={tab} onChange={(next) => setParams(next === 'review' ? new URLSearchParams() : new URLSearchParams({ tab: next }))} tabs={PAGE_TABS}/>
-    {tab === 'evaluation' ? <EvaluationPanel/> : tab === 'suggestions' ? <SuggestionsPanel/> : <CorrectionsQueue/>}
+    {tab === 'evaluation' ? <EvaluationPanel/> : tab === 'suggestions' ? <SuggestionsPanel/> : tab === 'monthly' ? <MonthlyReviewPanel/> : <CorrectionsQueue/>}
   </div>;
 }
 
