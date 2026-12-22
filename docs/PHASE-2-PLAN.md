@@ -181,7 +181,12 @@ has a card "Questions before forwarding". The questions live in the policy docum
 - One evaluation of the live policy, skipped when neither the policy nor a correction changed since the
   last run. At most 500 model calls; `MONTHLY_EVALUATION_ENABLED=false` switches it off.
 - Nobody is notified: the tab shows "to review". A person still publishes every change.
-- 7: frontend only. Follow the `intec-ui` skill.
+
+**Item 7 built (2026-12-22), dashboard only.** In the thread, deliveries and system messages are thin
+dividers; sender, label and delivery status share one line, and "Resend forward" sits on it. A forward that
+failed still says why in red; other explanations are on hover and in Details. Settings starts with one
+summary of what needs attention, each line opening its tab; the PIC registry no longer repeats a warning per team.
+
 - 11: background job, super admin only, date and department filters, audit row, file that expires.
 
 ### Item 3: email

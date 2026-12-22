@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../../auth';
 import { inScope, isLimited, scopeLabel } from '../../departments';
 import { Button, Card, ConfirmDialog, Empty, IconButton, Input, Locked, Segmented, StatTile, StatusPill, Toggle, categoryTone, type PillTone } from '../../components';
@@ -164,7 +164,9 @@ export function PicDirectory() {
                         {desk.kind === 'product' && <span className="text-small text-muted">· product team</span>}
                         {desk.kind === 'misconduct' && <span className="text-small text-muted">· misconduct reports, confidential</span>}
                         {desk.kind === 'archived' && <StatusPill tone="amber">Archived</StatusPill>}
-                        <span className="text-small text-muted tabular-nums">· {total} {total === 1 ? 'PIC' : 'PICs'}</span>
+                        {total > 0 && <span className="text-small text-muted tabular-nums">· {total} {total === 1 ? 'PIC' : 'PICs'}</span>}
+                        {/* The teams that matter are named once, at the top of Settings. */}
+                        {!staffed && <span className={cn('text-small', desk.category === 'OTHERS' ? 'text-status-amber-text' : 'text-muted')}>· {fallbackNote(desk, total)}</span>}
                         {canEdit && <Button variant="ghost" size="sm" icon={Plus} className="ml-auto"
                           onClick={() => setDialog({ mode: 'create', preset: { category: desk.category, routing_key: desk.routing_key } })}>
                           Add to this team
@@ -172,14 +174,6 @@ export function PicDirectory() {
                       </div>
                     </td>
                   </tr>
-                  {!staffed && <tr>
-                    <td colSpan={COLUMNS} className="!h-auto py-2.5">
-                      <div className="flex items-start gap-2 text-body text-ink">
-                        <AlertTriangle size={16} aria-hidden="true" className="mt-px shrink-0 text-status-amber"/>
-                        <span>{fallbackNote(desk, total)}</span>
-                      </div>
-                    </td>
-                  </tr>}
                   {people.map((pic) => {
                     const role = roleOf(pic, pics.filter((candidate) => candidate.routing_key === pic.routing_key));
                     const pending = (setActive.isPending && setActive.variables?.pic.id === pic.id) || (remove.isPending && remove.variables?.id === pic.id);

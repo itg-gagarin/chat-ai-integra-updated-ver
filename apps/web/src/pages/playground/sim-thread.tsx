@@ -8,7 +8,7 @@ import { clarifiedBy, escalatedBy, flagLabel, sessionPresentation } from '../con
 import { sessionBanner } from '../inbox/thread-pane';
 import { useAuth } from '../../auth';
 import { canLabelMessages } from '../inbox/manual-label';
-import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed } from '../inbox/parts';
+import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ThreadDivider } from '../inbox/parts';
 import { REPLY_MAX_LENGTH, canTakeOver, composerKeyAction, replyProblem } from '../inbox/takeover';
 import { MODE_LABEL, SIMULATION_NOTICE, eventLabel, reasonLabel, wouldLabel } from './sim-labels';
 import {
@@ -244,12 +244,10 @@ function ForwardChip({ result }: { result: NonNullable<SimMessage['result']> }) 
     : result.forward.status === 'WITHHELD' ? 'Kept on the dashboard, not forwarded'
     : result.forward.status === 'UNROUTED' ? 'No PIC with an email address on this desk'
     : `Not forwarded${reasonLabel(result.forward.reason) ? `: ${reasonLabel(result.forward.reason)}` : ''}`;
-  return <div className="flex flex-col items-center">
-    <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-pill bg-subtle py-1 pl-2.5 pr-1.5 text-caption font-medium text-muted">
-      <Forward size={12} aria-hidden="true" className="shrink-0"/><span className="text-ink">{title}</span>
-      <StatusPill tone={state.tone}>{state.label}</StatusPill>
-    </div>
-  </div>;
+  return <ThreadDivider>
+    <Forward size={12} aria-hidden="true" className="shrink-0"/><span className="font-medium text-ink">{title}</span>
+    <StatusPill tone={state.tone}>{state.label}</StatusPill>
+  </ThreadDivider>;
 }
 
 function Detail({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -262,7 +260,7 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
 function Banner({ conversation, quietUntil }: { conversation: SimConversation; quietUntil: string | null }) {
   const { icon: Icon, title, body } = sessionBanner({
     status: conversation.status, matter: conversation.matter, quiet_until: quietUntil,
-    takeover: conversation.takeover,
+    takeover: conversation.takeover, intake: conversation.intake,
   });
   return <div role="note" aria-label="Session status" className="flex flex-none items-start gap-3 border-t border-hairline bg-card px-4 py-3">
     <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-muted"/>

@@ -18,7 +18,7 @@ import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } fro
 import { ModelUsagePanel, ModelUsageToggle } from './model-calls';
 import { CorrectLabelDialog } from './label-dialog';
 import { aiLabelText, canCorrect, canLabelMessages, correctionStatusLabel, labellerName } from './manual-label';
-import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker } from './parts';
+import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker, ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { AGENT_REPLY_LABEL, agentByline, agentReplyState, canActOnConversations, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
 
@@ -26,8 +26,8 @@ type ThreadQuery = UseQueryResult<{ data: ConversationThread }, Error>;
 
 /**
  * The centre pane: contact header, the session's messages oldest first (customer on the left, AI
- * auto-replies and agent replies on the right, deliveries and system messages as small centred
- * chips), and a banner saying who has the conversation.
+ * auto-replies and agent replies on the right, deliveries and system messages as thin
+ * dividers), and a banner saying who has the conversation.
  *
  * Two things here reach the customer, both only after a person chose them: "Take over" (the bot
  * stops; confirmed in a dialog) and, once taken over, the reply composer. "Resend forward"
@@ -158,11 +158,7 @@ export function ThreadPane({
 }
 
 function ConversationDivider({ children }: { children: ReactNode }) {
-  return <div className="my-2 flex items-center gap-3 text-caption text-muted tabular-nums">
-    <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-hairline"/>
-    <span className="min-w-0 text-center">{children}</span>
-    <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-hairline"/>
-  </div>;
+  return <div className="my-2"><ThreadDivider><span>{children}</span></ThreadDivider></div>;
 }
 
 const NO_RETRIES: ReadonlySet<string> = new Set();
@@ -284,8 +280,8 @@ function ThreadItem({ message, customer, conversationId, repliedInboundIds, take
   return <SystemMessage message={message}/>;
 }
 
-function Byline({ icon: Icon, children, align = 'start' }: { icon: LucideIcon; children: ReactNode; align?: 'start' | 'end' }) {
-  return <div className={cn('flex items-center gap-1 text-caption font-medium text-muted tabular-nums', align === 'end' && 'justify-end')}>
+function Byline({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return <div className="flex items-center gap-1 text-caption font-medium text-muted tabular-nums">
     <Icon size={12} aria-hidden="true" className="shrink-0"/><span>{children}</span>
   </div>;
 }
@@ -309,15 +305,15 @@ function CustomerMessage({ message, customer, conversationId, repliedInboundIds,
   } : undefined;
   // `group/message`: the model usage toggle shows while this message is hovered or holds focus.
   return <>
-    <div className="group/message flex max-w-[88%] flex-col items-start gap-1.5 self-start sm:max-w-[72%]">
+    <div className="group/message flex max-w-full flex-col items-start gap-1.5 self-start">
       <Byline icon={User}>{customer} · {formatTime(message.created_at)}</Byline>
-      <div className="max-w-full rounded-lg border border-hairline bg-card px-3 py-2.5">
+      <div className="max-w-[88%] rounded-lg border border-hairline bg-card px-3 py-2.5 sm:max-w-[72%]">
         <MessageBody message={message} showMedia/>
       </div>
       <Categorization message={message} conversationId={conversationId} takenOver={takenOver} heldByAgent={heldByAgent} usage={usage} clarified={clarified} escalated={escalated}/>
     </div>
-    {events.length > 0 && <ul className="m-0 flex list-none flex-col items-center gap-2 p-0" aria-label="Activity for this message">
-      {events.map((event) => <li key={event.key} className="flex max-w-full flex-col items-center"><EventChip event={event}/></li>)}
+    {events.length > 0 && <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Activity for this message">
+      {events.map((event) => <li key={event.key}><EventDivider event={event}/></li>)}
     </ul>}
   </>;
 }
@@ -326,21 +322,33 @@ function AssistantMessage({ message }: { message: ThreadMessage }) {
   const delivery = latestDelivery(message.deliveries, ['AUTO_REPLY']);
   const state = deliveryPresentation(delivery);
   const repliedAs = typeof message.classification?.category === 'string' ? message.classification.category : null;
+  // When it was tried and last acknowledged is for whoever is chasing a delivery: on the status itself.
+  const trail = [
+    delivery && `Attempted ${formatTime(delivery.attempted_at)}`, delivery?.last_ack_at && `last receipt ${formatTime(delivery.last_ack_at)}`, state.hint,
+  ].filter(Boolean).join(' · ');
   return <div className="flex max-w-[88%] flex-col items-end gap-1.5 self-end sm:max-w-[72%]">
-    <Byline icon={Bot} align="end">AI auto-reply · {formatTime(message.created_at)}</Byline>
     <div className="max-w-full rounded-lg bg-subtle px-3 py-2.5">
       <MessageBody message={message}/>
     </div>
-    <div className="flex flex-wrap items-center justify-end gap-1.5 text-caption text-muted tabular-nums">
-      <StatusPill tone={state.tone}>{state.label}</StatusPill>
-      {delivery && <span>Attempted {formatTime(delivery.attempted_at)}</span>}
-      {delivery?.last_ack_at && <span>· last receipt {formatTime(delivery.last_ack_at)}</span>}
-      {repliedAs && <span>· replied as {repliedAs}</span>}
-    </div>
-    {state.hint && <p className="m-0 text-right text-caption text-muted">{state.hint}</p>}
-    {delivery?.error && <div className="flex items-start gap-1.5 text-caption text-status-red">
-      <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{delivery.error}
-    </div>}
+    <OutgoingLine icon={Bot} byline={`AI auto-reply · ${formatTime(message.created_at)}`}>
+      {repliedAs && <StatusPill tone={categoryTone(repliedAs)}>{repliedAs}</StatusPill>}
+      <StatusPill tone={state.tone} title={trail || undefined}>{state.label}</StatusPill>
+    </OutgoingLine>
+    {delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}
+  </div>;
+}
+
+/** Who sent it and when, its label and what became of it, on one line under an outgoing message. */
+function OutgoingLine({ icon: Icon, byline, children }: { icon: LucideIcon; byline: string; children: ReactNode }) {
+  return <div className="flex flex-wrap items-center justify-end gap-1.5 text-caption text-muted tabular-nums" aria-live="polite">
+    <span className="inline-flex items-center gap-1 font-medium"><Icon size={12} aria-hidden="true" className="shrink-0"/>{byline}</span>
+    {children}
+  </div>;
+}
+
+function DeliveryError({ children }: { children: ReactNode }) {
+  return <div className="flex items-start gap-1.5 text-caption text-status-red">
+    <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{children}
   </div>;
 }
 
@@ -375,33 +383,27 @@ function AgentBubble({ byline, body, state, label, error, detail, retry }: {
   error: string | null; detail: string | null; retry: { busy: boolean; run(): void } | null;
 }) {
   return <div className="flex max-w-[88%] flex-col items-end gap-1.5 self-end sm:max-w-[72%]">
-    <Byline icon={Headset} align="end">{byline}</Byline>
     <div className={cn('max-w-full rounded-lg border px-3 py-2.5', state === 'failed' ? 'border-status-red/30 bg-card' : 'border-hairline bg-tint')}>
       {body}
     </div>
-    <div className="flex flex-wrap items-center justify-end gap-1.5 text-caption text-muted tabular-nums" aria-live="polite">
-      <StatusPill tone={state === 'failed' ? 'red' : state === 'sending' ? 'amber' : 'emerald'}>{label}</StatusPill>
-      {detail && <span>{detail}</span>}
+    <OutgoingLine icon={Headset} byline={byline}>
+      <StatusPill tone={state === 'failed' ? 'red' : state === 'sending' ? 'amber' : 'emerald'} title={detail ?? undefined}>{label}</StatusPill>
       {retry && <Button variant="outline" size="sm" icon={RefreshCw} loading={retry.busy} disabled={retry.busy} onClick={retry.run}>
         {retry.busy ? 'Retrying…' : 'Retry'}
       </Button>}
-    </div>
-    {error && <div className="flex items-start gap-1.5 text-caption text-status-red">
-      <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{error}
-    </div>}
+    </OutgoingLine>
+    {error && <DeliveryError>{error}</DeliveryError>}
   </div>;
 }
 
 function SystemMessage({ message }: { message: ThreadMessage }) {
   const { text, attachment } = describeContent(message.content, message.message_type);
   const role = message.role ? `${message.role[0]}${message.role.slice(1).toLowerCase()}` : 'System';
-  return <div className="mx-auto flex max-w-xl items-start gap-1.5 rounded-md bg-subtle px-2.5 py-1.5 text-caption text-muted">
-    <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>
-    <div className="min-w-0">
-      <span className="font-medium text-ink">{role} message</span> · <span className="tabular-nums">{formatTime(message.created_at)}</span>
-      <div className="whitespace-pre-wrap break-words">{text ?? attachment ?? 'No displayable content'}</div>
-    </div>
-  </div>;
+  return <ThreadDivider>
+    <Info size={12} aria-hidden="true" className="shrink-0"/>
+    <span className="font-medium text-ink">{role} message</span><span>· {formatTime(message.created_at)}</span>
+    <span className="min-w-0 basis-full whitespace-pre-wrap break-words">{text ?? attachment ?? 'No displayable content'}</span>
+  </ThreadDivider>;
 }
 
 /**
@@ -513,12 +515,17 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       {clarified && <ClarifiedMarker from={clarified.from} to={clarified.to}/>}
       {escalated && <EscalatedMarker label={escalated}/>}
       {categorization.label_source === 'conversation' && <span title="The category was taken from the conversation this message belongs to, not read from the message itself">Label from conversation</span>}
-      <span>{categorization.pic_name ? `PIC ${categorization.pic_name}` : 'No PIC recorded'}</span>
+      {/* A forward that reached nobody says so itself, further along the line. */}
+      {(categorization.pic_name || !canResendForward(categorization.forward_status)) && <span>{categorization.pic_name ? `PIC ${categorization.pic_name}` : 'No PIC recorded'}</span>}
       {categorization.needs_manual_review && <StatusPill tone="amber">Needs review</StatusPill>}
       {categorization.is_complaint && <StatusPill tone="amber">Complaint</StatusPill>}
       {/* Labels sit next to the category rather than inside Details: their whole purpose is to be
           seen without anyone opening the message first. */}
       {(categorization.flags ?? []).map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
+      {takenOver && categorization.forward_status === 'SKIPPED'
+        ? <span title="Not answered and not forwarded: this conversation is taken over.">Held for the agent</span>
+        : canResendForward(categorization.forward_status) && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
+            canResend={canActOnConversations(user?.role)}/>}
       <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
         className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
         <ChevronRight size={12} aria-hidden="true" className={cn('transition-transform duration-fast', open && 'rotate-90')}/>{open ? 'Hide details' : 'Details'}
@@ -526,12 +533,6 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       {usage?.toggle}
     </div>
     {usage?.panel}
-    {takenOver && categorization.forward_status === 'SKIPPED'
-      ? <div className="flex items-start gap-1.5 text-caption text-muted">
-          <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>Not answered and not forwarded: this conversation is taken over.
-        </div>
-      : canResendForward(categorization.forward_status) && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
-          canResend={canActOnConversations(user?.role)}/>}
     <div id={panelId} hidden={!open} className="rounded-md border border-hairline bg-card p-3">
       <dl className="m-0 grid gap-x-6 gap-y-2.5 text-small sm:grid-cols-2">
         <Detail label="Category">{categorization.category ?? '—'}{categorization.product_category ? ` · ${categorization.product_category}` : ''}</Detail>
@@ -547,6 +548,9 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
         <Detail label="Destination PIC">{categorization.pic_name ? `${categorization.pic_name}${categorization.pic_category ? ` · ${categorization.pic_category}` : ''}` : 'None recorded'}</Detail>
         <Detail label="Auto-reply"><StatusPill tone={pipelineTone(categorization.auto_reply_status)}>{pipelineLabel(categorization.auto_reply_status)}</StatusPill></Detail>
         <Detail label="Forward"><StatusPill tone={pipelineTone(categorization.forward_status)}>{pipelineLabel(categorization.forward_status)}</StatusPill></Detail>
+        {canResendForward(categorization.forward_status) && <Detail label="Why it was not forwarded" wide>
+          {forwardAttention(categorization.forward_status, isQuietFollowUp(categorization), heldByAgent)}
+        </Detail>}
         <Detail label="Classified">{formatTime(categorization.classified_at)}</Detail>
         <Detail label="Auto-replied">{formatTime(categorization.auto_replied_at)}</Detail>
         <Detail label="Forwarded">{formatTime(categorization.forwarded_at)}</Detail>
@@ -570,8 +574,8 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
 }
 
 /**
- * A forward that reached nobody, kept in view rather than inside Details: it is the one thing in
- * the thread that needs a person. The resend rebuilds the forward from what was stored, so it is
+ * A forward that reached nobody, on the label's own line rather than inside Details: it is the one
+ * thing in the thread that needs a person. Its full explanation is there as well. The resend rebuilds the forward from what was stored, so it is
  * safe to press after assigning a PIC or once the gateway recovers. Resending is for every role
  * but VIEWER, like taking over (the API enforces it, 2026-11-19); a VIEWER still sees the notice.
  */
@@ -603,35 +607,32 @@ function ForwardAttention({ message, conversationId, heldByAgent, canResend }: {
     } finally { setBusy(false); }
   };
 
-  // A quiet follow-up was held back on purpose, so it reads as information rather than a fault.
-  return <div className={cn('flex flex-col gap-2 rounded-md border px-3 py-2.5 text-small',
-    quiet ? 'border-hairline bg-card' : 'border-status-red/30 bg-status-red/10')}>
-    <div className="flex flex-wrap items-center gap-2">
-      {quiet ? <Info size={14} aria-hidden="true" className="shrink-0 text-muted"/> : <TriangleAlert size={14} aria-hidden="true" className="shrink-0 text-status-red"/>}
-      <span className="min-w-0 flex-1 text-ink">{forwardAttention(status, quiet, heldByAgent)}</span>
-      {canResend && <Button variant="outline" size="sm" icon={RefreshCw} disabled={busy} onClick={() => void resend()}>
-        {busy ? 'Resending…' : 'Resend forward'}
-      </Button>}
-    </div>
-    {outcome && <div role="status" className={outcome.tone === 'success' ? 'text-status-emerald' : 'text-status-red'}>{outcome.text}</div>}
-  </div>;
+  // Held back on purpose reads as information; a forward that failed says why underneath the line.
+  const why = forwardAttention(status, quiet, heldByAgent);
+  const broken = status === 'FAILED' || status === 'UNROUTED';
+  return <>
+    <StatusPill tone={quiet ? 'neutral' : 'red'} title={why ?? undefined}>{quiet ? 'Held back' : 'Not forwarded'}</StatusPill>
+    {canResend && <button type="button" disabled={busy} onClick={() => void resend()} title={why ?? undefined}
+      className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-not-allowed">
+      <RefreshCw size={12} aria-hidden="true" className="shrink-0"/>{busy ? 'Resending…' : 'Resend forward'}
+    </button>}
+    {broken && !outcome && <span className="order-last basis-full text-status-red">{why}</span>}
+    {outcome && <span role="status" className={cn('order-last basis-full', outcome.tone === 'success' ? 'text-status-emerald' : 'text-status-red')}>{outcome.text}</span>}
+  </>;
 }
 
 /** A delivery hanging off a customer message (PIC forward, contact card, auto-reply attempt). */
-function EventChip({ event }: { event: ThreadEvent }) {
+function EventDivider({ event }: { event: ThreadEvent }) {
   const state = event.delivery ? deliveryPresentation(event.delivery) : null;
   return <>
-    <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-pill bg-subtle py-1 pl-2.5 pr-1.5 text-caption font-medium text-muted">
+    <ThreadDivider title={event.detail ?? undefined}>
       <Forward size={12} aria-hidden="true" className="shrink-0"/>
-      <span className="text-ink">{event.title}</span>
-      {event.at && <span className="tabular-nums">· {formatTime(event.at)}</span>}
+      <span className="font-medium text-ink">{event.title}</span>
+      {event.at && <span>· {formatTime(event.at)}</span>}
       {state ? <StatusPill tone={state.tone}>{state.label}</StatusPill>
         : event.status && <StatusPill tone={pipelineTone(event.status)}>{pipelineLabel(event.status)}</StatusPill>}
-    </div>
-    {event.detail && <div className="mt-1 max-w-xl text-center text-caption text-muted">{event.detail}</div>}
-    {event.delivery?.error && <div className="mt-1 flex max-w-xl items-start gap-1.5 text-caption text-status-red">
-      <TriangleAlert size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{event.delivery.error}
-    </div>}
+    </ThreadDivider>
+    {event.delivery?.error && <div className="mt-1 flex justify-center"><DeliveryError>{event.delivery.error}</DeliveryError></div>}
   </>;
 }
 
@@ -640,7 +641,7 @@ function takeoverName(thread: BannerThread): string {
 }
 
 /** What the status banner reads. The Playground simulation shows the same banner over its own state. */
-export type BannerThread = Pick<ConversationThread, 'status' | 'matter' | 'quiet_until' | 'takeover'>;
+export type BannerThread = Pick<ConversationThread, 'status' | 'matter' | 'quiet_until' | 'takeover'> & { intake?: { category?: string } | null };
 
 /** Who has the conversation now, read-only. The words come from the session's own state. */
 export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: string; body: string } {
@@ -651,8 +652,8 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
       body: 'Each new message is classified, then answered and forwarded as Category routing sets for its category.',
     };
     case 'INTAKE': return {
-      icon: ClipboardList, title: 'Collecting details for Sales',
-      body: 'The assistant is asking the Sales checklist questions. Nothing is forwarded to a PIC until the intake ends.',
+      icon: ClipboardList, title: `Collecting details for ${thread.intake?.category ?? 'SALES'}`,
+      body: 'The assistant is asking this category’s questions. Nothing is forwarded to a PIC until they end.',
     };
     case 'HANDED_OVER': return {
       icon: UserCheck, title: pic ? `${pic} has this enquiry` : 'A PIC has this enquiry',

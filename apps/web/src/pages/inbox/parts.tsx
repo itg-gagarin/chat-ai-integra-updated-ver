@@ -92,3 +92,15 @@ export function LabelledExamplesUsed({ examples, linked }: { examples: Array<{ i
     })}
   </span>;
 }
+
+/**
+ * Something the system did, as a thin line across the thread: a forward, a failed reply, a system
+ * message, the start of a conversation. Between two hairlines, so it never reads as a message.
+ */
+export function ThreadDivider({ children, title }: { children: ReactNode; title?: string }) {
+  return <div title={title} className="flex w-full items-center gap-2 text-caption text-muted tabular-nums">
+    <span aria-hidden="true" className="h-px min-w-3 flex-1 bg-hairline"/>
+    <span className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center">{children}</span>
+    <span aria-hidden="true" className="h-px min-w-3 flex-1 bg-hairline"/>
+  </div>;
+}

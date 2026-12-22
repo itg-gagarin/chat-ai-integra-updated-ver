@@ -11,6 +11,7 @@ import { SessionWindowsCard } from './settings/session-windows-card';
 import { ForwardRecipientsCard } from './settings/forward-recipients-card';
 import { GmailSenderCard } from './settings/gmail-sender-card';
 import { PicDirectory } from './settings/pic-directory';
+import { SettingsWarnings } from './settings/settings-warnings-summary';
 import { UsersCard } from './settings/users-card';
 import { TestingModeCard } from './testing-mode-card';
 
@@ -79,6 +80,7 @@ export function SettingsPage() {
     </div>
 
     <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="flex min-w-0 flex-col gap-4">
+      <SettingsWarnings onOpen={select}/>
       {tab === 'general' && <>
         <TestingModeCard/>
         <CareerLinkCard/>
