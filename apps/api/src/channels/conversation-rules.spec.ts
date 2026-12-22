@@ -45,11 +45,18 @@ describe('accepting a message', () => {
 });
 
 describe('the quiet window after the contact', () => {
-  it('answers a complaint or any warning label, forwards what nothing could read, and files the rest', () => {
+  it('answers a complaint or any warning label, forwards what nothing could read, and files what says nothing', () => {
     expect(quietStep({ is_complaint: true, flags: [] })).toEqual({ action: 'answer', alert: 'quiet_complaint' });
     expect(quietStep({ flags: ['repeated_chasing'] })).toEqual({ action: 'answer', alert: 'quiet_complaint' });
     expect(quietStep({ classification_failed: true, flags: [] })).toEqual({ action: 'forward', alert: 'quiet_unread' });
-    expect(quietStep({ flags: [], is_complaint: false })).toEqual({ action: 'file' });
+    for (const others_reason of ['greeting', 'spam', 'admin', 'media_no_caption', 'out_of_scope', 'unclear'] as const) {
+      const filed = !['unclear', 'media_no_caption'].includes(others_reason);
+      expect(quietStep({ category: 'OTHERS', others_reason, flags: [] }).action).toBe(filed ? 'file' : 'answer');
+    }
+  });
+
+  it('answers and forwards an ordinary new detail, without an alert', () => {
+    expect(quietStep({ category: 'SALES', flags: [], is_complaint: false })).toEqual({ action: 'answer', alert: null });
   });
 
   it('raises at most one alert an hour', () => {

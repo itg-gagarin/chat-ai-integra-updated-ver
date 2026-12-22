@@ -1094,9 +1094,19 @@ describe('OrchestratorService (single shot)', () => {
       },
     });
 
-    it('says nothing, forwards nothing, and starts no intake', async () => {
-      const { service, llm } = harness({ classification: classification({ category: 'SALES' }), session: closed() });
-      const result = await service.process({ message: 'Oh ya, warnanya putih ya', conversation_id: 'c-1' });
+    it('answers a new detail and forwards it to the same PIC, without the contact, an alert or an intake', async () => {
+      const { service } = harness({ classification: classification({ category: 'SALES' }), session: closed() });
+      const result = await service.process({ message: 'Oh ya, jadi 500 unit ya', conversation_id: 'c-1' });
+
+      expect(result.conversation).toMatchObject({ mode: 'redirect', new_matter: false, label_source: 'conversation' });
+      expect(result.conversation.alert).toBeUndefined();
+      expect(result.plan.auto_reply).toMatchObject({ send: true, includes_pic_contact: false });
+      expect(result.plan.forward).toMatchObject({ send: true, pic_id: 'pic-1', reason: 'quiet_follow_up' });
+    });
+
+    it('says nothing and forwards nothing after a thank-you, and starts no intake', async () => {
+      const { service, llm } = harness({ classification: classification({ category: 'OTHERS', others_reason: 'greeting' }), session: closed() });
+      const result = await service.process({ message: 'Baik, terima kasih', conversation_id: 'c-1' });
 
       expect(result.conversation).toMatchObject({ mode: 'redirect', new_matter: false });
       expect(result.plan.auto_reply).toMatchObject({ send: false, text: null, includes_pic_contact: false, reason: 'closed_follow_up_silent' });

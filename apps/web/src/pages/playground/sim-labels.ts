@@ -38,6 +38,7 @@ const REASON_LABEL: Record<string, string> = {
   handed_over_relay: 'a PIC already has this matter',
   closed_follow_up_silent: 'the customer already has the PIC contact',
   closed_after_contact: 'the customer already has the PIC contact',
+  quiet_follow_up: 'a new detail after the PIC contact, for the same PIC',
   closed_follow_up_unread: 'the AI could not read the message',
   quiet_complaint: 'a complaint or a warning after the PIC contact',
   quiet_unread: 'the AI could not read the message',

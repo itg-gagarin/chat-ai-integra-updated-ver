@@ -186,11 +186,14 @@ export function alertDue(last: string | Date | null | undefined, now: Date): boo
   return at === null || at <= now.getTime() - ALERT_REPEAT_MS;
 }
 
+/** Readings of a quiet-window message that carry nothing for the PIC. */
+const QUIET_FILED_REASONS: readonly string[] = [...SILENT_OTHERS_REASONS, 'out_of_scope'];
+
 export type QuietStep =
   /** Filed under the conversation: not answered, not forwarded. */
   | { action: 'file' }
-  /** Answered without the PIC's contact, forwarded to the same PIC, and raised as an alert. */
-  | { action: 'answer'; alert: ConversationAlertReason }
+  /** Answered without the PIC's contact and forwarded to the same PIC; `alert` when a person should look now. */
+  | { action: 'answer'; alert: ConversationAlertReason | null }
   /** Forwarded to the same PIC and raised as an alert, but not answered: nothing read the message. */
   | { action: 'forward'; alert: ConversationAlertReason };
 
@@ -199,15 +202,18 @@ export type QuietStep =
  * (changesMatter and clarifiesMatter are asked first, and take the normal path).
  *
  * A complaint or a warning label is answered and reaches the PIC: on 2026-12-20 one was filed in
- * silence for a day. Everything else stays filed, as before: thanks, greetings, spam and OTPs for
- * good, and ordinary new details until that decision is made (docs/PHASE-2-PLAN.md, decision 2).
+ * silence for a day. So does an ordinary new detail or question ("make it 500 units"), without an
+ * alert (docs/PHASE-2-PLAN.md, decision 2, 2026-12-22): otherwise nobody at Integra is told. What
+ * is not about the matter at all stays filed: thanks, greetings, spam, OTPs and out-of-scope.
  */
 export function quietStep(classification: {
+  category?: MessageCategory; others_reason?: string | null;
   flags?: readonly string[] | null; is_complaint?: boolean; classification_failed?: boolean;
 }): QuietStep {
   if (classification.classification_failed) return { action: 'forward', alert: 'quiet_unread' };
   if (classification.is_complaint || classification.flags?.length) return { action: 'answer', alert: 'quiet_complaint' };
-  return { action: 'file' };
+  if (classification.category === 'OTHERS' && QUIET_FILED_REASONS.includes(classification.others_reason ?? '')) return { action: 'file' };
+  return { action: 'answer', alert: null };
 }
 
 /**

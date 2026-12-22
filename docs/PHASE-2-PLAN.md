@@ -58,8 +58,8 @@ Item 13 is already built. Each wave ships separately, using a new migration (nex
 
 ### Item 1: quiet window
 
-**Built (2026-12-22), except the row that waits for decision 2:** ordinary new details about the same
-subject are still filed without a reply or a forward, as before. Alerts live in `conversation_alerts`
+**Built (2026-12-22).** Ordinary new details about the same subject are answered and forwarded to the
+same PIC, without an alert (decision 2). Alerts live in `conversation_alerts`
 (migration `030`); the email carries no customer name, number or text. The rule is `quietStep` in
 `conversation-rules.ts`.
 
@@ -219,7 +219,7 @@ summary of what needs attention, each line opening its tab; the PIC registry no 
 | # | Question | Recommendation | Blocks |
 |---|---|---|---|
 | 1 | Do employee misconduct reports go to Internal Audit instead of HR? | **Answered 2026-12-22: yes, built.** HR may be the subject of a report | Going live: publish `INTERNAL_AUDIT` as confidential, with an active PIC |
-| 2 | In the quiet window, are ordinary new details also forwarded to the PIC? The decision covers only complaints and chases | Yes, without an alert. Otherwise the bot acknowledges "make it 500 units" and no one at Integra is told | Item 1 |
+| 2 | In the quiet window, are ordinary new details also forwarded to the PIC? The decision covers only complaints and chases | **Built 2026-12-22 as recommended:** yes, without an alert. Otherwise the bot acknowledges "make it 500 units" and no one at Integra is told | Item 1 |
 
 Also needed: the Internal Audit PIC's name, WhatsApp number and email (email is required, forwards go
 by email), and the production values of `SALES_INTAKE_REPLY_MODE`, `ALERTS_ENABLED` and

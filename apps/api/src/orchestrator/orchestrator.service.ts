@@ -552,9 +552,9 @@ export class OrchestratorService {
    * A message about the same matter, written after the PIC's contact was sent (2026-12-22).
    *
    * Until then everything in this window was filed unread, a complaint included. Now it is
-   * classified like any other message, and quietStep decides: a complaint or a warning label is
-   * answered and goes to the same PIC, a message the classifier could not read goes to the PIC
-   * unanswered, and the rest is filed as before. The label stays the conversation's, as with a
+   * classified like any other message, and quietStep decides: a complaint, a warning label, a new
+   * detail or a question is answered and goes to the same PIC, a message the classifier could not
+   * read goes to the PIC unanswered, and thanks, greetings and spam are filed. The label stays the conversation's, as with a
    * relayed follow-up, so one enquiry never counts as two.
    */
   private async afterContact(
@@ -569,7 +569,7 @@ export class OrchestratorService {
     });
     const conversation: ConversationPlan = {
       mode: 'redirect', new_matter: false, intake_state: session.intake ?? null, label_source: 'conversation',
-      ...(step.action === 'file' ? {} : { alert: step.alert }),
+      ...(step.action !== 'file' && step.alert ? { alert: step.alert } : {}),
     };
     const silent = {
       send: false, text: null, language: labelled.language, includes_pic_contact: false,
@@ -594,7 +594,7 @@ export class OrchestratorService {
         pic_id: matter.pic_id ?? route.pic?.id ?? null,
         pic_name: matter.pic_name ?? route.pic?.name ?? null,
         pic_wa_number: route.pic?.wa_number ?? null,
-        reason: step.alert,
+        reason: step.alert ?? 'quiet_follow_up',
       },
     }, conversation, reply?.validation, reply ? { model: reply.model, usage: reply.usage } : {});
   }
