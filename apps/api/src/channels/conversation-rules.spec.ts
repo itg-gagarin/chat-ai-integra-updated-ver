@@ -131,6 +131,10 @@ describe('the matter a message belongs to', () => {
   it('still splits two real matters, and keeps a follow-up or a guess with the one it belongs to', () => {
     expect(changesMatter(handedOver('SALES'), clear('SUPPLIER'))).toBe(true);
     expect(changesMatter({ status: 'INTAKE', matter: null }, clear('JOB'))).toBe(true);
+    // An intake is about the category whose checklist it asks (Phase 2, item 15).
+    const supplier = { status: 'INTAKE' as const, matter: null, intake: { category: 'SUPPLIER', scope: 'short' as const, fields: {}, asked_turns: 1, started_at: '', updated_at: '' } };
+    expect(changesMatter(supplier, clear('SUPPLIER'))).toBe(false);
+    expect(changesMatter(supplier, clear('SALES'))).toBe(true);
     expect(changesMatter(handedOver('SALES'), clear('SUPPLIER', 'low'))).toBe(false);
     expect(changesMatter(handedOver('SALES'), clear('OTHERS'))).toBe(false);
     expect(changesMatter(handedOver('SALES'), clear('SALES'))).toBe(false);

@@ -140,6 +140,10 @@ export interface EditablePolicy {
     scope_policy: string;
     fields: Array<{ key: string; label: string; scope: string; questions: Localized }>;
     messages: Record<string, Localized>;
+    /** What each other category asks first. Absent: it asks nothing. */
+    checklists: Record<Category, { enabled: boolean; fields: Array<{ key: string; label: string; questions: Localized }>; messages: Record<string, Localized> }>;
+    /** The wording a new checklist starts with. Never saved from here. */
+    checklist_messages: Record<string, Localized>;
   } | null;
   product_routing: ProductRouting;
 }

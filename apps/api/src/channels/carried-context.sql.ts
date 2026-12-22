@@ -8,6 +8,7 @@ import { conversationCategoryJoins } from '../reporting/conversation-category.sq
 export const CLOSED_CONVERSATIONS_SQL = `
   SELECT c.id, c.last_message_at, labelled.category,
          c.conversation_state->'matter' AS matter, c.conversation_state->'intake'->'fields' AS fields,
+         c.conversation_state->'intake'->>'category' AS fields_category,
          EXISTS (SELECT 1 FROM message_categorizations f WHERE f.conversation_id = c.id AND 'misconduct_report' = ANY(f.flags))
            OR EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.confidential) AS confidential
   FROM conversations c

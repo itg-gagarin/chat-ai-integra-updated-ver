@@ -333,7 +333,7 @@ describe('ConversationHistoryService.list', () => {
     const sql = String(query.mock.calls[0]![0]);
     // The same category rule as Overview and Reporting.
     expect(sql).toContain("c.conversation_state->'matter'->>'category'");
-    expect(sql).toContain("WHEN c.status = 'INTAKE' THEN 'SALES'");
+    expect(sql).toContain("WHEN c.status = 'INTAKE' THEN COALESCE(c.conversation_state->'intake'->>'category', 'SALES')");
     // Reply and forward over the whole conversation, a failure outranking an older success.
     expect(sql).toContain("bool_or(x.forward_status = 'SENT') AS forward_sent");
     expect(sql.indexOf("WHEN p.forward_failed THEN 'FAILED'")).toBeLessThan(sql.indexOf("WHEN p.forward_sent THEN 'SENT'"));

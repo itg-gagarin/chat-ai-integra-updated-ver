@@ -449,11 +449,11 @@ describe('reports and the list decide the conversation category by one rule', ()
   const rule = (alias: string) => conversationCategoryJoins(alias).replace(/\s+/g, ' ');
 
   it('without a manual label: matter, SALES while in intake, newest business category, OTHERS', () => {
-    expect(rule('wc')).toContain("WHEN NOT COALESCE(labels.manual, false) THEN COALESCE( wc.conversation_state->'matter'->>'category', CASE WHEN wc.status = 'INTAKE' THEN 'SALES' END, business.category, 'OTHERS' )");
+    expect(rule('wc')).toContain("WHEN NOT COALESCE(labels.manual, false) THEN COALESCE( wc.conversation_state->'matter'->>'category', CASE WHEN wc.status = 'INTAKE' THEN COALESCE(wc.conversation_state->'intake'->>'category', 'SALES') END, business.category, 'OTHERS' )");
   });
 
   it('with a manual label: the matter is not trusted; newest business label, SALES while in intake, OTHERS', () => {
-    expect(rule('wc')).toMatch(/ELSE COALESCE\( business\.category, CASE WHEN wc\.status = 'INTAKE' THEN 'SALES' END, 'OTHERS' \) END AS category/);
+    expect(rule('wc')).toMatch(/ELSE COALESCE\( business\.category, CASE WHEN wc\.status = 'INTAKE' THEN COALESCE\(wc\.conversation_state->'intake'->>'category', 'SALES'\) END, 'OTHERS' \) END AS category/);
     expect(rule('wc')).toContain("bool_or(lx.label_source = 'manual') AS manual");
     // The newest business category among the current labels, by arrival order.
     expect(rule('wc')).toContain("WHERE bx.conversation_id = wc.id AND bx.category <> 'OTHERS' ORDER BY bm.created_at DESC, bm.id DESC LIMIT 1");

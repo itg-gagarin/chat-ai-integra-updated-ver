@@ -30,6 +30,8 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
   const entry = response.categories[category]!;
   const isOthers = category === 'OTHERS';
   const isSales = category === 'SALES';
+  // A checklist asks its questions through this reply, so it stays on with it, like the Sales intake.
+  const asks = policy.sales_intake?.checklists[category]?.enabled === true;
   const behaviour = policy.routing.behaviour[category]!;
   const setBehaviour = (part: Partial<typeof behaviour>) =>
     update((next) => { next.routing.behaviour[category] = { ...next.routing.behaviour[category]!, ...part }; });
@@ -42,6 +44,8 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
     actions={isOthers
       ? <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly} ariaLabel="Send a short reply to Others messages"
         onChange={(next) => update((draftPolicy) => { draftPolicy.fallback.others_auto_ack = next; })} />
+      : asks
+        ? <StatusPill tone="emerald" title="This category's questions are sent through this reply. Switch them off to switch the reply off.">Always on</StatusPill>
       : isSales
         ? <StatusPill tone="emerald" title="The Sales intake asks its questions through this reply, so it cannot be switched off.">Always on</StatusPill>
         : <Toggle checked={behaviour.auto_reply} disabled={readOnly} ariaLabel={`Send an auto-reply to ${category} messages`}
@@ -51,6 +55,9 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
       {!isOthers && !behaviour.auto_reply && <p className="m-0 text-small leading-[1.5] text-muted">
         Off: the customer hears nothing from the assistant for these messages.
         {category === 'HR' ? ' A misconduct report is still answered.' : ' The text below is kept for when it is switched on.'}
+      </p>}
+      {asks && <p className="m-0 text-small leading-[1.5] text-muted">
+        Customers first get the questions below. This text is used for a message that skips them, such as a complaint.
       </p>}
       {isSales && <p className="m-0 text-small leading-[1.5] text-muted">
         While the Sales intake is on, customers first get the texts under Sales intake. This one is used when the intake

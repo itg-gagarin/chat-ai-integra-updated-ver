@@ -149,7 +149,7 @@ export function Overview() {
           <section className="grid gap-4 lg:grid-cols-2">
             <Card title="Sessions right now" subtitle="Where the open conversations stand" icon={Hourglass}>
               <div className="flex flex-col gap-2">
-                <Row label="Collecting details" hint="Sales intake asking its checklist" value={data.sessions.collecting} tone="commit"/>
+                <Row label="Collecting details" hint="The assistant is still asking its questions" value={data.sessions.collecting} tone="commit"/>
                 <Row label="With the PIC" hint={`Handed over, follow-ups relayed · active in the last ${data.sessions.open_session_days} days`} value={data.sessions.with_pic} tone="emerald"/>
                 <Row label="Quiet after contact" hint={data.sessions.quiet_window_hours > 0
                   ? `The customer has the PIC contact and wrote in the last ${data.sessions.quiet_window_hours}h; only complaints and warnings are answered`

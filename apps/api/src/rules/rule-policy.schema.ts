@@ -785,6 +785,26 @@ export const IntakeFieldSchema = z.object({
   questions: LocalizedMessagesSchema,
 });
 
+/** How many questions a category's own list may hold. The shared ceiling on turns still applies. */
+export const MAX_CHECKLIST_FIELDS = 8;
+
+/** What a category other than SALES asks before it is forwarded (Phase 2, item 15). */
+export const CategoryChecklistSchema = z.object({
+  enabled: z.boolean(),
+  fields: z.array(IntakeFieldSchema.omit({ scope: true })).max(MAX_CHECKLIST_FIELDS),
+  messages: z.object({
+    opening: LocalizedMessagesSchema,
+    follow_up: LocalizedMessagesSchema,
+    handover: LocalizedMessagesSchema,
+    handover_early: LocalizedMessagesSchema,
+  }),
+}).superRefine((value, ctx) => {
+  const keys = value.fields.map((field) => field.key);
+  const duplicate = keys.findIndex((key, index) => keys.indexOf(key) !== index);
+  if (duplicate >= 0) ctx.addIssue({ code: 'custom', path: ['fields', duplicate, 'label'], message: `two questions share the name "${keys[duplicate]}"` });
+  if (value.enabled && !keys.length) ctx.addIssue({ code: 'custom', path: ['fields'], message: 'add at least one question, or switch the checklist off' });
+});
+
 export const SalesIntakeSchema = VersionSchema.extend({
   sales_intake: z.object({
     enabled: z.boolean(),
@@ -818,7 +838,12 @@ export const SalesIntakeSchema = VersionSchema.extend({
       handover: LocalizedMessagesSchema,
       handover_early: LocalizedMessagesSchema,
     }),
+    /** Per category, SALES excluded: its list is the document above. Absent means none. */
+    checklists: z.record(CategorySchema, CategoryChecklistSchema).optional(),
   }).superRefine((value, ctx) => {
+    for (const code of ['SALES', 'OTHERS']) {
+      if (value.checklists?.[code]) ctx.addIssue({ code: 'custom', path: ['checklists', code], message: `${code} cannot have a checklist of its own here` });
+    }
     const keys = value.fields.map((field) => field.key);
     const duplicate = keys.find((key, index) => keys.indexOf(key) !== index);
     if (duplicate) ctx.addIssue({ code: 'custom', path: ['fields'], message: `duplicate field key: ${duplicate}` });
@@ -872,7 +897,7 @@ export type RulePolicySnapshot = z.infer<typeof RulePolicySnapshotSchema>;
  * reply, neither names one the policy does not have, and nothing is sent to an unknown team.
  */
 export function policyConsistencyIssues(
-  snapshot: Pick<RulePolicySnapshot, 'categories' | 'routing' | 'response_policy'>,
+  snapshot: Pick<RulePolicySnapshot, 'categories' | 'routing' | 'response_policy' | 'sales_intake'>,
 ): Array<{ document: PolicyDocumentKey; path: string; message: string }> {
   const issues: Array<{ document: PolicyDocumentKey; path: string; message: string }> = [];
   const codes = snapshot.categories.categories.output.category;
@@ -890,6 +915,13 @@ export function policyConsistencyIssues(
   }
   for (const code of Object.keys(replies)) {
     if (!codes.includes(code)) issues.push({ document: 'response_policy', path: `response_policy.categories.${code}`, message: `unknown category: ${code}` });
+  }
+  for (const [code, checklist] of Object.entries(snapshot.sales_intake?.sales_intake.checklists ?? {})) {
+    const at = (message: string) => issues.push({ document: 'sales_intake' as const, path: `sales_intake.checklists.${code}`, message });
+    const rule = rules.find((entry) => entry.category === code);
+    if (!rule) at(`unknown category: ${code}`);
+    // The questions are the auto-reply, and what they collect is only ever read in the forward.
+    else if (checklist.enabled && (!rule.auto_reply || !rule.forward.enabled)) at(`${code} asks questions, so its auto-reply and its forwarding must both be on`);
   }
   return issues;
 }

@@ -13,7 +13,7 @@ import {
   ConversationSessionService, SESSION_STATUS, followUpRedirectHours, heldByPerson, type SessionEscalation, type SessionRefinement,
   type SessionSnapshot,
 } from '../intake/conversation-session.service';
-import { SalesIntakeService, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { SALES, SalesIntakeService, intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { PromptService } from '../prompt/prompt.service';
 import { PicForwardingService, deliveryKeys, type DeliveryKind, type ForwardAttachment } from '../pic/pic-forwarding.service';
 import { TestingModeService } from '../settings/testing-mode.service';
@@ -843,12 +843,13 @@ export class ChannelMessageService {
       return;
     }
 
-    const state = staleHandoverState(session, reason, now, () => this.intake!.start());
+    const state = staleHandoverState(session, reason, now, () => this.intake!.start(undefined, now, anchor.category));
     const summary = session.intake ? this.intake!.summary(state) : null;
     const content = anchor.content ?? ({ type: 'text' } as IncomingMessage['message']);
     // An intake begun by clarifying an OTHERS conversation hands over with the files sent before it,
-    // as a live handover of it would.
-    const files = session.refined && this.forwarding ? await this.forwardFiles(session.conversation_id, anchor.inbound_message_id) : null;
+    // as a live handover of it would. So does any checklist outside Sales.
+    const category = intakeCategory(session.intake);
+    const files = (session.refined || category !== SALES) && this.forwarding ? await this.forwardFiles(session.conversation_id, anchor.inbound_message_id) : null;
 
     const delivery = this.forwarding
       ? await this.forwarding.forwardToCategory({
@@ -857,7 +858,7 @@ export class ChannelMessageService {
           category: anchor.category,
           routing_key: anchor.routing_key ?? anchor.category,
           text: content.text ?? `[${content.type}]`,
-          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), session.carried, anchor.category, (key) => this.intake!.fieldLabel(key)),
+          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), session.carried, anchor.category, (key) => this.intake!.fieldLabel(key, session.carried?.category)),
           needs_manual_review: anchor.needs_manual_review,
           language: anchor.language,
           attachment: { type: content.type, mime_type: content.mime_type ?? null, media_url: content.media_url ?? null, filename: content.filename ?? null },
@@ -881,10 +882,10 @@ export class ChannelMessageService {
     let contactSent = false;
     if (handoverLineDue({ forwarded, has_pic: Boolean(delivery?.pic), notify_buyer: options.notifyBuyer, held: false })
       && !await this.takenOver(session.conversation_id)) {
-      const text = this.prompts
-        ? this.prompts.withPicContact(this.intake!.message('handover_early', anchor.language), anchor.language, delivery!.pic)
-        : this.intake!.message('handover_early', anchor.language);
-      contactSent = await this.sendHandoverLine(anchor.inbound_message_id, anchor.external_id, anchor.channel, text) && Boolean(this.prompts);
+      const line = this.intake!.message('handover_early', anchor.language, category);
+      const withContact = Boolean(this.prompts) && (category === SALES || this.intake!.sharesContact(category));
+      const text = withContact ? this.prompts!.withPicContact(line, anchor.language, delivery!.pic) : line;
+      contactSent = await this.sendHandoverLine(anchor.inbound_message_id, anchor.external_id, anchor.channel, text) && withContact;
     }
 
     // Same rule as a live handover: once the buyer has the PIC's contact, the conversation is over,

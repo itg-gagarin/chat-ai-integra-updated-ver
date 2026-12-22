@@ -69,6 +69,8 @@ export interface ConversationRow {
 
 /** The collected checklist, as the dashboard shows it. Mirrors IntakeState in the intake module. */
 export interface ThreadIntake {
+  /** Whose checklist it is; absent means SALES. */
+  category?: string;
   scope: 'full' | 'short';
   fields: Record<string, string>;
   asked_turns: number;

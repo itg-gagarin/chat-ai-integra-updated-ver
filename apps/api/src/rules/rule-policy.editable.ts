@@ -30,7 +30,9 @@ import {
   variantsOf,
   type ReplyMode,
   type RulePolicySnapshot,
+  CategoryChecklistSchema,
 } from './rule-policy.schema';
+import { DEFAULT_CHECKLIST_MESSAGES } from '../intake/checklist-defaults';
 import { isBuiltInCategory, policyCategories } from './category-list';
 
 type Localized = { id: string; en: string; zh: string };
@@ -269,6 +271,8 @@ export const EditableSalesIntakeSchema = z.object({
     handover: LocalizedMessagesSchema.extend({ id: Text(600), en: Text(600), zh: Text(600) }).partial(),
     handover_early: LocalizedMessagesSchema.extend({ id: Text(600), en: Text(600), zh: Text(600) }).partial(),
   }).partial(),
+  /** Each category's checklist is replaced whole: its questions are added, removed and ordered here. */
+  checklists: z.record(CategorySchema, CategoryChecklistSchema),
 }).partial();
 
 export const EditablePolicySchema = z.object({
@@ -337,6 +341,9 @@ export interface EditablePolicyView {
     scope_policy: string;
     fields: Array<{ key: string; label: string; scope: string; questions: { id: string; en: string; zh: string } }>;
     messages: Record<string, { id: string; en: string; zh: string }>;
+    checklists: Record<string, z.infer<typeof CategoryChecklistSchema>>;
+    /** Read-only: the wording a new checklist starts with. */
+    checklist_messages: z.infer<typeof CategoryChecklistSchema>['messages'];
   } | null;
   product_routing: {
     enabled: boolean;
@@ -433,6 +440,8 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
       messages: Object.fromEntries(
         Object.entries(snapshot.sales_intake.sales_intake.messages).map(([key, value]) => [key, { ...value }]),
       ),
+      checklists: structuredClone(snapshot.sales_intake.sales_intake.checklists ?? {}),
+      checklist_messages: structuredClone(DEFAULT_CHECKLIST_MESSAGES),
     } : null,
     product_routing: {
       enabled: snapshot.product_routing.product_routing.enabled,
@@ -588,6 +597,10 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
     if (intake.enabled !== undefined) target.enabled = intake.enabled;
     if (intake.limits) target.limits = { ...target.limits, ...intake.limits };
     if (intake.scope_policy !== undefined) target.scope_policy = intake.scope_policy;
+    // Written only when there is one, so saving a policy without any leaves the document as it was.
+    if (intake.checklists && (target.checklists || Object.keys(intake.checklists).length)) {
+      target.checklists = { ...target.checklists, ...structuredClone(intake.checklists) };
+    }
     for (const [key, value] of Object.entries(intake.messages ?? {})) {
       const existing = target.messages[key as keyof typeof target.messages];
       if (existing && value) target.messages[key as keyof typeof target.messages] = { ...existing, ...value };
@@ -653,6 +666,7 @@ function removeCategory(snapshot: RulePolicySnapshot, code: string): void {
     if (rule.forward.pic_category === code) rule.forward.pic_category = rule.category;
   }
   delete snapshot.response_policy.response_policy.categories[code];
+  delete snapshot.sales_intake?.sales_intake.checklists?.[code];
 }
 
 /**

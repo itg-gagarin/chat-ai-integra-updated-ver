@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { DatabaseService } from '../database/database.service';
-import { BUYER_REQUEST_LABEL, HANDOVER_LABEL, SalesIntakeService, type BuyerRequest, type IntakeHandoverReason } from '../intake/sales-intake.service';
+import { BUYER_REQUEST_LABEL, HANDOVER_LABEL, SALES, SalesIntakeService, handoverLabel, intakeCategory, type BuyerRequest, type IntakeHandoverReason } from '../intake/sales-intake.service';
 import { authorOf, safeContent } from './conversation-history.service';
 
 /** Times are written as the business reads them, in Indonesia's time, not the server's UTC. */
@@ -34,7 +34,7 @@ interface ConversationRow {
   id: string; status: string; started_at: Date | string; last_message_at: Date | string;
   conversation_summary: string | null; display_name: string | null; external_id: string | null;
   conversation_state: {
-    intake?: { scope?: string; fields?: Record<string, string>; handover_reason?: string | null; buyer_request?: string | null } | null;
+    intake?: { category?: string; scope?: string; fields?: Record<string, string>; handover_reason?: string | null; buyer_request?: string | null } | null;
     matter?: { category?: string; routing_key?: string; pic_name?: string | null; handed_over_at?: string; contact_closed?: boolean } | null;
   } | null;
 }
@@ -151,16 +151,17 @@ export class ConversationExportService {
     if (!intake) return [['Intake Sales', '-']];
     const scope = intake.scope === 'full' ? 'full' : 'short';
     const stored = intake.fields ?? {};
-    const policyFields = this.intake?.fieldsFor(scope) ?? [];
+    const category = intakeCategory(intake);
+    const policyFields = this.intake?.fieldsFor(scope, category) ?? [];
     // Fields the policy no longer asks for (MOQ, before 2026-10-16) are still shown when a
     // conversation answered them: the file is a record of what was said, not of today's checklist.
     const known = new Set(policyFields.map((field) => field.key));
     const extra = Object.keys(stored).filter((key) => !known.has(key) && stored[key]?.trim());
     const reason = intake.handover_reason
-      ? HANDOVER_LABEL[intake.handover_reason as IntakeHandoverReason] ?? intake.handover_reason
+      ? (intake.handover_reason in HANDOVER_LABEL ? handoverLabel(intake.handover_reason as IntakeHandoverReason, category) : intake.handover_reason)
       : status === 'INTAKE' ? 'masih berjalan' : '-';
     return [
-      ['Checklist intake', scope === 'full' ? 'Ekspor (lengkap)' : 'Lokal (pendek)'],
+      ['Checklist intake', category !== SALES ? category : scope === 'full' ? 'Ekspor (lengkap)' : 'Lokal (pendek)'],
       ...policyFields.map((field): [string, string] => [field.label, stored[field.key]?.trim() || 'belum disebutkan']),
       ...extra.map((key): [string, string] => [key, stored[key]!.trim()]),
       ['Alasan intake berakhir', reason],

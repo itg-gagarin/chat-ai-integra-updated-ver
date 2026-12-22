@@ -927,6 +927,80 @@ describe('OrchestratorService (single shot)', () => {
     });
   });
 
+  describe("another category's checklist (Phase 2, item 15)", () => {
+    const words = (id: string) => ({ id, en: id, zh: id });
+    const checklist = {
+      enabled: true,
+      fields: [
+        { key: 'goods', label: 'Barang', questions: words('Barang apa yang ditawarkan?') },
+        { key: 'capacity', label: 'Kapasitas', questions: words('Berapa kapasitas per bulan?') },
+      ],
+      messages: { opening: words('Terima kasih.'), follow_up: words('Baik.'), handover: words('Sudah kami teruskan.'), handover_early: words('Kami teruskan sekarang.') },
+    };
+    const withChecklist = async (rule: Record<string, unknown>, run: () => Promise<void>) => {
+      const before = policies;
+      policies = new Map([...policies].map(([kind, document]) => [kind, structuredClone(document)]));
+      (policies.get('SALES_INTAKE') as { sales_intake: Record<string, unknown> }).sales_intake.checklists = { SUPPLIER: checklist };
+      const rules = (policies.get('EXECUTABLE') as { routing: { rules: Array<Record<string, unknown>> } }).routing.rules;
+      Object.assign(rules.find((entry) => entry.category === 'SUPPLIER')!, rule);
+      try { await run(); } finally { policies = before; }
+    };
+    const on = { auto_reply: true, include_pic_contact: true };
+    const supplier = (patch: Partial<CategoryClassification> = {}) => classification({ category: 'SUPPLIER', language: 'id', ...patch });
+    const asked = { status: 'INTAKE', matter: null, last_message_at: null, conversation_id: 'c-1', intake: {
+      category: 'SUPPLIER', scope: 'short', fields: { goods: 'engsel' }, asked_turns: 1, asked_fields: { goods: 1 },
+      started_at: new Date().toISOString(), updated_at: new Date().toISOString(), handover_reason: null, handed_over_at: null,
+    } };
+
+    it('asks its first question and forwards nothing yet', () => withChecklist(on, async () => {
+      const { service } = harness({ classification: supplier() });
+      const result = await service.process({ message: 'Kami mau menawarkan produk' });
+      expect(result.plan.auto_reply).toMatchObject({ send: true, text: 'Terima kasih. Barang apa yang ditawarkan?', reason: 'intake_question' });
+      expect(result.plan.forward.send).toBe(false);
+      expect(result.conversation).toMatchObject({ mode: 'intake_ask', intake_state: { category: 'SUPPLIER' } });
+    }));
+
+    it('reads a bare answer as this checklist, and hands over with the summary and the files sent before', () => withChecklist(on, async () => {
+      const { service, classifier } = harness({
+        classification: supplier({ category: 'OTHERS', others_reason: 'unclear', confidence: 'low' }), session: asked,
+        extraction: { fields: { goods: null, capacity: '20.000 pcs' }, buyer_cannot_answer: false, buyer_asked: false },
+      });
+      const result = await service.process({ message: '20 ribu pcs', conversation_id: 'c-1', message_id: 'm-2' });
+      expect(result.classification.category).toBe('SUPPLIER');
+      expect(result.plan.forward).toMatchObject({ send: true, pic_name: 'SUPPLIER PIC' });
+      expect(result.plan.forward.summary).toContain('- Barang: engsel\n- Kapasitas: 20.000 pcs');
+      expect(result.plan.auto_reply.text).toContain('Sudah kami teruskan.');
+      expect(result.conversation).toMatchObject({ mode: 'handover', handover_reason: 'complete', earlier_attachments: true });
+      // The product desks are for Sales only.
+      expect(classifier.classifyProduct).not.toHaveBeenCalled();
+    }));
+
+    it('gives no contact when the category shares none', () => withChecklist({ auto_reply: true, include_pic_contact: false }, async () => {
+      const { service } = harness({ classification: supplier(), session: asked, extraction: { fields: { capacity: '20.000' }, buyer_cannot_answer: false, buyer_asked: false } });
+      const result = await service.process({ message: '20.000', conversation_id: 'c-1', message_id: 'm-2' });
+      expect(result.plan.auto_reply).toMatchObject({ includes_pic_contact: false, text: 'Sudah kami teruskan.' });
+    }));
+
+    it('asks nothing of a complaint, or while its reply is switched off', async () => {
+      await withChecklist(on, async () => {
+        const result = await harness({ classification: supplier({ is_complaint: true }) }).service.process({ message: 'Tagihan kami belum dibayar' });
+        expect(result.conversation.mode).toBe('single_shot');
+        expect(result.plan.forward.send).toBe(true);
+      });
+      await withChecklist({ auto_reply: false, include_pic_contact: false }, async () => {
+        const result = await harness({ classification: supplier() }).service.process({ message: 'Kami mau menawarkan produk' });
+        expect(result.plan.auto_reply.send).toBe(false);
+        expect(result.plan.forward.send).toBe(true);
+      });
+    });
+
+    it('starts from nothing when a Sales intake turns to it', () => withChecklist(on, async () => {
+      const { service } = harness({ classification: supplier(), session: { ...asked, intake: { ...asked.intake, category: undefined, fields: { items: 'pintu' } } } });
+      const result = await service.process({ message: 'Kami juga mau menawarkan engsel', conversation_id: 'c-1', message_id: 'm-2' });
+      expect(result.conversation).toMatchObject({ new_matter: true, mode: 'intake_ask', intake_state: { category: 'SUPPLIER', fields: {} } });
+    }));
+  });
+
   describe('a bare salutation', () => {
     const greeting = () => classification({ category: 'OTHERS', others_reason: 'greeting', confidence: 'low', needs_manual_review: true });
 

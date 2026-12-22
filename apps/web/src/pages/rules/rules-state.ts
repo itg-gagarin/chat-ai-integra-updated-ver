@@ -69,7 +69,8 @@ export function sectionForIssue(issue: ValidationIssue): EditorSection {
     case 'response_policy': return 'response';
     case 'routing': return 'routing';
     case 'product_routing': return 'product';
-    case 'sales_intake': return 'intake';
+    // A category's own checklist is edited with the category; only the Sales one has its own tab.
+    case 'sales_intake': return issue.path.includes('checklists.') ? 'categories' : 'intake';
     case 'fallback': return 'advanced';
     default: return 'overview';
   }
@@ -287,6 +288,20 @@ export function removeCategory(policy: EditablePolicy, code: string): void {
     if (target === code) policy.routing.pic_category[category] = category;
   }
   delete policy.response_policy.categories[code];
+  delete policy.sales_intake?.checklists[code];
+}
+
+/** The API accepts no more than this many questions in one category's checklist. */
+export const MAX_CHECKLIST_QUESTIONS = 8;
+
+/** The key a new question's answers are stored under: "Company name" becomes company_name. */
+export function questionKey(label: string, taken: string[]): string {
+  const words = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 36).replace(/_+$/, '');
+  const base = words.length < 2 ? 'question' : words;
+  let key = base;
+  for (let next = 2; taken.includes(key); next += 1) key = `${base}_${next}`;
+  return key;
 }
 
 /** Turns "Lampu Rotan" into LAMPU_ROTAN — the permanent code behind a new group's name. */

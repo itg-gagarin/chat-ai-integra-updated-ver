@@ -3,6 +3,7 @@ import type { CategoryClassification } from '@integra/shared';
 import { LlmService } from '../llm/llm.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import { RuleRegistryService } from '../rules/rule-registry.service';
+import { DEFAULT_CHECKLIST_MESSAGES } from './checklist-defaults';
 
 export type IntakeScope = 'full' | 'short';
 
@@ -57,8 +58,14 @@ const MAX_ASKS_PER_FIELD = 2;
 /** This many replies in a row that answer nothing, and the enquiry goes to a person. */
 const MAX_UNANSWERED_TURNS = 2;
 
+/** The category an intake collects for. States written before 2026-12-22 carry none: they are SALES. */
+export const SALES = 'SALES';
+export const intakeCategory = (state: Pick<IntakeState, 'category'> | null | undefined): string => state?.category ?? SALES;
+
 /** Lives in `conversations.conversation_state` under `intake`. */
 export interface IntakeState {
+  /** Absent means SALES. */
+  category?: string;
   scope: IntakeScope;
   /** Collected answers, keyed by the field key from sales-intake.yaml. */
   fields: Record<string, string>;
@@ -83,6 +90,17 @@ export interface IntakeField {
   questions: Record<string, string>;
 }
 
+/** The list one category other than SALES asks for (Phase 2, item 15). Its pace is the shared `limits`. */
+export interface CategoryChecklist {
+  enabled: boolean;
+  fields: Array<Omit<IntakeField, 'scope'>>;
+  messages: Record<string, Record<string, string>>;
+}
+
+interface RoutingDocument {
+  routing?: { rules?: Array<{ category: string; auto_reply?: boolean; include_pic_contact?: boolean; forward?: { enabled?: boolean } }> };
+}
+
 interface SalesIntakeDocument {
   sales_intake?: {
     enabled?: boolean;
@@ -96,6 +114,7 @@ interface SalesIntakeDocument {
     scope_policy?: string;
     fields?: IntakeField[];
     messages?: Record<string, Record<string, string>>;
+    checklists?: Record<string, CategoryChecklist>;
   };
 }
 
@@ -149,8 +168,20 @@ export class SalesIntakeService {
     @Optional() private readonly rules?: RuleRegistryService,
   ) {}
 
-  enabled(): boolean {
-    return this.policy()?.enabled === true && this.fields().length > 0;
+  /**
+   * Whether this category's customers are asked its checklist. Outside SALES the questions travel in
+   * the auto-reply and end in a forward, so a category with either switched off asks nothing.
+   */
+  enabled(category: string = SALES): boolean {
+    if (category === SALES) return this.policy()?.enabled === true && this.fields().length > 0;
+    const rule = this.rule(category);
+    return this.checklist(category)?.enabled === true && this.fields(category).length > 0
+      && rule?.auto_reply === true && rule.forward?.enabled === true;
+  }
+
+  /** Whether the closing line carries the PIC's contact. Always for SALES, else the category's switch. */
+  sharesContact(category: string): boolean {
+    return category === SALES || this.rule(category)?.include_pic_contact === true;
   }
 
   /**
@@ -169,24 +200,25 @@ export class SalesIntakeService {
     return { ...DEFAULT_LIMITS, ...(this.policy()?.limits ?? {}) };
   }
 
-  fields(): IntakeField[] {
-    return this.policy()?.fields ?? [];
+  fields(category: string = SALES): IntakeField[] {
+    if (category === SALES) return this.policy()?.fields ?? [];
+    return (this.checklist(category)?.fields ?? []).map((field) => ({ ...field, scope: 'any' as const }));
+  }
+
+  /** A checklist entry's label, or its key once an editor removed it. */
+  fieldLabel(key: string, category: string = SALES): string {
+    return this.fields(category).find((field) => field.key === key)?.label ?? key;
   }
 
   /** The fields one checklist asks for, in the order the policy lists them. */
-  /** A checklist entry's label, or its key once an editor removed it. */
-  fieldLabel(key: string): string {
-    return this.policy()?.fields?.find((field) => field.key === key)?.label ?? key;
-  }
-
-  fieldsFor(scope: IntakeScope): IntakeField[] {
-    return this.fields().filter((field) => field.scope === 'any' || field.scope === scope);
+  fieldsFor(scope: IntakeScope, category: string = SALES): IntakeField[] {
+    return this.fields(category).filter((field) => field.scope === 'any' || field.scope === scope);
   }
 
   /** A fresh state for a conversation that has not started collecting anything yet. */
-  start(scope: IntakeScope = 'short', now = new Date()): IntakeState {
+  start(scope: IntakeScope = 'short', now = new Date(), category: string = SALES): IntakeState {
     const at = now.toISOString();
-    return { scope, fields: {}, asked_turns: 0, started_at: at, updated_at: at, handover_reason: null, handed_over_at: null };
+    return { ...(category === SALES ? {} : { category }), scope, fields: {}, asked_turns: 0, started_at: at, updated_at: at, handover_reason: null, handed_over_at: null };
   }
 
   // --- reading the customer's reply ---------------------------------------------------------
@@ -199,18 +231,19 @@ export class SalesIntakeService {
    * an enquiry that the deferred forward has not yet delivered to anyone.
    */
   async extract(input: { message: string; state: IntakeState; history?: string[]; strict?: boolean }): Promise<IntakeExtraction> {
-    const fields = this.fields();
+    const category = intakeCategory(input.state);
+    const fields = this.fields(category);
     const empty: IntakeExtraction = { scope: input.state.scope, fields: {}, buyer_cannot_answer: false };
     if (!fields.length) return empty;
 
     try {
       const result = await this.llm.structuredChat(
         [
-          { role: 'system', content: this.extractionPrompt(fields) },
+          { role: 'system', content: category === SALES ? this.extractionPrompt(fields) : this.checklistPrompt(fields) },
           { role: 'user', content: this.extractionInput(input.message, input.history) },
         ],
         (value) => this.parseExtraction(value, fields),
-        { purpose: 'intake_extract', json_schema: intakeJsonSchema(fields), max_tokens: 600 },
+        { purpose: 'intake_extract', json_schema: intakeJsonSchema(fields, category === SALES), max_tokens: 600 },
       );
       return result.content;
     } catch (error) {
@@ -228,7 +261,7 @@ export class SalesIntakeService {
     for (const [key, value] of Object.entries(extraction.fields ?? {})) {
       const text = (value ?? '').trim();
       if (!text) continue;
-      if (!this.fields().some((field) => field.key === key)) continue;
+      if (!this.fields(intakeCategory(state)).some((field) => field.key === key)) continue;
       if (!(fields[key] ?? '').trim()) learned = true;
       fields[key] = text.length > MAX_FIELD_VALUE ? `${text.slice(0, MAX_FIELD_VALUE - 1)}…` : text;
     }
@@ -280,14 +313,14 @@ export class SalesIntakeService {
     // this turn. The checklist picks up again with their next message, if they send one.
     if (input.extraction?.buyer_asked && (state.unanswered_turns ?? 0) > 0) {
       const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, updated_at: now.toISOString() };
-      return { action: 'acknowledge', state: next, text: this.message('follow_up', language) };
+      return { action: 'acknowledge', state: next, text: this.message('follow_up', language, intakeCategory(state)) };
     }
 
     const asked = askable.slice(0, Math.max(1, limits.max_questions_per_message));
     const askedFields = { ...state.asked_fields };
     for (const field of asked) askedFields[field.key] = (askedFields[field.key] ?? 0) + 1;
     const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, asked_fields: askedFields, updated_at: now.toISOString() };
-    return { action: 'ask', state: next, asked, text: this.questionText(asked, language, state.asked_turns === 0) };
+    return { action: 'ask', state: next, asked, text: this.questionText(asked, language, state.asked_turns === 0, intakeCategory(state)) };
   }
 
   /** The checks that end an intake regardless of how much is still missing. */
@@ -320,15 +353,17 @@ export class SalesIntakeService {
 
   /**
    * Whether the intake recorded what the buyer wants. Without a product there is no Sales lead
-   * to pass on, only a conversation that began looking like one.
+   * to pass on, only a conversation that began looking like one. For another category any answer
+   * is worth passing on.
    */
   namesProduct(state: IntakeState): boolean {
+    if (intakeCategory(state) !== SALES) return Object.values(state.fields).some((value) => value.trim());
     return Boolean((state.fields[PRODUCT_FIELD] ?? '').trim());
   }
 
   /** Checklist fields with nothing collected yet, in policy order. */
   missing(state: IntakeState): IntakeField[] {
-    return this.fieldsFor(state.scope).filter((field) => !(state.fields[field.key] ?? '').trim());
+    return this.fieldsFor(state.scope, intakeCategory(state)).filter((field) => !(state.fields[field.key] ?? '').trim());
   }
 
   private handover(state: IntakeState, reason: IntakeHandoverReason, language: ReplyLanguage, now: Date): IntakeDecision {
@@ -339,7 +374,7 @@ export class SalesIntakeService {
       reason,
       // "complete" is the only ending the customer is told about in those terms; the rest use the
       // shorter line, because "you did not answer my questions" is not something to say to a buyer.
-      text: this.message(reason === 'complete' ? 'handover' : 'handover_early', language),
+      text: this.message(reason === 'complete' ? 'handover' : 'handover_early', language, intakeCategory(state)),
       summary: this.summary(next),
     };
   }
@@ -351,12 +386,18 @@ export class SalesIntakeService {
    * that the destination country was never given is as useful as knowing the material.
    */
   summary(state: IntakeState): string {
-    const lines = this.fieldsFor(state.scope).map((field) => {
+    const category = intakeCategory(state);
+    const checklist = this.fieldsFor(state.scope, category);
+    const lines = checklist.map((field) => {
       const value = (state.fields[field.key] ?? '').trim();
       return `- ${field.label}: ${value || 'belum disebutkan'}`;
     });
-    const collected = this.fieldsFor(state.scope).length - this.missing(state).length;
-    const header = `Ringkasan kebutuhan (${collected}/${this.fieldsFor(state.scope).length} terisi, ${HANDOVER_LABEL[state.handover_reason ?? 'complete']})`;
+    // An answer to a question the policy has dropped since is still an answer the PIC should read.
+    for (const [key, value] of Object.entries(state.fields)) {
+      if (value.trim() && !this.fields(category).some((field) => field.key === key)) lines.push(`- ${key.replace(/_/g, ' ')}: ${value.trim()}`);
+    }
+    const collected = checklist.length - this.missing(state).length;
+    const header = `Ringkasan ${category === SALES ? 'kebutuhan' : 'informasi'} (${collected}/${checklist.length} terisi, ${handoverLabel(state.handover_reason ?? 'complete', category)})`;
     // The one thing the salesperson has to do first, so it goes at the top.
     const request = state.buyer_request ? [`- Pembeli meminta: ${BUYER_REQUEST_LABEL[state.buyer_request]}`] : [];
     return [header, ...request, ...lines].join('\n');
@@ -371,17 +412,17 @@ export class SalesIntakeService {
    * would send. A bulleted list is kept for the case where the policy allows more than one at a
    * time: three questions in a row need the separation, and by then it already reads as a form.
    */
-  private questionText(fields: IntakeField[], language: ReplyLanguage, first: boolean): string {
-    const lead = this.message(first ? 'opening' : 'follow_up', language);
+  private questionText(fields: IntakeField[], language: ReplyLanguage, first: boolean, category: string): string {
+    const lead = this.message(first ? 'opening' : 'follow_up', language, category);
     const questions = fields.map((field) => field.questions[language] ?? field.questions.id ?? field.label);
     return questions.length === 1
       ? `${lead} ${questions[0]}`
       : [lead, ...questions.map((question) => `- ${question}`)].join('\n');
   }
 
-  message(key: IntakeMessageKey, language: ReplyLanguage): string {
-    const configured = this.policy()?.messages?.[key];
-    const fallback = FALLBACK_MESSAGES[key];
+  message(key: IntakeMessageKey, language: ReplyLanguage, category: string = SALES): string {
+    const configured = (category === SALES ? this.policy() : this.checklist(category))?.messages?.[key];
+    const fallback = (category === SALES ? FALLBACK_MESSAGES : DEFAULT_CHECKLIST_MESSAGES)[key];
     return configured?.[language] ?? configured?.id ?? fallback[language] ?? fallback.id;
   }
 
@@ -411,6 +452,19 @@ export class SalesIntakeService {
     ].join('\n\n');
   }
 
+  /** The same reading for another category: no export, no catalogue, nothing only Sales can send. */
+  private checklistPrompt(fields: IntakeField[]): string {
+    return [
+      'You read one WhatsApp message sent to Integra Group, an Indonesian furniture and wood-products manufacturer, and record what it tells you. You never write a reply and you never ask a question.',
+      'Return one JSON object with keys fields, buyer_cannot_answer, buyer_asked. "The buyer" in those names is whoever wrote the message.',
+      `fields has one key per checklist entry below. Put the sender's own words, shortened, or null when the message does not say. Never guess, and never invent a name, a number or a date.\n${
+        fields.map((field) => `${field.key}: ${field.label} — ${field.questions.id ?? ''}`).join('\n')}`,
+      'A plain no is an answer, not silence. When the sender replies to the assistant\'s last question with "tidak ada", "belum ada", "no", "none" or the like, put that answer in the field the question asked about. null means the message did not address the field at all.',
+      'buyer_cannot_answer is true when the sender says they do not know, cannot say yet, would rather not answer, or asks to speak to a person. It is the signal that questioning should stop.',
+      'buyer_asked is true when the sender asks a question or raises a point of their own instead of answering what the assistant asked. False when the message answers the question, even if it also asks something.',
+    ].join('\n\n');
+  }
+
   private extractionInput(message: string, history?: string[]): string {
     const recent = (history ?? []).slice(-6);
     return [
@@ -436,6 +490,14 @@ export class SalesIntakeService {
     };
   }
 
+  private checklist(category: string): CategoryChecklist | undefined {
+    return this.policy()?.checklists?.[category];
+  }
+
+  private rule(category: string) {
+    return this.rules?.getPolicy<RoutingDocument>('EXECUTABLE')?.routing?.rules?.find((entry) => entry.category === category);
+  }
+
   private policy() {
     return this.rules?.getPolicy<SalesIntakeDocument>('SALES_INTAKE')?.sales_intake;
   }
@@ -459,6 +521,11 @@ export const HANDOVER_LABEL: Record<IntakeHandoverReason, string> = {
   buyer_request: 'pembeli meminta materi dari tim Sales',
   unanswered: 'pertanyaan tidak dijawab',
 };
+
+/** The same ending as another team reads it: only SALES deals with buyers. */
+export function handoverLabel(reason: IntakeHandoverReason, category: string = SALES): string {
+  return category === SALES ? HANDOVER_LABEL[reason] : HANDOVER_LABEL[reason].replace('pembeli', 'pengirim');
+}
 
 /** Used only if the policy document is missing wording; the YAML is the real source. */
 const FALLBACK_MESSAGES: Record<IntakeMessageKey, Record<ReplyLanguage, string>> = {
@@ -489,13 +556,13 @@ const FALLBACK_MESSAGES: Record<IntakeMessageKey, Record<ReplyLanguage, string>>
  * fields that exist. `anyOf` rather than a nullable enum, and no `maxItems` anywhere: both forms
  * are rejected outright by the Anthropic structured-output validator.
  */
-export function intakeJsonSchema(fields: IntakeField[]): Record<string, unknown> {
+export function intakeJsonSchema(fields: IntakeField[], sales = true): Record<string, unknown> {
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['scope', 'fields', 'buyer_cannot_answer', 'buyer_request', 'buyer_asked'],
+    required: sales ? ['scope', 'fields', 'buyer_cannot_answer', 'buyer_request', 'buyer_asked'] : ['fields', 'buyer_cannot_answer', 'buyer_asked'],
     properties: {
-      scope: { type: 'string', enum: ['full', 'short'] },
+      ...(sales ? { scope: { type: 'string', enum: ['full', 'short'] } } : {}),
       fields: {
         type: 'object',
         additionalProperties: false,
@@ -506,7 +573,7 @@ export function intakeJsonSchema(fields: IntakeField[]): Record<string, unknown>
         ])),
       },
       buyer_cannot_answer: { type: 'boolean' },
-      buyer_request: { anyOf: [{ type: 'string', enum: [...BUYER_REQUESTS] }, { type: 'null' }] },
+      ...(sales ? { buyer_request: { anyOf: [{ type: 'string', enum: [...BUYER_REQUESTS] }, { type: 'null' }] } } : {}),
       buyer_asked: { type: 'boolean' },
     },
   };

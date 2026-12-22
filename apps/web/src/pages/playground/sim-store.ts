@@ -65,6 +65,7 @@ export type SimMessage = {
 };
 
 export type SimIntake = {
+  category?: string;
   scope: 'short' | 'full'; fields: Record<string, string>; asked_turns: number; started_at: string; updated_at: string;
   handover_reason?: string | null; handed_over_at?: string | null; buyer_request?: string | null;
 };

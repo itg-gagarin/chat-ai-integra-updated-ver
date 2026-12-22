@@ -79,6 +79,32 @@ describe('editable categories', () => {
     });
   });
 
+  describe('a checklist (item 15)', () => {
+    const words = (id: string) => ({ id, en: id, zh: id });
+    const list = (extra: object = {}) => ({
+      enabled: true, fields: [{ key: 'period', label: 'Periode', questions: words('Periode berapa?') }],
+      messages: { opening: words('Halo.'), follow_up: words('Baik.'), handover: words('Terima kasih.'), handover_early: words('Kami teruskan.') }, ...extra,
+    });
+    const checklist = (extra: object = {}, behaviour: object = { auto_reply: true }) => patch({
+      routing: { behaviour: { INTERNAL_AUDIT: behaviour } }, sales_intake: { checklists: { INTERNAL_AUDIT: list(extra) } },
+    });
+
+    it('is saved with the category, and leaves again with it', async () => {
+      const version = await draftWith(adding(), checklist());
+      expect((await service.getVersion(version)).editable.sales_intake!.checklists.INTERNAL_AUDIT).toMatchObject({ enabled: true });
+      await service.saveDraft(version, ACTORS.editor, patch({ categories: { remove: ['INTERNAL_AUDIT'] } }));
+      expect((await service.getVersion(version)).editable.sales_intake!.checklists).toEqual({});
+    });
+
+    it('is refused without questions, without an auto-reply, and for SALES', async () => {
+      await draftWith(adding());
+      // Turned down with the request itself, before anything is saved.
+      expect(() => checklist({ fields: [] })).toThrow('add at least one question');
+      expect(await refusal(checklist({}, { auto_reply: false }))).toContain('must both be on');
+      expect(await refusal(patch({ sales_intake: { checklists: { SALES: list() } } }))).toContain('SALES cannot have');
+    });
+  });
+
   describe('adding one', () => {
     it('gives it routing and a reply in every language, silent and forwarding to its own team', async () => {
       const version = await draftWith(adding());

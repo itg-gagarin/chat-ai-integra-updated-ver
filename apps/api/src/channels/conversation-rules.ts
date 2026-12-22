@@ -4,7 +4,7 @@ import {
   type ConversationHead, type SessionAdvance, type SessionEscalation, type SessionMatter, type SessionRefinement, type SessionSnapshot,
   type TurnLabel,
 } from '../intake/conversation-session.service';
-import type { IntakeHandoverReason, IntakeState } from '../intake/sales-intake.service';
+import { intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { MISCONDUCT_CATEGORY, MISCONDUCT_ROUTING_KEY, isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
 import type { ForwardAttachment } from '../pic/pic-forwarding.service';
 import { OTHERS_NOT_FORWARDED, SILENT_OTHERS_REASONS } from '../rules/rule-policy.schema';
@@ -97,7 +97,7 @@ export function planBurstClaim(
 
 // --- 3. the matter a message belongs to -----------------------------------------------------------
 
-type MatterView = Pick<SessionSnapshot, 'status' | 'matter'>;
+type MatterView = Pick<SessionSnapshot, 'status' | 'matter'> & Partial<Pick<SessionSnapshot, 'intake'>>;
 type ReadingView = Pick<CategoryClassification, 'category' | 'confidence'> & Partial<Pick<CategoryClassification, 'flags'>>;
 
 /**
@@ -118,8 +118,8 @@ function clearCategory(classification: ReadingView): boolean {
  * because the alternative, on a message as ordinary as "ok thanks", is a second conversation
  * and a second PIC for one enquiry.
  *
- * An intake in progress has no `matter` yet — it is only written at handover — but it is a SALES
- * enquiry by definition. Reading it from `matter` alone meant a buyer who switched to asking about
+ * An intake in progress has no `matter` yet — it is only written at handover — but it is about the
+ * category whose checklist it asks. Reading it from `matter` alone meant a buyer who switched to asking about
  * jobs mid-intake was never noticed, and the answers already collected were quietly abandoned
  * inside a conversation that had moved on.
  *
@@ -129,7 +129,7 @@ function clearCategory(classification: ReadingView): boolean {
  */
 export function changesMatter(session: MatterView | null | undefined, classification: ReadingView): boolean {
   const current = session?.matter?.category
-    ?? (session?.status === SESSION_STATUS.intake ? ('SALES' as MessageCategory) : null);
+    ?? (session?.status === SESSION_STATUS.intake ? (intakeCategory(session.intake) as MessageCategory) : null);
   if (!current || !session) return false;
   if (current === 'OTHERS') return false;
   // CONTACT_SENT counts too (2026-12-22): a job application two hours after a Sales reply is a new

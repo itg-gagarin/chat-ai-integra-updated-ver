@@ -156,7 +156,20 @@ and "Resolved button", both off until published. Internal Audit was set up this 
 
 ### Items 15, 5, 9, 7, 11
 
-- 15: generalise `SalesIntakeService` to read a checklist per category. The status `INTAKE` currently
+**Item 15 built (2026-12-22), no migration.** In Category routing every category except SALES and Others
+has a card "Questions before forwarding". The questions live in the policy document
+`sales_intake.checklists`, so they are drafted, published and rolled back like every other rule.
+
+- `conversation_state.intake.category` says whose checklist runs; without it the intake is SALES.
+- Questions go out as written, also when `SALES_INTAKE_REPLY_MODE` is `llm`. The limits (question
+  turns, hours of silence) are shared with SALES.
+- A complaint or a message with a warning label is forwarded at once. The auto-reply and forwarding
+  must be on, and the closing line gives the PIC's contact only if the category shares it.
+- When it hands over, the files sent earlier go along, because a CV or price list comes first.
+- A checklist switched off while a customer is answering: the next message is forwarded the ordinary way,
+  or the sweeper hands over.
+
+- 15 (original note): generalise `SalesIntakeService` to read a checklist per category. The status `INTAKE` currently
   implies SALES in `changesMatter` and in the report SQL; store the category in the intake state first.
 - 5, 9: monthly jobs on the `maintenance` queue. A person still publishes every change.
 - 7: frontend only. Follow the `intec-ui` skill.

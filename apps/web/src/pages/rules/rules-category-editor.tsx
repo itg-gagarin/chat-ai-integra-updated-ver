@@ -5,6 +5,7 @@ import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
 import { AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersRepliesCard } from './rules-response-editor';
+import { ChecklistCard } from './rules-checklist-card';
 import { AccessCard, ForwardToCard, chainFor } from './rules-routing-editor';
 import { addCategory, categoryCodeProblem, removeCategory, toCategoryCode } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
@@ -23,7 +24,8 @@ export function categoryIssueCount(state: RulesPolicy, category: Category): numb
   return matcher(state.issues, 'categories')(`definitions.${category}`).length
     + matcher(state.issues, 'response_policy')(`categories.${category}`).length
     + matcher(state.issues, 'routing')(`pic_category.${category}`).length
-    + matcher(state.issues, 'routing')(`rules.${Object.keys(state.policy?.routing.behaviour ?? {}).indexOf(category)}.`).length;
+    + matcher(state.issues, 'routing')(`rules.${Object.keys(state.policy?.routing.behaviour ?? {}).indexOf(category)}.`).length
+    + state.issues.filter((issue) => issue.document === 'sales_intake' && new RegExp(`checklists\\.${category}(\\.|$)`).test(issue.path)).length;
 }
 
 /**
@@ -80,6 +82,7 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
           <AccessCard state={state} category={category} />
         </div>
       </div>
+      <ChecklistCard state={state} category={category} language={language} onLanguage={onLanguage} />
       {category === 'OTHERS' && <OthersRepliesCard state={state} language={language} onLanguage={onLanguage} />}
       {category === 'HR' && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}
       <EveryCategoryCard state={state} />

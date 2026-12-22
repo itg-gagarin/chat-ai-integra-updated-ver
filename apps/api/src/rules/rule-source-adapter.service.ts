@@ -129,7 +129,7 @@ export class RuleSourceAdapterService {
     return sources;
   }
 
-  /** Categories that one document has and another does not; empty when the three agree. */
+  /** Categories that one document has and another does not, and a checklist that could not be asked; empty when they agree. */
   consistencyIssues(sources: readonly AdaptedRuleSource[]): RuleValidationIssue[] {
     const document = (kind: RuleSourceMetadata['kind']) => sources.find((source) => source.metadata.kind === kind)?.rawDocument;
     const categories = document('CATEGORY_POLICY');
@@ -137,7 +137,7 @@ export class RuleSourceAdapterService {
     const routing = sources.map((source) => source.rawDocument).find((raw) => Boolean((raw as { routing?: unknown })?.routing));
     const response = document('RESPONSE_POLICY');
     if (!categories || !routing || !response) return [];
-    return policyConsistencyIssues({ categories, routing, response_policy: response } as Parameters<typeof policyConsistencyIssues>[0]);
+    return policyConsistencyIssues({ categories, routing, response_policy: response, sales_intake: document('SALES_INTAKE') } as Parameters<typeof policyConsistencyIssues>[0]);
   }
 
   /**

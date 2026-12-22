@@ -181,6 +181,17 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     expect((await sessions.load(next.conversation_id))!.carried).toBeNull();
   });
 
+  it('counts a running checklist under its own category (item 15)', async () => {
+    const at = new Date().toISOString();
+    const intake = { category: 'SUPPLIER', scope: 'short', fields: { goods: 'engsel' }, asked_turns: 1, started_at: at, updated_at: at };
+    const running = await conversation('INTAKE', { intake }, '1 hour');
+    await message(running, 'halo', '1 hour', { category: 'OTHERS', reason: 'unclear' });
+    const history = new ConversationHistoryService(database as never);
+    const ids = async (code: string) => (await history.list({ scope: { all: false, categories: [code] }, search: number })).data.map((row) => row.id);
+    expect(await ids('SUPPLIER')).toEqual([running]);
+    expect(await ids('SALES')).toEqual([]);
+  });
+
   it('marks a conversation resolved, keeps it apart from closed, and undoes it when the customer writes (item 14)', async () => {
     await client.query(`INSERT INTO message_categories(code, label, first_published_at, resolvable) VALUES ('ITEST_AUDIT', 'Audit', now(), true)`);
     const resolutions = new ConversationResolutionService(database as never);

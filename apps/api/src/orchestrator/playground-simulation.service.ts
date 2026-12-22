@@ -16,7 +16,7 @@ import {
   SESSION_STATUS, followUpRedirectHours, handoverStatus, heldByPerson,
   type SessionAdvance, type SessionEscalation, type SessionMatter, type SessionRefinement, type SessionSnapshot, type StoredState,
 } from '../intake/conversation-session.service';
-import { SalesIntakeService, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { SalesIntakeService, intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { PicForwardPreviewService } from '../pic/pic-forward-preview.service';
 import { sessionWindows } from '../settings/session-windows';
@@ -314,9 +314,9 @@ export class PlaygroundSimulationService {
     }
     const record = anchor.result;
     const session = snapshot(conversation);
-    const state = staleHandoverState(session, reason, now, () => this.intake.start(undefined, now));
+    const state = staleHandoverState(session, reason, now, () => this.intake.start(undefined, now, record.category));
     const summary = session.intake ? this.intake.summary(state) : null;
-    const forwardSummary = withCarriedNote(staleForwardSummary(summary, record.summary), session.carried, record.category, (key) => this.intake.fieldLabel(key));
+    const forwardSummary = withCarriedNote(staleForwardSummary(summary, record.summary), session.carried, record.category, (key) => this.intake.fieldLabel(key, session.carried?.category));
 
     const preview = await this.forwards.preview({ category: record.category, routing_key: record.routing_key ?? record.category });
     const forwarded = deliveryStatus(preview);
@@ -333,12 +333,15 @@ export class PlaygroundSimulationService {
 
     let contactSent = false;
     if (handoverLineDue({ forwarded, has_pic: Boolean(preview.pic), notify_buyer: options.notifyBuyer, held: heldByPerson(conversation.status, conversation.takeover) })) {
-      const text = this.prompts.withPicContact(this.intake.message('handover_early', record.language), record.language, preview.pic!);
+      const category = intakeCategory(session.intake);
+      const line = this.intake.message('handover_early', record.language, category);
+      const withContact = this.intake.sharesContact(category);
+      const text = withContact ? this.prompts.withPicContact(line, record.language, preview.pic!) : line;
       conversation.messages.push({
         id: randomUUID(), at: now.toISOString(), kind: 'handover_line', text: clip(text, SIM_LIMITS.text),
         processed_in: null, reply_to: anchor.id, result: null, author: null, event: null,
       });
-      contactSent = true;
+      contactSent = withContact;
     }
 
     addEvent(conversation, now, {
@@ -568,10 +571,11 @@ function closedView(conversation: SimConversation) {
   return {
     id: conversation.id,
     last_message_at: conversation.last_message_at,
-    category: conversation.matter?.category ?? (conversation.status === SESSION_STATUS.intake ? 'SALES' : null)
+    category: conversation.matter?.category ?? (conversation.status === SESSION_STATUS.intake ? intakeCategory(conversation.intake) : null)
       ?? results.filter((result) => result.category !== 'OTHERS').at(-1)?.category ?? 'OTHERS',
     matter: conversation.matter as SessionMatter | null,
     fields: (conversation.intake?.fields ?? null) as Record<string, string> | null,
+    fields_category: conversation.intake?.category ?? null,
     confidential: results.some((result) => reportsMisconduct(result.flags)),
   };
 }

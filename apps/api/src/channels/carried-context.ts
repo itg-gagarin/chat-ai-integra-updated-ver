@@ -37,6 +37,8 @@ export interface ClosedConversation {
   category: string | null;
   matter: { category?: string; routing_key?: string | null; pic_id?: string | null; pic_name?: string | null } | null;
   fields: Record<string, string> | null;
+  /** Whose checklist those answers belong to; absent means SALES. */
+  fields_category?: string | null;
   /** Any message in it was a report of misconduct. */
   confidential: boolean;
 }
@@ -65,7 +67,7 @@ export function carriedContext(closed: readonly ClosedConversation[], now: Date)
       routing_key: matter?.routing_key ?? null,
       pic_id: matter?.pic_id ?? null,
       pic_name: matter?.pic_name ?? null,
-      fields: conversation.category === 'SALES' ? fields : {},
+      fields: conversation.category === (conversation.fields_category ?? 'SALES') ? fields : {},
       last_message_at: new Date(last).toISOString(),
     };
   }

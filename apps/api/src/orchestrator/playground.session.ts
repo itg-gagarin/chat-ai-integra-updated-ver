@@ -17,6 +17,7 @@ import type { ConversationPlan, ProcessResult } from './orchestrator.service';
  * response echoed back: an asked_turns of 500 or a made-up routing key must not reach the pipeline.
  */
 export const IntakeStateSchema = z.object({
+  category: CategorySchema.optional(),
   scope: z.enum(['short', 'full']),
   fields: z.record(z.string().max(2000)),
   asked_turns: z.number().int().min(0).max(20),

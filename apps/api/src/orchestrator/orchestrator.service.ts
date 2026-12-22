@@ -8,7 +8,7 @@ import { ClassifierService, type MessageAttachment } from '../classifier/classif
 import { isPureSalutation } from '../classifier/salutation';
 import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
-import { BUYER_REQUEST_LABEL, SalesIntakeService, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, intakeCategory, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import { PromptService, UNCLEAR_REPLY_MAX_CHARACTERS, type PicContactDetails, type ReplyLanguage } from '../prompt/prompt.service';
@@ -244,7 +244,7 @@ export class OrchestratorService {
     if (session?.carried && this.intake && !new_matter && result.plan.forward.send && (mode === 'single_shot' || mode === 'handover')
       && !reportsMisconduct(result.classification.flags)) {
       result.plan.forward.summary = withCarriedNote(
-        result.plan.forward.summary ?? null, session.carried, result.classification.category, (key) => this.intake!.fieldLabel(key));
+        result.plan.forward.summary ?? null, session.carried, result.classification.category, (key) => this.intake!.fieldLabel(key, session.carried!.category));
     }
     return result;
   }
@@ -348,7 +348,7 @@ export class OrchestratorService {
 
   /** The customer's last conversation as the model reads it, until this one has a matter of its own. */
   private background(session: SessionSnapshot | null): string | null {
-    return session?.matter ? null : carriedBackground(session?.carried, (key) => this.intake?.fieldLabel(key) ?? key);
+    return session?.matter ? null : carriedBackground(session?.carried, (key) => this.intake?.fieldLabel(key, session?.carried?.category) ?? key);
   }
 
   // --- steps ------------------------------------------------------------------------------
@@ -743,13 +743,14 @@ export class OrchestratorService {
     if (newMatter || session?.status !== SESSION_STATUS.intake) return classification;
     // A report of misconduct is never an answer to the intake's question, however unsure the model
     // was: it stays HR (conversation-rules makes it a new matter, so this is only a second lock).
-    if (classification.category === 'SALES' || reportsMisconduct(classification.flags)) return classification;
+    const current = intakeCategory(session.intake);
+    if (classification.category === current || reportsMisconduct(classification.flags)) return classification;
     if (classification.category !== 'OTHERS' && classification.confidence !== 'low') return classification;
-    return { ...classification, category: 'SALES', others_reason: null, needs_manual_review: false };
+    return { ...classification, category: current as MessageCategory, others_reason: null, needs_manual_review: false };
   }
 
   /**
-   * When a SALES enquiry must NOT be met with questions.
+   * When an enquiry with a checklist must NOT be met with questions.
    *
    * A complaint or a warning label means a person should be reading this now, so the message
    * takes the ordinary acknowledgement path — the empathetic one — and is forwarded immediately.
@@ -766,13 +767,17 @@ export class OrchestratorService {
     fresh: boolean,
     now: Date,
   ): ConversationPlan | null {
-    if (classification.category !== 'SALES' || !this.intake?.enabled()) return null;
+    const { category } = classification;
+    if (!this.intake?.enabled(category)) return null;
     const reason: IntakeHandoverReason | null = classification.is_complaint
       ? 'complaint'
       : (classification.flags ?? []).length ? 'flagged' : null;
     if (!reason) return null;
 
-    const collected = fresh ? null : session?.intake ?? null;
+    const collected = fresh || intakeCategory(session?.intake) !== category ? null : session?.intake ?? null;
+    // Outside SALES there is nothing to hand over before the first answer: the message takes the
+    // category's ordinary path, as it does with no checklist.
+    if (!collected && category !== SALES) return null;
     const state = collected ? { ...collected, handover_reason: reason, handed_over_at: now.toISOString() } : null;
     return {
       mode: 'handover',
@@ -796,7 +801,7 @@ export class OrchestratorService {
     classification: CategoryClassification,
     route: CategoryRoute,
   ): Promise<CategoryRoute> {
-    if (classification.product_category) return route;
+    if (classification.product_category || classification.category !== SALES) return route;
     const collected = Object.values(state.fields).join(' ').trim();
     if (!collected) return route;
 
@@ -815,9 +820,10 @@ export class OrchestratorService {
   }
 
   /**
-   * The SALES intake: ask for what a salesperson would otherwise chase, then hand over.
+   * The intake: ask for what a salesperson would otherwise chase, then hand over. Since 2026-12-22
+   * any category can have a checklist (Phase 2, item 15); SALES keeps its own rules for desks.
    *
-   * Returns null when intake does not apply — another category, the feature switched off, or a
+   * Returns null when intake does not apply — no checklist, the feature switched off, or a
    * message that is not the start or continuation of an enquiry — and the caller falls through to
    * the single acknowledgement that came before this feature.
    */
@@ -832,13 +838,17 @@ export class OrchestratorService {
     plan: DeliveryPlan; conversation: ConversationPlan; validation: ProcessResult['validation']; route: CategoryRoute;
     trace: { model?: string; usage?: Record<string, number | undefined> };
   } | null> {
-    if (classification.category !== 'SALES' || !this.intake?.enabled()) return null;
+    const { category } = classification;
+    if (!this.intake?.enabled(category)) return null;
+    // SALES was answered by intakeBypass. For the rest: a complaint or a warning label is for a
+    // person, and a route that is silent or kept on the dashboard has no way to ask.
+    if (category !== SALES && (classification.is_complaint || (classification.flags ?? []).length || !route.auto_reply || !route.forward)) return null;
 
     // A new matter starts from nothing: the previous enquiry's answers describe a different order.
     // So does a clarified OTHERS conversation, which never had an enquiry to collect for.
-    const previous = fresh ? null : session?.intake ?? null;
+    const previous = fresh || intakeCategory(session?.intake) !== category ? null : session?.intake ?? null;
     const now = input.now ?? new Date();
-    const opening = previous && !previous.handover_reason ? previous : this.intake.start(undefined, now);
+    const opening = previous && !previous.handover_reason ? previous : this.intake.start(undefined, now, category);
 
     const extraction = await this.intake.extract({ message: input.message, state: opening, history: input.history });
     const merged = this.intake.merge(opening, extraction, now);
@@ -851,7 +861,7 @@ export class OrchestratorService {
       ? await this.returning(await this.deskForHandover(decision.state, classification, route), session, fresh)
       : route;
 
-    const pic = decision.action === 'handover' ? desk.pic : null;
+    const pic = decision.action === 'handover' && this.intake.sharesContact(category) ? desk.pic : null;
     const worded = await this.intakeWording(input, classification, decision, pic, opening.asked_turns === 0, fresh ? null : this.background(session));
     const text = pic ? this.prompts.withPicContact(worded.text, classification.language, pic) : worded.text;
 
@@ -882,6 +892,8 @@ export class OrchestratorService {
         intake_state: decision.state,
         handover_reason: decision.action === 'handover' ? decision.reason : null,
         summary: decision.action === 'handover' ? decision.summary : null,
+        // A CV or a price list usually comes with the first message, long before the last answer.
+        ...(decision.action === 'handover' && category !== SALES ? { earlier_attachments: true } : {}),
       },
       validation: worded.validation,
       trace: { model: worded.model, usage: worded.usage },
@@ -905,7 +917,8 @@ export class OrchestratorService {
     background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const verbatim = { text: decision.text, generated: false };
-    if (!this.intake?.conversational()) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
+    // The model's own wording is written for a sale; the other checklists go out as approved.
+    if (!this.intake?.conversational() || classification.category !== SALES) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
 
     const language = classification.language;
     const contactLength = pic ? this.prompts.picContactLine(language, pic).length + 2 : 0;

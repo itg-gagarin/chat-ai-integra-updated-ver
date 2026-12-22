@@ -57,7 +57,7 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
     { key: 'pic', label: 'PIC', render: (conversation) => conversation.pic_name ?? <span className="text-muted">—</span> },
     { key: 'reply', label: <span title="Sent once the assistant replied in this conversation; failed while a reply is still failing">Auto-reply</span>,
       render: (conversation) => <StatusPill tone={pipelineTone(conversation.auto_reply_status)}>{pipelineLabel(conversation.auto_reply_status)}</StatusPill> },
-    { key: 'forward', label: <span title="Sent once it reached a PIC; failed or unrouted while a forward is still failing; collecting while the Sales intake runs; withheld when kept back by policy">Forward</span>,
+    { key: 'forward', label: <span title="Sent once it reached a PIC; failed or unrouted while a forward is still failing; collecting while the assistant is still asking its questions; withheld when kept back by policy">Forward</span>,
       render: (conversation) => <StatusPill tone={pipelineTone(conversation.forward_status)}>{pipelineLabel(conversation.forward_status)}</StatusPill> },
     { key: 'review', label: <span title="The opening message, past any greeting, needs manual review">Review</span>,
       render: (conversation) => conversation.needs_manual_review ? <StatusPill tone="amber">Needs review</StatusPill> : <span className="text-muted">—</span> },

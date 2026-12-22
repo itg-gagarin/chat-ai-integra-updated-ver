@@ -2,7 +2,7 @@ import { ArrowLeftRight, CircleX, Contact, GitFork, History, ScanSearch, X } fro
 import { Button, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import {
-  buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, languageLabel, newestCategorized,
+  buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, intakeTitle, languageLabel, newestCategorized,
   othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
   type CarriedContext, type ConversationThread, type ThreadIntake,
 } from '../conversation-thread';
@@ -141,9 +141,9 @@ function Intake({ intake, status }: { intake: ThreadIntake; status: string }) {
   const reason = handoverReasonLabel(intake.handover_reason);
   const request = buyerRequestLabel(intake.buyer_request);
   return <div className="flex flex-col gap-2 rounded-md border border-hairline p-2.5">
-    <div className="text-small font-semibold text-ink">Sales intake</div>
+    <div className="text-small font-semibold text-ink">{intakeTitle(intake)}</div>
     <div className="flex flex-wrap gap-1">
-      <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>
+      {(intake.category ?? 'SALES') === 'SALES' && <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>}
       <StatusPill>{intake.asked_turns === 1 ? '1 question asked' : `${intake.asked_turns} questions asked`}</StatusPill>
       {status === 'INTAKE' && <StatusPill tone="amber">Not forwarded yet</StatusPill>}
       {request && <StatusPill tone="commit">Asked for {request}</StatusPill>}

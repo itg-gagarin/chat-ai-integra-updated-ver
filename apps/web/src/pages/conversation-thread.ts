@@ -76,6 +76,8 @@ export type ManualLabel = {
 export type ConversationTakeover = { by_admin_id: string | null; by_email: string | null; by_name: string | null; at: string | null };
 
 export type ThreadIntake = {
+  /** Whose checklist it is; absent means SALES. */
+  category?: string;
   scope: 'full' | 'short';
   fields: Record<string, string>;
   asked_turns: number;
@@ -387,6 +389,11 @@ const BUYER_REQUEST_LABEL: Record<string, string> = {
 export function buyerRequestLabel(request: string | null | undefined): string | null {
   if (!request) return null;
   return BUYER_REQUEST_LABEL[request] ?? request.replace(/_/g, ' ');
+}
+
+/** The heading over what an intake collected. */
+export function intakeTitle(intake: { category?: string }): string {
+  return !intake.category || intake.category === 'SALES' ? 'Sales intake' : `${intake.category} questions`;
 }
 
 export function handoverReasonLabel(reason: string | null | undefined): string | null {

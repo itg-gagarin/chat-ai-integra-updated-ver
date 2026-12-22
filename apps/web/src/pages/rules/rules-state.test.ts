@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  addCategory, capabilitiesFor, categoryCodeProblem, filterProductGroups, issuesBySection, issuesByView, overviewStats,
+  addCategory, capabilitiesFor, categoryCodeProblem, filterProductGroups, issuesBySection, issuesByView, overviewStats, questionKey,
   productDestinationState, removeCategory, sectionForIssue, shouldBlockNavigation, toCategoryCode, toProductCode,
   unsavedChangesFor, unsavedChangesMessage, viewForSection, workflowStateFor,
   type DestinationSummary,
@@ -152,6 +152,22 @@ describe('validation issues route to their section', () => {
 });
 
 const CODES = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'];
+
+describe("a category's checklist", () => {
+  it('names an answer after its question, never twice the same', () => {
+    assert.equal(questionKey('Company name', []), 'company_name');
+    assert.equal(questionKey('Company name', ['company_name']), 'company_name_2');
+    assert.equal(questionKey('公司', []), 'question');
+    assert.equal(questionKey('2 Référence', []), 'reference');
+    assert.match(questionKey('a'.repeat(80), ['a'.repeat(36)]), /^[a-z][a-z0-9_]{1,39}$/);
+  });
+
+  it('sends its problems to the category, and those of the Sales list to the Sales tab', () => {
+    const at = (path: string): ValidationIssue => ({ document: 'sales_intake', path, message: 'x' });
+    assert.equal(sectionForIssue(at('sales_intake.checklists.SUPPLIER.fields.0.label')), 'categories');
+    assert.equal(sectionForIssue(at('sales_intake.fields.0.questions.id')), 'intake');
+  });
+});
 
 describe('overview stats', () => {
   const overview = (patch: Partial<PolicyOverview> = {}): PolicyOverview => ({

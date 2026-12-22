@@ -386,7 +386,17 @@ export class RulePolicySimulatorService {
    * preview that does not belong to the draft being edited.
    */
   private intake(snapshot: RulePolicySnapshot, category: MessageCategory, language: ReplyLanguage): SimulationIntake | null {
-    if (category !== PRODUCT_ROUTING_CATEGORY) return null;
+    if (category !== PRODUCT_ROUTING_CATEGORY) {
+      const checklist = snapshot.sales_intake?.sales_intake.checklists?.[category];
+      const first = checklist?.enabled ? checklist.fields[0] : undefined;
+      if (!checklist || !first) return null;
+      return {
+        enabled: true,
+        first_message: `${checklist.messages.opening[language] ?? checklist.messages.opening.id} ${first.questions[language] ?? first.questions.id}`,
+        note_id: `Pesan ${category} ditanyai dulu menurut daftarnya, dan belum ada yang diteruskan ke PIC. Balasan di bawah dikirim bila pesannya komplain atau berlabel peringatan.`,
+        note_en: `A ${category} message is asked its checklist first and nothing reaches a PIC yet. The reply below is what a complaint or a flagged message gets instead.`,
+      };
+    }
     // The draft's own intake document when it carries one; otherwise the live policy, which is
     // what a version published before the document existed actually runs on.
     const drafted = snapshot.sales_intake?.sales_intake;
