@@ -19,6 +19,10 @@ export type MessageContent = {
   filename?: string | null;
   /** A link the API cleared for opening (https, allowlisted media host, no credential); otherwise null. */
   file_link?: string | null;
+  /** Email: the history and signature under what was written now. */
+  quoted?: string;
+  /** Email: the names of its files, when there are several. */
+  files?: string[];
 };
 
 export type ThreadDelivery = {
@@ -45,6 +49,8 @@ export type ThreadCategorization = {
   pic_name: string | null; pic_category: string | null;
   auto_reply_status: string | null; forward_status: string | null;
   classified_at: string | null; auto_replied_at: string | null; forwarded_at: string | null;
+  /** Email: what the channel's setting kept from being sent, and why. */
+  held?: { reason: string; reply: string | null; forward_to: string | null } | null;
 };
 
 export type ThreadMessage = {
@@ -185,6 +191,22 @@ export function messageKind(message: Pick<ThreadMessage, 'direction' | 'role'> &
 
 const TYPE_LABELS: Record<string, string> = { image: 'Image', document: 'Document', audio: 'Audio', video: 'Video', location: 'Location', sticker: 'Sticker' };
 
+export const isEmail = (channel: string | null | undefined) => channel === 'email';
+
+const HELD_REASON: Record<string, string> = {
+  email_off: 'the email channel is off', email_read_only: 'the email channel only reads', testing_mode: 'testing mode is on',
+  category_off: 'email is not switched on for this category', reply_off: 'email replies are not switched on for this category',
+  reply_limit: 'this sender already had the most automatic replies allowed',
+};
+
+/** Why an email was held back, in one line, or null when nothing was. */
+export function heldLine(held: ThreadCategorization['held']): string | null {
+  if (!held) return null;
+  const reason = HELD_REASON[held.reason] ?? held.reason;
+  const what = held.forward_to ? (held.reply ? 'Not forwarded or answered' : 'Not forwarded') : 'Not answered';
+  return `${what}: ${reason}.${held.forward_to ? ` Would have gone to ${held.forward_to}.` : ''}`;
+}
+
 /**
  * Media is described by type, file name and MIME type. Only an image or sticker with a cleared
  * link is shown inline (see `inlineMedia`); every other file stays a description and a link.
@@ -194,6 +216,7 @@ export function describeContent(content: MessageContent | null | undefined, mess
   const type = content?.type ?? messageType ?? null;
   const isMedia = Boolean(content?.has_media) || (type !== null && type !== 'text');
   if (!isMedia) return { text, attachment: null };
+  if (content?.files?.length) return { text, attachment: `${content.files.length} files · ${content.files.join(', ')}` };
   const label = type && type !== 'text' ? TYPE_LABELS[type] ?? `Attachment (${type})` : 'Attachment';
   return { text, attachment: [label, content?.filename, content?.mime_type].filter(Boolean).join(' · ') };
 }

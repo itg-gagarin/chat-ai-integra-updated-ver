@@ -1,4 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { promptForEmail } from '../email/email-text';
+import { requestContext } from '../observability/request-context';
 import { LlmCallRecorder } from './llm-call-recorder.service';
 import {
   CHAT_PROVIDER, EMBEDDING_PROVIDER,
@@ -7,6 +9,12 @@ import {
 
 /** Every call through the facade says why it is made; that is what `llm_calls.purpose` records. */
 export type RecordedChatOptions = ChatOptions & { purpose: LlmPurpose };
+
+/** For a message that came by email, the instructions say email where they were written for WhatsApp. */
+function forChannel(messages: ChatMessage[]): ChatMessage[] {
+  if (requestContext()?.channel !== 'email') return messages;
+  return messages.map((message) => message.role === 'system' ? { ...message, content: promptForEmail(message.content) } : message);
+}
 
 /**
  * Facade over the split providers: chat/structuredChat run on Anthropic, embed stays on OpenRouter.
@@ -24,12 +32,12 @@ export class LlmService {
   ) {}
 
   chat(messages: ChatMessage[], options: RecordedChatOptions) {
-    return this.recorded(options, process.env.ANTHROPIC_MODEL, () => this.chatProvider.chat(messages, options));
+    return this.recorded(options, process.env.ANTHROPIC_MODEL, () => this.chatProvider.chat(forChannel(messages), options));
   }
 
   structuredChat<T>(messages: ChatMessage[], parse: (value: unknown) => T, options: RecordedChatOptions) {
     return this.recorded(options, process.env.ANTHROPIC_CLASSIFIER_MODEL || process.env.ANTHROPIC_MODEL,
-      () => this.chatProvider.structuredChat(messages, parse, options));
+      () => this.chatProvider.structuredChat(forChannel(messages), parse, options));
   }
 
   embed(texts: string[]) { return this.embeddingProvider.embed(texts); }

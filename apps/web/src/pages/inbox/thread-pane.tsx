@@ -10,7 +10,7 @@ import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
-  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
+  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, isEmail, describeContent, fileLink, flagLabel, formatTime, forwardAttention, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
   type ConversationThread, type InlineMedia, type PreviousConversation, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
 } from '../conversation-thread';
@@ -113,7 +113,7 @@ export function ThreadPane({
         <div className="min-w-0 flex-1">
           <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? 'Unknown contact'}</h2>
           <div className="truncate text-small text-muted tabular-nums">
-            {thread.contact.external_id ?? 'No number'} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? 'message' : 'messages'}
+            {isEmail(thread.channel) && 'Email · '}{thread.contact.external_id ?? 'No number'} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? 'message' : 'messages'}
           </div>
         </div>
         <StatusPill tone={sessionPresentation(thread.status).tone} dot className="hidden sm:inline-flex">{sessionPresentation(thread.status).label}</StatusPill>
@@ -150,7 +150,7 @@ export function ThreadPane({
 
     {thread && <StatusBanner thread={thread}/>}
     {thread?.status === 'TAKEN_OVER' && (canAct
-      ? <ReplyComposer key={thread.id} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
+      ? <ReplyComposer key={thread.id} email={isEmail(thread.channel)} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
       : <div className="flex-none border-t border-hairline bg-card px-4 py-3">
           <Locked>Your role can read this conversation only. An admin in any other role can reply to the customer or close the session.</Locked>
         </div>)}
@@ -359,10 +359,14 @@ function DeliveryError({ children }: { children: ReactNode }) {
 function AgentMessage({ message, canRetry, retrying, onRetry }: {
   message: ThreadMessage; canRetry: boolean; retrying: boolean; onRetry(clientMessageId: string, text: string): void;
 }) {
-  const { state, delivery } = agentReplyState(message.deliveries);
+  // Written in Gmail itself and only recorded here: this platform never had to deliver it.
+  const fromMailbox = !message.client_message_id && !message.deliveries.length;
+  const settled = agentReplyState(message.deliveries);
+  const state = fromMailbox ? 'sent' : settled.state;
+  const { delivery } = settled;
   const text = message.content.text ?? '';
   return <AgentBubble byline={`${agentByline(message.author)} · ${formatTime(message.created_at)}`} body={<MessageBody message={message}/>}
-    state={state === 'failed' ? 'failed' : state === 'sending' ? 'sending' : 'sent'} label={AGENT_REPLY_LABEL[state]}
+    state={state === 'failed' ? 'failed' : state === 'sending' ? 'sending' : 'sent'} label={fromMailbox ? 'Sent from Gmail' : AGENT_REPLY_LABEL[state]}
     error={delivery?.error ?? null} detail={delivery?.last_ack_at ? `Last receipt ${formatTime(delivery.last_ack_at)}` : null}
     retry={state === 'failed' && canRetry && message.client_message_id && text
       ? { busy: retrying, run: () => onRetry(message.client_message_id!, text) } : null}/>;
@@ -425,6 +429,16 @@ function MessageBody({ message, showMedia = false }: { message: ThreadMessage; s
       : attachment && <AttachmentChip attachment={attachment} link={link}/>}
     {caption ? <p className="m-0 whitespace-pre-wrap break-words text-body text-ink">{caption}</p>
       : !attachment && <p className="m-0 text-body italic text-muted">No text content</p>}
+    {message.content.quoted && <QuotedText text={message.content.quoted}/>}
+  </div>;
+}
+
+/** The earlier mails and the signature under an email, folded: the message above is what is new. */
+function QuotedText({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return <div className="flex flex-col items-start gap-1.5">
+    <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide quoted text' : 'Show quoted text'}</Button>
+    {open && <p className="m-0 max-w-full whitespace-pre-wrap break-words border-l border-hairline pl-3 text-small text-muted">{text}</p>}
   </div>;
 }
 
@@ -497,6 +511,7 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       {usage?.panel}
     </div>;
   }
+  const held = heldLine(categorization.held);
   const panelId = `categorization-${message.id}`;
   const manual = categorization.label_source === 'manual' ? categorization.manual_label ?? null : null;
   // A super admin corrects the label from the category itself; every other role sees the pill only.
@@ -524,7 +539,7 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       {(categorization.flags ?? []).map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
       {takenOver && categorization.forward_status === 'SKIPPED'
         ? <span title="Not answered and not forwarded: this conversation is taken over.">Held for the agent</span>
-        : canResendForward(categorization.forward_status) && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
+        : !categorization.held?.forward_to && canResendForward(categorization.forward_status) && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
             canResend={canActOnConversations(user?.role)}/>}
       <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
         className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
@@ -532,6 +547,9 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
       </button>
       {usage?.toggle}
     </div>
+    {held && <div className="flex items-start gap-1.5 text-caption text-muted">
+      <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/><span className="min-w-0">{held}</span>
+    </div>}
     {usage?.panel}
     <div id={panelId} hidden={!open} className="rounded-md border border-hairline bg-card p-3">
       <dl className="m-0 grid gap-x-6 gap-y-2.5 text-small sm:grid-cols-2">
@@ -548,7 +566,8 @@ function Categorization({ message, conversationId, takenOver, heldByAgent, usage
         <Detail label="Destination PIC">{categorization.pic_name ? `${categorization.pic_name}${categorization.pic_category ? ` · ${categorization.pic_category}` : ''}` : 'None recorded'}</Detail>
         <Detail label="Auto-reply"><StatusPill tone={pipelineTone(categorization.auto_reply_status)}>{pipelineLabel(categorization.auto_reply_status)}</StatusPill></Detail>
         <Detail label="Forward"><StatusPill tone={pipelineTone(categorization.forward_status)}>{pipelineLabel(categorization.forward_status)}</StatusPill></Detail>
-        {canResendForward(categorization.forward_status) && <Detail label="Why it was not forwarded" wide>
+        {categorization.held?.reply && <Detail label="Reply that was not sent" wide><span className="whitespace-pre-wrap">{categorization.held.reply}</span></Detail>}
+        {!categorization.held?.forward_to && canResendForward(categorization.forward_status) && <Detail label="Why it was not forwarded" wide>
           {forwardAttention(categorization.forward_status, isQuietFollowUp(categorization), heldByAgent)}
         </Detail>}
         <Detail label="Classified">{formatTime(categorization.classified_at)}</Detail>

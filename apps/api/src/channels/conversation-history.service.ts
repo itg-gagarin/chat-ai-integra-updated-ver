@@ -177,6 +177,7 @@ export interface MessageRow extends Partial<ManualLabelRow> {
   others_reason: string | null; flags: string[] | null; is_complaint: boolean | null;
   label_source?: string | null;
   labelled_examples?: unknown;
+  held_plan?: unknown;
   routing_key: string | null; product_category: string | null;
   auto_reply_status: string | null; forward_status: string | null;
   classified_at: Timestamp | null; auto_replied_at: Timestamp | null; forwarded_at: Timestamp | null;
@@ -214,6 +215,10 @@ interface ListRow {
 export interface SafeContent {
   type: string | null; text: string | null; mime_type: string | null; has_media: boolean;
   filename: string | null; file_link: string | null;
+  /** Email only: the history and signature under what was written now. */
+  quoted?: string;
+  /** Email only: the names of its files when there are several. */
+  files?: string[];
 }
 
 export interface ThreadDelivery {
@@ -266,6 +271,8 @@ export interface ThreadMessage {
     pic_name: string | null; pic_category: string | null;
     auto_reply_status: string | null; forward_status: string | null;
     classified_at: Timestamp | null; auto_replied_at: Timestamp | null; forwarded_at: Timestamp | null;
+    /** Email: what Settings kept from being sent, and why. */
+    held: { reason: string; reply: string | null; forward_to: string | null } | null;
   } | null;
   /**
    * Delivery attempts caused by this message. An outbound auto-reply carries its AUTO_REPLY send;
@@ -280,7 +287,7 @@ const MESSAGES_SQL = `
            m.classification, m.external_message_id, m.processed_in_message_id,
            mc.id AS categorization_id, mc.category, mc.confidence, mc.language, mc.has_cv, mc.needs_manual_review,
            mc.summary, mc.others_reason, mc.flags, mc.is_complaint, mc.label_source, mc.labelled_examples,
-           mc.routing_key, mc.product_category, mc.auto_reply_status, mc.forward_status,
+           mc.routing_key, mc.product_category, mc.auto_reply_status, mc.forward_status, mc.held_plan,
            mc.classified_at, mc.auto_replied_at, mc.forwarded_at,
            pic.name AS pic_name, pic.category AS pic_category,
            ${MANUAL_LABEL_COLUMNS},
@@ -400,7 +407,8 @@ function listCtes(options: { manualOnly: boolean }) {
     WHERE ($2::text IS NULL
         OR s.display_name ILIKE $2 OR s.category ILIKE $2 OR s.pic_name ILIKE $2
         OR replace(lower(s.status), '_', ' ') ILIKE $2
-        OR ($3::text IS NOT NULL AND s.external_id LIKE $3))
+        OR ($3::text IS NOT NULL AND s.external_id LIKE $3)
+        OR (s.channel = 'email' AND s.external_id ILIKE $2))
       AND (NOT $4::boolean OR s.needs_manual_review)
       -- The caller's departments; null is no limit. A conversation with no category yet, or an
       -- OTHERS one, is in no department, so only a caller without a limit sees it.
@@ -667,6 +675,13 @@ function deliveryTarget(row: DeliveryRow, byId: Map<string, ThreadMessage>, repl
   return inboundId ? replyByInbound.get(inboundId) ?? byId.get(inboundId) : undefined;
 }
 
+/** What an email would have been sent, had Settings allowed it. */
+function toHeldPlan(value: unknown): { reason: string; reply: string | null; forward_to: string | null } | null {
+  if (!isRecord(value) || typeof value.reason !== 'string') return null;
+  const text = (entry: unknown) => typeof entry === 'string' && entry ? entry : null;
+  return { reason: value.reason, reply: text(value.reply), forward_to: text(value.forward_to) };
+}
+
 function toThreadMessage(row: MessageRow): ThreadMessage {
   return {
     id: row.id,
@@ -704,6 +719,7 @@ function toThreadMessage(row: MessageRow): ThreadMessage {
       classified_at: row.classified_at,
       auto_replied_at: row.auto_replied_at,
       forwarded_at: row.forwarded_at,
+      held: toHeldPlan(row.held_plan),
     } : null,
     deliveries: [],
   };
@@ -783,6 +799,8 @@ export function safeContent(raw: unknown, messageType: string | null): SafeConte
     has_media: typeof value.media_url === 'string' && value.media_url.length > 0,
     filename: typeof value.filename === 'string' && value.filename.trim() ? value.filename.trim().slice(0, 255) : null,
     file_link: openableMediaUrl(value.media_url),
+    ...(typeof value.quoted === 'string' && value.quoted ? { quoted: value.quoted } : {}),
+    ...(Array.isArray(value.attachments) ? { files: value.attachments.flatMap((file) => isRecord(file) && typeof file.filename === 'string' ? [file.filename.slice(0, 255)] : []) } : {}),
   };
 }
 

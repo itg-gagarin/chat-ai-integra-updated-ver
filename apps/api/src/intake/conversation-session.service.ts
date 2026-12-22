@@ -581,12 +581,13 @@ export class ConversationSessionService {
    * The forward is deferred while an intake runs, so this query is the safety net that makes
    * deferring it survivable: whatever the buyer does or stops doing, the enquiry leaves here.
    */
-  async staleIntakes(limit = 50): Promise<SessionSnapshot[]> {
+  /** `withEmail` false leaves email conversations out, while email may not send. */
+  async staleIntakes(limit = 50, withEmail = true): Promise<SessionSnapshot[]> {
     const rows = (await this.database.query<{
       id: string; status: string; conversation_state: StoredState | null; last_message_at: Date | string | null;
     }>(
       `SELECT id, status, conversation_state, last_message_at FROM conversations
-       WHERE status = $1
+       WHERE status = $1${withEmail ? '' : ` AND channel <> 'email'`}
        ORDER BY last_message_at ASC
        LIMIT $2`,
       [SESSION_STATUS.intake, limit],
@@ -637,7 +638,7 @@ export class ConversationSessionService {
   }
 
   /** Conversations staff took over and have not written in for `hours`, longest silent first. */
-  async expiredTakeovers(hours: number, limit = 50, now = new Date()): Promise<string[]> {
+  async expiredTakeovers(hours: number, limit = 50, now = new Date(), withEmail = true): Promise<string[]> {
     const rows = (await this.database.query<TakeoverHead & { id: string }>(
       `SELECT c.id, c.status, c.conversation_state->'takeover'->>'at' AS taken_over_at, staff.last_at AS last_staff_message_at
        FROM conversations c
@@ -645,7 +646,7 @@ export class ConversationSessionService {
          SELECT max(m.created_at) AS last_at FROM conversation_messages m
          WHERE m.conversation_id = c.id AND m.direction = 'OUTBOUND' AND m.content->'author'->>'kind' = 'agent'
        ) staff ON true
-       WHERE c.status = $1
+       WHERE c.status = $1${withEmail ? '' : ` AND c.channel <> 'email'`}
        ORDER BY GREATEST((c.conversation_state->'takeover'->>'at')::timestamptz, staff.last_at) ASC NULLS LAST
        LIMIT $2`,
       [SESSION_STATUS.takenOver, limit],

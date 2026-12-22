@@ -8,6 +8,8 @@
  *   monthly-review       the month's OTHERS recap and classifier evaluation; asked four times a day, the
  *                        API makes it once per finished month
  *   bulk-export-expiry   removes bulk export files past their day, once an hour
+ *   email-fetch          reads the customer mailbox (EMAIL_FETCH_INTERVAL_MS); does nothing while the
+ *                        email channel is off
  */
 export const MAINTENANCE_PATHS = {
   'intake-sweep': '/channels/internal/intake/sweep',
@@ -15,6 +17,7 @@ export const MAINTENANCE_PATHS = {
   'llm-calls-retention': '/observability/internal/llm-calls/purge',
   'monthly-review': '/monthly-reviews/internal/check',
   'bulk-export-expiry': '/bulk-exports/internal/expire',
+  'email-fetch': '/settings/email-channel/internal/sync',
 } as const;
 export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
 
@@ -35,5 +38,6 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'llm-calls-retention': 24 * 60 * 60_000,
     'monthly-review': 6 * 60 * 60_000,
     'bulk-export-expiry': 60 * 60_000,
+    'email-fetch': interval(env.EMAIL_FETCH_INTERVAL_MS, 60_000),
   };
 }

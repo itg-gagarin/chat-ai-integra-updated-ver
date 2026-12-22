@@ -1,5 +1,5 @@
 /** What Settings has to say at the top of every tab (Phase 2, item 7), decided without React. */
-export type SettingsTab = 'general' | 'pic' | 'email';
+export type SettingsTab = 'general' | 'pic' | 'email' | 'inbox';
 export type SettingsWarning = { id: string; tab: SettingsTab; text: string };
 
 type Pic = { routing_key: string; active: boolean; usable: boolean; email: string | null };
@@ -10,8 +10,9 @@ export function settingsWarnings(state: {
   gmail?: { configured: boolean; connected: boolean; last_error: string | null };
   alerts?: { alerts_enabled: boolean; recipients: string[] };
   pics?: { data: Pic[]; destinations: Desk[] };
+  inbox?: { mode: string; mailbox: { connected: boolean; last_error: string | null }; reading: { error: string | null } };
 }): SettingsWarning[] {
-  const { testing, gmail, alerts, pics } = state;
+  const { testing, gmail, alerts, pics, inbox } = state;
   const warnings: SettingsWarning[] = [];
   const add = (id: string, tab: SettingsTab, text: string) => warnings.push({ id, tab, text });
 
@@ -24,6 +25,11 @@ export function settingsWarnings(state: {
   else if (gmail?.last_error) add('gmail', 'email', 'Gmail refused the last sign-in: forwards to PICs may fail.');
   if (alerts && !alerts.alerts_enabled) add('alerts', 'email', 'Alert emails are off on this server: alarms are only written to its log.');
   else if (alerts && !alerts.recipients.length) add('alerts', 'email', 'Nobody receives alert emails.');
+  if (inbox && inbox.mode !== 'off') {
+    if (!inbox.mailbox.connected) add('inbox', 'inbox', 'The email channel is on without a connected mailbox: customer mail is not read.');
+    else if (inbox.mailbox.last_error || inbox.reading.error) add('inbox', 'inbox', 'The customer mailbox could not be read: new mail is waiting there.');
+    if (testing?.enabled) add('inbox-testing', 'general', 'Testing mode also stops email: nothing is forwarded or answered there.');
+  }
   if (pics) {
     const reached = (key: string) => pics.data.some((pic) => pic.routing_key === key && pic.active && pic.usable && pic.email);
     // A product team without a PIC falls back to its general team, which is how most of them work.

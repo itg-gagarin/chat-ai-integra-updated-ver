@@ -703,6 +703,36 @@ describe('PicForwardingService', () => {
     });
   });
 
+  describe('a message that came by email (Phase 2, item 3)', () => {
+    const customer = { wa_number: 'budi@maju.test', name: 'Budi' };
+    const withInbox = (mailer: MailerMock, gmail: unknown = undefined) => new PicForwardingService(
+      mailer as never, freshDb() as never, registryWith(pic()) as never, recipientsWith() as never, undefined,
+      gmail as never, { senderEmail: async () => 'info@integra.test' } as never,
+    );
+
+    it('tells the PIC to answer by email with the mailbox in copy, and mentions no WhatsApp', async () => {
+      const mailer = mailerOk();
+      await withInbox(mailer).forwardContent(pic(), message(), customer);
+      const mail = sentMail(mailer);
+      expect(mail.subject).toBe('[SALES] Email dari Budi (budi@maju.test)');
+      expect(mail.html).toContain('mailto:budi%40maju.test?cc=info%40integra.test');
+      expect(mail.text).toContain('Balas pelanggan lewat email: budi@maju.test, dengan CC info@integra.test');
+      expect(`${mail.text}${mail.html}`).not.toMatch(/WhatsApp/i);
+    });
+
+    it('attaches every file from the mailbox, without a link to it', async () => {
+      const mailer = mailerOk();
+      const file = vi.fn(async (url: string) => (url.endsWith('/2')
+        ? { ok: false, reason: 'failed', status: 500, bytes: null } : { ok: true, content: Buffer.from('isi'), contentType: 'application/pdf' }));
+      const attachment = (part: string, filename: string): ForwardAttachment => ({ type: 'document', mime_type: 'application/pdf', media_url: `gmail://message/m1/${part}`, filename });
+      await withInbox(mailer, { file }).forwardContent(pic(), message({ attachments: [attachment('1', 'spek.pdf'), attachment('2', 'denah.pdf')] }), customer);
+      const mail = sentMail(mailer);
+      expect(mail.attachments).toEqual([expect.objectContaining({ filename: 'spek.pdf', content: Buffer.from('isi') })]);
+      expect(mail.text).toContain('denah.pdf');
+      expect(`${mail.text}${mail.html}`).not.toContain('gmail://');
+    });
+  });
+
   describe('several attachments: a clarified OTHERS conversation (2026-10-30)', () => {
     const MB = 1024 * 1024;
     const video = (n: number, patch: Partial<ForwardAttachment> = {}): ForwardAttachment => ({

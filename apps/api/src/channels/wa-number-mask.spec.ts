@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { maskWaNumber } from './channels.controller';
+import { displayNumber } from './wa-number-mask';
 
 describe('maskWaNumber', () => {
   it('keeps the country code and the last two digits only', () => {
@@ -22,5 +23,12 @@ describe('maskWaNumber', () => {
     expect(maskWaNumber(null)).toBeNull();
     expect(maskWaNumber('')).toBeNull();
     expect(maskWaNumber('123')).toBe('•••');
+  });
+});
+
+describe('displayNumber', () => {
+  it('drops WhatsApp address suffixes and keeps an email address whole', () => {
+    for (const suffix of ['s.whatsapp.net', 'c.us', 'g.us', 'lid']) expect(displayNumber(`628123456789@${suffix}`)).toBe('628123456789');
+    expect(displayNumber('budi@maju.test')).toBe('budi@maju.test');
   });
 });

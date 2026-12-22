@@ -6,6 +6,7 @@ import { storedExamples } from '../labels/label-examples.prompt';
 import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
+import { updateRequestContext } from '../observability/request-context';
 import { OrchestratorService, type ProcessInput } from './orchestrator.service';
 import {
   SimActionSchema, SimAgentReplySchema, SimInboundSchema, SimProcessSchema, SimSweepSchema,
@@ -151,7 +152,8 @@ export class PlaygroundController {
   /** The worker's classify-and-plan step. Not for a person: the dashboard previews through `chat`. */
   @Post('internal/process')
   @UseGuards(ServiceTokenOnlyGuard)
-  internal(@Body() body: ProcessInput) {
+  internal(@Body() body: ProcessInput & { channel?: string }) {
+    if (body.channel) updateRequestContext({ channel: body.channel });
     return this.orchestrator.process(body);
   }
 }

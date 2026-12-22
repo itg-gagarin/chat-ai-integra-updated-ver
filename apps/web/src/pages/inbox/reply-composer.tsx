@@ -75,10 +75,12 @@ export function useAgentReplies(conversationId: string) {
 
 /**
  * The reply box under a taken-over thread. Enter sends, Shift+Enter starts a new line. Warns
- * before a reply outside WhatsApp's 24-hour window, and explains the development guard when the
+ * before a WhatsApp reply outside its 24-hour window, and explains the development guard when the
  * API refuses a number that is not on the testing-mode list.
  */
-export function ReplyComposer({ lastCustomerMessageAt, onSend, author }: {
+export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = false }: {
+  /** The conversation is on email: the reply goes into the customer's thread. */
+  email?: boolean;
   lastCustomerMessageAt: string | null | undefined;
   onSend(text: string): Promise<SendOutcome>;
   /** Who the reply goes out as, for the caption. */
@@ -87,7 +89,7 @@ export function ReplyComposer({ lastCustomerMessageAt, onSend, author }: {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<{ message: string; development: boolean } | null>(null);
-  const outside = outsideReplyWindow(lastCustomerMessageAt);
+  const outside = !email && outsideReplyWindow(lastCustomerMessageAt);
   const length = text.trim().length;
 
   const submit = async (event?: FormEvent) => {
@@ -129,7 +131,7 @@ export function ReplyComposer({ lastCustomerMessageAt, onSend, author }: {
       onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} className="max-h-48 min-h-[60px]"
       error={length > REPLY_MAX_LENGTH ? `Replies are limited to ${REPLY_MAX_LENGTH.toLocaleString()} characters.` : undefined}/>
     <div className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 text-caption text-muted">Sent from the business WhatsApp number as {author}.</span>
+      <span className="min-w-0 flex-1 text-caption text-muted">{email ? 'Sent as an email from the customer mailbox, in the same thread. Sign it yourself; no name is added.' : `Sent from the business WhatsApp number as ${author}.`}</span>
       <span className="text-caption text-muted tabular-nums" aria-live="polite">{length.toLocaleString()} / {REPLY_MAX_LENGTH.toLocaleString()}</span>
       <Button type="submit" variant="advance" size="sm" icon={SendHorizontal} loading={sending}
         disabled={sending || length === 0 || length > REPLY_MAX_LENGTH}>{sending ? 'Sending…' : 'Send'}</Button>

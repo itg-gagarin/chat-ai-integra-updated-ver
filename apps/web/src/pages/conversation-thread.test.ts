@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  alertReasonLabel, canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
+  alertReasonLabel, canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
   inlineMedia, intakeFieldLabel, isQuietFollowUp, isSessionStatus, lastMessagePreview, latestDelivery, messageKind, newestCategorized, othersReasonLabel,
   pipelineLabel, pipelineTone, sessionPresentation, shortTime,
   type MessageContent, type ThreadCategorization, type ThreadDelivery, type ThreadMessage,
@@ -365,5 +365,17 @@ describe('escalatedBy: the message whose turn handed an unclear conversation to 
 
   it('no longer says an unplaceable message gets no reply', () => {
     assert.match(othersReasonLabel('unclear')!, /asked what they need/);
+  });
+});
+
+describe('an email held back by its settings', () => {
+  it('says what did not happen, why, and who would have had it', () => {
+    assert.equal(heldLine(null), null);
+    assert.equal(heldLine({ reason: 'email_read_only', reply: 'x', forward_to: 'Sari' }), 'Not forwarded or answered: the email channel only reads. Would have gone to Sari.');
+    assert.equal(heldLine({ reason: 'reply_off', reply: 'x', forward_to: null }), 'Not answered: email replies are not switched on for this category.');
+  });
+  it('names every file of a mail that has several', () => {
+    const content = { type: 'document', text: 'Hi', mime_type: 'application/pdf', has_media: true, files: ['a.pdf', 'b.jpg'] };
+    assert.equal(describeContent(content, 'document').attachment, '2 files · a.pdf, b.jpg');
   });
 });

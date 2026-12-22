@@ -9,6 +9,7 @@ import { AlertRecipientsCard } from './settings/alert-recipients-card';
 import { BulkExportsCard } from './settings/bulk-exports-card';
 import { CareerLinkCard } from './settings/career-link-card';
 import { SessionWindowsCard } from './settings/session-windows-card';
+import { EmailChannelTab } from './settings/email-channel-card';
 import { ForwardRecipientsCard } from './settings/forward-recipients-card';
 import { GmailSenderCard } from './settings/gmail-sender-card';
 import { PicDirectory } from './settings/pic-directory';
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'general', label: 'General' },
   { id: 'pic', label: 'PIC registry' },
   { id: 'email', label: 'Email sender' },
+  { id: 'inbox', label: 'Email channel' },
   { id: 'users', label: 'Users', superAdmin: true },
   { id: 'exports', label: 'Exports', superAdmin: true },
   { id: 'account', label: 'Account' },
@@ -94,6 +96,7 @@ export function SettingsPage() {
         <ForwardRecipientsCard/>
         <AlertRecipientsCard/>
       </>}
+      {tab === 'inbox' && <EmailChannelTab/>}
       {tab === 'users' && <UsersCard/>}
       {tab === 'exports' && <BulkExportsCard/>}
       {tab === 'account' && <AccountCard/>}

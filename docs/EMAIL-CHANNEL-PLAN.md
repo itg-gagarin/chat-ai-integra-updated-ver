@@ -1,6 +1,7 @@
 # Email channel (Phase 2, item 3)
 
-Status: plan, 2026-12-22. Nothing here is built. It replaces the n8n email workflow.
+Status: built 2026-12-22, **off by default**. It is meant to replace the n8n email workflow. It was tested against a
+simulated Gmail and a real Postgres. It has not read a real mailbox, sent a real mail or run with a live model.
 
 **What this rests on.** The code of this repository, and the notes on n8n in the Phase 2 plan. The n8n
 workflow itself was not read for this plan: its API refused access. Step 0 closes that gap.
@@ -47,11 +48,14 @@ spam; threads where the customer is only in CC. As a last guard, a limit of auto
 **4. Text.** The newest part is separated from quoted history and signature. The classifier reads the newest part and the
 subject; the dashboard shows it with "Show quoted text". If separation is unsure, the whole text is kept.
 
-**5. Attachments.** Stored through the path WhatsApp files use, with the same limits, and forwarded with the message.
+**5. Attachments.** Not copied. They stay in Gmail and are fetched when a forward is sent, with the same size limits as
+WhatsApp files. The dashboard shows their names only. A file deleted from Gmail before the forward cannot be sent; the
+forward then names it.
 
 **6. Replying.** A small interface with two implementations, the WhatsApp gateway and Gmail, chosen by the conversation's
 channel. Replies stay in the thread (`In-Reply-To`, `References`, same subject) and go to the sender only. CC is off at first.
-Email needs its own reply text per category: a greeting, a closing and no "WhatsApp" in the contact line.
+The policy texts are shared with WhatsApp; code adds a greeting and closing in the customer's language, and the prompts say
+"email" where they said "WhatsApp". A policy text that itself mentions WhatsApp is not changed: check those before going live.
 
 **7. Staff who answer in Gmail.** Sent mail in a known thread is read too. A reply that the bot did not send is stored as an
 agent reply and takes the conversation over, so the bot stops. This only sees mail sent from the connected mailbox.
@@ -60,14 +64,38 @@ A PIC who answers from their own inbox stays invisible unless they keep the mail
 **8. PIC forwards.** Forwards leave from the same kind of account. Mail that the bot itself sent is recognised by its
 Message-ID and skipped, or it would read its own forwards.
 
-## Steps, each one releasable
+## Where it lives
+
+| Part | Code |
+| --- | --- |
+| Reading the mailbox, once a minute | `apps/api/src/email/email-sync.service.ts`, worker job `email-fetch` |
+| Mail to text, filters, permission | `mail-message.ts`, `mail-split.ts`, `mail-verdict.ts`, `email-policy.ts` in the same folder |
+| Storing, answering, take-over | `acceptEmail`, `recordStaffEmail`, `deliver` in `channel-message.service.ts`; `email-reply.service.ts` |
+| Settings | `email-channel.controller.ts`, dashboard Settings, Email channel |
+
+What it may do is one setting with three modes. **Off**: the mailbox is not read. **Read only**: mail is classified and
+each message keeps what would have been sent. **Live**: sends, but only for categories set to "Forward" or "Forward and
+reply". Testing mode lists WhatsApp numbers, so while it is on, email sends nothing at all. Switching on starts from that
+moment; older mail is never picked up. Limits: 5 automatic replies per conversation and 10 per sender per day, after
+which the PIC still gets the mail.
+
+## Defaults chosen for the open decisions
+
+| # | Question | Built as | To change it |
+| --- | --- | --- | --- |
+| 1 | Which mailbox? | A second connection, separate from the account that sends forwards. Settings warns if they are the same | Connect another account |
+| 2 | Which domains are staff? | The domains of the connected accounts, until a list is saved | Settings, Email channel |
+| 3 | May a PIC answer from their own inbox? | Yes, with the mailbox in CC; the button in the forward adds it. Without CC the platform does not know | A rule for the PICs |
+| 4 | One mail about several departments? | One PIC, as on WhatsApp | Code |
+
+## Going live, step by step
 
 | Step | Content | Done when |
 | --- | --- | --- |
 | 0 | Export the n8n workflow; list its rules, senders, sheets and alerts; collect 100 real mails, anonymised | You agree with the list of what must keep working |
-| 1 | Channel in the code: the reply interface, conversations found by thread, no new behaviour | All existing WhatsApp tests pass unchanged |
-| 2 | Read only: fetch, filter, separate, classify, show with an "Email" mark. Nothing is sent, not even to PICs | On the 100 mails, no automatic mail is taken for a customer |
-| 3 | Parallel run: n8n answers, the platform records what it would have done; a page compares the two | 2 to 4 weeks; every difference explained |
+| 1 | Google Workspace allows the app; connect the mailbox; confirm the staff domains | Settings shows it connected |
+| 2 | "Read only" on the real mailbox | On the 100 mails, no automatic mail is taken for a customer |
+| 3 | Parallel run: n8n answers, the platform records what it would have done, per message. There is no page that compares the two | 2 to 4 weeks; every difference explained |
 | 4 | Forward to PICs, then replies, switched on per category in Category routing | One category at a time, starting with a low-volume one |
 | 5 | n8n off, kept exportable for a month | No category left on n8n |
 
@@ -77,16 +105,15 @@ During step 3 only one system may answer. n8n keeps its own mark on mail; the pl
 
 Joining a person's email and WhatsApp into one contact, sending new mail from the dashboard, several mailboxes, HTML editing.
 
-## Decisions needed before step 1
+## Verified in Google's documentation, 2026-12-22
 
-1. Which mailbox? The same account that sends PIC forwards, or a separate one for customers. A separate one is safer:
-   it keeps forwards and customer mail apart.
-2. Which domains count as staff, so that their mail is never answered?
-3. May a PIC answer from their own inbox? If so, they must keep the mailbox in CC, or the platform will not know.
-4. Should mails to several departments go to one PIC, as WhatsApp does?
+- A history position is typically valid for at least a week, but can be only hours; a 404 means a full search is needed
+  ([sync guide](https://developers.google.com/workspace/gmail/api/guides/sync)). The search by date covers it.
+- 6,000 quota units per user per minute; reading one mail costs 60, listing 5, history 2
+  ([quotas](https://developers.google.com/workspace/gmail/api/guides/quotas)). One run reads at most 50 mails.
 
 ## Not verified
 
-- The Gmail API limits and how long a history position stays valid: check Google's documentation at step 1.
 - Whether the Google Workspace admin allows this app to read mail. The scope is already requested, but the policy may differ.
+- How well the filters and the separation of quoted text do on Integra's real mail. That is what "Read only" is for.
 - Daily mail volume, which decides the model cost.

@@ -201,10 +201,9 @@ summary of what needs attention, each line opening its tab; the PIC registry no 
 
 ### Item 3: email
 
-- Plan written (2026-12-22): `docs/EMAIL-CHANNEL-PLAN.md`. It needs four decisions and the n8n export first. Threads, CC, quoted text and staff replies from other
-  inboxes are each their own problem.
-- The Gmail connection already holds the full `https://mail.google.com/` scope, so reading the
-  **same** mailbox may need no new consent. Other mailboxes do. Needs verification.
+- **Built 2026-12-22, off by default** (migration `034`): `docs/EMAIL-CHANNEL-PLAN.md` says how it works, which defaults
+  were chosen for the four open decisions, and what is still to do before it may answer anyone.
+- Tested against a simulated Gmail and a real Postgres only. No real mailbox and no live model has been tried.
 - The n8n tracker defect (threads opened by message id) is live now and wave 4 is far away. Fix it in n8n.
 
 ## 5. Checks for every wave

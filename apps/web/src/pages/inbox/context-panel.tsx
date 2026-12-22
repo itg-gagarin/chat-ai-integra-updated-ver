@@ -2,7 +2,7 @@ import { ArrowLeftRight, CircleX, Contact, GitFork, History, ScanSearch, X } fro
 import { Button, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import {
-  buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, intakeTitle, languageLabel, newestCategorized,
+  buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, intakeTitle, isEmail, languageLabel, newestCategorized,
   othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
   type CarriedContext, type ConversationThread, type ThreadIntake,
 } from '../conversation-thread';
@@ -159,8 +159,8 @@ function ContactSection({ thread, onRequestClose, closing, canClose }: { thread:
   return <PanelSection icon={Contact} title="Contact">
     <Facts>
       <Fact label="Name">{thread.contact.display_name ?? 'Unknown contact'}</Fact>
-      <Fact label="Number"><span className="tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
-      <Fact label="Channel"><span className="capitalize">{thread.channel}</span></Fact>
+      <Fact label={isEmail(thread.channel) ? 'Email' : 'Number'}><span className="break-all tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
+      <Fact label="Channel">{isEmail(thread.channel) ? 'Email' : thread.channel === 'whatsapp' ? 'WhatsApp' : thread.channel}</Fact>
       <Fact label="Started"><span className="tabular-nums">{formatTime(thread.started_at)}</span></Fact>
       <Fact label="Last activity"><span className="tabular-nums">{formatTime(thread.last_message_at)}</span></Fact>
     </Facts>

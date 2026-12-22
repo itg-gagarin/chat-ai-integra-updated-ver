@@ -14,6 +14,16 @@ describe('the warnings on top of Settings', () => {
     }), []);
   });
 
+  it('warns about the customer mailbox only while the channel is on', () => {
+    const inbox = (mode: string, connected: boolean, error: string | null = null) => settingsWarnings({
+      inbox: { mode, mailbox: { connected, last_error: null }, reading: { error } }, testing: { enabled: mode === 'live', numbers: [1] },
+    }).map((entry) => entry.id);
+    assert.deepEqual(inbox('off', false), []);
+    assert.deepEqual(inbox('read_only', false), ['inbox']);
+    assert.deepEqual(inbox('read_only', true, 'x'), ['inbox']);
+    assert.deepEqual(inbox('live', true), ['testing', 'inbox-testing']);
+  });
+
   it('names each problem once, with the tab that fixes it', () => {
     const found = settingsWarnings({
       testing: { enabled: true, numbers: [] }, gmail: { configured: true, connected: false, last_error: 'x' },

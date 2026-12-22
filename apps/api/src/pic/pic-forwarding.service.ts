@@ -2,10 +2,13 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DELIVERY_KINDS, type MessageCategory } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import { ForwardRecipientsService } from '../mail/forward-recipients.service';
+import { isEmailContact, displayNumber } from '../channels/wa-number-mask';
+import { GmailApiService, parseGmailFileUrl } from '../mail/gmail-api.service';
+import { GmailInboxConnection } from '../mail/gmail-inbox';
 import { MailerService, type OutgoingMail } from '../mail/mailer.service';
 import { ConversationAlertsService } from '../observability/conversation-alerts.service';
 import { logEvent } from '../observability/structured-log';
-import { deviceTokenHosts, downloadMedia, mediaAllowedHosts, mediaHost } from './media-download';
+import { deviceTokenHosts, downloadMedia, mediaAllowedHosts, mediaHost, type MediaDownload } from './media-download';
 import { PicRegistryService, type PicContactRecord } from './pic-registry.service';
 import { AUDIT_MISCONDUCT_DESK, MISCONDUCT_SUBJECT_MARKER, isMisconductDesk } from '../orchestrator/misconduct-report';
 
@@ -176,9 +179,14 @@ export async function resolveForwardChain(
  * message's own labels: a follow-up the conversation relays to the same PIC ("ini fotonya") carries
  * no label of its own, and the subject must stay the same for Gmail to keep the thread together.
  */
-export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routing_key'>, from: string): string {
-  const subject = `[${message.category}] WhatsApp dari ${from}`;
+export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routing_key'>, from: string, byEmail = false): string {
+  const subject = `[${message.category}] ${byEmail ? 'Email' : 'WhatsApp'} dari ${from}`;
   return isMisconductDesk(message.routing_key) ? `${MISCONDUCT_SUBJECT_MARKER} ${subject}` : subject;
+}
+
+/** Opens a mail to the customer with the customer mailbox in copy, which is how the platform learns of the answer. */
+function answerByEmailLink(address: string, mailbox: string | null): string {
+  return `mailto:${encodeURIComponent(address)}${mailbox ? `?cc=${encodeURIComponent(mailbox)}` : ''}`;
 }
 
 /** The size a file adds to the email once it is a base64 MIME part. */
@@ -224,6 +232,8 @@ export class PicForwardingService {
     private readonly registry: PicRegistryService,
     private readonly recipients: ForwardRecipientsService,
     @Optional() private readonly alerts?: ConversationAlertsService,
+    @Optional() private readonly gmail?: GmailApiService,
+    @Optional() private readonly inbox?: GmailInboxConnection,
   ) {}
 
   /**
@@ -268,7 +278,7 @@ export class PicForwardingService {
 
     const attachment = message.attachments ? await this.attachmentSet(message) : await this.attachment(message);
     const messageId = `<${key}@${await this.mailer.messageIdDomain()}>`;
-    const mail = this.compose(pic, message, sender, attachment, messageId, await this.threadRoot(message, pic), confidential);
+    const mail = this.compose(pic, message, sender, attachment, messageId, await this.threadRoot(message, pic), confidential, await this.inbox?.senderEmail() ?? null);
     try {
       const sent = await this.mailer.send(mail);
       await this.record(key, kind, 'SENT', message.conversation_message_id, { responseCode: sent.response_code, gatewayMessageId: sent.message_id });
@@ -341,12 +351,13 @@ export class PicForwardingService {
 
   private compose(
     pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender,
-    attachment: AttachmentResult, messageId: string, threadRoot: string | null, confidential: boolean,
+    attachment: AttachmentResult, messageId: string, threadRoot: string | null, confidential: boolean, mailbox: string | null = null,
   ): OutgoingMail {
     const number = this.displayNumber(sender.wa_number);
     const details = this.details(pic, message, sender, attachment);
     const text = this.truncate(message.text);
-    const chatLink = this.whatsAppWebLink(number);
+    const byEmail = isEmailContact(number);
+    const chatLink = byEmail ? answerByEmailLink(number, mailbox) : this.whatsAppWebLink(number);
     const dashboardLink = this.dashboardLink(message);
 
     const plain = [
@@ -355,7 +366,7 @@ export class PicForwardingService {
       '---',
       text,
       '---',
-      ...(chatLink ? [`Chat pelanggan di WhatsApp Web: ${chatLink}`] : []),
+      ...(chatLink ? [byEmail ? `Balas pelanggan lewat email: ${number}${mailbox ? `, dengan CC ${mailbox}` : ''}` : `Chat pelanggan di WhatsApp Web: ${chatLink}`] : []),
       ...(dashboardLink ? [`Buka di dashboard: ${dashboardLink}`] : []),
     ].join('\n');
 
@@ -364,9 +375,9 @@ export class PicForwardingService {
       to,
       ...this.copies(to, message, confidential),
       // One subject for the whole conversation: Gmail threads on it together with In-Reply-To.
-      subject: forwardSubject(message, sender.name ? `${sender.name} (${number})` : number),
+      subject: forwardSubject(message, sender.name ? `${sender.name} (${number})` : number, byEmail),
       text: plain,
-      html: this.html(pic, message, details, text, chatLink, dashboardLink),
+      html: this.html(pic, message, details, text, chatLink, dashboardLink, byEmail ? { mailbox } : null),
       message_id: messageId,
       in_reply_to: threadRoot,
       attachments: attachment.files,
@@ -422,23 +433,25 @@ export class PicForwardingService {
 
   private html(
     pic: PicContactRecord, message: ForwardMessage, details: DetailRow[],
-    text: string, chatLink: string | null, dashboardLink: string | null,
+    text: string, chatLink: string | null, dashboardLink: string | null, email: { mailbox: string | null } | null,
   ): string {
     const rows = details.map(([label, value, html]) =>
       `<tr><td style="padding:4px 16px 4px 0;color:#6b7280;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td>`
       + `<td style="padding:4px 0;white-space:pre-wrap">${html ?? escapeHtml(value)}</td></tr>`).join('');
     const buttons = [
-      chatLink && `<td style="border-radius:6px;background:#128c7e"><a href="${escapeHtml(chatLink)}" target="_blank" style="display:inline-block;padding:11px 20px;color:#ffffff;font-weight:bold;text-decoration:none;border-radius:6px">Chat pelanggan di WhatsApp Web</a></td>`,
+      chatLink && `<td style="border-radius:6px;background:#128c7e"><a href="${escapeHtml(chatLink)}" target="_blank" style="display:inline-block;padding:11px 20px;color:#ffffff;font-weight:bold;text-decoration:none;border-radius:6px">${email ? 'Balas pelanggan lewat email' : 'Chat pelanggan di WhatsApp Web'}</a></td>`,
       dashboardLink && `<td style="border-radius:6px;border:1px solid #d1d5db"><a href="${escapeHtml(dashboardLink)}" target="_blank" style="display:inline-block;padding:10px 18px;color:#374151;text-decoration:none;border-radius:6px">Buka di dashboard</a></td>`,
     ].filter(Boolean).join('<td style="width:10px"></td>');
     return [
       '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2937;max-width:640px">',
       `<p style="margin:0 0 4px;font-size:12px;font-weight:bold;letter-spacing:.06em;color:#6b7280">${escapeHtml(message.category)}</p>`,
-      `<h2 style="margin:0 0 16px;font-size:18px;color:#111827">Pesan WhatsApp diteruskan untuk ${escapeHtml(pic.name)}</h2>`,
+      `<h2 style="margin:0 0 16px;font-size:18px;color:#111827">${email ? 'Email pelanggan' : 'Pesan WhatsApp'} diteruskan untuk ${escapeHtml(pic.name)}</h2>`,
       `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">${rows}</table>`,
       `<div style="margin:0 0 20px;padding:12px 16px;background:#f3f4f6;border-left:3px solid #9ca3af;border-radius:4px;white-space:pre-wrap">${escapeHtml(text)}</div>`,
       buttons ? `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr>${buttons}</tr></table>` : '',
-      '<p style="margin:24px 0 0;font-size:12px;color:#9ca3af">Email otomatis dari Integra AI Assistant. Balasan ke email ini tidak sampai ke pelanggan; hubungi pelanggan lewat WhatsApp.</p>',
+      `<p style="margin:24px 0 0;font-size:12px;color:#9ca3af">Email otomatis dari Integra AI Assistant. Balasan ke email ini tidak sampai ke pelanggan; ${email
+        ? `tulis langsung ke alamat pelanggan${email.mailbox ? ` dan tetap CC ${escapeHtml(email.mailbox)}, supaya asisten tahu Anda sudah menjawab` : ''}`
+        : 'hubungi pelanggan lewat WhatsApp'}.</p>`,
       '</div>',
     ].join('');
   }
@@ -471,7 +484,7 @@ export class PicForwardingService {
 
     const label = this.label(attachment);
     const limit = this.attachmentLimit();
-    const download = await downloadMedia(attachment.media_url, { limit, timeoutMs: ATTACHMENT_DOWNLOAD_TIMEOUT_MS });
+    const download = await this.fetchFile(attachment.media_url, { limit, timeoutMs: ATTACHMENT_DOWNLOAD_TIMEOUT_MS });
     if (!download.ok) {
       if (download.reason === 'too_large') return { files: [], note: this.tooLarge(label, limit) };
       if (download.reason === 'not_allowed') {
@@ -509,7 +522,7 @@ export class PicForwardingService {
 
     for (const [index, attachment] of attachments.entries()) {
       const source = attachment.media_url?.trim();
-      const allowed = Boolean(source && allowedMediaUrl(source));
+      const allowed = Boolean(source && (allowedMediaUrl(source) || this.gmailFile(source)));
       // Name and kind, so a linked file still says what it is: "v2.mp4 (video, tidak muat di email: …)".
       // A link off the allowlist lends it nothing, not even the last segment of its path.
       const label = attachment.filename?.trim() || (allowed && urlFilename(source!)) || attachment.mime_type?.trim() || attachment.type || 'lampiran';
@@ -525,7 +538,7 @@ export class PicForwardingService {
         lines.push(this.linked(label, kind, 'tidak muat di email', source));
         continue;
       }
-      const download = await downloadMedia(source, { limit: fits, timeoutMs: ATTACHMENT_DOWNLOAD_TIMEOUT_MS });
+      const download = await this.fetchFile(source, { limit: fits, timeoutMs: ATTACHMENT_DOWNLOAD_TIMEOUT_MS });
       if (!download.ok) {
         if (download.reason === 'not_allowed') {
           // A redirect off the allowlist: as good as no file, and nothing of it goes in the email.
@@ -568,12 +581,21 @@ export class PicForwardingService {
     return { label, kind, status: link ? why : `${why}, minta ulang ke pengirim`, link };
   }
 
+  /** An email's file is read from the customer mailbox; every other file from its link. */
+  private fetchFile(source: string, options: { limit: number; timeoutMs: number }): Promise<MediaDownload> {
+    return this.gmailFile(source) ? this.gmail!.file(source, options.limit) : downloadMedia(source, options);
+  }
+
+  private gmailFile(source: string): boolean {
+    return Boolean(this.gmail && parseGmailFileUrl(source));
+  }
+
   private label(attachment: ForwardAttachment): string {
     return [attachment.filename, attachment.mime_type].filter(Boolean).join(', ') || attachment.type || 'lampiran';
   }
 
   private tooLarge(label: string, limit: number): string {
-    return `${label} lebih dari ${Math.floor(limit / (1024 * 1024))} MB, tidak bisa dilampirkan; minta ke pengirim lewat WhatsApp`;
+    return `${label} lebih dari ${Math.floor(limit / (1024 * 1024))} MB, tidak bisa dilampirkan; minta ulang ke pengirim`;
   }
 
   private attachmentLimit(): number {
@@ -593,7 +615,7 @@ export class PicForwardingService {
   // --- helpers -----------------------------------------------------------------------------
 
   private displayNumber(waNumber: string): string {
-    return waNumber.split('@')[0] ?? waNumber;
+    return displayNumber(waNumber) ?? waNumber;
   }
 
   private truncate(text: string): string {

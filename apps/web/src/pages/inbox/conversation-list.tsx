@@ -4,7 +4,7 @@ import { Empty, IconButton, Input, StatusPill } from '../../components';
 import { useAuth } from '../../auth';
 import { inScope } from '../../departments';
 import { cn } from '../../lib';
-import { categoryTone, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
+import { categoryTone, formatTime, isEmail, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import { Avatar } from './parts';
 import type { ListState } from './list-state';
 
@@ -22,7 +22,7 @@ export function ConversationList({ list, selectedId, linkTo, className }: {
   return <div className={cn('w-full flex-none flex-col border-hairline bg-card lg:w-[260px] lg:border-r xl:w-[320px]', className)}>
     <div className="flex-none p-3">
       <Input compact icon={Search} value={list.typed} onChange={(event) => list.setTyped(event.target.value)}
-        placeholder="Search name, number, PIC or status" aria-label="Search conversations"/>
+        placeholder="Search name, number, email, PIC or status" aria-label="Search conversations"/>
     </div>
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto border-t border-hairline">
       {query.isPending ? <div className="p-4 text-small text-muted" role="status">Loading conversations…</div>
@@ -55,7 +55,7 @@ export function EmptyList({ list }: { list: ListState }) {
     ? <Empty icon={MessagesSquare} title="No conversations match" body="Nothing matches this search or filter. Clear it to see every conversation."/>
     : <Empty icon={MessagesSquare} title={`No conversations yet${scope}`} body={scope
       ? 'Conversations appear here once a customer message is filed under one of your departments.'
-      : 'Messages accepted from the WA Gateway appear here with their category and delivery state.'}/>;
+      : 'Messages from WhatsApp and the customer mailbox appear here with their category and delivery state.'}/>;
 }
 
 function Row({ conversation, selected, to }: { conversation: ConversationSummary; selected: boolean; to: string }) {
@@ -74,6 +74,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
       </div>
       <span className="truncate text-small text-muted">{preview ?? conversation.external_id ?? 'No messages'}</span>
       <div className="flex flex-wrap items-center gap-1">
+        {isEmail(conversation.channel) && <StatusPill>Email</StatusPill>}
         {conversation.category && <StatusPill tone={categoryTone(conversation.category)}>{conversation.category}</StatusPill>}
         <StatusPill tone={session.tone} dot>{session.label}</StatusPill>
         {conversation.needs_manual_review && <StatusPill tone="amber">Needs review</StatusPill>}

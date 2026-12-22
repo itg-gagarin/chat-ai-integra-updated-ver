@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
+import { displayNumber } from './wa-number-mask';
 import { DatabaseService } from '../database/database.service';
 import { runWithContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
@@ -83,7 +84,7 @@ const CONVERSATION_COLUMNS: Array<Partial<ExcelJS.Column>> = [
   { header: 'Aktivitas terakhir (WIB)', key: 'last', width: 22 },
   { header: 'Status', key: 'status', width: 22 },
   { header: 'Nama pelanggan', key: 'name', width: 24 },
-  { header: 'Nomor WhatsApp', key: 'number', width: 18 },
+  { header: 'Nomor WhatsApp / email', key: 'number', width: 18 },
   { header: 'Kategori', key: 'category', width: 16 },
   { header: 'Desk / produk', key: 'desk', width: 24 },
   { header: 'PIC', key: 'pic', width: 20 },
@@ -225,10 +226,10 @@ export class BulkExportService implements OnApplicationBootstrap {
     styleHeader(overview);
     for (let start = 0; start < ids.length; start += BATCH) {
       for (const row of await this.conversations(ids.slice(start, start + BATCH))) {
-        names.set(row.id, row.display_name ?? row.external_id?.split('@')[0] ?? '-');
+        names.set(row.id, row.display_name ?? displayNumber(row.external_id) ?? '-');
         overview.addRow({
           id: row.id, started: exportTime(row.started_at), last: exportTime(row.last_message_at), status: STATUS_LABEL[row.status] ?? row.status,
-          name: row.display_name ?? '-', number: row.external_id?.split('@')[0] ?? '-', category: row.category,
+          name: row.display_name ?? '-', number: displayNumber(row.external_id) ?? '-', category: row.category,
           desk: row.matter?.routing_key ?? row.routing_key ?? '-', pic: row.matter?.pic_name ?? row.pic_name ?? '-',
           complaint: row.complaint ? 'Ya' : 'Tidak', flags: (row.flags ?? []).map((flag) => FLAG_LABEL[flag] ?? flag).join(', ') || '-',
           inbound: row.inbound, outbound: row.outbound, summary: row.conversation_summary ?? '-',

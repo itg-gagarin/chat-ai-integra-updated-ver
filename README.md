@@ -113,6 +113,10 @@ Tidak ada mode development untuk email: setiap lingkungan mengirim dari akun Gma
 dihubungkan di Settings-nya sendiri, jadi forward dari lokal juga sampai ke email PIC sungguhan. Lampiran
 pelanggan (mis. CV) ikut dilampirkan ke email, tidak lagi disimpan ke MinIO.
 
+Pelanggan juga bisa dilayani **lewat email** (sejak 2026-12-22, default mati). Super admin menghubungkan mailbox
+pelanggan dan menyalakannya di **Settings → Email channel**: mati, hanya baca, atau aktif per kategori. Cara kerja dan
+langkah go-live ada di `docs/EMAIL-CHANNEL-PLAN.md`.
+
 Bucket MinIO yang dibutuhkan: `MINIO_BUCKET_RAG` untuk knowledge base.
 
 ## Perintah developer

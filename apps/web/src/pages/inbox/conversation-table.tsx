@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { CircleX, Search } from 'lucide-react';
 import { Alert, Card, DataTable, Empty, IconButton, Input, Pager, StatusPill, type DataTableColumn } from '../../components';
 import {
-  categoryTone, formatTime, lastMessagePreview, pipelineLabel, pipelineTone, sessionPresentation, type ConversationSummary,
+  categoryTone, formatTime, isEmail, lastMessagePreview, pipelineLabel, pipelineTone, sessionPresentation, type ConversationSummary,
 } from '../conversation-thread';
 import { ExportConversationButton } from '../conversation-export-button';
 import { EmptyList } from './conversation-list';
@@ -33,7 +33,7 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
         <Avatar name={conversation.display_name} size={28}/>
         <div className="min-w-0">
           <div className="max-w-64 truncate font-medium text-ink">{conversation.display_name ?? 'Unknown contact'}</div>
-          <div className="text-caption text-muted tabular-nums">{conversation.external_id ?? '—'}</div>
+          <div className="max-w-64 truncate text-caption text-muted tabular-nums">{isEmail(conversation.channel) && 'Email · '}{conversation.external_id ?? '—'}</div>
           {preview && <div className="max-w-64 truncate text-caption text-muted">{preview}</div>}
         </div>
       </div>;
@@ -74,7 +74,7 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
   return <Card padding={0}>
     <div className="flex flex-wrap items-center gap-3 border-b border-hairline p-3">
       <Input compact icon={Search} value={list.typed} onChange={(event) => list.setTyped(event.target.value)}
-        placeholder="Search name, number, category, PIC or status" aria-label="Search conversations" className="w-full sm:w-80"/>
+        placeholder="Search name, number, email, category, PIC or status" aria-label="Search conversations" className="w-full sm:w-80"/>
     </div>
     {closeError && <div className="border-b border-hairline p-3"><Alert tone="critical" title="Could not close this session">{closeError}</Alert></div>}
     {query.isPending ? <div className="p-6 text-small text-muted" role="status">Loading conversations…</div>

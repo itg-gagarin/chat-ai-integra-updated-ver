@@ -14,7 +14,8 @@ export function SettingsWarnings({ onOpen }: { onOpen(tab: SettingsTab): void })
   const gmail = useQuery({ queryKey: ['gmail-sender'], queryFn: () => api<{ data: NonNullable<Source['gmail']> }>('/settings/gmail') });
   const alerts = useQuery({ queryKey: ['alert-recipients'], queryFn: () => api<{ data: NonNullable<Source['alerts']> }>('/settings/alert-recipients') });
   const pics = useQuery({ queryKey: ['pic'], queryFn: () => api<NonNullable<Source['pics']>>('/pic') });
-  const warnings = settingsWarnings({ testing: testing.data?.data, gmail: gmail.data?.data, alerts: alerts.data?.data, pics: pics.data });
+  const inbox = useQuery({ queryKey: ['email-channel'], queryFn: () => api<{ data: NonNullable<Source['inbox']> }>('/settings/email-channel') });
+  const warnings = settingsWarnings({ testing: testing.data?.data, gmail: gmail.data?.data, alerts: alerts.data?.data, pics: pics.data, inbox: inbox.data?.data });
   if (!warnings.length) return null;
 
   return <Alert tone="warning" title={warnings.length === 1 ? '1 thing needs attention' : `${warnings.length} things need attention`}>
@@ -23,7 +24,7 @@ export function SettingsWarnings({ onOpen }: { onOpen(tab: SettingsTab): void })
         {warning.text}{' '}
         <button type="button" onClick={() => onOpen(warning.tab)}
           className="rounded-xs font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-current focus-visible:shadow-focus focus-visible:outline-none">
-          {warning.tab === 'general' ? 'Open General' : warning.tab === 'pic' ? 'Open the PIC registry' : 'Open Email sender'}
+          {warning.tab === 'general' ? 'Open General' : warning.tab === 'pic' ? 'Open the PIC registry' : warning.tab === 'inbox' ? 'Open Email channel' : 'Open Email sender'}
         </button>
       </li>)}
     </ul>

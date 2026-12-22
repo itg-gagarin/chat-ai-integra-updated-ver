@@ -13,6 +13,7 @@ import { OrchestratorModule } from './orchestrator/orchestrator.module';
 import { PicModule } from './pic/pic.module';
 import { ReportingModule } from './reporting/reporting.module';
 import { ChannelsModule } from './channels/channels.module';
+import { EmailModule } from './email/email.module';
 import { LabelCorrectionsModule } from './labels/label-corrections.module';
 import { SettingsModule } from './settings/settings.module';
 import { HealthController } from './health.controller';
@@ -44,6 +45,7 @@ import { ObservabilityModule } from './observability/observability.module';
     ReportingModule,
     OrchestratorModule,
     ChannelsModule,
+    EmailModule,
     LabelCorrectionsModule,
     SettingsModule,
     ObservabilityModule,

@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import { displayNumber, isEmailContact } from './wa-number-mask';
 import { DatabaseService } from '../database/database.service';
 import { BUYER_REQUEST_LABEL, HANDOVER_LABEL, SALES, SalesIntakeService, handoverLabel, intakeCategory, type BuyerRequest, type IntakeHandoverReason } from '../intake/sales-intake.service';
 import { authorOf, safeContent } from './conversation-history.service';
@@ -125,7 +126,7 @@ export class ConversationExportService {
       ['Mulai (WIB)', exportTime(conversation.started_at)],
       ['Aktivitas terakhir (WIB)', exportTime(conversation.last_message_at)],
       ['Nama pelanggan', conversation.display_name ?? '-'],
-      ['Nomor WhatsApp', conversation.external_id?.split('@')[0] ?? '-'],
+      [isEmailContact(conversation.external_id) ? 'Email' : 'Nomor WhatsApp', displayNumber(conversation.external_id) ?? '-'],
       ['Bahasa', LANGUAGE_LABEL[latest?.language ?? ''] ?? '-'],
       ['Kategori', matter?.category ?? latest?.category ?? '-'],
       ['Desk / produk', matter?.routing_key ?? latest?.routing_key ?? '-'],
@@ -183,7 +184,7 @@ export class ConversationExportService {
   }
 
   private filename(conversation: ConversationRow, now: Date): string {
-    const who = (conversation.display_name || conversation.external_id?.split('@')[0] || 'pelanggan')
+    const who = (conversation.display_name || displayNumber(conversation.external_id) || 'pelanggan')
       .normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'pelanggan';
     return `percakapan_${who}_${exportTime(now).slice(0, 10)}.xlsx`;
   }

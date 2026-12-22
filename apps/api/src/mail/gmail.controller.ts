@@ -6,6 +6,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { GmailConnectionService } from './gmail-connection.service';
+import { GmailInboxConnection } from './gmail-inbox';
 import { MailerService } from './mailer.service';
 
 export const TestMailSchema = z.object({ to: z.string().trim().max(254).email('Alamat email belum benar') });
@@ -28,6 +29,7 @@ export class GmailController {
   constructor(
     private readonly gmail: GmailConnectionService,
     private readonly mailer: MailerService,
+    private readonly inbox: GmailInboxConnection,
   ) {}
 
   @Get()
@@ -45,15 +47,19 @@ export class GmailController {
     return { data: { url: this.gmail.authorizationUrl(request.user?.sub ?? null) } };
   }
 
+  /** One redirect URI for both accounts: the signed state says which of them the consent was for. */
   @Get('callback')
   @Redirect()
   async callback(@Query('code') code?: string, @Query('state') state?: string, @Query('error') error?: string) {
-    const back = (params: Record<string, string>) => ({ url: `${this.settingsUrl()}?${new URLSearchParams(params)}` });
+    const forInbox = this.inbox.owns(state);
+    const back = (params: Record<string, string>) => ({
+      url: `${this.settingsUrl()}?${new URLSearchParams({ ...params, ...(forInbox ? { tab: 'inbox', account: 'inbox' } : {}) })}`,
+    });
     // "access_denied" is the admin pressing Cancel on Google's screen: not a fault, just nothing done.
     if (error) return back({ gmail: 'error', message: error === 'access_denied' ? 'Persetujuan dibatalkan di Google.' : `Google: ${error}` });
     if (!code || !state) return back({ gmail: 'error', message: 'Jawaban Google tidak lengkap. Mulai lagi.' });
     try {
-      return back({ gmail: 'connected', email: await this.gmail.complete(code, state) });
+      return back({ gmail: 'connected', email: await (forInbox ? this.inbox : this.gmail).complete(code, state) });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       this.logger.warn(`Gmail connect failed: ${message}`);
