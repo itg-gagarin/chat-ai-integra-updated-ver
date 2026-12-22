@@ -1,12 +1,13 @@
 import { Body, Controller, Get, ParseIntPipe, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { MESSAGE_CATEGORIES, MESSAGE_FLAGS, OTHERS_REASONS, PRODUCT_CONFIDENCE_LEVELS } from '@integra/shared';
+import { MESSAGE_FLAGS, OTHERS_REASONS, PRODUCT_CONFIDENCE_LEVELS } from '@integra/shared';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { RolesGuard } from '../auth/roles.guard';
 import { UnscopedOnlyGuard } from '../auth/unscoped-only.guard';
 import { RULE_POLICY_ACTIVATE_ROLES, RULE_POLICY_DRAFT_ROLES, Roles } from '../auth/roles.decorator';
 import { AdminGuard } from './admin.guard';
 import { EditablePolicySchema } from './rule-policy.editable';
+import { CategorySchema } from './rule-policy.schema';
 import { RulePolicyService } from './rule-policy.service';
 import { ZodBody } from './zod-body.pipe';
 import type { PolicyActor } from './rule-policy-store.service';
@@ -33,7 +34,7 @@ const SaveDraftSchema = z.object({
 const SimulateSchema = z.object({
   message: z.string().trim().min(1).max(4000),
   /** Present means "preview this category deterministically"; absent means "let the AI decide". */
-  category: z.enum(MESSAGE_CATEGORIES).optional(),
+  category: CategorySchema.optional(),
   language: z.enum(['id', 'en', 'zh']).optional(),
   has_cv: z.boolean().optional(),
   /** Preview mode only: see where a given product would land without asking the AI. */

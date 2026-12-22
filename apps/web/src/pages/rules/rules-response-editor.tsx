@@ -1,5 +1,5 @@
 import { MessageSquareReply, MessageSquareText, ShieldAlert } from 'lucide-react';
-import { Card, Field, Input, Segmented, StatusPill, Textarea, Toggle } from '../../components';
+import { Card, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
 import { PhraseList, Placeholder, Problem, ReplyBubble, SubHeading, matcher } from './rules-shared';
 import type { RulesPolicy } from './use-rules-policy';
@@ -13,8 +13,8 @@ const languageOptions = LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LAB
  * One category's approved reply, one language at a time, with a preview of what the customer
  * receives — including the contact line the system appends afterwards.
  *
- * The five business categories always reply; that is locked, so their header carries a pill
- * rather than a switch. Others has a real switch (`fallback.others_auto_ack`), the same one that
+ * SALES always replies, because the intake asks its questions that way, so its header carries a
+ * pill rather than a switch. Others has a real switch (`fallback.others_auto_ack`), the same one that
  * also sits in Advanced.
  */
 export function AutoReplyCard({ state, category, language, onLanguage }: {
@@ -27,32 +27,63 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
   if (!policy) return null;
 
   const response = policy.response_policy;
-  const entry = response.categories[category];
+  const entry = response.categories[category]!;
   const isOthers = category === 'OTHERS';
+  const isSales = category === 'SALES';
+  const behaviour = policy.routing.behaviour[category]!;
+  const setBehaviour = (part: Partial<typeof behaviour>) =>
+    update((next) => { next.routing.behaviour[category] = { ...next.routing.behaviour[category]!, ...part }; });
+  const routingProblem = matcher(issues, 'routing');
   const contactLine = (response.pic_contact_line[language] ?? response.pic_contact_line.id)
     .replaceAll('{name}', SAMPLE_PIC.name).replaceAll('{number}', SAMPLE_PIC.number);
-  const preview = [entry.messages[language], isOthers ? null : contactLine].filter(Boolean).join('\n\n');
+  const preview = [entry.messages[language], behaviour.include_pic_contact ? contactLine : null].filter(Boolean).join('\n\n');
 
   return <Card title="Auto-reply" subtitle="One message, sent before forwarding" icon={MessageSquareReply}
     actions={isOthers
       ? <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly} ariaLabel="Send a short reply to Others messages"
         onChange={(next) => update((draftPolicy) => { draftPolicy.fallback.others_auto_ack = next; })} />
-      : <StatusPill tone="emerald" title="Business categories always reply. This is locked by the system.">Always on</StatusPill>}>
+      : isSales
+        ? <StatusPill tone="emerald" title="The Sales intake asks its questions through this reply, so it cannot be switched off.">Always on</StatusPill>
+        : <Toggle checked={behaviour.auto_reply} disabled={readOnly} ariaLabel={`Send an auto-reply to ${category} messages`}
+          onChange={(next) => setBehaviour({ auto_reply: next, ...(next ? {} : { include_pic_contact: false }) })} />}>
     <div className="space-y-4">
       {isOthers && <Problem messages={fallbackProblem('others_auto_ack')} />}
+      {!isOthers && !behaviour.auto_reply && <p className="m-0 text-small leading-[1.5] text-muted">
+        Off: the customer hears nothing from the assistant for these messages.
+        {category === 'HR' ? ' A misconduct report is still answered.' : ' The text below is kept for when it is switched on.'}
+      </p>}
+      {isSales && <p className="m-0 text-small leading-[1.5] text-muted">
+        While the Sales intake is on, customers first get the texts under Sales intake. This one is used when the intake
+        is off, and for a Sales message that skips it, such as a complaint.
+      </p>}
+      {!isOthers && <div className="flex flex-col gap-3">
+        <Field label="How the reply is written" htmlFor={`rules-reply-mode-${category}`}
+          hint={behaviour.reply_mode === 'exact'
+            ? 'The text below is sent as written, in the language of the customer.'
+            : 'The AI words each reply from the text below, in the language of the customer.'}>
+          <Select id={`rules-reply-mode-${category}`} value={behaviour.reply_mode} disabled={readOnly || !behaviour.auto_reply}
+            options={[{ value: 'ai', label: 'Worded by the AI' }, { value: 'exact', label: 'Sent as written' }]}
+            onChange={(event) => setBehaviour({ reply_mode: event.target.value as 'ai' | 'exact' })} />
+        </Field>
+        <Toggle checked={behaviour.include_pic_contact} label="Include the PIC contact"
+          disabled={readOnly || !behaviour.auto_reply || !behaviour.forward}
+          hint={behaviour.forward ? 'Adds the name and number of the PIC who received the message.' : 'Available when these messages are forwarded.'}
+          onChange={(next) => setBehaviour({ include_pic_contact: next })} />
+        <Problem messages={routingProblem(`rules.${Object.keys(policy.routing.behaviour).indexOf(category)}.`)} />
+      </div>}
       <Segmented size="sm" label="Reply language" value={language} onChange={onLanguage} options={languageOptions} />
 
       <Field label={`Reply text · ${LANGUAGE_LABEL[language]}`}
         hint={`${entry.messages[language].length} characters · limit ${response.limits.max_characters}`}>
         <Textarea rows={6} value={entry.messages[language]} disabled={readOnly}
           data-testid={`rules-response-text-${category}-${language}`}
-          onChange={(event) => update((next) => { next.response_policy.categories[category].messages[language] = event.target.value; })} />
+          onChange={(event) => update((next) => { next.response_policy.categories[category]!.messages[language] = event.target.value; })} />
         <Problem messages={problem(`categories.${category}.messages.${language}`)} />
       </Field>
 
       <Field label="Tone" hint="Style guidance for the AI. It is not sent to the sender.">
         <Input value={entry.tone} disabled={readOnly}
-          onChange={(event) => update((next) => { next.response_policy.categories[category].tone = event.target.value; })} />
+          onChange={(event) => update((next) => { next.response_policy.categories[category]!.tone = event.target.value; })} />
         <Problem messages={problem(`categories.${category}.tone`)} />
       </Field>
 
@@ -62,6 +93,7 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
         <p className="m-0 text-small leading-[1.5] text-muted">
           {isOthers
             ? 'Others messages never include the PIC contact.'
+            : !behaviour.include_pic_contact ? 'No PIC contact is included.'
             : 'The PIC contact line is added after the AI writes, from the PIC registry. The AI never sees or writes phone numbers. The preview uses made-up PIC details.'}
         </p>
       </div>

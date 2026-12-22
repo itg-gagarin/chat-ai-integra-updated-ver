@@ -180,8 +180,8 @@ describe('PIC request validation', () => {
     expect(response.issues[0]!.path).toBe('routing_key');
   });
 
-  it('answers an unknown category with 400', () => {
-    expect(reject({ category: 'MARKETING', name: 'Budi', wa_number: '+628000000001' }).issues[0]!.path).toBe('category');
+  it('answers a malformed category with 400', () => {
+    expect(reject({ category: 'not a code', name: 'Budi', wa_number: '+628000000001' }).issues[0]!.path).toBe('category');
   });
 
   it('lets an omitted routing_key through, so the service can default it to the category', () => {

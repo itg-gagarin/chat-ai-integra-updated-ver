@@ -15,6 +15,10 @@ Rule source v2 melayani satu produk: **klasifikasi 1 pesan → 1 balasan otomati
 PIC**. Mesin percakapan multi-turn v1 (`global.yaml`, `router.yaml`, `handoff.yaml`,
 `prompt-policy.yaml`, `retrieval-policy.yaml`) sudah dihapus.
 
+> **Sejak migration 029:** daftar kategori adalah bagian dari kebijakan (`categories.output.category`), jadi
+> kategori baru ditambah dari dashboard, bukan di kode. Enam kategori di berkas ini adalah bawaannya.
+> Aturan "selalu dibalas" kini hanya berlaku untuk `SALES`, dan "selalu diteruskan" untuk `SALES`, `HR`, `OTHERS`.
+
 ## Tujuh berkas
 
 | Berkas | Root key | Kind | Isi |

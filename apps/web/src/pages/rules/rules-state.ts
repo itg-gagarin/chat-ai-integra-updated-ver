@@ -178,6 +178,8 @@ export interface OverviewStats {
   productRoutingEnabled: boolean;
   /** Destinations a message can be sent to that currently have nobody on them. */
   unstaffedDestinations: DestinationSummary[];
+  /** Categories that answer a customer while nobody is told about the message. */
+  replyWithoutForward: string[];
   /** A published policy that would not compile, so the runtime is on YAML. */
   degradedReason: string | null;
 }
@@ -185,7 +187,12 @@ export interface OverviewStats {
 export function overviewStats(
   overview: PolicyOverview,
   destinations: DestinationSummary[] = [],
+  /** What is on screen: the draft while one is open, so a warning shows before publishing. */
+  shown: EditablePolicy = overview.editable,
 ): OverviewStats {
+  const live = Object.entries(shown.categories.definitions).filter(([, definition]) => definition.active).map(([code]) => code);
+  const behaviour = shown.routing.behaviour;
+  const receiving = new Set(live.filter((code) => behaviour[code]?.forward !== false).map((code) => shown.routing.pic_category[code] ?? code));
   const products = overview.editable.product_routing;
   const enabled = products.enabled;
   return {
@@ -198,10 +205,11 @@ export function overviewStats(
     activeProductGroups: products.groups.filter((group) => group.active).length,
     productRoutingEnabled: enabled,
     // An archived or unrecognised desk receiving nothing is expected, not a warning. A general
-    // desk or an ACTIVE product desk with nobody on it is the thing worth surfacing.
+    // desk some category forwards to, or an ACTIVE product desk, with nobody on it is worth surfacing.
     unstaffedDestinations: destinations.filter((destination) =>
       destination.usable_pic_count === 0
-      && (destination.kind === 'general' || (destination.kind === 'product' && enabled))),
+      && ((destination.kind === 'general' && receiving.has(destination.routing_key)) || (destination.kind === 'product' && enabled))),
+    replyWithoutForward: live.filter((code) => behaviour[code]?.auto_reply && !behaviour[code]?.forward),
     degradedReason: overview.active.degraded_reason,
   };
 }
@@ -232,6 +240,53 @@ export function filterProductGroups(
       default: return true;
     }
   });
+}
+
+// --- categories --------------------------------------------------------------------------------
+
+/** "Internal audit" becomes INTERNAL_AUDIT: the permanent code behind a new category's name. */
+export const toCategoryCode = (label: string): string => toProductCode(label).slice(0, 40).replace(/_+$/, '');
+
+/** Why this code cannot be used for a new category, or null. The server checks the same things. */
+export function categoryCodeProblem(code: string, existing: readonly string[]): string | null {
+  if (!/^(?=.{2,40}$)[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(code)) return 'Use 2 to 40 capital letters, numbers and single underscores, starting with a letter.';
+  if (existing.includes(code)) return `${code} already exists.`;
+  if (['GENERAL', 'UNKNOWN', 'ALL', 'NONE', 'UNCLASSIFIED'].includes(code)) return `${code} is reserved by the system. Choose another code.`;
+  // A team belongs to a category by its first word: SALES_DOORS is a Sales team.
+  const clash = existing.find((other) => code.startsWith(`${other}_`) || other.startsWith(`${code}_`));
+  return clash ? `${code} and ${clash} would share teams. Choose a code that does not start with the other one.` : null;
+}
+
+/**
+ * Adds a category to the draft on screen, just before OTHERS. It starts silent and forwards to its
+ * own team; the reply texts are the server's defaults and appear after the first save.
+ */
+export function addCategory(policy: EditablePolicy, entry: { code: string; label: string; summary: string; example: string }): void {
+  const { OTHERS, ...others } = policy.categories.definitions;
+  policy.categories.definitions = {
+    ...others,
+    [entry.code]: {
+      label: entry.label.trim(), active: true, summary: entry.summary.trim(), includes: [entry.summary.trim()], excludes: [],
+      examples: [{ text: entry.example.trim(), language: 'id', why: `Belongs to ${entry.label.trim()}.` }],
+    },
+    ...(OTHERS ? { OTHERS } : {}),
+  };
+  policy.categories.remove = policy.categories.remove?.filter((code) => code !== entry.code);
+  policy.routing.pic_category[entry.code] = entry.code;
+  policy.routing.behaviour[entry.code] = { auto_reply: false, include_pic_contact: false, forward: true, reply_mode: 'ai' };
+}
+
+/** Takes a never-published category out of the draft on screen, with everything that names it. */
+export function removeCategory(policy: EditablePolicy, code: string): void {
+  delete policy.categories.definitions[code];
+  policy.categories.discriminators = policy.categories.discriminators.filter((entry) => !entry.pair.includes(code));
+  policy.categories.remove = [...(policy.categories.remove ?? []).filter((entry) => entry !== code), code];
+  delete policy.routing.behaviour[code];
+  delete policy.routing.pic_category[code];
+  for (const [category, target] of Object.entries(policy.routing.pic_category)) {
+    if (target === code) policy.routing.pic_category[category] = category;
+  }
+  delete policy.response_policy.categories[code];
 }
 
 /** Turns "Lampu Rotan" into LAMPU_ROTAN — the permanent code behind a new group's name. */

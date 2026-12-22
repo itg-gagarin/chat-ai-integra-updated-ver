@@ -1,7 +1,11 @@
 # Phase 2 implementation plan
 
 Written 2026-12-22 from "ITG-A Phase 2 plan" (21-22 Dec) after checking it against this repository.
-Status: **proposed, nothing built yet.** Item numbers are the ones in that plan.
+Item numbers are the ones in that plan.
+
+| Built | Not in it |
+|---|---|
+| Item 2, migration `029` (built first, on request) | The publish gate of 10 test messages, and marking a team as unstaffed on purpose |
 
 Baseline: `pnpm rules:validate` passes; API tests 1792 passed, 44 skipped. The skipped ones need
 `TEST_DATABASE_URL`. `.github/workflows/deploy.yml` is disabled, so nothing runs tests on push.
@@ -48,7 +52,7 @@ doing them later means changing and retesting the riskiest code twice. Item 6 mo
 | 3 Visibility | 7, 11 | Bulk export runs in the background and is audited |
 | 4 Email | 3 | Matches n8n during the parallel run |
 
-Item 13 is already built. Each wave ships separately, using a new migration (next is `029`; never edit an old one).
+Item 13 is already built. Each wave ships separately, using a new migration (next is `030`; never edit an old one).
 
 ## 4. Work per item
 

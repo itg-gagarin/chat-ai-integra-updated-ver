@@ -964,6 +964,9 @@ export class OrchestratorService {
     }
 
     const pic = route.include_pic_contact ? route.pic : null;
+    // The category is set to send its approved text as written: nothing is generated.
+    if (route.reply_mode === 'exact') return this.templateReply(classification.category, language, pic, empty, 'exact_template');
+
     // The contact line is appended, not generated, so its length is reserved out of the budget
     // rather than left to chance.
     const contactLength = pic ? this.prompts.picContactLine(language, pic).length + 2 : 0;

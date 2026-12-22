@@ -189,7 +189,7 @@ to the row index ("0"). Use one `{cond && <XAxis/>}` expression per child, or a 
 ## Plain helpers (no React; Node tests import them with the `.ts` extension)
 
 `src/ui/category.ts`:
-- `CATEGORY_CODES` (`SALES`, `HR`, `SUPPLIER`, `JOB`, `EXIM`, `OTHERS`), type `CategoryCode`.
+- `CATEGORY_CODES`, type `CategoryCode`: the built-in six, for their colours only. The real list is data: `useCategories()` (`src/use-categories.ts`) with `categoryLabel` / `selectableCodes` from `src/categories.ts`; inside Category routing, `policy.categories.definitions`.
 - `CATEGORY_TONE` (SALES sales, HR commit, SUPPLIER amber, JOB emerald, EXIM advance, OTHERS
   neutral) and `categoryTone(code)` → `PillTone` (`neutral` for null/unknown).
 - `CATEGORY_COLOR` and `categoryColor(code)` → CSS var for charts (OTHERS grey for unknown).

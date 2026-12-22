@@ -12,6 +12,7 @@ import {
   type RulePolicyVersionRecord,
   type RulePolicyVersionRow,
 } from '../rule-policy-store.service';
+import type { PolicyCategory } from '../category-list';
 import type { RulePolicySnapshot } from '../rule-policy.schema';
 
 export const RULE_DIR = resolve(__dirname, '../../../../../rule');
@@ -56,11 +57,25 @@ interface StoredRow extends RulePolicyVersionRow { snapshot: RulePolicySnapshot;
  */
 export class InMemoryPolicyStore implements Pick<RulePolicyStoreService,
   'nextVersion' | 'createDraft' | 'saveDraft' | 'discardDraft' | 'publish' | 'findByVersion'
-  | 'findPublished' | 'findPublishedOrNull' | 'latestDraft' | 'listVersions' | 'listAudit' | 'recordAudit'> {
+  | 'findPublished' | 'findPublishedOrNull' | 'latestDraft' | 'listVersions' | 'listAudit' | 'recordAudit' | 'categories' | 'syncCategories'> {
   readonly rows: StoredRow[] = [];
   readonly audit: RulePolicyAuditEntry[] = [];
+  readonly catalog = new Map<string, { label: string; published: boolean }>();
   private sequence = 0;
   private clock = 0;
+
+  async categories() { return [...this.catalog].map(([code, row]) => ({ code, ...row })); }
+
+  async syncCategories(categories: readonly PolicyCategory[], state: 'draft' | 'published'): Promise<void> {
+    for (const { code, label } of categories) {
+      const row = this.catalog.get(code);
+      if (!row) this.catalog.set(code, { label, published: state === 'published' });
+      else if (state === 'published') this.catalog.set(code, { label, published: true });
+      else if (!row.published) row.label = label;
+    }
+    if (state === 'published') return;
+    for (const [code, row] of this.catalog) if (!row.published && !categories.some((entry) => entry.code === code)) this.catalog.delete(code);
+  }
 
   async nextVersion(): Promise<number> { return ++this.sequence; }
 

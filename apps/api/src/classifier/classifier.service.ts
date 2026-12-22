@@ -1,7 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   CategoryClassificationSchema,
-  MESSAGE_CATEGORIES,
   MESSAGE_FLAGS,
   OTHERS_REASONS,
   PRODUCT_CONFIDENCE_LEVELS,
@@ -23,6 +22,7 @@ import {
 } from '../rules/rule-policy.schema';
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { ProductRouterService, type ProductGroup } from '../rules/product-router.service';
+import { activeCategoryCodes } from '../rules/category-list';
 import { MISCONDUCT_CATEGORY, reportsMisconduct } from '../orchestrator/misconduct-report';
 
 export interface MessageAttachment {
@@ -105,6 +105,8 @@ export interface CategoryPolicyDocument {
     flags?: Partial<Record<MessageFlag, string>>;
     complaint_policy?: string;
     definitions?: Record<string, {
+      label?: string;
+      active?: boolean;
       summary?: string;
       includes?: string[];
       excludes?: string[];
@@ -122,14 +124,15 @@ export interface CategoryPolicyDocument {
 
 /**
  * JSON Schema handed to the provider so the reply is constrained by output_config.format.
- * It mirrors CategoryClassificationSchema; a spec asserts the two never drift apart.
+ * It mirrors CategoryClassificationSchema; a spec asserts the two never drift apart. The category
+ * enum is built per request from the policy's active categories, as productJsonSchema does.
  */
-export const CATEGORY_CLASSIFICATION_JSON_SCHEMA: Record<string, unknown> = {
+export const categoryJsonSchema = (codes: readonly string[]): Record<string, unknown> => ({
   type: 'object',
   additionalProperties: false,
   required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'is_complaint'],
   properties: {
-    category: { type: 'string', enum: [...MESSAGE_CATEGORIES] },
+    category: { type: 'string', enum: [...codes] },
     language: { type: 'string', enum: ['id', 'en', 'zh'] },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
     has_cv: { type: 'boolean' },
@@ -145,7 +148,7 @@ export const CATEGORY_CLASSIFICATION_JSON_SCHEMA: Record<string, unknown> = {
     flags: { type: 'array', items: { type: 'string', enum: [...MESSAGE_FLAGS] } },
     is_complaint: { type: 'boolean' },
   },
-};
+});
 
 /**
  * The product half of the structured output. The code enum is built per request from the
@@ -240,7 +243,7 @@ export class ClassifierService {
   ) {}
 
   /**
-   * Places one inbound message in exactly one of the six categories.
+   * Places one inbound message in exactly one of the policy's active categories.
    * Never throws for the pipeline: any failure resolves to OTHERS flagged for manual review, so
    * the message still reaches a PIC. Only `strict` callers — dashboard simulations, which have
    * no message to deliver — see the underlying error instead.
@@ -261,14 +264,17 @@ export class ClassifierService {
     try {
       const knowledge = input.knowledge_context ?? await this.knowledgeContext(input.message);
       // Only here, where the model is about to be asked: the decisions above never see an example.
-      const examples = await this.labelledExamples(input);
+      const codes = activeCategoryCodes(input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY'));
+      // A correction into a category since archived would show the model an answer it may not give.
+      const examples = (await this.labelledExamples(input)).filter((example) => codes.includes(example.category));
       const result = await this.llm.structuredChat(
         [
           { role: 'system', content: this.systemPrompt(knowledge, input.policy_override, examples) },
           { role: 'user', content: this.userPrompt(input, hasCv) },
         ],
-        (value) => CategoryClassificationSchema.parse(value),
-        { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: CATEGORY_CLASSIFICATION_JSON_SCHEMA, max_tokens: 512 },
+        // An archived or invented code fails like any malformed answer: retried, then OTHERS for review.
+        (value) => CategoryClassificationSchema.refine((parsed) => codes.includes(parsed.category), { path: ['category'], message: 'unknown category' }).parse(value),
+        { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes), max_tokens: 512 },
       );
       category = { ...this.settle(result.content, hasCv), labelled_examples: usedExamples(examples) };
     } catch (error) {
@@ -615,10 +621,12 @@ export class ClassifierService {
    * internal knowledge, never keyword matching.
    */
   private systemPrompt(knowledge: string, override?: CategoryPolicyDocument | null, examples: readonly LabelledExample[] = []): string {
-    const policy = (override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY'))?.categories;
+    const document = override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY');
+    const policy = document?.categories;
+    const codes = activeCategoryCodes(document);
     const sections: string[] = [
       'You route one inbound WhatsApp message for Integra Group, an Indonesian manufacturer of furniture and wood products, into exactly one category. You classify only; you never write a reply to the sender.',
-      `Categories: ${MESSAGE_CATEGORIES.join(', ')}.`,
+      `Categories: ${codes.join(', ')}.`,
       'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, is_complaint.',
       'language is the language of the incoming message: id, en, or zh. confidence is high, medium, or low.',
       'summary is an internal note for the person who will handle the message: at most 500 characters, written in English, stating what the sender wants and anything the handler must know. Never write a reply to the sender.',
@@ -645,10 +653,10 @@ export class ClassifierService {
     if (flags) sections.push(`WARNING LABELS\n${flags}`);
     sections.push(`COMPLAINT: ${(policy?.complaint_policy ?? DEFAULT_COMPLAINT_POLICY).trim()}`);
 
-    const definitions = this.categoryDefinitions(policy);
+    const definitions = this.categoryDefinitions(policy, codes);
     if (definitions) sections.push(`CATEGORY DEFINITIONS\n${definitions}`);
 
-    const discriminators = this.discriminators(policy);
+    const discriminators = this.discriminators(policy, codes);
     if (discriminators) sections.push(`EASILY CONFUSED PAIRS\n${discriminators}`);
 
     if (knowledge.trim()) {
@@ -676,10 +684,10 @@ export class ClassifierService {
       .join('\n');
   }
 
-  private categoryDefinitions(policy?: CategoryPolicyDocument['categories']): string {
+  private categoryDefinitions(policy: CategoryPolicyDocument['categories'], codes: readonly string[]): string {
     const definitions = policy?.definitions;
     if (!definitions) return '';
-    return MESSAGE_CATEGORIES.map((category) => {
+    return codes.map((category) => {
       const definition = definitions[category];
       if (!definition) return '';
       const lines = [`${category}: ${definition.summary ?? ''}`.trim()];
@@ -692,8 +700,9 @@ export class ClassifierService {
     }).filter(Boolean).join('\n\n');
   }
 
-  private discriminators(policy?: CategoryPolicyDocument['categories']): string {
-    const discriminators = policy?.discriminators;
+  private discriminators(policy: CategoryPolicyDocument['categories'], codes: readonly string[]): string {
+    // A pair with an archived category would teach the model a code it may not answer.
+    const discriminators = policy?.discriminators?.filter((entry) => (entry.pair ?? []).every((code) => codes.includes(code)));
     if (!discriminators?.length) return '';
     return discriminators.map((discriminator) => {
       const pair = discriminator.pair?.join(' vs ') ?? '';

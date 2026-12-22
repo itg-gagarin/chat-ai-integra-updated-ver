@@ -4,11 +4,13 @@ import { AlertTriangle, Pencil, Plus, Search, Trash2, Users } from 'lucide-react
 import { useAuth } from '../../auth';
 import { inScope, isLimited, scopeLabel } from '../../departments';
 import { Button, Card, ConfirmDialog, Empty, IconButton, Input, Locked, Segmented, StatTile, StatusPill, Toggle, categoryTone, type PillTone } from '../../components';
+import { categoryLabel } from '../../categories';
 import { api, cn } from '../../lib';
+import { useCategories } from '../../use-categories';
 import { useToast } from '../../toast';
 import { PicFormDialog, type PicDialogState } from './pic-form-dialog';
 import {
-  CATEGORIES, CATEGORY_LABEL, CONTACT_SHARE_LABEL, deskOrder, roleOf, ROLE_LABEL, type Destination, type Pic, type PicResponse, type PicRole,
+  CONTACT_SHARE_LABEL, deskOrder, roleOf, ROLE_LABEL, type Destination, type Pic, type PicResponse, type PicRole,
 } from './pic-types';
 
 type Filter = 'all' | 'attention';
@@ -35,6 +37,7 @@ export function PicDirectory() {
   const scope = inScope(user);
   const client = useQueryClient();
   const toast = useToast();
+  const categories = useCategories();
   const query = useQuery({ queryKey: ['pic'], queryFn: () => api<PicResponse>('/pic') });
   const pics = query.data?.data ?? [];
   const destinations = query.data?.destinations ?? [];
@@ -88,7 +91,7 @@ export function PicDirectory() {
   const matches = (pic: Pic) => !needle
     || [pic.name, pic.wa_number, pic.email ?? ''].some((value) => value.toLowerCase().includes(needle));
 
-  const groups = useMemo(() => CATEGORIES.flatMap((category) => destinations
+  const groups = useMemo(() => [...new Set([...categories.map((category) => category.code), ...destinations.map((desk) => desk.category)])].flatMap((category) => destinations
     .filter((desk) => desk.category === category)
     .map((desk) => ({ desk, people: deskOrder(pics.filter((pic) => pic.routing_key === desk.routing_key)) }))
     // Archived or unknown desks only matter while somebody is still assigned to them.
@@ -100,7 +103,7 @@ export function PicDirectory() {
       return { desk, people: people.filter(matches), staffed, attention, total: people.length };
     })
     .filter((entry) => (filter === 'all' || entry.attention) && (!needle || entry.people.length > 0))),
-  [destinations, pics, filter, needle]);
+  [categories, destinations, pics, filter, needle]);
 
   const deletingNext = deleting
     ? deskOrder(pics.filter((pic) => pic.routing_key === deleting.routing_key && pic.id !== deleting.id && pic.active && pic.usable))[0]
@@ -156,7 +159,7 @@ export function PicDirectory() {
                     <td colSpan={COLUMNS} className="!h-9 bg-subtle">
                       <div className="flex items-center gap-2">
                         <span className="text-body font-semibold text-ink">{desk.label}</span>
-                        <span className="text-small text-muted">{CATEGORY_LABEL[desk.category] ?? desk.category}</span>
+                        <span className="text-small text-muted">{categoryLabel(categories, desk.category)}</span>
                         {desk.kind === 'general' && <span className="text-small text-muted">· general team</span>}
                         {desk.kind === 'product' && <span className="text-small text-muted">· product team</span>}
                         {desk.kind === 'misconduct' && <span className="text-small text-muted">· misconduct reports, confidential</span>}
@@ -188,7 +191,7 @@ export function PicDirectory() {
                           <StatusPill tone={ROLE_TONE[role]}>{ROLE_LABEL[role]}</StatusPill>
                         </div>
                       </td>
-                      <td><StatusPill tone={categoryTone(pic.category)} title={CATEGORY_LABEL[pic.category]}>{pic.category}</StatusPill></td>
+                      <td><StatusPill tone={categoryTone(pic.category)} title={categoryLabel(categories, pic.category)}>{pic.category}</StatusPill></td>
                       <td className="font-mono text-[12px] font-medium text-muted">{pic.routing_key}</td>
                       <td className={cn(!pic.usable && 'text-status-amber-text')}>{pic.wa_number}</td>
                       <td className="py-1.5">

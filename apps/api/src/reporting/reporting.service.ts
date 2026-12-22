@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { MESSAGE_CATEGORIES, OTHERS_REASONS, type MessageCategory, type OthersReason } from '@integra/shared';
+import { Injectable, Optional } from '@nestjs/common';
+import { OTHERS_REASONS, type MessageCategory, type OthersReason } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import type { DataScope } from '../auth/departments';
 import { scopeParameter } from '../channels/conversation-scope';
+import { CategoryCatalogService, reportedCategories } from '../rules/category-catalog.service';
 import { conversationFactsCte } from './conversation-facts.sql';
 
 /**
@@ -117,7 +118,7 @@ const OTHERS_REASONS_SQL = `${FACTS}
 
 @Injectable()
 export class ReportingService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly database: DatabaseService, @Optional() private readonly catalog?: CategoryCatalogService) {}
 
   /**
    * `scope` is the caller's departments (Tahap 3). Limited to departments, every figure covers
@@ -159,7 +160,7 @@ export class ReportingService {
       },
       // Every category is listed, including the ones with no traffic — a silent category is a signal.
       // Limited to departments, only those: another department's zero is not this caller's signal.
-      categories: MESSAGE_CATEGORIES.filter((category) => !departments || departments.includes(category)).map((category) => {
+      categories: reportedCategories(this.catalog?.activeCodes(), categories.rows.map((entry) => entry.category), departments).map((category) => {
         const entry = byCategory.get(category);
         const count = this.int(entry?.conversations);
         return {

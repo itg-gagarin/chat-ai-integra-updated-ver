@@ -14,6 +14,8 @@ Halaman: **Aturan Balasan & Rute** (`/rules`).
 
 | Bagian | Isi |
 |---|---|
+| **Daftar kategori** | tambah kategori (kode + nama), ganti nama, arsipkan/pulihkan, atau hapus dari draft selama belum pernah dipublikasikan |
+| **Perilaku tiap kategori** | balas otomatis atau diam, balasan ditulis AI atau dikirim persis seperti teksnya (`reply_mode` `ai`/`exact`), sertakan kontak PIC, teruskan atau simpan di dashboard saja |
 | **Kategori** | ringkasan tiap kategori, daftar "termasuk"/"tidak termasuk", contoh pesan, pasangan yang sering tertukar, bidang & konteks usaha, aturan arah/pembelian/riwayat/keyakinan |
 | **Kosakata classifier** | penjelasan enam alasan `OTHERS`, penjelasan lima label peringatan, dan aturan kapan sebuah pesan dihitung komplain — daftar alasan dan labelnya sendiri dikunci di kode |
 | **Tujuan PIC** | kategori pesan → **tim PIC mana** yang menerima |
@@ -27,8 +29,11 @@ Halaman: **Aturan Balasan & Rute** (`/rules`).
 
 | Yang dikunci | Kenapa |
 |---|---|
-| Semua kategori **selalu** diteruskan ke PIC | tidak ada pesan yang boleh hilang |
-| `SALES`, `HR`, `SUPPLIER`, `JOB`, `EXIM` **selalu** membalas otomatis **dan** menyertakan kontak PIC | FR-06 (bentuk revisi) |
+| `SALES`, `HR`, `OTHERS` **selalu** diteruskan dan tidak bisa diarsipkan | kode bergantung padanya: intake, laporan pelanggaran, dan tempat jatuhnya pesan yang tidak terbaca |
+| Kategori yang penerusannya dimatikan tetap meneruskan pesan berlabel peringatan, komplain, lampiran, atau yang gagal diklasifikasi | tidak ada pesan penting yang boleh hilang; sisanya tersimpan sebagai `WITHHELD` dan bisa diteruskan manual |
+| `SALES` **selalu** membalas otomatis; laporan pelanggaran selalu dijawab walau balasan `HR` dimatikan | pertanyaan intake dikirim lewat balasan itu |
+| Kontak PIC hanya bisa disertakan bila kategori membalas **dan** meneruskan | pelanggan tidak boleh diberi kontak orang yang tidak tahu ada pesan |
+| Kode kategori permanen, tidak boleh berawalan kategori lain + `_`, dan tidak boleh `GENERAL`/`UNKNOWN`/`ALL`/`NONE`/`UNCLASSIFIED` | tim PIC dikenali dari awalan kodenya: `SALES_DOORS` milik `SALES` |
 | `OTHERS` **tidak pernah** membalas otomatis dan **tidak pernah** mengirim kontak PIC lewat routing | FR-07 |
 | `OTHERS` dengan alasan `spam`, `greeting`, `admin`, `unclear` **tidak pernah** dibalas | membalas spam menandakan nomor ini aktif; membalas pesan yang tidak terbaca berarti menebak |
 | Penolakan hanya dikirim saat keyakinan **tinggi** | calon pembeli yang salah ditolak tidak pernah kembali, dan tidak ada yang tahu |
@@ -306,6 +311,21 @@ validasi, versi sebelumnya, sumber rollback). Terpisah dari tabel versi karena s
 mengumpulkan banyak peristiwa dan jejaknya harus bertahan ketika versinya diarsipkan.
 
 **YAML tidak pernah ditulis dari HTTP.** Tidak ada endpoint yang menyentuh `rule/*.yaml`.
+
+---
+
+### Kategori sebagai data (migration 029)
+
+`message_categories` hanya menyimpan **identitas**: `code`, `label`, dan `first_published_at`. Semua yang
+mengubah perilaku tetap di kebijakan berversi, supaya tetap lewat Draft, Publish, dan Rollback.
+
+- `pic_contacts`, `message_categorizations`, dan `label_corrections` merujuk tabel ini lewat foreign key;
+  `admin_users.departments` (array) dijaga trigger.
+- Menyimpan draft mendaftarkan kategori barunya, jadi PIC dan akun bisa disiapkan **sebelum** publish.
+- Setiap versi divalidasi terhadap daftar kategorinya sendiri, jadi versi lama tetap bisa di-rollback.
+  Pesan lama dengan kategori yang tidak ada di versi itu tetap diteruskan ke timnya, tanpa balasan.
+- `GET /api/v1/categories` memberi kode, nama, dan status (`live`, `draft`, `retired`) ke seluruh dashboard.
+- Belum ada syarat jumlah pesan uji sebelum publish. Uji kategori baru di Simulate lebih dulu.
 
 ---
 

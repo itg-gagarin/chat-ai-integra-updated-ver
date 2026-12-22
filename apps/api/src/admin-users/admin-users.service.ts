@@ -2,9 +2,10 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import type { AuthPrincipal } from '../auth/auth-token.service';
-import { ADMIN_DEPARTMENTS, type AdminDepartment } from '../auth/departments';
+import type { AdminDepartment } from '../auth/departments';
 import { PasswordService } from '../auth/password.service';
 import { DatabaseService } from '../database/database.service';
+import { CATEGORY_CODE } from '../rules/category-list';
 
 /**
  * Admin accounts, managed by a super admin (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 5).
@@ -21,7 +22,8 @@ export const MIN_PASSWORD_LENGTH = 12;
 const password = z.string()
   .min(MIN_PASSWORD_LENGTH, `Password minimal ${MIN_PASSWORD_LENGTH} karakter`)
   .max(256, 'Password maksimal 256 karakter');
-const departments = z.array(z.enum(ADMIN_DEPARTMENTS as [AdminDepartment, ...AdminDepartment[]]))
+const departments = z.array(z.string().regex(CATEGORY_CODE, 'Department tidak dikenal').refine((code) => code !== 'OTHERS', 'OTHERS bukan department'))
+  .max(40)
   .refine((list) => new Set(list).size === list.length, 'Department tidak boleh dobel');
 const displayName = z.string().trim().min(1, 'Nama wajib diisi').max(120);
 
@@ -62,6 +64,14 @@ type Actor = Pick<AuthPrincipal, 'sub' | 'email'>;
 const SUPER_ADMIN_UNSCOPED = 'Super admin selalu melihat semua department, jadi tidak bisa diberi department';
 const LAST_SUPER_ADMIN = 'Harus tersisa minimal satu super admin aktif';
 
+/** The trigger from migration 029 refuses a department that is not a category; said in words here. */
+function departmentError(error: unknown): unknown {
+  const failure = error as { code?: string; constraint?: string };
+  return failure.code === '23514' && failure.constraint === 'admin_users_departments_check'
+    ? new BadRequestException('Department tidak dikenal. Muat ulang halaman lalu pilih lagi.')
+    : error;
+}
+
 @Injectable()
 export class AdminUsersService {
   constructor(private readonly database: DatabaseService, private readonly passwords: PasswordService) {}
@@ -87,7 +97,7 @@ export class AdminUsersService {
       } catch (error) {
         // Two creates for the same email at once: the second meets migration 028's unique index.
         if ((error as { code?: string }).code === '23505') throw taken;
-        throw error;
+        throw departmentError(error);
       }
       await this.audit(client, actor, created.id, 'CREATE', null, created);
       return created;
@@ -115,7 +125,7 @@ export class AdminUsersService {
       const after = (await client.query<AdminUserView>(
         `UPDATE admin_users SET display_name = $2, role = $3, departments = $4, updated_at = now() WHERE id = $1 RETURNING ${COLUMNS}`,
         [id, next.display_name, next.role, next.departments],
-      )).rows[0]!;
+      ).catch((error: unknown) => { throw departmentError(error); })).rows[0]!;
       await this.audit(client, actor, id, 'UPDATE', before, after);
       return after;
     });

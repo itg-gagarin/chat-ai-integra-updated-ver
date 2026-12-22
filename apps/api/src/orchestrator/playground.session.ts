@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MESSAGE_CATEGORIES } from '@integra/shared';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { HISTORY_TURNS, MAX_HISTORY_TURN_CHARS } from '../channels/inbound-burst.service';
 import { SESSION_STATUS, handoverStatus, planSessionAdvance, type SessionSnapshot } from '../intake/conversation-session.service';
 import { BUYER_REQUESTS } from '../intake/sales-intake.service';
@@ -32,7 +32,7 @@ export const IntakeStateSchema = z.object({
 });
 
 const MatterSchema = z.object({
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   routing_key: z.string().min(1).max(120),
   // Discarded, whatever arrives. The desk is what a relay follows, and an id from a simulation has
   // no business being looked up against the PIC registry. Rewriting it beats rejecting it: a

@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Alert, Button, Dialog, Input, Select, Toggle } from '../../components';
-import { ADMIN_DEPARTMENTS } from '../../departments';
+import { categoryLabel, selectableCodes } from '../../categories';
 import { ApiError, api } from '../../lib';
+import { useCategories } from '../../use-categories';
 import {
   MIN_PASSWORD_LENGTH, ROLE_OPTIONS, accountFormProblems, createPayload, emptyAccountForm, formFromAccount, passwordProblem, toggleDepartment, updatePatch,
   type AccountField, type AccountForm, type AdminAccount,
@@ -41,6 +42,9 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
   const shown = (field: AccountField) => serverFields[field] ?? (submitted ? problems[field] : undefined);
   const ownAccount = editing?.id === myId;
   const superAdmin = form.role === 'SUPER_ADMIN';
+  const categories = useCategories();
+  // OTHERS is for accounts that see every department; the ones this account already has stay listed.
+  const offered = selectableCodes(categories, editing?.departments ?? [], false);
 
   const set = <K extends AccountField>(field: K, value: AccountForm[K]) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -106,10 +110,10 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
       {/* A fieldset, not a Field: Field is a <label>, and each Toggle is a label of its own. */}
       <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
         <legend className="mb-1.5 p-0 text-label text-ink">Departments</legend>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-md border border-hairline p-3 sm:grid-cols-3">
-          {ADMIN_DEPARTMENTS.map((department) => <Toggle key={department} label={department}
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-md border border-hairline p-3">
+          {offered.map((department) => <Toggle key={department} label={<span className="break-all" title={categoryLabel(categories, department)}>{department}</span>}
             checked={!superAdmin && form.departments.includes(department)} disabled={busy || superAdmin}
-            onChange={(on) => set('departments', toggleDepartment(form.departments, department, on))}/>)}
+            onChange={(on) => set('departments', toggleDepartment(offered, form.departments, department, on))}/>)}
         </div>
         {shown('departments')
           ? <span role="alert" className="block text-small leading-[1.4] text-status-red">{shown('departments')}</span>

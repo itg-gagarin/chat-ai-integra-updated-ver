@@ -1,4 +1,4 @@
-import { ADMIN_DEPARTMENTS, type AdminRole } from '../../departments.ts';
+import type { AdminRole } from '../../departments.ts';
 
 /**
  * Settings → Users (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 6): the rules of the account forms,
@@ -71,11 +71,11 @@ export function accountFormProblems(form: AccountForm, editing: boolean): Partia
   return problems;
 }
 
-/** Keeps the department list in the server's order, whatever order they were ticked in. */
-export function toggleDepartment(current: readonly string[], department: string, on: boolean): string[] {
+/** Keeps the department list in the order the form offers them, whatever order they were ticked in. */
+export function toggleDepartment(offered: readonly string[], current: readonly string[], department: string, on: boolean): string[] {
   const next = new Set(current);
   if (on) next.add(department); else next.delete(department);
-  return ADMIN_DEPARTMENTS.filter((code) => next.has(code));
+  return offered.filter((code) => next.has(code));
 }
 
 /** The body of `POST /admin-users`. A super admin is sent with no departments. */

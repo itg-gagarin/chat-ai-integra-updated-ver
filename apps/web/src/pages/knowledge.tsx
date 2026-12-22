@@ -11,7 +11,7 @@ import { useAuth } from '../auth';
 import { canWriteKnowledgeDocument, departmentPhrase, isLimited, limitOf, writableKnowledgeDepartments } from '../departments';
 import { api } from '../lib';
 import {
-  CATEGORY_OPTIONS, DEPARTMENT_OPTIONS, LANGUAGE_OPTIONS, LabelEditor,
+  CATEGORY_OPTIONS, LANGUAGE_OPTIONS, LabelEditor, useDepartmentOptions,
   categoryName, isArchived, isProductEvidence, labelOf, type KnowledgeDoc as Doc,
 } from './knowledge-labels';
 
@@ -112,7 +112,8 @@ export function Knowledge() {
   // own departments' documents (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 4; the server enforces it).
   const limited = isLimited(user);
   const ownDepartments = departmentPhrase(limitOf(user));
-  const uploadDepartments = writableKnowledgeDepartments(user, DEPARTMENT_OPTIONS.map(([value]) => value));
+  const departmentOptions = useDepartmentOptions();
+  const uploadDepartments = writableKnowledgeDepartments(user, departmentOptions.map(([value]) => value));
   const canChange = (doc: Doc) => canWrite && canWriteKnowledgeDocument(user, doc.department);
   const [pending, setPending] = useState<Pending | null>(null);
 
@@ -157,7 +158,7 @@ export function Knowledge() {
 
   const needle = search.trim().toLowerCase();
   const visible = needle
-    ? docs.filter((doc) => [doc.title, doc.original_filename, categoryName(doc.category), labelOf(DEPARTMENT_OPTIONS, doc.department)]
+    ? docs.filter((doc) => [doc.title, doc.original_filename, categoryName(doc.category), labelOf(departmentOptions, doc.department)]
         .some((value) => value?.toLowerCase().includes(needle)))
     : docs;
 
@@ -210,7 +211,7 @@ export function Knowledge() {
     },
     {
       key: 'department', label: 'Department', wrap: true,
-      render: (doc) => <span className={doc.department ? undefined : 'text-muted'}>{labelOf(DEPARTMENT_OPTIONS, doc.department) ?? doc.department ?? '—'}</span>,
+      render: (doc) => <span className={doc.department ? undefined : 'text-muted'}>{labelOf(departmentOptions, doc.department) ?? doc.department ?? '—'}</span>,
     },
     { key: 'language', label: 'Language', muted: true, wrap: true, render: (doc) => labelOf(LANGUAGE_OPTIONS, doc.language) ?? doc.language ?? '—' },
     { key: 'size', label: 'Size', align: 'right', muted: true, render: (doc) => formatBytes(doc.file_size) },
@@ -307,7 +308,7 @@ export function Knowledge() {
         </Field>
         <Field label="Department">
           <Select value={meta.department} onChange={(event) => setMeta({ ...meta, department: event.target.value })}>
-            {DEPARTMENT_OPTIONS.filter(([value]) => uploadDepartments.includes(value))
+            {departmentOptions.filter(([value]) => uploadDepartments.includes(value))
               .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </Field>

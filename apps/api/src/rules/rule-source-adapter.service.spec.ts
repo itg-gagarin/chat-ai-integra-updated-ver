@@ -122,11 +122,11 @@ describe('rule source v2', () => {
         .toThrow(/a message is never dropped/);
     });
 
-    it('refuses to let YAML drop the PIC contact from a replying category', () => {
-      for (const category of ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM']) {
-        expect(mutate((routing) => { (routing.rules as unknown as Array<{ category: string; include_pic_contact: boolean }>)
-          .find((rule) => rule.category === category)!.include_pic_contact = false; }))
-          .toThrow(new RegExp(`${category} must include the PIC contact in its auto-reply`));
+    it('refuses to let YAML hand out a PIC contact in a reply that is switched off', () => {
+      for (const category of ['HR', 'SUPPLIER', 'JOB', 'EXIM']) {
+        expect(mutate((routing) => { (routing.rules as unknown as Array<{ category: string; auto_reply: boolean }>)
+          .find((rule) => rule.category === category)!.auto_reply = false; }))
+          .toThrow(new RegExp(`${category} does not auto-reply, so it cannot include a PIC contact`));
       }
     });
 

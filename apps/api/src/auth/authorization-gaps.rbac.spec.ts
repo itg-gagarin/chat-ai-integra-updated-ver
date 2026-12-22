@@ -141,11 +141,11 @@ describe('knowledge', () => {
     expect(allowedRoles(knowledge, method)).toEqual(['SUPER_ADMIN']);
   });
 
-  it('records the signed-in uploader, not the one the form names', () => {
+  it('records the signed-in uploader, not the one the form names', async () => {
     const upload = vi.fn().mockResolvedValue({});
     const controller = new KnowledgeController({ upload } as never);
     const file = { originalname: 'a.pdf' } as Express.Multer.File;
-    void controller.upload(file, { title: 'A', uploaded_by: 'someone-else@example.com' }, { user: principal('KNOWLEDGE_EDITOR') });
+    await controller.upload(file, { title: 'A', uploaded_by: 'someone-else@example.com' }, { user: principal('KNOWLEDGE_EDITOR') });
     expect(upload).toHaveBeenCalledWith(file, { title: 'A', uploaded_by: 'knowledge_editor@integra.test' });
   });
 });

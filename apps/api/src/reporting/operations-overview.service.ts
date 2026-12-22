@@ -1,8 +1,9 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { MESSAGE_CATEGORIES, QUEUES, type MessageCategory } from '@integra/shared';
+import { QUEUES, type MessageCategory } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
+import { CategoryCatalogService, reportedCategories } from '../rules/category-catalog.service';
 import { followUpRedirectHours } from '../intake/conversation-session.service';
 import type { DataScope } from '../auth/departments';
 import { conversationInScopeSql, scopeParameter } from '../channels/conversation-scope';
@@ -187,6 +188,7 @@ export class OperationsOverviewService {
   constructor(
     private readonly database: DatabaseService,
     @Optional() @InjectQueue(QUEUES.incoming) private readonly queue?: Queue,
+    @Optional() private readonly catalog?: CategoryCatalogService,
   ) {}
 
   /**
@@ -234,7 +236,7 @@ export class OperationsOverviewService {
       hourly: this.hours(this.int(day.current_hour), hourly.rows),
       // Every category is listed, so a desk that went quiet today shows as a zero, not a gap.
       // Limited to departments, only those.
-      categories_today: MESSAGE_CATEGORIES.filter((category) => !departments || departments.includes(category)).map((category) => ({
+      categories_today: reportedCategories(this.catalog?.activeCodes(), categories.rows.map((row) => row.category), departments).map((category) => ({
         category,
         total: this.int(categories.rows.find((row) => row.category === category)?.total),
       })).sort((a, b) => b.total - a.total),

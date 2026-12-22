@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, Undo2 } from 'lucide-react';
-import { Alert, Button, CATEGORY_CODES, Dialog, Select, Textarea, formatDateTime } from '../../components';
+import { Alert, Button, Dialog, Select, Textarea, formatDateTime } from '../../components';
+import { categoryLabel, selectableCodes } from '../../categories';
 import { ApiError, api } from '../../lib';
 import { useToast } from '../../toast';
+import { useCategories } from '../../use-categories';
 import { describeContent, type ThreadMessage } from '../conversation-thread';
 import {
   LABEL_NOTE_MAX_LENGTH, OTHERS_REASON_CHOICES, aiSaid, correctionStatusLabel, initialLabelForm, labelFormProblems, labelPayload, labelledBy,
@@ -31,6 +33,7 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
     queryFn: () => api<{ data: LabelOptions }>('/channels/label-options'),
     staleTime: 5 * 60_000,
   });
+  const allCategories = useCategories();
   const [form, setForm] = useState<LabelForm>(() => initialLabelForm(categorization));
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState<'save' | 'undo' | null>(null);
@@ -39,7 +42,7 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
   const noteLimit = options.data?.data.note_max_length ?? LABEL_NOTE_MAX_LENGTH;
   const problems = labelFormProblems(form, noteLimit);
   const shown = (field: keyof LabelForm) => (submitted ? problems[field] : undefined);
-  const categories = options.data?.data.categories ?? [...CATEGORY_CODES];
+  const categories = options.data?.data.categories ?? selectableCodes(allCategories);
   const groups = options.data?.data.product_groups ?? [];
   const reasons = OTHERS_REASON_CHOICES.filter((choice) => !options.data || options.data.data.others_reasons.includes(choice.value));
   const { text, attachment } = describeContent(message.content, message.message_type);
@@ -101,7 +104,7 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
       </div>}
 
       <Select label="Category" value={form.category} error={shown('category')} placeholder="Choose a category"
-        options={categories}
+        options={categories.map((code) => ({ value: code, label: `${code} · ${categoryLabel(allCategories, code)}` }))}
         onChange={(event) => set({ category: event.target.value, others_reason: '', product_category: '' })}/>
 
       {form.category === 'OTHERS' && <Select label="Why OTHERS" value={form.others_reason} error={shown('others_reason')} placeholder="Choose a reason"

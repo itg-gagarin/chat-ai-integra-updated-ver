@@ -3,6 +3,8 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { MESSAGE_CATEGORIES, OTHERS_REASONS } from '@integra/shared';
+import { CategoryCatalogService } from '../rules/category-catalog.service';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { knownAdmin } from '../auth/known-admin.sql';
 import { combineBurst, type BurstMessageRow } from '../channels/inbound-burst.service';
 import { DatabaseService } from '../database/database.service';
@@ -28,7 +30,7 @@ export const LABEL_NOTE_MAX_LENGTH = 500;
 const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
 
 export const LabelCorrectionSchema = z.object({
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   others_reason: z.preprocess(blankToNull, z.enum(OTHERS_REASONS).nullish()),
   product_category: z.preprocess(blankToNull, z.string().trim().max(64).nullish()),
   note: z.preprocess(blankToNull, z.string().trim().max(LABEL_NOTE_MAX_LENGTH, `Keep the note to ${LABEL_NOTE_MAX_LENGTH} characters`).nullish()),
@@ -95,19 +97,26 @@ export class LabelCorrectionsService {
     private readonly database: DatabaseService,
     @Optional() private readonly products?: ProductRouterService,
     @Optional() private readonly examples?: LabelExamplesService,
+    @Optional() private readonly catalog?: CategoryCatalogService,
   ) {}
 
   /** What the "Correct label" dialog offers. Product groups are the active ones in the live policy. */
   options() {
     return {
-      categories: [...MESSAGE_CATEGORIES],
+      categories: this.activeCategories(),
       others_reasons: [...OTHERS_REASONS],
       product_groups: this.activeProductGroups().map((group) => ({ code: group.code, label: group.label })),
       note_max_length: LABEL_NOTE_MAX_LENGTH,
     };
   }
 
+  /** The live policy's categories: a label cannot name one that is archived or only drafted. */
+  private activeCategories(): string[] {
+    return this.catalog?.activeCodes() ?? [...MESSAGE_CATEGORIES];
+  }
+
   async label(conversationId: string, messageId: string, input: LabelCorrectionInput, actor: LabelActor): Promise<LabelResult> {
+    if (!this.activeCategories().includes(input.category)) throw new BadRequestException(`${input.category} is not an active category`);
     const productCategory = input.category === 'SALES' ? this.checkProductGroup(input.product_category ?? null) : null;
     const othersReason = input.category === 'OTHERS' ? input.others_reason ?? null : null;
     const note = input.note ?? null;

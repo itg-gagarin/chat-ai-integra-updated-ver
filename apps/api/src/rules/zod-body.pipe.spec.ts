@@ -46,8 +46,8 @@ describe('ZodBody', () => {
     });
   });
 
-  it('reports a routing target outside the six categories', () => {
-    const response = reject(new ZodBody(SaveDraftSchema), { policy: { routing: { pic_category: { SALES: 'MARKETING' } } } });
+  it('reports a routing target that is not a category code', () => {
+    const response = reject(new ZodBody(SaveDraftSchema), { policy: { routing: { pic_category: { SALES: 'not a code' } } } });
     expect(response.issues[0]!.document).toBe('routing');
     expect(response.issues[0]!.path).toContain('routing.pic_category.SALES');
   });

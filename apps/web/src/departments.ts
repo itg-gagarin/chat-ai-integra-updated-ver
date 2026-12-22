@@ -8,10 +8,6 @@
  * hide a button but never grant one.
  */
 
-/** The message categories an account can be limited to. OTHERS is for unlimited accounts only. */
-export const ADMIN_DEPARTMENTS = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM'] as const;
-export type AdminDepartment = (typeof ADMIN_DEPARTMENTS)[number];
-
 export type AdminRole = 'SUPER_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER';
 
 /** The slice of the signed-in user these helpers read. `departments` is absent in an old session. */

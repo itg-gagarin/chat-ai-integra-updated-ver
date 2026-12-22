@@ -302,7 +302,7 @@ export function forwardAttention(status: string | null | undefined, quiet = fals
   if (status === 'SKIPPED' && takenOver) return 'Not forwarded on purpose: an admin had taken this conversation over. Resend only if the PIC needs to see this.';
   if (status === 'UNROUTED') return 'Not delivered: no active PIC with an email on this desk, its category or General PIC. Assign a PIC with an email in Settings, then resend.';
   if (status === 'FAILED') return 'Not delivered: the email to every PIC failed. Check the SMTP settings or the PIC\'s address, then resend.';
-  if (status === 'WITHHELD') return 'Not forwarded on purpose: this kind of message is switched off under OTHERS forwarding in Category Routing. Resend if the PIC does need to see it.';
+  if (status === 'WITHHELD') return 'Not forwarded on purpose: forwarding is switched off for this kind of message in Category routing. Resend if the PIC does need to see it.';
   if (status === 'SKIPPED' && quiet) return 'Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.';
   if (status === 'SKIPPED') return 'Not forwarded. If this message should have reached a PIC, resend it.';
   return null;

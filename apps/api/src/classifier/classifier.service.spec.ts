@@ -3,7 +3,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategoryClassificationSchema, MESSAGE_CATEGORIES, PRODUCT_CONFIDENCE_LEVELS, ProductClassificationSchema, type CategoryClassification } from '@integra/shared';
 import { RuleFileLoaderService } from '../rules/rule-file-loader.service';
 import { RuleSourceAdapterService } from '../rules/rule-source-adapter.service';
-import { CATEGORY_CLASSIFICATION_JSON_SCHEMA, ClassifierService, productJsonSchema, type ClassifyMessageInput } from './classifier.service';
+import { categoryJsonSchema, ClassifierService, productJsonSchema, type ClassifyMessageInput } from './classifier.service';
+
+/** What the classifier sends when no policy says otherwise: the built-in categories. */
+const CATEGORY_CLASSIFICATION_JSON_SCHEMA = categoryJsonSchema(MESSAGE_CATEGORIES);
 
 const reply = (patch: Partial<CategoryClassification> = {}): CategoryClassification => ({
   category: 'SALES', language: 'id', confidence: 'high', has_cv: false,
@@ -105,7 +108,7 @@ describe('ClassifierService', () => {
     it('drives the provider through the strict structured-output path', async () => {
       const llm = llmReturning(reply());
       await classify(llm, { message: 'Ada meja kantor?' });
-      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: CATEGORY_CLASSIFICATION_JSON_SCHEMA });
+      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: categoryJsonSchema(MESSAGE_CATEGORIES) });
     });
 
     it('validates the provider reply with CategoryClassificationSchema', async () => {

@@ -10,6 +10,7 @@ import {
   PRODUCT_ROUTING_CATEGORY,
   PRODUCT_ROUTING_KEY_PATTERN,
 } from '@integra/shared';
+import { CATEGORY_CODE, CORE_CATEGORIES, RESERVED_CATEGORY_CODES, collidingCategory, isBuiltInCategory } from './category-list';
 
 /**
  * The single definition of what a valid rule document is.
@@ -21,7 +22,8 @@ import {
  */
 
 export const VersionSchema = z.object({ version: z.union([z.string(), z.number()]) }).passthrough();
-export const CategorySchema = z.enum(MESSAGE_CATEGORIES);
+/** A category code. Which codes exist is the policy's own list; `policyConsistencyIssues` ties the documents to it. */
+export const CategorySchema = z.string().regex(CATEGORY_CODE, 'category must be UPPER_SNAKE_CASE, 2 to 40 characters');
 export const LanguageSchema = z.enum(['id', 'en', 'zh']);
 export const ConfidenceSchema = z.enum(['high', 'medium', 'low']);
 export const OthersReasonKeySchema = z.enum(OTHERS_REASONS);
@@ -292,6 +294,19 @@ export function labelledExamplesConfig(configured: unknown): LabelledExamplesCon
   };
 }
 
+/**
+ * What a category created in the dashboard starts with. It is silent until someone switches the
+ * reply on, and by then there is an acceptable text in all three languages to start from.
+ */
+export const NEW_CATEGORY_REPLY = {
+  tone: 'polite, brief and professional',
+  messages: {
+    id: 'Terima kasih telah menghubungi Integra. Pesan Anda sudah kami terima dan kami teruskan ke tim terkait.',
+    en: 'Thank you for contacting Integra. We have received your message and passed it on to the relevant team.',
+    zh: '感谢您联系 Integra。我们已收到您的信息，并已转交相关团队处理。',
+  },
+} as const;
+
 /** The forward reason of a conversation handed to the General PIC after its clarifying questions. */
 export const UNCLEAR_ESCALATED = 'unclear_escalated';
 
@@ -304,6 +319,7 @@ export function variantsOf(value: unknown): string[] {
   return list.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0).map((entry) => entry.trim());
 }
 
+/** The built-in categories are always present: one that is no longer wanted is archived, not removed. */
 const coversEveryCategory = (keys: string[], ctx: z.RefinementCtx, path: string) => {
   const missing = MESSAGE_CATEGORIES.filter((category) => !keys.includes(category));
   if (missing.length) ctx.addIssue({ code: 'custom', path: [path], message: `missing categories: ${missing.join(', ')}` });
@@ -319,6 +335,13 @@ export const CategoryExampleSchema = z.object({
 });
 
 export const CategoryDefinitionSchema = z.object({
+  /** What people call it. Optional: a built-in category without one keeps its shipped name. */
+  label: z.string().trim().min(1).max(60).optional(),
+  /**
+   * False archives it: the classifier stops offering it, while its routing and replies stay, so a
+   * conversation already in it finishes normally and history stays readable. Absent means active.
+   */
+  active: z.boolean().optional(),
   summary: z.string().min(1),
   includes: z.array(z.string().min(1)).min(1),
   excludes: z.array(z.string().min(1)).default([]),
@@ -333,7 +356,8 @@ export const CategoryPolicySchema = VersionSchema.extend({
       generate_customer_reply: z.literal(false),
     }),
     output: z.object({
-      category: z.array(CategorySchema).length(MESSAGE_CATEGORIES.length),
+      /** Every category of this policy, archived ones included, in the order they are shown. */
+      category: z.array(CategorySchema).min(MESSAGE_CATEGORIES.length).max(40),
       language: z.array(LanguageSchema).length(3),
       confidence: z.array(ConfidenceSchema).length(3),
     }),
@@ -363,9 +387,36 @@ export const CategoryPolicySchema = VersionSchema.extend({
     })).min(1),
   }).superRefine((value, ctx) => {
     coversEveryCategory(Object.keys(value.definitions), ctx, 'definitions');
-    const unknown = Object.keys(value.definitions).filter((key) => !MESSAGE_CATEGORIES.includes(key as never));
+    const listed = value.output.category;
+    const repeated = listed.filter((code, index) => listed.indexOf(code) !== index);
+    if (repeated.length) ctx.addIssue({ code: 'custom', path: ['output', 'category'], message: `duplicate categories: ${[...new Set(repeated)].join(', ')}` });
+    const unknown = Object.keys(value.definitions).filter((key) => !listed.includes(key));
     if (unknown.length) ctx.addIssue({ code: 'custom', path: ['definitions'], message: `unknown categories: ${unknown.join(', ')}` });
+    const undefinedCodes = listed.filter((code) => !isBuiltInCategory(code) && !value.definitions[code]);
+    for (const code of undefinedCodes) ctx.addIssue({ code: 'custom', path: ['definitions', code], message: `${code} has no definition` });
+    for (const code of CORE_CATEGORIES) {
+      if (value.definitions[code]?.active === false) {
+        ctx.addIssue({ code: 'custom', path: ['definitions', code, 'active'], message: `${code} cannot be archived; the system depends on it` });
+      }
+    }
+    for (const code of listed) {
+      if (isBuiltInCategory(code)) continue;
+      if (RESERVED_CATEGORY_CODES.includes(code)) {
+        ctx.addIssue({ code: 'custom', path: ['definitions', code], message: `${code} is a reserved word; choose another code` });
+      }
+      const clash = collidingCategory(code, listed);
+      if (clash) {
+        ctx.addIssue({ code: 'custom', path: ['definitions', code], message: `${code} and ${clash} would share teams; one code may not start with the other plus "_"` });
+      }
+      if (!value.definitions[code]?.label) {
+        ctx.addIssue({ code: 'custom', path: ['definitions', code, 'label'], message: `${code} needs a name` });
+      }
+    }
     for (const [index, discriminator] of value.discriminators.entries()) {
+      const stray = [...discriminator.pair, ...discriminator.examples.map((example) => example.category)].filter((code) => !listed.includes(code));
+      if (stray.length) {
+        ctx.addIssue({ code: 'custom', path: ['discriminators', index], message: `unknown categories: ${[...new Set(stray)].join(', ')}` });
+      }
       if (discriminator.pair[0] === discriminator.pair[1]) {
         ctx.addIssue({ code: 'custom', path: ['discriminators', index, 'pair'], message: 'discriminator pair must name two different categories' });
       }
@@ -376,6 +427,13 @@ export const CategoryPolicySchema = VersionSchema.extend({
 // --- routing.yaml -> EXECUTABLE ---------------------------------------------------------
 
 export const SPECIAL_ACTIONS = ['MANUAL_REVIEW'] as const;
+
+/**
+ * ai: the model words the reply from the approved text. exact: the approved text is sent as
+ * written, in the sender's language, and nothing is generated.
+ */
+export const REPLY_MODES = ['ai', 'exact'] as const;
+export type ReplyMode = (typeof REPLY_MODES)[number];
 
 export const RoutingRuleSchema = z.object({
   id: z.string().min(1),
@@ -388,12 +446,14 @@ export const RoutingRuleSchema = z.object({
     pic_category: CategorySchema,
   }),
   special_action: z.enum(SPECIAL_ACTIONS).nullable().default(null),
+  /** Optional: a policy published before the choice existed means `ai`, which is what it did. */
+  reply_mode: z.enum(REPLY_MODES).optional(),
 });
 
 export const RoutingSchema = VersionSchema.extend({
   routing: z.object({
     default_category: CategorySchema,
-    rules: z.array(RoutingRuleSchema).length(MESSAGE_CATEGORIES.length),
+    rules: z.array(RoutingRuleSchema).min(MESSAGE_CATEGORIES.length).max(40),
     /**
      * The exceptions to "OTHERS never replies", one per reason. Three of the six may be switched
      * on; spam, bare greetings and administrative traffic are refused below, because replying to
@@ -446,20 +506,24 @@ export const RoutingSchema = VersionSchema.extend({
     if (duplicates.length) ctx.addIssue({ code: 'custom', path: ['rules'], message: `duplicate categories: ${[...new Set(duplicates)].join(', ')}` });
     for (const [index, rule] of value.rules.entries()) {
       const at = (field: string) => ({ code: 'custom' as const, path: ['rules', index, field] });
-      // The action matrix in REBUILD-PLAN §2.3 is not negotiable from YAML.
+      // What stays fixed since the switches became editable (2026-12-22): OTHERS is silent, SALES
+      // always answers, the three core categories always reach a person, and the contact is only
+      // given to someone whose message was actually passed on.
       if (rule.category === 'OTHERS' && rule.auto_reply) {
         ctx.addIssue({ ...at('auto_reply'), message: 'OTHERS must not auto-reply (FR-07)' });
       }
-      if (rule.category !== 'OTHERS' && !rule.auto_reply) {
-        ctx.addIssue({ ...at('auto_reply'), message: `${rule.category} must auto-reply` });
+      // The Sales intake asks its questions through the reply, so there is no silent SALES.
+      if (rule.category === 'SALES' && !rule.auto_reply) {
+        ctx.addIssue({ ...at('auto_reply'), message: 'SALES must auto-reply; the intake asks its questions that way' });
       }
-      if (!rule.forward.enabled) {
-        ctx.addIssue({ ...at('forward'), message: 'every category must forward; a message is never dropped' });
+      if (CORE_CATEGORIES.includes(rule.category) && !rule.forward.enabled) {
+        ctx.addIssue({ ...at('forward'), message: `${rule.category} must forward; a message is never dropped` });
       }
-      // Reshaped FR-06: every category that replies must carry the PIC contact in that reply,
-      // and the one that does not reply must not claim to.
-      if (rule.category !== 'OTHERS' && !rule.include_pic_contact) {
-        ctx.addIssue({ ...at('include_pic_contact'), message: `${rule.category} must include the PIC contact in its auto-reply` });
+      if (rule.category !== 'OTHERS' && rule.include_pic_contact && !rule.auto_reply) {
+        ctx.addIssue({ ...at('include_pic_contact'), message: `${rule.category} does not auto-reply, so it cannot include a PIC contact` });
+      }
+      if (rule.category !== 'OTHERS' && rule.include_pic_contact && !rule.forward.enabled) {
+        ctx.addIssue({ ...at('include_pic_contact'), message: `${rule.category} is not forwarded, so it cannot hand out a PIC contact` });
       }
       if (rule.category === 'OTHERS' && rule.include_pic_contact) {
         ctx.addIssue({ ...at('include_pic_contact'), message: 'OTHERS has no auto-reply, so it cannot include a PIC contact' });
@@ -490,7 +554,8 @@ export const PicRegistrySchema = VersionSchema.extend({
   }).superRefine((value, ctx) => {
     coversEveryCategory(Object.keys(value.contacts), ctx, 'contacts');
     for (const [category, entries] of Object.entries(value.contacts)) {
-      if (!MESSAGE_CATEGORIES.includes(category as never)) {
+      if (!isBuiltInCategory(category)) {
+        // A category added in the dashboard gets its PICs in Settings, never from this file.
         ctx.addIssue({ code: 'custom', path: ['contacts', category], message: 'unknown category' });
         continue;
       }
@@ -787,6 +852,33 @@ export const RulePolicySnapshotSchema = z.object({
 });
 
 export type RulePolicySnapshot = z.infer<typeof RulePolicySnapshotSchema>;
+
+/**
+ * What no single document can check: every category the policy lists has a routing rule and a
+ * reply, neither names one the policy does not have, and nothing is sent to an unknown team.
+ */
+export function policyConsistencyIssues(
+  snapshot: Pick<RulePolicySnapshot, 'categories' | 'routing' | 'response_policy'>,
+): Array<{ document: PolicyDocumentKey; path: string; message: string }> {
+  const issues: Array<{ document: PolicyDocumentKey; path: string; message: string }> = [];
+  const codes = snapshot.categories.categories.output.category;
+  const rules = snapshot.routing.routing.rules;
+  const replies = snapshot.response_policy.response_policy.categories;
+  for (const code of codes) {
+    if (!rules.some((rule) => rule.category === code)) issues.push({ document: 'routing', path: `routing.rules.${code}`, message: `${code} has no routing rule` });
+    if (!replies[code]) issues.push({ document: 'response_policy', path: `response_policy.categories.${code}`, message: `${code} has no reply text` });
+  }
+  for (const [index, rule] of rules.entries()) {
+    if (!codes.includes(rule.category)) issues.push({ document: 'routing', path: `routing.rules.${index}.category`, message: `unknown category: ${rule.category}` });
+    if (!codes.includes(rule.forward.pic_category)) {
+      issues.push({ document: 'routing', path: `routing.pic_category.${rule.category}`, message: `${rule.category} is sent to an unknown team: ${rule.forward.pic_category}` });
+    }
+  }
+  for (const code of Object.keys(replies)) {
+    if (!codes.includes(code)) issues.push({ document: 'response_policy', path: `response_policy.categories.${code}`, message: `unknown category: ${code}` });
+  }
+  return issues;
+}
 
 /** Maps a snapshot key onto the file name the adapter and the registry already speak. */
 export const POLICY_DOCUMENT_SOURCE_FILE: Record<PolicyDocumentKey, string> = {

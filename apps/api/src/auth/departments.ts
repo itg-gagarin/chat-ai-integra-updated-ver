@@ -1,16 +1,12 @@
-import { MESSAGE_CATEGORIES } from '@integra/shared';
 import type { AuthPrincipal } from './auth-token.service';
 
 /**
  * The departments an admin account can be limited to (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 1):
  * the message categories a conversation can belong to, minus OTHERS. OTHERS and conversations not
- * classified yet are seen only by accounts without a limit. Migration 027 checks the same list.
+ * classified yet are seen only by accounts without a limit. Any category that exists will do, since
+ * categories are editable (migration 029); a trigger on admin_users checks it.
  */
-export const ADMIN_DEPARTMENTS = MESSAGE_CATEGORIES.filter(
-  (category): category is Exclude<(typeof MESSAGE_CATEGORIES)[number], 'OTHERS'> => category !== 'OTHERS',
-);
-
-export type AdminDepartment = (typeof ADMIN_DEPARTMENTS)[number];
+export type AdminDepartment = string;
 
 /** What a caller may see: everything, or only the conversations of these categories. */
 export type DataScope =

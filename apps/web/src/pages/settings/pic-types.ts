@@ -39,13 +39,6 @@ export type Destination = {
 
 export type PicResponse = { data: Pic[]; destinations: Destination[] };
 
-export const CATEGORIES = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'] as const;
-
-export const CATEGORY_LABEL: Record<string, string> = {
-  SALES: 'Sales', HR: 'Human resources', SUPPLIER: 'Supplier offers',
-  JOB: 'Jobs and internships', EXIM: 'Export and import', OTHERS: 'Others',
-};
-
 /** Mirrors isUsableWaNumber on the API so the warning shows before saving, not after. */
 export function looksUsable(waNumber: string) {
   if (/(x{3,}|y{3,}|n{3,}|tbd)/i.test(waNumber)) return false;

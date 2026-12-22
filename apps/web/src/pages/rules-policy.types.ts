@@ -1,7 +1,10 @@
 import { formatDateTime } from '../ui/format.ts';
 
-export const CATEGORIES = ['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'] as const;
-export type Category = (typeof CATEGORIES)[number];
+/** A category code. Which codes exist is part of the policy itself: `policy.categories.definitions`. */
+export type Category = string;
+
+/** The system depends on these: they cannot be archived, and their messages are always forwarded. */
+export const CORE_CATEGORIES: readonly Category[] = ['SALES', 'HR', 'OTHERS'];
 
 export const LANGUAGES = ['id', 'en', 'zh'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -12,25 +15,28 @@ export const LANGUAGE_LABEL: Record<Language, string> = {
   zh: 'Mandarin',
 };
 
-/** What each category means, in the words the people editing it use. */
-export const CATEGORY_LABEL: Record<Category, string> = {
-  SALES: 'Sales',
-  HR: 'Human resources',
-  SUPPLIER: 'Supplier offers',
-  JOB: 'Jobs and internships',
-  EXIM: 'Export and import',
-  OTHERS: 'Others',
-};
-
 export type Localized = Record<Language, string>;
 
 export interface PolicyExample { text: string; language: Language; category?: Category; why: string }
 
 export interface CategoryDefinition {
+  /** The name people read. */
+  label: string;
+  /** False archives the category: history keeps it, new messages are not filed under it. */
+  active: boolean;
   summary: string;
   includes: string[];
   excludes: string[];
   examples: PolicyExample[];
+}
+
+/** What a category does with a message. */
+export interface CategoryBehaviour {
+  auto_reply: boolean;
+  include_pic_contact: boolean;
+  forward: boolean;
+  /** `ai`: worded by the AI from the approved text. `exact`: that text, sent as written. */
+  reply_mode: 'ai' | 'exact';
 }
 
 export interface Discriminator {
@@ -81,7 +87,10 @@ export interface EditablePolicy {
     purchase_policy: string;
     history_usage: string;
     confidence_policy: string;
+    /** In the order they are shown; archived ones included. */
     definitions: Record<Category, CategoryDefinition>;
+    /** Never-published categories to take out on the next save. Only ever sent, never returned. */
+    remove?: Category[];
     discriminators: Discriminator[];
     /** One line per OTHERS reason and per warning label, handed to the classifier verbatim. */
     others_reasons: Record<string, string>;
@@ -90,6 +99,7 @@ export interface EditablePolicy {
   };
   routing: {
     pic_category: Record<Category, Category>;
+    behaviour: Record<Category, CategoryBehaviour>;
     /** The one reply switch that is a judgement call. Shipped on in the rule files since 2026-10-21. */
     others_replies: { unclear: boolean };
     /** Answer a bare salutation left on its own. On unless switched off. */
@@ -204,6 +214,7 @@ export interface SimulationResult {
     /** Set when the desk is not the category's own: HR_MISCONDUCT for a misconduct report. */
     routing_key?: string;
     reply_language: Language;
+    reply_mode?: 'ai' | 'exact';
     tone: string;
     approved_message: string | null;
     pic_contact_line: string | null;

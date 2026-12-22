@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common';
 import {
-  MESSAGE_CATEGORIES, OTHERS_REPLY_REASONS, PRODUCT_ROUTING_CATEGORY,
+  OTHERS_REPLY_REASONS, PRODUCT_ROUTING_CATEGORY,
   type MessageCategory, type MessageFlag, type OthersReason,
 } from '@integra/shared';
 import { ClassifierService } from '../classifier/classifier.service';
@@ -12,7 +12,7 @@ import type { RetrievalHit } from '../rag/retrieval.service';
 import { CareerLinkService, withCareerLink } from '../settings/career-link.service';
 import { ProductRouterService, type ProductFallbackReason, type ProductGroup } from './product-router.service';
 import {
-  CAREER_LINK, DEFAULT_MISCONDUCT_REPORT_MESSAGES, DEFAULT_OTHERS_FORWARDS, DEFAULT_OTHERS_MESSAGES, variantsOf, type RulePolicySnapshot,
+  CAREER_LINK, DEFAULT_MISCONDUCT_REPORT_MESSAGES, DEFAULT_OTHERS_FORWARDS, DEFAULT_OTHERS_MESSAGES, variantsOf, type ReplyMode, type RulePolicySnapshot,
 } from './rule-policy.schema';
 
 /** What the preview knows about the message beyond its category. */
@@ -101,6 +101,8 @@ export interface SimulationOutcome {
   routing_key?: string;
   reply_language: ReplyLanguage;
   tone: string;
+  /** ai: worded by the model from the approved text. exact: the approved text as written. */
+  reply_mode: ReplyMode;
   approved_message: string | null;
   pic_contact_line: string | null;
   /** The approved template plus the contact line — what the live reply is worded from. */
@@ -324,7 +326,7 @@ export class RulePolicySimulatorService {
 
     const configuredAutoReply = routing?.auto_reply ?? false;
     const blanketAck = category === 'OTHERS' && othersAutoAck && this.repliable(signal.others_reason);
-    const autoReply = configuredAutoReply || Boolean(othersReply) || blanketAck;
+    const autoReply = configuredAutoReply || misconduct || Boolean(othersReply) || blanketAck;
     const includeContact = privacy || misconduct ? false : routing?.include_pic_contact ?? false;
     // An OTHERS reply is one of the two stock texts, sent verbatim; every other category is
     // worded from its approved template. A report is answered by the AI, and this is its fallback.
@@ -347,6 +349,9 @@ export class RulePolicySimulatorService {
     if (preview && preview.length > response.limits.max_characters) {
       warnings.push(`Teks contoh ${preview.length} karakter, melewati batas ${response.limits.max_characters}. Balasan asli ditulis ulang oleh AI agar muat.`);
     }
+    if (configuredAutoReply && !routing?.forward.enabled) {
+      warnings.push('Pesan ini dibalas tetapi tidak diteruskan ke siapa pun. Pastikan teks balasannya tidak menjanjikan tindak lanjut.');
+    }
     if (!approved && autoReply) warnings.push(`Belum ada teks balasan untuk ${category} dalam bahasa ${language}.`);
 
     return {
@@ -357,11 +362,14 @@ export class RulePolicySimulatorService {
         othersReply, blanketAck, configuredAutoReply, signal,
       }),
       include_pic_contact: includeContact,
-      forward: (routing?.forward.enabled ?? true) && !(category === 'OTHERS' && this.othersForwardWithheld(snapshot, signal)),
+      forward: category === 'OTHERS'
+        ? !this.othersForwardWithheld(snapshot, signal)
+        : (routing?.forward.enabled ?? true) || misconduct || this.needsPerson(signal),
       pic_category: (routing?.forward.pic_category ?? category) as MessageCategory,
       ...(misconduct ? { routing_key: MISCONDUCT_ROUTING_KEY } : {}),
       reply_language: language,
       tone: entry?.tone ?? '',
+      reply_mode: routing?.reply_mode ?? 'ai',
       approved_message: approved,
       pic_contact_line: contactLine,
       preview_text: preview,
@@ -445,10 +453,15 @@ export class RulePolicySimulatorService {
   private othersForwardWithheld(snapshot: RulePolicySnapshot, signal: ReplySignalPreview): boolean {
     const reason = signal.others_reason;
     if (!reason) return false;
-    if (signal.classification_failed || signal.has_attachment || signal.is_complaint || (signal.flags ?? []).length) return false;
+    if (this.needsPerson(signal)) return false;
     if (signal.low_confidence_guess && signal.low_confidence_guess !== 'OTHERS') return false;
     const configured = snapshot.routing.routing.others_forwards?.[reason];
     return (configured ?? DEFAULT_OTHERS_FORWARDS[reason]) === false;
+  }
+
+  /** Mirrors CategoryRouterService.needsPerson: forwarded whatever the switches say. */
+  private needsPerson(signal: ReplySignalPreview): boolean {
+    return Boolean(signal.classification_failed || signal.has_attachment || signal.is_complaint || signal.flags?.length);
   }
 
   private repliable(reason?: OthersReason | null): reason is RepliableOthersReason {
@@ -474,7 +487,8 @@ export class RulePolicySimulatorService {
     if (input.othersReply === 'unclear') {
       return 'Pengirim ditanya apa kebutuhannya (bawaan paling banyak dua kali, unclear_follow_up.max_asks), lalu percakapan diteruskan ke General PIC.';
     }
-    if (input.configuredAutoReply) return 'Kategori ini wajib membalas otomatis (dikunci).';
+    if (input.configuredAutoReply) return 'Balasan otomatis kategori ini menyala.';
+    if (input.category !== 'OTHERS') return 'Balasan otomatis kategori ini dimatikan.';
     if (input.blanketAck) return 'Membalas karena sakelar "balasan singkat Lain-lain" sedang menyala.';
     if (input.category === 'OTHERS' && input.signal.others_reason) {
       return `Alasan "${input.signal.others_reason}" tidak pernah dibalas. Pesan tetap diteruskan.`;
@@ -486,5 +500,3 @@ export class RulePolicySimulatorService {
     return snapshot.response_policy.response_policy.reply_language.fallback;
   }
 }
-
-export const SIMULATION_CATEGORIES = MESSAGE_CATEGORIES;

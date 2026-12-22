@@ -2,12 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, Dialog, IconButton, Input, Select, Textarea } from '../../components';
 import { cn } from '../../lib';
-import { CATEGORIES, CATEGORY_LABEL, LANGUAGES, LANGUAGE_LABEL, type Category, type Language, type PolicyExample, type ValidationIssue } from '../rules-policy.types';
+import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language, type PolicyExample, type ValidationIssue } from '../rules-policy.types';
 
 export type PolicyDocument = 'categories' | 'routing' | 'response_policy' | 'fallback' | 'product_routing' | 'sales_intake';
-
-/** The pill colour each category code wears, from the dashboard-wide map in src/ui/category.ts. */
-export { CATEGORY_TONE } from '../../ui/category';
 
 /**
  * Highlights the exact input the server complained about. Scoped by document as well as path,
@@ -71,8 +68,10 @@ export function PhraseList({ items, onChange, readOnly, placeholder, label }: {
 }
 
 /** Worked examples with a language and a reason each, edited inline (used for similar-category pairs). */
-export function ExampleRows({ examples, onChange, readOnly, withCategory }: {
-  examples: PolicyExample[]; onChange(next: PolicyExample[]): void; readOnly: boolean; withCategory: boolean;
+export function ExampleRows({ examples, onChange, readOnly, categories }: {
+  examples: PolicyExample[]; onChange(next: PolicyExample[]): void; readOnly: boolean;
+  /** The two categories being told apart, to pick from for each example. */
+  categories: ReadonlyArray<{ code: Category; label: string }>;
 }) {
   const patch = (index: number, part: Partial<PolicyExample>) =>
     onChange(examples.map((example, position) => (position === index ? { ...example, ...part } : example)));
@@ -85,11 +84,11 @@ export function ExampleRows({ examples, onChange, readOnly, withCategory }: {
           onChange={(event) => patch(index, { language: event.target.value as Language })}>
           {LANGUAGES.map((language) => <option key={language} value={language}>{LANGUAGE_LABEL[language]}</option>)}
         </Select>
-        {withCategory && <Select compact className="w-auto" value={example.category ?? 'SALES'} disabled={readOnly}
+        <Select compact className="w-auto" value={example.category ?? categories[0]?.code} disabled={readOnly}
           aria-label={`Category of example ${index + 1}`}
           onChange={(event) => patch(index, { category: event.target.value as Category })}>
-          {CATEGORIES.map((category) => <option key={category} value={category}>{category} · {CATEGORY_LABEL[category]}</option>)}
-        </Select>}
+          {categories.map((category) => <option key={category.code} value={category.code}>{category.code} · {category.label}</option>)}
+        </Select>
         <div className="flex-1" />
         {!readOnly && <IconButton icon={Trash2} variant="ghost" size={28} label={`Remove example ${index + 1}`}
           onClick={() => onChange(examples.filter((_, position) => position !== index))} />}
@@ -102,7 +101,7 @@ export function ExampleRows({ examples, onChange, readOnly, withCategory }: {
         placeholder="Why this example belongs to that category" onChange={(event) => patch(index, { why: event.target.value })} />
     </div>)}
     {!readOnly && <Button variant="ghost" size="sm" icon={Plus}
-      onClick={() => onChange([...examples, { text: '', language: 'id', why: '', ...(withCategory ? { category: 'SALES' as Category } : {}) }])}>
+      onClick={() => onChange([...examples, { text: '', language: 'id', why: '', category: categories[0]?.code }])}>
       Add example
     </Button>}
   </div>;

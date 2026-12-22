@@ -212,7 +212,7 @@ describe('RulePolicyService', () => {
 
       const result = await service.validateDraft(draft.version, ACTORS.editor);
       expect(result.valid).toBe(false);
-      expect(result.issues[0]).toMatchObject({ document: 'routing', message: expect.stringContaining('every category must forward') });
+      expect(result.issues[0]).toMatchObject({ document: 'routing', message: expect.stringContaining('SALES must forward') });
     });
   });
 

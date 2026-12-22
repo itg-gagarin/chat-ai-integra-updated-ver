@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MESSAGE_CATEGORIES } from '@integra/shared';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { uuidOrNull } from '../channels/conversation-rules';
 import { SESSION_STATUS } from '../intake/conversation-session.service';
 import { IntakeStateSchema } from './playground.session';
@@ -42,7 +42,7 @@ const MODES = ['single_shot', 'intake_ask', 'handover', 'relay', 'redirect', 'ta
  */
 export const SimResultSchema = z.object({
   classified_at: iso,
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   confidence: z.enum(['high', 'medium', 'low']),
   language: z.enum(['id', 'en', 'zh']),
   has_cv: z.boolean(),
@@ -125,7 +125,7 @@ export const SimMessageSchema = z.object({
 });
 
 const MatterSchema = z.object({
-  category: z.enum(MESSAGE_CATEGORIES),
+  category: CategorySchema,
   routing_key: z.string().min(1).max(120),
   // Only a database id names a PIC, exactly as the real path stores it.
   pic_id: short(120).nullable().default(null).transform((value) => uuidOrNull(value)),
@@ -144,9 +144,9 @@ const TakeoverSchema = z.object({
 
 /** conversation_state.refined: the OTHERS conversation a customer message clarified (2026-10-30). */
 const RefinedSchema = z.object({
-  from: z.enum(MESSAGE_CATEGORIES),
+  from: CategorySchema,
   others_reason: short(60).nullable().default(null),
-  to: z.enum(MESSAGE_CATEGORIES),
+  to: CategorySchema,
   inbound_message_id: id,
   at: iso,
 });

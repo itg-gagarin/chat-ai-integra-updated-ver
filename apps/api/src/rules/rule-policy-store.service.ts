@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { knownAdmin } from '../auth/known-admin.sql';
 import { DatabaseService } from '../database/database.service';
+import type { PolicyCategory } from './category-list';
 import type { RulePolicySnapshot } from './rule-policy.schema';
 
 export type RulePolicyStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
@@ -98,6 +99,40 @@ export class RulePolicyStoreService {
     const result = await this.database.query<RulePolicyVersionRow>(
       `SELECT ${SUMMARY_COLUMNS} FROM rule_policy_versions ORDER BY version DESC LIMIT $1`, [limit]);
     return result.rows;
+  }
+
+  // --- message_categories (migration 029) --------------------------------------------------
+
+  async categories(): Promise<Array<{ code: string; label: string; published: boolean }>> {
+    const result = await this.database.query<{ code: string; label: string; published: boolean }>(
+      `SELECT code, label, first_published_at IS NOT NULL AS published FROM message_categories ORDER BY created_at, code`);
+    return result.rows;
+  }
+
+  /**
+   * Gives every category of a policy its row, so messages, PICs and accounts can refer to it.
+   *
+   * A draft only names what is new: it must not rename a category that is live. It also clears
+   * away codes an earlier draft tried and dropped, as long as nothing refers to them.
+   */
+  async syncCategories(categories: readonly PolicyCategory[], state: 'draft' | 'published'): Promise<void> {
+    const codes = categories.map((category) => category.code);
+    await this.database.query(`
+      INSERT INTO message_categories (code, label, first_published_at)
+      SELECT code, label, CASE WHEN $3 THEN now() END FROM unnest($1::text[], $2::text[]) AS c(code, label)
+      ON CONFLICT (code) DO UPDATE SET
+        label = CASE WHEN $3 OR message_categories.first_published_at IS NULL THEN EXCLUDED.label ELSE message_categories.label END,
+        first_published_at = COALESCE(message_categories.first_published_at, EXCLUDED.first_published_at),
+        updated_at = now()`,
+    [codes, categories.map((category) => category.label), state === 'published']);
+    if (state === 'published') return;
+    await this.database.query(`
+      DELETE FROM message_categories c
+      WHERE c.first_published_at IS NULL AND NOT (c.code = ANY($1::text[]))
+        AND NOT EXISTS (SELECT 1 FROM pic_contacts p WHERE p.category = c.code)
+        AND NOT EXISTS (SELECT 1 FROM message_categorizations m WHERE m.category = c.code)
+        AND NOT EXISTS (SELECT 1 FROM label_corrections l WHERE l.ai_category = c.code OR l.human_category = c.code)
+        AND NOT EXISTS (SELECT 1 FROM admin_users a WHERE c.code = ANY(a.departments))`, [codes]);
   }
 
   /** The draft an editor is currently working on, if any. */

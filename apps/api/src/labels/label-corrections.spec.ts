@@ -162,8 +162,8 @@ describe('the label body', () => {
     expect(() => pipe.transform({ category: 'HR', product_category: 'DOORS' })).toThrow(BadRequestException);
   });
 
-  it('refuses an unknown category and a note over 500 characters', () => {
-    expect(() => pipe.transform({ category: 'MARKETING' })).toThrow(BadRequestException);
+  it('refuses a malformed category and a note over 500 characters', () => {
+    expect(() => pipe.transform({ category: 'not a code' })).toThrow(BadRequestException);
     expect(() => pipe.transform({ category: 'HR', note: 'x'.repeat(501) })).toThrow(BadRequestException);
     expect(pipe.transform({ category: 'HR', note: 'x'.repeat(500) })).toMatchObject({ category: 'HR' });
   });
@@ -326,8 +326,8 @@ describe('the effect is the label only', () => {
   });
 
   it('has no queue, gateway or forwarding service to call', () => {
-    // The service is built from the database, the policy's product groups and the example cache.
-    expect(LabelCorrectionsService.length).toBe(3);
+    // The service is built from the database, the policy's product groups, the example cache and the category list.
+    expect(LabelCorrectionsService.length).toBe(4);
     const imports = (Reflect.getMetadata('imports', LabelCorrectionsModule) as unknown[]).map((entry) => (entry as { name?: string }).name);
     // No BullModule: nothing here can queue a job. LlmModule is for the embedding made on approval,
     // ClassifierModule for an evaluation run.

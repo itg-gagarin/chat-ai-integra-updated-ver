@@ -27,8 +27,8 @@ describe('account form', () => {
   });
 
   it('keeps departments in the server order', () => {
-    assert.deepEqual(toggleDepartment(['EXIM'], 'SALES', true), ['SALES', 'EXIM']);
-    assert.deepEqual(toggleDepartment(['SALES', 'EXIM'], 'SALES', false), ['EXIM']);
+    assert.deepEqual(toggleDepartment(['SALES', 'HR', 'EXIM'], ['EXIM'], 'SALES', true), ['SALES', 'EXIM']);
+    assert.deepEqual(toggleDepartment(['SALES', 'HR', 'EXIM'], ['SALES', 'EXIM'], 'SALES', false), ['EXIM']);
   });
 
   it('sends a lowercased email, and no departments for a super admin', () => {

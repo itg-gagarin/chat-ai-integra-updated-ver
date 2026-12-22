@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Boxes, Forward, Settings } from 'lucide-react';
-import { Button, Card, Locked, Select, StatusPill } from '../../components';
-import { CATEGORY_LABEL, type Category } from '../rules-policy.types';
+import { Alert, Button, Card, Locked, Select, StatusPill, Toggle } from '../../components';
+import { CORE_CATEGORIES, type Category } from '../rules-policy.types';
 import { Problem, matcher } from './rules-shared';
 import type { PicChainEntry, RulesPolicy } from './use-rules-policy';
 
@@ -29,7 +29,9 @@ export function ForwardToCard({ state, category, onProductRouting }: {
   const readOnly = !capabilities.edit || !draft;
   if (!policy) return null;
 
-  const target = policy.routing.pic_category[category];
+  const target = policy.routing.pic_category[category] ?? category;
+  const behaviour = policy.routing.behaviour[category]!;
+  const locked = CORE_CATEGORIES.includes(category);
   /** Only general desks are offered here: product desks are chosen in Product routing. */
   const options = destinations.filter((destination) => destination.kind === 'general' && destination.routing_key === category)
     .concat(destinations.filter((destination) => destination.kind === 'general' && destination.routing_key !== category));
@@ -37,11 +39,24 @@ export function ForwardToCard({ state, category, onProductRouting }: {
     destinations.find((destination) => destination.routing_key === routingKey)?.label ?? routingKey;
   const chain = chainFor(state, category);
 
-  return <Card title="Forward to" subtitle="Tried in order, one PIC per message" icon={Forward} data-testid={`rules-routing-${category}`}>
+  return <Card title="Forward to" subtitle="Tried in order, one PIC per message" icon={Forward} data-testid={`rules-routing-${category}`}
+    actions={locked
+      ? <StatusPill tone="emerald" title="The system depends on this category, so its messages are always forwarded.">Always on</StatusPill>
+      : <Toggle checked={behaviour.forward} disabled={readOnly} ariaLabel={`Forward ${category} messages to a PIC`}
+        onChange={(next) => update((draftPolicy) => {
+          const row = draftPolicy.routing.behaviour[category]!;
+          row.forward = next;
+          // A customer is never given a contact who was not told about the message.
+          if (!next) row.include_pic_contact = false;
+        })} />}>
     <div className="flex flex-col gap-3">
+      {!behaviour.forward && <Alert tone="info" title="These messages stay on the dashboard">
+        No PIC is told about them, and each new message gets the auto-reply again. A message with a warning label, a
+        complaint or an attachment is still forwarded to the team below.
+      </Alert>}
       <Select label="Team" value={target} disabled={readOnly}
-        aria-label={`Team for ${CATEGORY_LABEL[category]} messages`}
-        onChange={(event) => update((next) => { next.routing.pic_category[category] = event.target.value as Category; })}>
+        aria-label={`Team for ${policy.categories.definitions[category]?.label ?? category} messages`}
+        onChange={(event) => update((next) => { next.routing.pic_category[category] = event.target.value; })}>
         {!options.some((destination) => destination.routing_key === target) && <option value={target}>{labelFor(target)}</option>}
         {options.map((destination) => <option key={destination.routing_key} value={destination.routing_key}>{destination.label}</option>)}
       </Select>
@@ -78,8 +93,10 @@ export function ForwardToCard({ state, category, onProductRouting }: {
       </div>
 
       <Locked>
-        Every category is always forwarded and this cannot be switched off. The system sends each message to one PIC,
-        in priority order.
+        {locked
+          ? 'SALES, HR and OTHERS are always forwarded and this cannot be switched off. '
+          : 'A message is never deleted: one that is not forwarded can be forwarded by hand from the dashboard. '}
+        The system sends each message to one PIC, in priority order.
       </Locked>
     </div>
   </Card>;

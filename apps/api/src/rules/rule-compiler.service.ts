@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { CompiledRule } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import type { LoadedRuleFile } from './rule-file-loader.service';
-import { RuleSourceAdapterService, type AdaptedRuleSource } from './rule-source-adapter.service';
+import { RuleSourceAdapterService, RuleValidationError, type AdaptedRuleSource } from './rule-source-adapter.service';
 
 @Injectable()
 export class RuleCompilerService {
@@ -11,6 +11,8 @@ export class RuleCompilerService {
 
   compile(files: LoadedRuleFile[]): AdaptedRuleSource[] {
     const sources = files.map((file) => this.adapter.adapt(file));
+    const issues = this.adapter.consistencyIssues(sources);
+    if (issues.length) throw new RuleValidationError(issues);
     const ids = sources.flatMap((source) => source.rules.map((rule) => rule.id));
     const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
     if (duplicates.length) this.logger.warn(`Logical rule IDs overridden by precedence: ${[...new Set(duplicates)].join(', ')}`);

@@ -16,6 +16,8 @@ import { RulePolicyService } from './rule-policy.service';
 import { RulePolicyController } from './rule-policy.controller';
 import { RulesController } from './rules.controller';
 import { AdminGuard } from './admin.guard';
+import { CategoriesController } from './categories.controller';
+import { CategoryCatalogService } from './category-catalog.service';
 
 /**
  * ClassifierModule already imports this one — it reads the category policy out of the registry —
@@ -31,13 +33,13 @@ import { AdminGuard } from './admin.guard';
   // closes a second cycle. Optional injection again: without it, the preview simply reports that
   // the intake is off rather than refusing to construct.
   imports: [forwardRef(() => ClassifierModule), forwardRef(() => IntakeModule), SettingsModule],
-  controllers: [RulePolicyController, RulesController],
+  controllers: [RulePolicyController, RulesController, CategoriesController],
   providers: [
     RuleFileLoaderService, RuleSourceAdapterService, RuleCompilerService, RuleRegistryService,
     RuleEvaluatorService, RuleActionExecutorService, RuleEngineService,
     RulePolicyStoreService, RulePolicySimulatorService, RulePolicyService, ProductRouterService,
-    AdminGuard,
+    CategoryCatalogService, AdminGuard,
   ],
-  exports: [RuleRegistryService, RuleEngineService, RuleFileLoaderService, RuleCompilerService, RuleSourceAdapterService, RulePolicyService, RulePolicyStoreService, ProductRouterService],
+  exports: [RuleRegistryService, RuleEngineService, RuleFileLoaderService, RuleCompilerService, RuleSourceAdapterService, RulePolicyService, RulePolicyStoreService, ProductRouterService, CategoryCatalogService],
 })
 export class RulesModule {}

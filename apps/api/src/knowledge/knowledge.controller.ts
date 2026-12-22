@@ -1,12 +1,14 @@
-import { Body, Controller, Get, Param, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Optional, Param, Post, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
-import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_DEPARTMENTS } from '@integra/shared';
+import { KNOWLEDGE_CATEGORIES } from '@integra/shared';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { scopeOf } from '../auth/departments';
 import { KNOWLEDGE_WRITE_ROLES, Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
+import { CategoryCatalogService } from '../rules/category-catalog.service';
+import { CategorySchema } from '../rules/rule-policy.schema';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { assertDepartmentWritable } from './knowledge-scope';
 import { KnowledgeService } from './knowledge.service';
@@ -17,20 +19,28 @@ interface PrincipalRequest { user?: AuthPrincipal }
 /**
  * Relabelling an existing document. Every field is optional so the form can send only what
  * changed, and an explicit `null` clears a label — which is how a mistagged document is untagged
- * again. The enums are the same vocabulary the retrieval filter uses, so a typo cannot produce a
+ * again. The department is GENERAL or a category that exists; the enums are the same vocabulary the retrieval filter uses, so a typo cannot produce a
  * document that no filter will ever match.
  */
 const LabelsSchema = z.object({
   title: z.string().trim().min(1).max(300).optional(),
   category: z.enum(KNOWLEDGE_CATEGORIES).nullable().optional(),
-  department: z.enum(KNOWLEDGE_DEPARTMENTS).nullable().optional(),
+  department: CategorySchema.nullable().optional(),
   language: z.enum(['id', 'en', 'zh']).nullable().optional(),
 });
 
 @UseGuards(AdminGuard, RolesGuard)
 @Controller('api/v1/knowledge')
 export class KnowledgeController {
-  constructor(private readonly knowledge: KnowledgeService) {}
+  constructor(private readonly knowledge: KnowledgeService, @Optional() private readonly catalog?: CategoryCatalogService) {}
+
+  /** GENERAL, or any category but OTHERS. Checked here because categories are editable. */
+  private async assertDepartmentExists(department: string | null | undefined): Promise<void> {
+    if (!department || department === 'GENERAL' || !this.catalog) return;
+    if (department === 'OTHERS' || !(await this.catalog.codes()).includes(department)) {
+      throw new BadRequestException(`Unknown department: ${department}`);
+    }
+  }
   // --- reading: every role, within its departments plus GENERAL (Tahap 4) -------------------
 
   @Get() async list(@Req() request: PrincipalRequest) { return { data: await this.knowledge.list(scopeOf(request.user)) }; }
@@ -59,8 +69,9 @@ export class KnowledgeController {
   upload(@UploadedFile() file: Express.Multer.File, @Body() body: Record<string, string>, @Req() request: PrincipalRequest) {
     // Checked before anything is stored, so a refused upload leaves no file behind.
     assertDepartmentWritable(body?.department, scopeOf(request.user));
-    // Who uploaded it is the signed-in person, never whatever the form claims.
-    return this.knowledge.upload(file, { ...body, uploaded_by: request.user?.email });
+    return this.assertDepartmentExists(body?.department)
+      // Who uploaded it is the signed-in person, never whatever the form claims.
+      .then(() => this.knowledge.upload(file, { ...body, uploaded_by: request.user?.email }));
   }
 
   /** The worker calls this with the service token, which has no department limit. */
@@ -88,6 +99,7 @@ export class KnowledgeController {
     const scope = scopeOf(request.user);
     await this.knowledge.assertWritable(id, scope);
     if (body.department !== undefined) assertDepartmentWritable(body.department, scope);
+    await this.assertDepartmentExists(body.department);
     return this.knowledge.updateLabels(id, body);
   }
 
