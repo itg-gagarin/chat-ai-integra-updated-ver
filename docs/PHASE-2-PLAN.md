@@ -200,7 +200,7 @@ summary of what needs attention, each line opening its tab; the PIC registry no 
 
 ### Item 3: email
 
-- Write a separate plan before building. Threads, CC, quoted text and staff replies from other
+- Plan written (2026-12-22): `docs/EMAIL-CHANNEL-PLAN.md`. It needs four decisions and the n8n export first. Threads, CC, quoted text and staff replies from other
   inboxes are each their own problem.
 - The Gmail connection already holds the full `https://mail.google.com/` scope, so reading the
   **same** mailbox may need no new consent. Other mailboxes do. Needs verification.
