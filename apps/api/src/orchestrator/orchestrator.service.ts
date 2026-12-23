@@ -18,7 +18,7 @@ import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
 import { EmailTurnService } from './email-turn.service';
-import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, misconductReplyProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
+import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, misconductReplyProblems, reportQuestionProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
 export interface ProcessInput {
@@ -948,7 +948,8 @@ export class OrchestratorService {
    * The words of one intake turn.
    *
    * By default these are the policy's own: a lead-in and the next question, verbatim. With
-   * SALES_INTAKE_REPLY_MODE=llm the model writes them instead, answering what the buyer actually
+   * SALES_INTAKE_REPLY_MODE=llm the model writes those of SALES and of a report to Internal Audit
+   * (reportWording) instead, answering what the buyer actually
    * said — but the decision it words was made above and does not change, and anything it writes
    * that the validator rejects, or that carries a phone number, falls back to the verbatim text.
    */
@@ -961,7 +962,8 @@ export class OrchestratorService {
     background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const verbatim = { text: decision.text, generated: false };
-    // The model's own wording is written for a sale; the other checklists go out as approved.
+    // The model words a sale and a report of misconduct; the other checklists go out as approved.
+    if (this.intake?.conversational() && classification.category === AUDIT_CATEGORY) return this.reportWording(input, classification, decision, firstReply);
     if (!this.intake?.conversational() || classification.category !== SALES) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
 
     const language = classification.language;
@@ -1005,6 +1007,49 @@ export class OrchestratorService {
       return { ...verbatim, validation: { valid: false, errors, warnings: validated.warnings } };
     } catch (error) {
       logEvent(this.logger, 'error', 'intake_reply_unavailable', { fallback: 'policy_wording', error: errorText(error) });
+      return { ...verbatim, validation: { valid: false, errors: ['generation_failed'], warnings: [] } };
+    }
+  }
+
+  /**
+   * The words of one turn with somebody reporting misconduct to Internal Audit (2026-12-23), under the
+   * checks every reply to a report passes. Whatever fails them goes out in the approved wording.
+   */
+  private async reportWording(
+    input: ProcessInput, classification: CategoryClassification, decision: IntakeDecision, firstReply: boolean,
+  ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
+    const { language } = classification;
+    const { state, text: approved } = decision;
+    const verbatim = { text: approved, generated: false };
+    const asked = decision.action === 'ask' ? decision.asked : [];
+    const known = this.intake!.fields(AUDIT_CATEGORY).filter((field) => state.fields[field.key]?.trim()).map((field) => field.label);
+    try {
+      const response = await this.llm.chat(
+        decision.action === 'handover'
+          ? this.prompts.buildMisconductReply({ language, senderMessage: input.message, closing: { approved, complete: decision.reason === 'complete' } })
+          : this.prompts.buildReportQuestion({
+            language, senderMessage: input.message, history: input.history, known, approved, firstReply,
+            ask: asked.map((field) => field.questions[language] ?? field.questions.id ?? field.label),
+          }),
+        { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
+      );
+      const validated = this.output.process(response.content, { expectedLanguage: language, maxLength: Math.max(120, Number(process.env.MAX_RESPONSE_LENGTH ?? 480)) });
+      const context = {
+        language, approved, picNames: await this.router.picNames(), reported: state.fields.reported_person,
+        // A name given three messages ago is as little to be repeated as one given now.
+        senderMessage: [...(state.said ?? []), input.message].join('\n'),
+      };
+      const errors = [...new Set([
+        ...validated.errors,
+        ...(validated.warnings.includes('response_truncated') ? ['response_too_long'] : []),
+        ...(decision.action === 'handover' ? misconductReplyProblems(validated.text, context) : reportQuestionProblems(validated.text, context, asked.map((field) => field.key))),
+      ])];
+      const trace = { model: response.model, usage: response.usage as Record<string, number | undefined> | undefined };
+      if (!errors.length) return { text: validated.text, generated: true, validation: { valid: true, errors: [], warnings: validated.warnings }, ...trace };
+      logEvent(this.logger, 'warn', 'report_reply_rejected', { errors, fallback: 'policy_wording' });
+      return { ...verbatim, validation: { valid: false, errors, warnings: validated.warnings }, ...trace };
+    } catch (error) {
+      logEvent(this.logger, 'error', 'report_reply_unavailable', { fallback: 'policy_wording', error: errorText(error) });
       return { ...verbatim, validation: { valid: false, errors: ['generation_failed'], warnings: [] } };
     }
   }

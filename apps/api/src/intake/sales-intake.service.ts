@@ -78,6 +78,13 @@ const collectsForAudit = (state: IntakeState): boolean => intakeCategory(state) 
 export const reportNeedsPersonNow = (flags?: readonly string[] | null): boolean =>
   (flags ?? []).some((flag) => ['human_requested', 'legal_threat_or_abuse', 'repeated_chasing'].includes(flag));
 
+/** The answer to a question of the reporter's own, when the model has not written one. */
+const REPORT_ACKNOWLEDGEMENT: Record<ReplyLanguage, string> = {
+  id: 'Baik, pertanyaan Anda kami catat. Tim terkait akan menjelaskannya saat menghubungi Anda.',
+  en: 'Thank you, we have noted your question. The relevant team will explain it when they contact you.',
+  zh: '好的，您的问题已记录，相关团队与您联系时会向您说明。',
+};
+
 /** Whoever is reported works in HR: the model said so, or the answer to "which department" does. */
 const reportIsAboutHr = (state: IntakeState): boolean =>
   state.reports_hr === true || /\b(hr|hrd|hrga|human resources?|personalia)\b|人力资源|人事/i.test(state.fields.reported_department ?? '');
@@ -381,7 +388,8 @@ export class SalesIntakeService {
     // this turn. The checklist picks up again with their next message, if they send one.
     if (input.extraction?.buyer_asked && (state.unanswered_turns ?? 0) > 0) {
       const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, updated_at: now.toISOString() };
-      return { action: 'acknowledge', state: next, text: this.message('follow_up', language, intakeCategory(state)) };
+      // A report's follow-up line leads into its questions, so without them it says nothing.
+      return { action: 'acknowledge', state: next, text: collectsForAudit(state) ? REPORT_ACKNOWLEDGEMENT[language] : this.message('follow_up', language, intakeCategory(state)) };
     }
 
     // A report is asked everything in one message: its PIC should not wait for one answer at a time.

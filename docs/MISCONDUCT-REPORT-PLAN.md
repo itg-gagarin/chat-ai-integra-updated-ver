@@ -129,6 +129,9 @@ kode menentukan tujuannya (`REPORT_TYPE` di `misconduct-report.ts`).
 - Jenis belum jelas: Internal Audit. Cocok dengan beberapa jenis: `fraud` atau `data_leak` yang menang.
 - HSE dan Legal belum menerima apa pun: belum ada keputusan apakah mereka penerima utama atau tambahan.
 - Jenis laporan ditulis di depan ringkasan, jadi terbaca di email PIC. Kolom `topic` (migrasi 036) menyimpan rinciannya, lihat §5c.
+- Dengan `SALES_INTAKE_REPLY_MODE=llm`, kalimat pertanyaan dan penutup Internal Audit ditulis AI seperti Sales
+  (2026-12-23): semua pertanyaan tetap dalam satu pesan, tanpa daftar. Diperiksa `reportQuestionProblems`; bila gagal,
+  teks yang disetujui di dashboard yang dikirim.
 - Laporan tentang orang HR sendiri masuk Internal Audit, apa pun jenisnya (keputusan user 2026-12-23). AI mengisi
   `reports_hr`; jawaban "HRD" pada pertanyaan departemen juga cukup. Selama `INTERNAL_AUDIT` belum aktif tetap ke HR.
   Laporan yang baru belakangan menyebut orang HR sudah terlanjur dibaca HR; pesan berikutnya pindah ke Internal Audit.

@@ -1083,6 +1083,72 @@ describe('OrchestratorService (single shot)', () => {
       expect(result.conversation.intake_state).toMatchObject({ category: 'INTERNAL_AUDIT', report_type: 'fraud', said: ['Mau lapor, ada yang mencuri kayu'] });
     }));
 
+    describe('worded by the model, as SALES is', () => {
+      beforeEach(() => { process.env.SALES_INTAKE_REPLY_MODE = 'llm'; });
+      afterEach(() => { delete process.env.SALES_INTAKE_REPLY_MODE; });
+      const prompt = (llm: { chat: { mock: { calls: unknown[][] } } }) => (llm.chat.mock.calls[0]![0] as Array<{ content: string }>).map((part) => part.content).join('\n');
+      const first = 'saya mau melaporkan dugaan suap di pembelian kayu';
+      const good = 'Terima kasih sudah mempercayakan laporan soal dugaan suap di pembelian kayu ini kepada kami. Kalau Anda tahu, siapa yang dilaporkan, dari departemen mana, dan di mana kejadiannya?';
+
+      it('asks the three questions in one natural message', () => withQuestions(async () => {
+        const { service, llm } = harness({ audit: true, classification: report({ report_type: 'fraud' }), extraction: answer({}), llmAnswer: good });
+        const result = await service.process({ message: first });
+        expect(result.plan.auto_reply).toMatchObject({ text: good, generated: true, reason: 'intake_question', includes_pic_contact: false });
+        expect(result.plan.forward.send).toBe(false);
+        expect(prompt(llm as never)).toContain('- Dari departemen mana?');
+      }));
+
+      it.each([
+        ['leaves a question out', 'Terima kasih atas laporannya. Siapa yang dilaporkan dan di mana kejadiannya?', 'question_left_out'],
+        ['promises secrecy', `Laporan Anda dirahasiakan. ${good}`, 'promises_secrecy'],
+        ['asks who the sender is', `${good} Boleh tahu nama Anda?`, 'asks_for_more_information'],
+        ['judges', `Suap itu tidak dapat dibenarkan. ${good}`, 'judges_accusation'],
+        ['asks nothing', 'Terima kasih atas laporan Anda tentang siapa, departemen dan lokasi kejadian ini.', 'missing_question'],
+      ])('sends the approved text when the model %s', (_name, llmAnswer, error) => withQuestions(async () => {
+        const { service } = harness({ audit: true, classification: report({ report_type: 'fraud' }), extraction: answer({}), llmAnswer });
+        const result = await service.process({ message: first });
+        expect(result.validation.errors).toContain(error);
+        expect(result.plan.auto_reply).toMatchObject({ generated: false });
+        expect(result.plan.auto_reply.text).toMatch(/- Di mana kejadiannya\?$/);
+      }));
+
+      it('lets a leak of confidential data be called that', () => withQuestions(async () => {
+        const llmAnswer = 'Terima kasih sudah menyampaikan laporan soal penyebaran data rahasia ini. Setahu Anda, siapa yang dilaporkan, dari departemen mana, dan di mana kejadiannya?';
+        const { service } = harness({ audit: true, classification: report({ report_type: 'data_leak' }), extraction: answer({}), llmAnswer });
+        expect((await service.process({ message: 'Ada yang menyebarkan data rahasia' })).plan.auto_reply.generated).toBe(true);
+      }));
+
+      it('never repeats a name the reporter gave, however it was typed', () => withQuestions(async () => {
+        const run = async (llmAnswer: string) => (await harness({
+          audit: true, classification: report({ report_type: 'fraud' }), session: session(), extraction: answer({ reported_person: 'budi' }), llmAnswer,
+        }).service.process({ message: 'budi', conversation_id: 'c-1', message_id: 'm-2' }));
+        const named = await run('Baik, terima kasih. Budi dari departemen mana, dan di mana kejadiannya?');
+        expect(named.validation.errors).toContain('names_reported_person');
+        expect(named.plan.auto_reply.generated).toBe(false);
+        expect((await run('Baik, terima kasih infonya. Beliau dari departemen mana, dan di mana kejadiannya?')).plan.auto_reply.generated).toBe(true);
+      }));
+
+      it('closes in its own words, and by the approved line when it asks again', () => withQuestions(async () => {
+        const run = async (llmAnswer: string) => (await harness({
+          audit: true, classification: report({ report_type: 'fraud' }), session: session(),
+          extraction: answer({ reported_person: 'Pak X', reported_department: 'Sales', incident_location: 'gudang 2' }), llmAnswer,
+        }).service.process({ message: 'Pak X, bagian Sales, di gudang 2', conversation_id: 'c-1', message_id: 'm-2' })).plan;
+        const closing = 'Terima kasih atas informasinya. Laporan Anda sudah kami terima dan akan ditangani, dan tim terkait akan menghubungi Anda untuk informasi lebih lanjut.';
+        expect(await run(closing)).toMatchObject({ auto_reply: { text: closing, generated: true, includes_pic_contact: false }, forward: { send: true } });
+        expect(await run(`${closing} Ada bukti?`)).toMatchObject({ auto_reply: { text: AUDIT_CHECKLIST.messages.handover.id, generated: false }, forward: { send: true } });
+      }));
+
+      it('answers a question of the reporter without a dangling line, also when the model fails', () => withQuestions(async () => {
+        const failing = harness({
+          audit: true, classification: report({ report_type: 'fraud' }), session: session(), extraction: answer({}, { buyer_asked: true }), llmFails: true,
+        });
+        const result = await failing.service.process({ message: 'Apakah aman kalau saya lapor?', conversation_id: 'c-1', message_id: 'm-2' });
+        expect(result.plan.auto_reply).toMatchObject({ reason: 'intake_acknowledge', text: 'Baik, pertanyaan Anda kami catat. Tim terkait akan menjelaskannya saat menghubungi Anda.' });
+        expect(result.plan.auto_reply).toMatchObject({ send: true, generated: false });
+        expect(result.plan.auto_reply.text).not.toMatch(/:$/);
+      }));
+    });
+
     it('reads an answer as part of the report, whatever it looks like, and hands it to the confidential desk', () => withQuestions(async () => {
       for (const read of [
         classification({ category: 'SALES', confidence: 'high', flags: [] }), classification({ category: 'OTHERS', others_reason: 'unclear', confidence: 'low', flags: [] }), report({ report_type: 'fraud' }),

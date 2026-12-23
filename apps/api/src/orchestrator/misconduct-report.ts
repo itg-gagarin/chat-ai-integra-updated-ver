@@ -275,23 +275,71 @@ function mentions(text: string, name: string): boolean {
  * person you mentioned in the warehouse"), a job title, or a judgement, a request or a gush worded
  * in a way the lists do not know.
  */
-export function misconductReplyProblems(
-  text: string,
-  context: { language: 'id' | 'en' | 'zh'; senderMessage: string; picNames: readonly string[]; approved?: string | null },
-): string[] {
+export function misconductReplyProblems(text: string, context: ReplyCheckContext): string[] {
+  const problems = commonProblems(text, context);
+  const asked = TEAM_WILL_CONTACT.reduce((rest, pattern) => rest.replace(pattern, ' '), text);
+  if (INVITES_MORE_INFORMATION.some((pattern) => pattern.test(asked))) problems.push('asks_for_more_information');
+  return problems;
+}
+
+/** What each of Internal Audit's shipped questions has to say to have been asked at all. */
+const ASKS_FOR: Record<string, RegExp> = {
+  reported_person: /\b(?:siapa|nama(?:nya)?|who|whom|name)\b|谁|哪位|姓名/i,
+  reported_department: /\b(?:departemen|bagian|divisi|department|division)\b|部门/i,
+  incident_location: /\b(?:di\s?mana|lokasi(?:nya)?|tempat(?:nya)?|where|location|place)\b|哪里|哪儿|何处|地点/i,
+};
+
+/** Asked of a reporter by nobody: who they are, how to reach them, or proof. */
+const ASKS_TOO_MUCH = [
+  /\b(?:nama|identitas|nomor|alamat|jabatan)\s+(?:lengkap\s+)?(?:anda|kamu|kakak|bapak|ibu)\b|\b(?:anda|kamu)\s+siapa\b|\bbukti(?:nya)?\b/i,
+  /\byour\s+(?:full\s+)?(?:name|identity|(?:phone\s+)?number|address|position)\b|\bwho\s+are\s+you\b|\b(?:evidence|proof)\b/i,
+  /(?:您|你)的?(?:姓名|名字|身份|电话|职位)|证据/,
+];
+
+/** Nobody has decided what stays secret, so the reply may not promise it. */
+const PROMISES_SECRECY = [
+  /(?<!\b(?:data|informasi|dokumen|perusahaan)\s)\brahasia\b|\b(?:dirahasiakan|merahasiakan|kerahasiaan|anonim|dijamin|menjamin|pasti\s+aman)\b/i,
+  /\b(?:confidential(?!\s+(?:data|information|documents?))|confidentiality|confidentially|anonym(?:ous|ity|ously)|guarantee[ds]?)\b/i,
+  /保密|匿名|保证/,
+];
+
+/**
+ * The same net for a turn of Internal Audit's questions (2026-12-23). One that asks must ask every
+ * question due, because each is recorded as asked; one that answers the reporter must ask nothing.
+ */
+export function reportQuestionProblems(text: string, context: ReplyCheckContext, asked: readonly string[]): string[] {
+  const problems = commonProblems(text, context);
+  if (ASKS_TOO_MUCH.some((pattern) => pattern.test(text))) problems.push('asks_for_more_information');
+  if (PROMISES_SECRECY.some((pattern) => pattern.test(text))) problems.push('promises_secrecy');
+  if (!asked.length && /[?？]/.test(text)) problems.push('unexpected_question');
+  if (asked.length && !/[?？]/.test(text)) problems.push('missing_question');
+  if (asked.some((key) => ASKS_FOR[key] && !ASKS_FOR[key]!.test(text))) problems.push('question_left_out');
+  return problems;
+}
+
+interface ReplyCheckContext {
+  language: 'id' | 'en' | 'zh'; senderMessage: string; picNames: readonly string[]; approved?: string | null;
+  /** The answer to "who is being reported", where a bare "budi" is a name without looking like one. */
+  reported?: string | null;
+}
+
+/** Words of that answer which are no name. */
+const NO_NAME_IN_ANSWER = new Set(['orang', 'staf', 'staff', 'karyawan', 'bagian', 'departemen', 'divisi', 'dari', 'person', 'employee', 'someone', 'from', 'department']);
+
+function commonProblems(text: string, context: ReplyCheckContext): string[] {
   const problems: string[] = [];
+  const answered = (context.reported?.match(WORD) ?? []).map((word) => word.toLowerCase())
+    .filter((word) => (word.length >= 3 || /\p{Script=Han}/u.test(word)) && !NOT_A_NAME.has(word) && !NO_NAME_IN_ANSWER.has(word));
   if (PHONE_NUMBER.test(text)) problems.push('contains_phone_number');
   if (EMAIL_ADDRESS.test(text)) problems.push('contains_email');
   if (LINK.test(text)) problems.push('contains_url');
   if (context.picNames.some((name) => name.trim() && mentions(text, name.trim()))) problems.push('names_a_pic');
-  if (namesInMessage(context.senderMessage, context.approved ?? '').some((name) => mentions(text, name))) problems.push('names_reported_person');
+  if ([...namesInMessage(context.senderMessage, context.approved ?? ''), ...answered].some((name) => mentions(text, name))) problems.push('names_reported_person');
   if (NAMES_A_DEPARTMENT.some((pattern) => pattern.test(text))) problems.push('names_a_department');
   if (PROMISES_OUTCOME.some((pattern) => pattern.test(text))) problems.push('promises_outcome');
   if (PROMISES_TIME.some((pattern) => pattern.test(text))) problems.push('promises_time');
   if (JUDGES_ACCUSATION.some((pattern) => pattern.test(text))) problems.push('judges_accusation');
   if (SENDS_TO_REPORTED_PERSON.some((pattern) => pattern.test(text))) problems.push('sends_sender_to_reported_person');
-  const asked = TEAM_WILL_CONTACT.reduce((rest, pattern) => rest.replace(pattern, ' '), text);
-  if (INVITES_MORE_INFORMATION.some((pattern) => pattern.test(asked))) problems.push('asks_for_more_information');
   if (OVERDONE.some((pattern) => pattern.test(text))) problems.push('overdone_empathy');
   if (tooLong(text, context.language)) problems.push('too_long');
   return problems;

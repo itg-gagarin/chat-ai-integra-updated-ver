@@ -88,6 +88,22 @@ export const UNCLEAR_REPLY_MAX_CHARACTERS = 300;
 export interface MisconductReplyContext {
   language: ReplyLanguage;
   senderMessage: string;
+  /** Closes Internal Audit's questions: the approved closing line, and whether everything was answered. */
+  closing?: { approved: string; complete: boolean };
+}
+
+/** One turn of Internal Audit's questions to somebody who reports misconduct (2026-12-23). */
+export interface ReportQuestionContext {
+  language: ReplyLanguage;
+  senderMessage: string;
+  history?: string[];
+  /** Labels of what is known already, never the answers: a name is not to be repeated. */
+  known: string[];
+  /** The questions due, in the approved wording. Empty when the turn only answers the reporter. */
+  ask: string[];
+  /** The approved text, sent as it is when the model's fails its checks. */
+  approved: string;
+  firstReply: boolean;
 }
 
 interface ResponsePolicyDocument {
@@ -251,8 +267,34 @@ export class PromptService {
    */
   buildMisconductReply(context: MisconductReplyContext): ChatMessage[] {
     return [
-      { role: 'system', content: this.misconductSystemPrompt(context.language), cache: true },
-      { role: 'user', content: `SENDER MESSAGE:\n${context.senderMessage}` },
+      { role: 'system', content: this.misconductSystemPrompt(context.language, context.closing?.approved), cache: true },
+      { role: 'user', content: [
+        context.closing ? `This closes a conversation in which the assistant already thanked the sender for trusting us with the report and asked a few questions. ${context.closing.complete ? 'They answered them: thank them briefly for the information.' : 'Do not say or hint that anything is missing.'} Do not greet, and do not repeat an earlier expression of concern.` : '',
+        `SENDER MESSAGE:\n${context.senderMessage}`,
+      ].filter(Boolean).join('\n\n') },
+    ];
+  }
+
+  /**
+   * Internal Audit's questions, worded for this reporter as a person would type them (the user,
+   * 2026-12-23: the bulleted text read like a form next to the Sales replies). All that are due go
+   * in one message. Checked afterwards by reportQuestionProblems.
+   */
+  buildReportQuestion(context: ReportQuestionContext): ChatMessage[] {
+    return [
+      { role: 'system', content: this.reportQuestionSystemPrompt(context.language), cache: true },
+      { role: 'user', content: [
+        context.ask.length
+          ? `TASK: ask for the details below, all of them and nothing else, in one flowing sentence or two. The approved wording shows what is meant:\n${context.ask.map((question) => `- ${question}`).join('\n')}`
+          : 'TASK: the sender asked something of their own. Respond to that in one or two sentences, saying that the relevant team will explain it when they contact them. Ask nothing: no question mark.',
+        context.firstReply
+          ? 'This is your first message to this sender: thank them for trusting us with the report.'
+          : 'You already thanked and greeted this sender: do not do it again. A short "Baik, terima kasih infonya." in their language is enough.',
+        `ALREADY KNOWN, do not ask again: ${context.known.join(', ') || '(nothing)'}`,
+        `The approved text, for its meaning only. Do not copy its list form:\n"""\n${context.approved}\n"""`,
+        `RECENT MESSAGES:\n${(context.history ?? []).slice(-6).join('\n') || '(none)'}`,
+        `SENDER'S LATEST MESSAGE:\n${context.senderMessage}`,
+      ].join('\n\n') },
     ];
   }
 
@@ -369,14 +411,40 @@ export class PromptService {
   }
 
   /** Stable per language, so it caches like the acknowledgement prompt. Nothing about the sender enters it. */
-  private misconductSystemPrompt(language: ReplyLanguage): string {
+  private reportQuestionSystemPrompt(language: ReplyLanguage): string {
+    const policy = this.policy();
+    return [
+      'You are the WhatsApp assistant of Integra Group, an Indonesian manufacturer of furniture and wood products. You are talking with someone who reports misconduct by an employee and may be nervous about it. You collect a few details before the relevant team takes over.',
+      `Write entirely in ${LANGUAGE_NAME[language]}. Write as a calm, attentive person would type in a chat: relaxed if they write casually, formal if they write formally, always polite. Never like a form.`,
+      `Length: 2 or 3 short sentences, at most 50 words and ${policy?.limits?.max_characters ?? 480} characters.`,
+      'Start from what they wrote: show in a few words that you understood what the report is about, as something they report ("dugaan suap", "the theft you are reporting"), never as a fact. You may add at most one short clause of concern when the matter is personal or distressing, and none otherwise.',
+      'When you ask, make clear in a few words that they only need to answer what they know.',
+      [
+        'Rules, all of them required:',
+        '- Never confirm, deny, judge or comment on the accusation, and never apologise for the employee or for Integra.',
+        '- Never repeat the name, nickname or position of the person reported, or of anyone else. Say "orang yang dilaporkan" or the like.',
+        '- Never name a department or team, HR and Internal Audit included. Say "the relevant team".',
+        '- Never ask who the sender is, for their contact details, for evidence, or for anything the task does not name.',
+        '- Never promise confidentiality, anonymity, protection, a sanction, an investigation, any outcome or any time. If they ask about it, the relevant team will explain.',
+        '- Never tell the sender to contact, confront or settle it with the person reported or a superior.',
+        '- Never write a phone number, an email address, a link or a contact person.',
+        '- No heavy empathy, no praise for courage, no exclamation mark.',
+      ].join('\n'),
+      `Never promise or state any of: ${(policy?.must_not_promise ?? DEFAULT_MUST_NOT_PROMISE).join(', ')}.`,
+      `These are forbidden in every reply, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
+      'Plain WhatsApp text only: no markdown, no bullet or numbered list, no line breaks, no emoji, no em dash, no square-bracket placeholders, no sign-off.',
+      'Return only the message to send. No preamble, no quotes around it, no explanation.',
+    ].join('\n\n');
+  }
+
+  private misconductSystemPrompt(language: ReplyLanguage, approved = this.misconductReply(language)): string {
     const policy = this.policy();
     const limits = policy?.limits;
     return [
       'You write ONE WhatsApp reply for Integra Group, an Indonesian manufacturer of furniture and wood products, to someone who has just reported misconduct by an Integra employee: fraud, theft, asking for money or a fee, abuse of authority, harassment, intimidation, or other mistreatment. The sender may be an employee, a customer, a supplier or a member of the public, and may or may not give their name.',
       `Write entirely in ${LANGUAGE_NAME[language]}, the sender's language.`,
       `Length: 2 or 3 short sentences, at most ${limits?.max_characters ?? 480} characters.`,
-      `Follow this approved reply closely; it is the wording the company chose. Keep its message, in the sender's language: thanks for trusting us with the report, the report has been received and will be handled, and the relevant team will contact the sender for further information.\n"""\n${this.misconductReply(language)}\n"""`,
+      `Follow this approved reply closely; it is the wording the company chose. Keep its message, in the sender's language: thanks for trusting us with the report, the report has been received and will be handled, and the relevant team will contact the sender for further information.\n"""\n${approved}\n"""`,
       [
         'Care, without overdoing it:',
         '- You may add at most ONE short, natural sentence or clause of concern that fits what the sender wrote, for example "Kami turut prihatin atas hal ini." or "Kami memahami ini tidak mudah untuk disampaikan." Nothing more.',
