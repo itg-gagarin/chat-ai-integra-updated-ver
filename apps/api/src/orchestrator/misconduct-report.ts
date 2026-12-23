@@ -66,8 +66,11 @@ export const REPORT_TYPE: Record<ReportType, { category: 'HR' | typeof AUDIT_CAT
   data_leak: { category: AUDIT_CATEGORY, label: 'Kerahasiaan data', hint: 'confidential data or information spread or leaked' },
 };
 
-/** The category a report of this kind is filed under; Internal Audit when the kind is not clear. */
-export const reportCategory = (type?: ReportType | null): string => (type ? REPORT_TYPE[type].category : AUDIT_CATEGORY);
+/**
+ * The category a report of this kind is filed under: Internal Audit when the kind is not clear, and
+ * for every kind when the person reported works in HR (the user, 2026-12-23), who would read it.
+ */
+export const reportCategory = (type?: ReportType | null, aboutHr = false): string => (type && !aboutHr ? REPORT_TYPE[type].category : AUDIT_CATEGORY);
 
 /** Whether the policy given has Internal Audit as an active category. Until then every report is HR's. */
 export const auditTakesReports = (categoryPolicy: Parameters<typeof activeCategoryCodes>[0]): boolean =>

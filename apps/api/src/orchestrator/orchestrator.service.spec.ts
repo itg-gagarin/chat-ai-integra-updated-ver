@@ -1122,6 +1122,17 @@ describe('OrchestratorService (single shot)', () => {
       expect((await run('fraud')).route.routing_key).toBe('INTERNAL_AUDIT_MISCONDUCT');
     }));
 
+    it('keeps harassment with Internal Audit when the person reported works in HR', () => withQuestions(async () => {
+      const run = async (department: string, reports_hr: boolean, earlier = false) => (await harness({
+        audit: true, classification: report({ report_type: 'conduct', reports_hr }), session: session({ report_type: null, ...(earlier ? { reports_hr: true } : {}) }),
+        extraction: answer({ reported_person: 'Bu X', reported_department: department, incident_location: 'kantor' }),
+      }).service.process({ message: 'Dia melecehkan saya', conversation_id: 'c-1', message_id: 'm-2' })).route.routing_key;
+      expect(await run('bagian HRD', false)).toBe('INTERNAL_AUDIT_MISCONDUCT');
+      expect(await run('kantor pusat', true)).toBe('INTERNAL_AUDIT_MISCONDUCT');
+      expect(await run('kantor pusat', false, true)).toBe('INTERNAL_AUDIT_MISCONDUCT');
+      expect(await run('Produksi', false)).toBe('HR_MISCONDUCT');
+    }));
+
     it('asks nothing of an ordinary question to Internal Audit, or of a report that is HR\'s', () => withQuestions(async () => {
       for (const read of [report({ flags: [] }), report({ category: 'HR', report_type: 'conduct' })]) {
         const result = await harness({ audit: true, classification: read }).service.process({ message: 'Kapan audit berikutnya?' });

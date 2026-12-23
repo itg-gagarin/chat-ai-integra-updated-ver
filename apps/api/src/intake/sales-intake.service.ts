@@ -78,9 +78,13 @@ const collectsForAudit = (state: IntakeState): boolean => intakeCategory(state) 
 export const reportNeedsPersonNow = (flags?: readonly string[] | null): boolean =>
   (flags ?? []).some((flag) => ['human_requested', 'legal_threat_or_abuse', 'repeated_chasing'].includes(flag));
 
+/** Whoever is reported works in HR: the model said so, or the answer to "which department" does. */
+const reportIsAboutHr = (state: IntakeState): boolean =>
+  state.reports_hr === true || /\b(hr|hrd|hrga|human resources?|personalia)\b|人力资源|人事/i.test(state.fields.reported_department ?? '');
+
 /** Whether a report Internal Audit was still asking about turned out to be one of HR's. */
 export const heldReportIsHr = (state: IntakeState | null | undefined): boolean =>
-  Boolean(state?.report_type && collectsForAudit(state) && reportCategory(state.report_type) !== AUDIT_CATEGORY);
+  Boolean(state?.report_type && collectsForAudit(state) && reportCategory(state.report_type, reportIsAboutHr(state)) !== AUDIT_CATEGORY);
 
 /** Lives in `conversations.conversation_state` under `intake`. */
 export interface IntakeState {
@@ -105,6 +109,8 @@ export interface IntakeState {
   buyer_request?: BuyerRequest | null;
   /** Internal Audit: the kind of report, once a message told it. */
   report_type?: ReportType | null;
+  /** Internal Audit: the person reported works in HR, once a message said so. */
+  reports_hr?: boolean;
   /** Internal Audit: what the reporter wrote, message by message. The forward quotes only the last one. */
   said?: string[];
   started_at: string;
@@ -328,11 +334,12 @@ export class SalesIntakeService {
    * Adds one message to a report being collected: its words, and its kind when it tells one. Fraud
    * and leaked data win over the kinds that are HR's, as they do within one message.
    */
-  noteReport(state: IntakeState, message: string, type: ReportType | null | undefined): IntakeState {
+  noteReport(state: IntakeState, message: string, type: ReportType | null | undefined, aboutHr = false): IntakeState {
     const known = state.report_type ?? null;
     const text = message.trim();
     return {
       ...state,
+      ...(state.reports_hr || aboutHr ? { reports_hr: true } : {}),
       report_type: known && (!type || reportCategory(type) !== AUDIT_CATEGORY || reportCategory(known) === AUDIT_CATEGORY) ? known : type ?? null,
       said: [...(state.said ?? []), ...(text ? [text.length > MAX_REPORT_MESSAGE ? `${text.slice(0, MAX_REPORT_MESSAGE - 1)}…` : text] : [])].slice(-MAX_REPORT_MESSAGES),
     };

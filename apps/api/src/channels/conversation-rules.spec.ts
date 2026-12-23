@@ -373,4 +373,11 @@ describe('a message nobody could place (2026-10-30)', () => {
       outcome: { auto_reply: 'SENT', forward: 'UNROUTED' }, failed: [], now: NOW,
     }).advance).toEqual({ kind: 'unchanged' });
   });
+
+  it('takes a report about somebody in HR out of the conversation HR holds (2026-12-23)', () => {
+    const held = { status: 'HANDED_OVER', matter: { category: 'HR', routing_key: 'HR_MISCONDUCT' } } as never;
+    const read = (reports_hr: boolean, category: string) => ({ category, confidence: 'high', flags: ['misconduct_report'], report_type: 'conduct', reports_hr }) as never;
+    expect(changesMatter(held, read(true, 'INTERNAL_AUDIT'))).toBe(true);
+    expect(changesMatter(held, read(false, 'HR'))).toBe(false);
+  });
 });

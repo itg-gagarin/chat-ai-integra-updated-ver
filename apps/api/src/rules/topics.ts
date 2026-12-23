@@ -33,7 +33,7 @@ export const DEFAULT_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
       gratification: 'Gratifikasi', markup: 'Mark-up', abuse_of_authority: 'Penyalahgunaan wewenang',
     }),
     ...of('data_leak', { confidential_data: 'Penyebaran data/informasi rahasia' }),
-    ...plain({ audit_question: 'Pertanyaan audit atau kepatuhan' }),
+    ...plain({ hr_staff: 'Laporan tentang staf HR', audit_question: 'Pertanyaan audit atau kepatuhan' }),
   ],
   SALES: plain({
     price: 'Harga dan penawaran', product_info: 'Info produk dan katalog', custom_project: 'Pesanan custom atau proyek',
@@ -49,6 +49,9 @@ export const DEFAULT_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
     shipping_documents: 'Dokumen ekspor/impor', customs: 'Bea cukai', freight: 'Pengapalan dan kontainer', logistics_offer: 'Penawaran jasa logistik',
   }),
 };
+
+/** Given by the system, to one of HR's kinds of report about somebody in HR. */
+export const HR_STAFF_TOPIC = 'INTERNAL_AUDIT/hr_staff';
 
 type Definition = { topics?: readonly Topic[] } | null | undefined;
 

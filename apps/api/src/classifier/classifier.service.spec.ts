@@ -264,6 +264,15 @@ describe('ClassifierService', () => {
         });
         expect(typed).toMatchObject({ category: filed, report_type, summary });
       }
+      // Somebody in HR is reported: Internal Audit's, whatever the kind.
+      for (const report_type of ['conduct', 'employment', 'safety', null] as const) {
+        const result = await classify(llmReturning(reply({ category: 'HR', flags: ['misconduct_report'], report_type, reports_hr: true, topic: 'HR/harassment', summary: 'Ringkas.' })), {
+          message: 'Staf HRD melecehkan saya.', policy_override: live as never,
+        });
+        expect(result).toMatchObject({ category: 'INTERNAL_AUDIT', topic: 'INTERNAL_AUDIT/hr_staff', summary: expect.stringContaining('Yang dilaporkan staf HR.') });
+      }
+      expect(await classify(llmReturning(reply({ category: 'HR', flags: ['misconduct_report'], report_type: 'fraud', reports_hr: true, topic: 'INTERNAL_AUDIT/bribery' })), { message: 'x', policy_override: live as never }))
+        .toMatchObject({ category: 'INTERNAL_AUDIT', topic: 'INTERNAL_AUDIT/bribery' });
       // The topic names the kind of report too, and never one of another kind or category.
       for (const [report_type, topic, kept, summary] of [
         ['fraud', 'INTERNAL_AUDIT/theft', 'INTERNAL_AUDIT/theft', 'Jenis laporan: Fraud, korupsi, kickback – Pencurian. Ringkas.'],

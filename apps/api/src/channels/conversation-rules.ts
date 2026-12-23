@@ -98,7 +98,7 @@ export function planBurstClaim(
 // --- 3. the matter a message belongs to -----------------------------------------------------------
 
 type MatterView = Pick<SessionSnapshot, 'status' | 'matter'> & Partial<Pick<SessionSnapshot, 'intake'>>;
-type ReadingView = Pick<CategoryClassification, 'category' | 'confidence'> & Partial<Pick<CategoryClassification, 'flags' | 'report_type'>>;
+type ReadingView = Pick<CategoryClassification, 'category' | 'confidence'> & Partial<Pick<CategoryClassification, 'flags' | 'report_type' | 'reports_hr'>>;
 
 /**
  * A message that clearly names a business category: not OTHERS, and not a low-confidence guess.
@@ -149,12 +149,13 @@ export function changesMatter(session: MatterView | null | undefined, classifica
   // A conversation about a report of misconduct never splits (2026-12-11). Whatever the reporter
   // sends next, the evidence, a question, a name, belongs with the confidential desk; read on its
   // own it could be filed SALES and land with the department the report is about.
-  // One exception (2026-12-23): fraud or leaked data reported in a conversation HR holds is Internal Audit's.
+  // One exception (2026-12-23): fraud, leaked data, or a report about somebody in HR, in a
+  // conversation HR holds, is Internal Audit's.
   if (collectsReport(session)) return false;
   if (isMisconductDesk(session.matter?.routing_key)) {
     return session.matter?.routing_key === HR_MISCONDUCT_DESK.routing_key && classification.category === AUDIT_CATEGORY
-      && reportsMisconduct(classification.flags) && Boolean(classification.report_type)
-      && reportCategory(classification.report_type) === AUDIT_CATEGORY && classification.confidence !== 'low';
+      && reportsMisconduct(classification.flags) && Boolean(classification.report_type || classification.reports_hr)
+      && reportCategory(classification.report_type, classification.reports_hr) === AUDIT_CATEGORY && classification.confidence !== 'low';
   }
   if (!clearCategory(classification)) return false;
   // And a report never joins another matter, an HR or Internal Audit one included: it has a desk of its own.

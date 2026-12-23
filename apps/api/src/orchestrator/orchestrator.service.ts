@@ -890,7 +890,7 @@ export class OrchestratorService {
     const extraction = await this.intake.extract({ message: input.message, state: opening, history: input.history });
     const merged = this.intake.merge(opening, extraction, now);
     const decision = this.intake.decide({
-      state: report ? this.intake.noteReport(merged, input.message, classification.report_type) : merged, classification, extraction, now,
+      state: report ? this.intake.noteReport(merged, input.message, classification.report_type, classification.reports_hr) : merged, classification, extraction, now,
     });
 
     // The desk is decided from what was COLLECTED, not from the last thing typed. An intake

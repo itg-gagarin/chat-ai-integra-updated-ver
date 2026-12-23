@@ -25,7 +25,7 @@ import {
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { ProductRouterService, type ProductGroup } from '../rules/product-router.service';
 import { activeCategoryCodes } from '../rules/category-list';
-import { activeTopics } from '../rules/topics';
+import { HR_STAFF_TOPIC, activeTopics } from '../rules/topics';
 import { AUDIT_CATEGORY, REPORT_TYPE, auditTakesReports, misconductDeskFor, reportCategory, reportsMisconduct } from '../orchestrator/misconduct-report';
 
 export interface MessageAttachment {
@@ -135,7 +135,7 @@ export interface CategoryPolicyDocument {
 export const categoryJsonSchema = (codes: readonly string[], topics: readonly string[] = []): Record<string, unknown> => ({
   type: 'object',
   additionalProperties: false,
-  required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'report_type', 'topic', 'is_complaint'],
+  required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'report_type', 'reports_hr', 'topic', 'is_complaint'],
   properties: {
     category: { type: 'string', enum: [...codes] },
     language: { type: 'string', enum: ['id', 'en', 'zh'] },
@@ -152,6 +152,7 @@ export const categoryJsonSchema = (codes: readonly string[], topics: readonly st
     // the enum is closed, and settleFlags() deduplicates whatever comes back.
     flags: { type: 'array', items: { type: 'string', enum: [...MESSAGE_FLAGS] } },
     report_type: { anyOf: [{ type: 'string', enum: Object.keys(REPORT_TYPE) }, { type: 'null' }] },
+    reports_hr: { type: 'boolean' },
     topic: topics.length ? { anyOf: [{ type: 'string', enum: [...topics] }, { type: 'null' }] } : { type: 'null' },
     is_complaint: { type: 'boolean' },
   },
@@ -453,7 +454,10 @@ export class ClassifierService {
       const type = classification.report_type ?? topic?.report_type ?? null;
       // Only a kind of report, and only of the kind this is: the kind decides who has it.
       const kind = topic?.report_type && topic.report_type === type ? topic : null;
-      const desk = misconductDeskFor(policy, reportCategory(type));
+      const aboutHr = classification.reports_hr === true;
+      const desk = misconductDeskFor(policy, reportCategory(type, aboutHr));
+      // One of HR's kinds that Internal Audit has because of who is reported is counted as just that.
+      const hrStaff = aboutHr && desk.category === AUDIT_CATEGORY ? activeTopics(policy).find((entry) => entry.id === HR_STAFF_TOPIC) : null;
       // The policy texts call a report HR, so the model saying HR is no correction worth a note.
       const moved = classification.category !== desk.category && classification.category !== 'HR';
       return {
@@ -464,9 +468,10 @@ export class ClassifierService {
         needs_manual_review: classification.needs_manual_review || classification.confidence === 'low',
         flags,
         report_type: type,
-        topic: kind?.category === desk.category ? kind.id : null,
+        topic: kind?.category === desk.category ? kind.id : hrStaff?.id ?? null,
         summary: this.clamp([
           type ? `Jenis laporan: ${REPORT_TYPE[type].label}${kind ? ` – ${kind.label}` : ''}.` : '',
+          aboutHr ? 'Yang dilaporkan staf HR.' : '',
           classification.summary,
           moved ? `(Laporan pelanggaran: dimasukkan ke ${desk.category}, bukan ${classification.category}.)` : '',
         ].filter(Boolean).join(' ')),
@@ -477,6 +482,7 @@ export class ClassifierService {
       return {
         ...classification,
         report_type: null,
+        reports_hr: false,
         topic: null,
         category: 'OTHERS',
         others_reason: this.lowConfidenceReason(classification.others_reason),
@@ -492,6 +498,7 @@ export class ClassifierService {
     return {
       ...classification,
       report_type: null,
+      reports_hr: false,
       topic: topic?.category === classification.category ? topic.id : null,
       low_confidence_guess: null,
       // The model may guess at an attachment it cannot see; metadata is the only authority.
@@ -541,6 +548,7 @@ export class ClassifierService {
       needs_manual_review: true,
       flags: [],
       report_type: null,
+      reports_hr: false,
       topic: null,
       is_complaint: false,
       summary: this.clamp('Lampiran diterima tanpa keterangan; pengirim sudah ditanya maksudnya.'),
@@ -562,6 +570,7 @@ export class ClassifierService {
       needs_manual_review: false,
       flags: [],
       report_type: null,
+      reports_hr: false,
       topic: null,
       is_complaint: false,
       summary: this.clamp('Hanya stiker; dicatat sebagai sapaan.'),
@@ -581,6 +590,7 @@ export class ClassifierService {
       needs_manual_review: true,
       flags: [],
       report_type: null,
+      reports_hr: false,
       topic: null,
       is_complaint: false,
       summary: this.clamp(`Klasifikasi otomatis gagal (${reason}); perlu ditinjau manual. Pesan: ${message}`),
@@ -654,7 +664,8 @@ export class ClassifierService {
       ...Object.entries(REPORT_TYPE).map(([code, { category, hint }]) => `- ${code}${audit ? ` (category ${category})` : ''}: ${hint}.`),
       'Set the flag misconduct_report for a report of any of these, also when no employee is named. An ordinary HR question, such as asking about leave, a payslip or overtime pay without accusing anyone, is HR without the flag.',
       'When a report fits several kinds, choose fraud or data_leak if either is among them. When it is a report but no kind can be told, report_type is null.',
-      audit ? `This table decides the category of a report. Where a rule or an example below files a fraud or data_leak report under HR, answer ${AUDIT_CATEGORY}; every other HR matter stays HR.` : '',
+      'reports_hr is true when flags has misconduct_report and the person reported works in HR (HRD, personalia, human resources, recruitment), whatever the kind. False when the person reported works elsewhere or their department is not said, when HR is only mentioned ("sudah lapor ke HRD tapi tidak ditanggapi"), and for every other message.',
+      audit ? `This table decides the category of a report. Where a rule or an example below files a fraud or data_leak report under HR, answer ${AUDIT_CATEGORY}; every other HR matter stays HR. A report with reports_hr true is ${AUDIT_CATEGORY} whatever its kind.` : '',
     ].filter(Boolean).join('\n');
   }
 
@@ -672,7 +683,7 @@ export class ClassifierService {
     const sections: string[] = [
       'You route one inbound WhatsApp message for Integra Group, an Indonesian manufacturer of furniture and wood products, into exactly one category. You classify only; you never write a reply to the sender.',
       `Categories: ${codes.join(', ')}.`,
-      'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, report_type, topic, is_complaint.',
+      'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, report_type, reports_hr, topic, is_complaint.',
       'language is the language of the incoming message: id, en, or zh. confidence is high, medium, or low.',
       'summary is an internal note for the person who will handle the message: at most 500 characters, always written in plain Bahasa Indonesia whatever the language of the message, stating what the sender wants and anything the handler must know. Never write a reply to the sender.',
       'has_cv is decided by the system from attachment metadata and is given to you below; copy that value and never infer it from the text.',

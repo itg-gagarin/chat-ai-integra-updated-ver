@@ -314,6 +314,8 @@ export const CategoryClassificationSchema = z.object({
   flags: z.array(MessageFlagSchema).default([]),
   /** Only with the flag `misconduct_report`: which kind it is, which decides HR or Internal Audit. */
   report_type: z.enum(REPORT_TYPES).nullable().default(null),
+  /** A report about somebody who works in HR: never HR's own to handle. */
+  reports_hr: z.boolean().default(false),
   /** What it is about within its category, as `CATEGORY/topic`; the lists are part of the policy. */
   topic: z.string().max(90).nullable().default(null),
   /** Drives the empathetic tone. Never an admission that anything went wrong. */
