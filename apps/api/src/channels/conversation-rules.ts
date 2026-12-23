@@ -5,7 +5,7 @@ import {
   type TurnLabel,
 } from '../intake/conversation-session.service';
 import { intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
-import { HR_MISCONDUCT_DESK, isMisconductDesk, reportsMisconduct } from '../orchestrator/misconduct-report';
+import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, isMisconductDesk, reportCategory, reportsMisconduct } from '../orchestrator/misconduct-report';
 import type { ForwardAttachment } from '../pic/pic-forwarding.service';
 import { OTHERS_NOT_FORWARDED, SILENT_OTHERS_REASONS } from '../rules/rule-policy.schema';
 
@@ -98,7 +98,7 @@ export function planBurstClaim(
 // --- 3. the matter a message belongs to -----------------------------------------------------------
 
 type MatterView = Pick<SessionSnapshot, 'status' | 'matter'> & Partial<Pick<SessionSnapshot, 'intake'>>;
-type ReadingView = Pick<CategoryClassification, 'category' | 'confidence'> & Partial<Pick<CategoryClassification, 'flags'>>;
+type ReadingView = Pick<CategoryClassification, 'category' | 'confidence'> & Partial<Pick<CategoryClassification, 'flags' | 'report_type'>>;
 
 /**
  * A message that clearly names a business category: not OTHERS, and not a low-confidence guess.
@@ -139,7 +139,12 @@ export function changesMatter(session: MatterView | null | undefined, classifica
   // A conversation about a report of misconduct never splits (2026-12-11). Whatever the reporter
   // sends next, the evidence, a question, a name, belongs with the confidential desk; read on its
   // own it could be filed SALES and land with the department the report is about.
-  if (isMisconductDesk(session.matter?.routing_key)) return false;
+  // One exception (2026-12-23): fraud or leaked data reported in a conversation HR holds is Internal Audit's.
+  if (isMisconductDesk(session.matter?.routing_key)) {
+    return session.matter?.routing_key === HR_MISCONDUCT_DESK.routing_key && classification.category === AUDIT_CATEGORY
+      && reportsMisconduct(classification.flags) && Boolean(classification.report_type)
+      && reportCategory(classification.report_type) === AUDIT_CATEGORY && classification.confidence !== 'low';
+  }
   if (!clearCategory(classification)) return false;
   // And a report never joins another matter, an HR or Internal Audit one included: it has a desk of its own.
   if (reportsMisconduct(classification.flags)) return true;

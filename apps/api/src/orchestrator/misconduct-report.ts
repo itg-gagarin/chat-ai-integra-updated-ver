@@ -1,4 +1,4 @@
-import type { MessageCategory, MessageFlag } from '@integra/shared';
+import type { CategoryClassification, MessageCategory, MessageFlag } from '@integra/shared';
 import { activeCategoryCodes } from '../rules/category-list';
 
 /**
@@ -8,12 +8,13 @@ import { activeCategoryCodes } from '../rules/category-list';
  * abuse of authority, harassment, intimidation, or other mistreatment. Three things follow, and all
  * of them are code rather than policy, so no edit in the dashboard can switch them off:
  *
- *  - the message is Internal Audit's whatever category the model chose (2026-12-22, the user's
- *    decision), because the report must never reach the department of the person reported, and that
- *    department may be HR. Nobody else is sent it: with no Internal Audit PIC it is an alert, not a
- *    forward to HR or the General PIC. The conversation keeps the desk for its follow-ups;
+ *  - the kind of report decides who has it, whatever category the model chose (2026-12-23, the
+ *    user's table, REPORT_TYPE): employment, safety and conduct are HR's, fraud and leaked data
+ *    are Internal Audit's. A report whose kind is not clear is Internal Audit's. A report to Internal
+ *    Audit reaches nobody else: with no PIC there it is an alert, not a forward to HR or the General
+ *    PIC. The conversation keeps its desk for its follow-ups;
  *  - INTERNAL_AUDIT is a category made in the dashboard, so it may not exist yet, or be archived.
- *    Until the live policy has it, reports stay where they were: HR_MISCONDUCT, then the ordinary
+ *    Until the live policy has it, every report is HR's: HR_MISCONDUCT, then the ordinary
  *    HR desk, then the usual fallback chain. `misconductDeskFor` is the one place that decides;
  *  - the reply is written by the model, following the user's approved wording with at most one
  *    short line of concern, asking the sender for nothing, with no PIC contact,
@@ -40,12 +41,40 @@ export const AUDIT_CATEGORY = 'INTERNAL_AUDIT';
  */
 export const AUDIT_MISCONDUCT_DESK: MisconductDesk = { category: AUDIT_CATEGORY, routing_key: 'INTERNAL_AUDIT_MISCONDUCT' };
 
-/** The desk before Internal Audit: under HR, and the ordinary HR desk takes it while unstaffed. */
+/** HR's reports: a desk under HR, and the ordinary HR desk takes them while it has nobody of its own. */
 export const HR_MISCONDUCT_DESK: MisconductDesk = { category: 'HR', routing_key: 'HR_MISCONDUCT' };
 
-/** Internal Audit while the policy given has it as an active category, HR otherwise. */
-export function misconductDeskFor(categoryPolicy: Parameters<typeof activeCategoryCodes>[0]): MisconductDesk {
-  return activeCategoryCodes(categoryPolicy).includes(AUDIT_CATEGORY) ? AUDIT_MISCONDUCT_DESK : HR_MISCONDUCT_DESK;
+export type ReportType = NonNullable<CategoryClassification['report_type']>;
+
+/** The user's table of 2026-12-23: who has each kind, what the PIC reads, and what the model is told. */
+export const REPORT_TYPE: Record<ReportType, { category: 'HR' | typeof AUDIT_CATEGORY; label: string; hint: string }> = {
+  employment: {
+    category: 'HR', label: 'Ketenagakerjaan',
+    hint: 'an employment dispute, unpaid wages or overtime, dismissal, discrimination, workers\' rights denied, underage workers, restricting workers\' freedom, working under threat',
+  },
+  safety: { category: 'HR', label: 'Keselamatan dan kesehatan kerja (K3)', hint: 'unsafe working conditions, missing or inadequate protective equipment (APD)' },
+  conduct: { category: 'HR', label: 'Etika dan perilaku', hint: 'harassment, intimidation or bullying, verbal, non-verbal or visual, and other offensive behaviour by an employee' },
+  fraud: {
+    category: AUDIT_CATEGORY, label: 'Fraud, korupsi, kickback',
+    hint: 'manipulated data or prices, theft, embezzlement, a bribe, fee or gratification, money asked into a personal account, mark-up, abuse of authority that causes a loss',
+  },
+  data_leak: { category: AUDIT_CATEGORY, label: 'Kerahasiaan data', hint: 'confidential data or information spread or leaked' },
+};
+
+/** The category a report of this kind is filed under; Internal Audit when the kind is not clear. */
+export const reportCategory = (type?: ReportType | null): string => (type ? REPORT_TYPE[type].category : AUDIT_CATEGORY);
+
+/** Whether the policy given has Internal Audit as an active category. Until then every report is HR's. */
+export const auditTakesReports = (categoryPolicy: Parameters<typeof activeCategoryCodes>[0]): boolean =>
+  activeCategoryCodes(categoryPolicy).includes(AUDIT_CATEGORY);
+
+/**
+ * The desk for a report filed under `category`: HR's own when it is HR, Internal Audit's for every
+ * other one, so a report can never be delivered to, say, Sales. The classifier files the report by
+ * its kind (reportCategory) and everything after it, a resend included, reads the category on record.
+ */
+export function misconductDeskFor(categoryPolicy: Parameters<typeof activeCategoryCodes>[0], category?: string | null): MisconductDesk {
+  return category === 'HR' || !auditTakesReports(categoryPolicy) ? HR_MISCONDUCT_DESK : AUDIT_MISCONDUCT_DESK;
 }
 
 /** Put in front of the forward email's subject, so the PIC sees what it is before opening it. */

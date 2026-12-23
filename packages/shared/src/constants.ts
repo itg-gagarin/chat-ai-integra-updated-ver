@@ -133,13 +133,16 @@ export const OTHERS_DECLINE_MIN_CONFIDENCE = 'high' as const;
  *  - employee_inquiry       an outsider asking about a named person who works here
  *  - misconduct_report      someone, inside or outside, reporting misconduct by an employee
  *
- * `misconduct_report` is the one label that does decide the desk: a report is always HR, routed
- * to the confidential HR_MISCONDUCT desk (2026-12-11, docs/MISCONDUCT-REPORT-PLAN.md).
+ * `misconduct_report` is the one label that does decide the desk: with REPORT_TYPES it sends the
+ * message to HR's or Internal Audit's reports desk (docs/MISCONDUCT-REPORT-PLAN.md §5b).
  */
 export const MESSAGE_FLAGS = [
   'legal_threat_or_abuse', 'repeated_chasing', 'money_dispute', 'human_requested', 'employee_inquiry',
   'misconduct_report',
 ] as const;
+
+/** The five kinds of report (2026-12-23, the user's table). Null: no report, or its kind is not clear. */
+export const REPORT_TYPES = ['employment', 'safety', 'conduct', 'fraud', 'data_leak'] as const;
 
 // --- Product-based Sales routing ---------------------------------------------------------
 

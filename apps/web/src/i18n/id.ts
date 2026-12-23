@@ -1469,7 +1469,7 @@ export const ID: Readonly<Record<string, string>> = {
   'Replies for Others messages': 'Balasan untuk pesan Lainnya',
   'Language of the Others replies': 'Bahasa balasan Lainnya',
   'Reply to a misconduct report': 'Balasan untuk laporan pelanggaran',
-  'Reports always go to Internal audit': 'Laporan selalu diteruskan ke Internal audit',
+  'Used for every report. HR has work, safety and conduct reports, Internal audit has fraud and leaked data': 'Dipakai untuk semua laporan. HR menangani laporan ketenagakerjaan, K3, dan etika; Internal audit menangani fraud dan kebocoran data',
   'Reports go to the HR misconduct team': 'Laporan diteruskan ke tim pelanggaran HR',
   'Language of the misconduct report reply': 'Bahasa balasan laporan pelanggaran',
   'Internal audit is not confidential: other accounts can read these reports': 'Internal audit tidak bersifat rahasia: akun lain bisa membaca laporan ini',

@@ -95,14 +95,16 @@ tidak bisa dimatikan dari dashboard:
   dibalas sama sekali (`PRIVACY_FLAG`).
 - `misconduct_report` (2026-12-11): seseorang, karyawan atau pihak luar, melaporkan pelanggaran
   atau perbuatan tidak menyenangkan oleh karyawan. Satu-satunya label yang juga mengubah tujuan
-  (keputusan user 2026-12-22): pesan selalu masuk **Internal Audit** (`INTERNAL_AUDIT`) apa pun
-  kategori dari AI, dan hanya diteruskan ke PIC-nya. Tanpa PIC aktif, laporan tidak dialihkan ke HR
-  atau PIC umum; yang muncul adalah peringatan. Selama kategori `INTERNAL_AUDIT` belum dibuat dan
-  dipublikasikan dari dashboard (atau diarsipkan), laporan tetap masuk HR: routing key
-  `HR_MISCONDUCT`, lalu PIC HR, lalu rantai fallback biasa. Berkas `categories.yaml` masih menulis
-  "HR" untuk laporan; kode yang memindahkannya. Matter percakapan menyimpan
+  (tabel user 2026-12-23), menurut jenis laporan (`report_type`), apa pun kategori dari AI:
+  ketenagakerjaan, K3, serta etika dan perilaku masuk **HR** (`HR_MISCONDUCT`, lalu PIC HR, lalu
+  rantai fallback biasa); fraud/korupsi/kickback, kerahasiaan data, dan laporan yang jenisnya belum
+  jelas masuk **Internal Audit** (`INTERNAL_AUDIT`) dan hanya diteruskan ke PIC-nya. Tanpa PIC aktif
+  di Internal Audit, laporan tidak dialihkan ke HR atau PIC umum; yang muncul adalah peringatan. Selama kategori `INTERNAL_AUDIT` belum dibuat dan
+  dipublikasikan dari dashboard (atau diarsipkan), semua laporan masuk HR. Berkas `categories.yaml` masih menulis
+  "HR" untuk laporan; kode yang memindahkannya (`REPORT_TYPE` di `misconduct-report.ts`). Matter percakapan menyimpan
   `INTERNAL_AUDIT_MISCONDUCT` (atau `HR_MISCONDUCT`), jadi pesan susulan di-relay ke PIC
-  yang sama, dan percakapan itu tidak pernah dipecah menjadi matter baru. Subjek email forward
+  yang sama, dan percakapan itu tidak dipecah menjadi matter baru, kecuali laporan fraud atau
+  kebocoran data di percakapan yang dipegang HR: itu menjadi matter baru untuk Internal Audit. Subjek email forward
   diawali `[Laporan pelanggaran – rahasia]`, dan email itu tidak membawa CC/BCC global dari
   Settings (termasuk pesan susulan, kirim ulang, sweeper, dan fallback ke PIC HR). Balasan ditulis AI dan
   mengikuti kata-kata user (teks baku `misconduct_report`): terima kasih sudah mempercayakan

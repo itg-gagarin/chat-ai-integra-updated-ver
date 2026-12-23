@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MISCONDUCT_REPORT_MESSAGES } from '../rules/rule-policy.schema';
 import {
-  AUDIT_MISCONDUCT_DESK, HR_MISCONDUCT_DESK, categoryForFlags, isMisconductDesk, misconductDeskFor, misconductReplyProblems, namesInMessage, reportsMisconduct,
+  AUDIT_MISCONDUCT_DESK, HR_MISCONDUCT_DESK, categoryForFlags, isMisconductDesk, misconductDeskFor, misconductReplyProblems, namesInMessage, reportCategory, reportsMisconduct,
 } from './misconduct-report';
 
 const WAREHOUSE = 'Saya karyawan gudang, supervisor saya Pak Joko sering menjual kayu produksi keluar tanpa izin. Saya takut kalau ketahuan.';
@@ -40,6 +40,17 @@ describe('misconduct report helpers', () => {
     expect(misconductDeskFor(policy({ HR: {} }))).toBe(HR_MISCONDUCT_DESK);
     expect(misconductDeskFor(policy({ HR: {}, INTERNAL_AUDIT: { active: false } }))).toBe(HR_MISCONDUCT_DESK);
     expect(misconductDeskFor(policy({ HR: {}, INTERNAL_AUDIT: {} }))).toBe(AUDIT_MISCONDUCT_DESK);
+  });
+
+  it("splits reports between HR and Internal Audit by the user's table (2026-12-23)", () => {
+    const live = { categories: { definitions: { HR: {}, INTERNAL_AUDIT: {} } } };
+    for (const [type, desk] of [
+      ['employment', HR_MISCONDUCT_DESK], ['safety', HR_MISCONDUCT_DESK], ['conduct', HR_MISCONDUCT_DESK],
+      ['fraud', AUDIT_MISCONDUCT_DESK], ['data_leak', AUDIT_MISCONDUCT_DESK], [null, AUDIT_MISCONDUCT_DESK],
+    ] as const) expect(misconductDeskFor(live, reportCategory(type))).toBe(desk);
+    // Never the department a message happened to be filed under.
+    expect(misconductDeskFor(live, 'SALES')).toBe(AUDIT_MISCONDUCT_DESK);
+    expect(misconductDeskFor({ categories: { definitions: { HR: {} } } }, reportCategory('fraud'))).toBe(HR_MISCONDUCT_DESK);
   });
 
   describe('namesInMessage', () => {

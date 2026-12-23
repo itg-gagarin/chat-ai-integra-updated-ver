@@ -248,9 +248,28 @@ describe('ClassifierService', () => {
       live.categories.definitions.INTERNAL_AUDIT = { label: 'Internal audit', summary: 'Audit.', includes: [], excludes: [], examples: [], active: true };
       const llm = llmReturning(reply({ category: 'HR', flags: ['misconduct_report'], summary: 'Employee reports a supervisor.' }));
       const result = await classify(llm, { message: 'Supervisor saya mencuri kayu.', policy_override: live as never });
-      expect(result).toMatchObject({ category: 'INTERNAL_AUDIT', summary: 'Employee reports a supervisor.' });
+      // No kind given: Internal Audit, as before the kinds existed.
+      expect(result).toMatchObject({ category: 'INTERNAL_AUDIT', report_type: null, summary: 'Employee reports a supervisor.' });
+      // The user's table (2026-12-23) decides, not the category the model answered.
+      for (const [report_type, chosen, filed, summary] of [
+        ['conduct', 'INTERNAL_AUDIT', 'HR', 'Jenis laporan: Etika dan perilaku. Ringkas. (Laporan pelanggaran: dimasukkan ke HR, bukan INTERNAL_AUDIT.)'],
+        ['employment', 'HR', 'HR', 'Jenis laporan: Ketenagakerjaan. Ringkas.'],
+        ['safety', 'HR', 'HR', 'Jenis laporan: Keselamatan dan kesehatan kerja (K3). Ringkas.'],
+        ['fraud', 'HR', 'INTERNAL_AUDIT', 'Jenis laporan: Fraud, korupsi, kickback. Ringkas.'],
+        ['data_leak', 'HR', 'INTERNAL_AUDIT', 'Jenis laporan: Kerahasiaan data. Ringkas.'],
+      ] as const) {
+        const typed = await classify(llmReturning(reply({ category: chosen as never, flags: ['misconduct_report'], report_type, summary: 'Ringkas.' })), {
+          message: 'Mau lapor.', policy_override: live as never,
+        });
+        expect(typed).toMatchObject({ category: filed, report_type, summary });
+      }
+      // A kind without the flag is no report.
+      expect(await classify(llmReturning(reply({ category: 'HR', report_type: 'fraud', summary: 'Tanya cuti.' })), { message: 'Tanya cuti.', policy_override: live as never }))
+        .toMatchObject({ category: 'HR', report_type: null, summary: 'Tanya cuti.' });
       const system = (llm.structuredChat.mock.calls[0]![0] as Array<{ role: string; content: string }>).find((m) => m.role === 'system')!.content;
-      expect(system).toContain('a report of misconduct by an Integra employee is always INTERNAL_AUDIT');
+      expect(system).toContain('such a report is HR or INTERNAL_AUDIT by its report_type');
+      expect(system).toContain('- safety (category HR): unsafe working conditions');
+      expect(system).toContain('- data_leak (category INTERNAL_AUDIT): confidential data');
       expect(system).toContain('every other HR matter stays HR');
     });
 
@@ -529,7 +548,7 @@ describe('ClassifierService', () => {
     });
 
     it('says a report of misconduct is always HR, with the two reported examples and the complaint that stays SALES', () => {
-      expect(prompt).toContain('The one exception is misconduct_report: a report of misconduct by an Integra employee is always HR');
+      expect(prompt).toContain('The one exception is misconduct_report: such a report is always HR');
       expect(prompt).toContain('Saya karyawan gudang, supervisor saya sering menjual kayu produksi keluar tanpa izin. Saya takut kalau ketahuan.');
       expect(prompt).toContain('Saya ingin melaporkan perbuatan yang tidak menyenangkan oleh karyawan');
       expect(prompt).toContain('"Sales kalian minta saya transfer DP ke rekening pribadinya, bukan ke rekening perusahaan. Itu resmi atau tidak?" -> HR');

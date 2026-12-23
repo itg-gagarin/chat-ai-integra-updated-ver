@@ -196,7 +196,7 @@ export class CategoryRouterService {
     // A report of misconduct has a category of its own whatever the model called it. The classifier already files it
     // so; this holds for every other caller too, so no path can deliver a report to the
     // department of the person it is about.
-    const desk = this.reportDesk();
+    const desk = this.reportDesk(requested);
     const category = categoryForFlags(requested, reply?.flags, desk);
     const misconduct = reportsMisconduct(reply?.flags);
     const configured = this.fromRules(category) ?? defaultsFor(category);
@@ -291,12 +291,9 @@ export class CategoryRouterService {
     return { ...route, pic, routing_key: pic.routing_key };
   }
 
-  /**
-   * Where reports of misconduct go under the live policy: Internal Audit once that category exists
-   * and is active, HR until then.
-   */
-  reportDesk(): MisconductDesk {
-    return misconductDeskFor(this.rules.getPolicy('CATEGORY_POLICY'));
+  /** Where a report filed under this category goes under the live policy (misconductDeskFor). */
+  reportDesk(category: MessageCategory): MisconductDesk {
+    return misconductDeskFor(this.rules.getPolicy('CATEGORY_POLICY'), category);
   }
 
   /**

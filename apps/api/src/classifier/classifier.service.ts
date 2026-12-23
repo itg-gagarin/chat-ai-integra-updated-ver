@@ -25,7 +25,7 @@ import {
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { ProductRouterService, type ProductGroup } from '../rules/product-router.service';
 import { activeCategoryCodes } from '../rules/category-list';
-import { misconductDeskFor, reportsMisconduct, type MisconductDesk } from '../orchestrator/misconduct-report';
+import { AUDIT_CATEGORY, REPORT_TYPE, auditTakesReports, misconductDeskFor, reportCategory, reportsMisconduct } from '../orchestrator/misconduct-report';
 
 export interface MessageAttachment {
   /** Inbound message type from the gateway: text | image | document | audio | video | location | sticker. */
@@ -134,7 +134,7 @@ export interface CategoryPolicyDocument {
 export const categoryJsonSchema = (codes: readonly string[]): Record<string, unknown> => ({
   type: 'object',
   additionalProperties: false,
-  required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'is_complaint'],
+  required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'report_type', 'is_complaint'],
   properties: {
     category: { type: 'string', enum: [...codes] },
     language: { type: 'string', enum: ['id', 'en', 'zh'] },
@@ -150,6 +150,7 @@ export const categoryJsonSchema = (codes: readonly string[]): Record<string, unk
     // EVERY classification into the provider_unavailable fallback. The list is bounded anyway —
     // the enum is closed, and settleFlags() deduplicates whatever comes back.
     flags: { type: 'array', items: { type: 'string', enum: [...MESSAGE_FLAGS] } },
+    report_type: { anyOf: [{ type: 'string', enum: Object.keys(REPORT_TYPE) }, { type: 'null' }] },
     is_complaint: { type: 'boolean' },
   },
 });
@@ -280,7 +281,7 @@ export class ClassifierService {
         (value) => CategoryClassificationSchema.refine((parsed) => codes.includes(parsed.category), { path: ['category'], message: 'unknown category' }).parse(value),
         { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes), max_tokens: 512 },
       );
-      category = { ...this.settle(result.content, hasCv, misconductDeskFor(input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY'))), labelled_examples: usedExamples(examples) };
+      category = { ...this.settle(result.content, hasCv, input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY')), labelled_examples: usedExamples(examples) };
     } catch (error) {
       logEvent(this.logger, 'error', 'classification_unavailable', { error: errorText(error) });
       if (input.strict) throw error;
@@ -436,15 +437,18 @@ export class ClassifierService {
   }
 
   /** Low confidence is not a category — it is a hand-off to a human. */
-  private settle(classification: CategoryClassification, hasCv: boolean, desk: MisconductDesk): SettledClassification {
+  private settle(classification: CategoryClassification, hasCv: boolean, policy?: CategoryPolicyDocument | null): SettledClassification {
     const flags = this.settleFlags(classification.flags);
-    // A report of misconduct by an employee goes to Internal Audit (HR until that category is live),
-    // whoever sent it and whatever category the model chose: a customer reporting a salesperson must
-    // not reach Sales. Filed here, so
-    // every reader downstream (routing, the conversation's matter, the reports, the department a
+    // A report of misconduct goes to HR or to Internal Audit by its kind (HR until that category is
+    // live), whoever sent it and whatever category the model chose: a customer reporting a
+    // salesperson must not reach Sales. Filed here, so every reader downstream (routing, the conversation's matter, the reports, the department a
     // dashboard user may see) agrees. A low-confidence report goes there as well, flagged for review:
     // filing it as OTHERS would put it in front of the General PIC and the clarifying questions.
     if (reportsMisconduct(flags)) {
+      const type = classification.report_type ?? null;
+      const desk = misconductDeskFor(policy, reportCategory(type));
+      // The policy texts call a report HR, so the model saying HR is no correction worth a note.
+      const moved = classification.category !== desk.category && classification.category !== 'HR';
       return {
         ...classification,
         category: desk.category,
@@ -452,16 +456,19 @@ export class ClassifierService {
         has_cv: hasCv,
         needs_manual_review: classification.needs_manual_review || classification.confidence === 'low',
         flags,
-        // The policy texts call a report HR, so the model saying HR is no correction worth a note.
-        summary: this.clamp(classification.category === desk.category || classification.category === 'HR'
-          ? classification.summary
-          : `${classification.summary} (Laporan pelanggaran: dimasukkan ke ${desk.category}, bukan ${classification.category}.)`.trim()),
+        report_type: type,
+        summary: this.clamp([
+          type ? `Jenis laporan: ${REPORT_TYPE[type].label}.` : '',
+          classification.summary,
+          moved ? `(Laporan pelanggaran: dimasukkan ke ${desk.category}, bukan ${classification.category}.)` : '',
+        ].filter(Boolean).join(' ')),
         low_confidence_guess: null,
       };
     }
     if (classification.confidence === 'low') {
       return {
         ...classification,
+        report_type: null,
         category: 'OTHERS',
         others_reason: this.lowConfidenceReason(classification.others_reason),
         has_cv: hasCv,
@@ -475,6 +482,7 @@ export class ClassifierService {
     }
     return {
       ...classification,
+      report_type: null,
       low_confidence_guess: null,
       // The model may guess at an attachment it cannot see; metadata is the only authority.
       has_cv: hasCv,
@@ -522,6 +530,7 @@ export class ClassifierService {
       has_cv: hasCv,
       needs_manual_review: true,
       flags: [],
+      report_type: null,
       is_complaint: false,
       summary: this.clamp('Lampiran diterima tanpa keterangan; pengirim sudah ditanya maksudnya.'),
       ...UNKNOWN_PRODUCT,
@@ -541,6 +550,7 @@ export class ClassifierService {
       has_cv: false,
       needs_manual_review: false,
       flags: [],
+      report_type: null,
       is_complaint: false,
       summary: this.clamp('Hanya stiker; dicatat sebagai sapaan.'),
       ...UNKNOWN_PRODUCT,
@@ -558,6 +568,7 @@ export class ClassifierService {
       has_cv: hasCv,
       needs_manual_review: true,
       flags: [],
+      report_type: null,
       is_complaint: false,
       summary: this.clamp(`Klasifikasi otomatis gagal (${reason}); perlu ditinjau manual. Pesan: ${message}`),
       ...UNKNOWN_PRODUCT,
@@ -621,6 +632,20 @@ export class ClassifierService {
   }
 
   /**
+   * The user's table of reports (REPORT_TYPE). In code and not in the policy: published policies say
+   * every report is HR, and the table has to hold whatever they say.
+   */
+  private reportTypes(audit: boolean): string {
+    return [
+      'report_type is the kind of report when flags has misconduct_report, and null for every other message:',
+      ...Object.entries(REPORT_TYPE).map(([code, { category, hint }]) => `- ${code}${audit ? ` (category ${category})` : ''}: ${hint}.`),
+      'Set the flag misconduct_report for a report of any of these, also when no employee is named. An ordinary HR question, such as asking about leave, a payslip or overtime pay without accusing anyone, is HR without the flag.',
+      'When a report fits several kinds, choose fraud or data_leak if either is among them. When it is a report but no kind can be told, report_type is null.',
+      audit ? `This table decides the category of a report. Where a rule or an example below files a fraud or data_leak report under HR, answer ${AUDIT_CATEGORY}; every other HR matter stays HR.` : '',
+    ].filter(Boolean).join('\n');
+  }
+
+  /**
    * The prompt is assembled from rule/categories.yaml, so category definitions and the
    * discriminating examples are edited as rules rather than as code. Knowledge base excerpts
    * are appended as reference material — the PRD asks for LLM classification combined with
@@ -630,18 +655,19 @@ export class ClassifierService {
     const document = override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY');
     const policy = document?.categories;
     const codes = activeCategoryCodes(document);
-    const report = misconductDeskFor(document).category;
+    const audit = auditTakesReports(document);
     const sections: string[] = [
       'You route one inbound WhatsApp message for Integra Group, an Indonesian manufacturer of furniture and wood products, into exactly one category. You classify only; you never write a reply to the sender.',
       `Categories: ${codes.join(', ')}.`,
-      'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, is_complaint.',
+      'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, report_type, is_complaint.',
       'language is the language of the incoming message: id, en, or zh. confidence is high, medium, or low.',
       'summary is an internal note for the person who will handle the message: at most 500 characters, always written in plain Bahasa Indonesia whatever the language of the message, stating what the sender wants and anything the handler must know. Never write a reply to the sender.',
       'has_cv is decided by the system from attachment metadata and is given to you below; copy that value and never infer it from the text.',
       'needs_manual_review is true when you are not confident enough for the message to be acted on automatically.',
       `others_reason is required when category is OTHERS and must be null otherwise. One of: ${OTHERS_REASONS.join(', ')}.`,
       'Answer out_of_scope only at high confidence. A genuine customer whose request is wrongly declined never comes back, so when in doubt answer unclear: that is forwarded to a person instead.',
-      `flags is a list, empty when nothing applies, drawn from: ${MESSAGE_FLAGS.join(', ')}. A flag never changes the category; it only tells a human to look sooner. The one exception is misconduct_report: a report of misconduct by an Integra employee is always ${report}, whoever sends it and whichever department the person reported works in.${report === 'HR' ? '' : ` Where a rule or an example below files such a report under HR, answer ${report}; every other HR matter stays HR.`}`,
+      `flags is a list, empty when nothing applies, drawn from: ${MESSAGE_FLAGS.join(', ')}. A flag never changes the category; it only tells a human to look sooner. The one exception is misconduct_report: such a report is ${audit ? `HR or ${AUDIT_CATEGORY} by its report_type` : 'always HR'}, whoever sends it and whichever department the person reported works in.`,
+      this.reportTypes(audit),
       'is_complaint is true when the sender is unhappy about something already delivered, ordered, or invoiced.',
     ];
 

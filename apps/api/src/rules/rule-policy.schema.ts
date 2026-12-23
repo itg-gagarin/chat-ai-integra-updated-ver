@@ -95,7 +95,7 @@ export const DEFAULT_FLAG_HINTS: Record<string, string> = {
   money_dispute: 'A contested invoice, a missing payment, a refund demanded, or a debt being collected.',
   human_requested: 'The sender explicitly asks to speak to a person.',
   employee_inquiry: 'An outsider asking about a specific person said to work here.',
-  misconduct_report: 'Someone, an employee or an outsider, reporting misconduct by an Integra employee: fraud, theft, an illegal fee, abuse of authority, harassment, intimidation or other mistreatment. Always HR.',
+  misconduct_report: 'Someone, an employee or an outsider, reporting misconduct by an Integra employee: fraud, theft, an illegal fee, abuse of authority, harassment, intimidation or other mistreatment, leaked confidential data, or a breach of workers\' rights or safety.',
 };
 
 export const DEFAULT_COMPLAINT_POLICY =

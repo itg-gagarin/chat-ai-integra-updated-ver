@@ -155,9 +155,15 @@ describe('the matter a message belongs to', () => {
     expect(changesMatter(reported, clear('SALES'))).toBe(false);
     expect(changesMatter(reported, clear('SUPPLIER'))).toBe(false);
     expect(changesMatter(reported, report('HR'))).toBe(false);
+    // Except fraud or leaked data in a conversation HR holds (2026-12-23): that is Internal Audit's to know.
+    const audit = (confidence: 'high' | 'low', report_type: 'fraud' | null) => ({ ...report('INTERNAL_AUDIT' as Category, confidence), report_type });
+    expect(changesMatter(reported, audit('high', 'fraud'))).toBe(true);
+    expect(changesMatter(reported, audit('low', 'fraud'))).toBe(false);
+    expect(changesMatter(reported, audit('high', null))).toBe(false);
     const audited = { status: 'HANDED_OVER', matter: { ...matter('HR'), category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT' } };
     expect(changesMatter(audited, clear('SALES'))).toBe(false);
     expect(changesMatter(audited, clear('HR'))).toBe(false);
+    expect(changesMatter(audited, { ...report('HR'), report_type: 'conduct' as const })).toBe(false);
     // An ordinary Internal Audit conversation does split, for a new subject and for a report.
     const question = { status: 'HANDED_OVER', matter: { ...audited.matter, routing_key: 'INTERNAL_AUDIT' } };
     expect(changesMatter(question, clear('SALES'))).toBe(true);

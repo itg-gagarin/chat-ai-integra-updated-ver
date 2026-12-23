@@ -256,13 +256,14 @@ export class OrchestratorService {
   private async decide(input: ProcessInput, session: SessionSnapshot | null, started: number): Promise<ProcessResult> {
     const background = this.background(session);
     const knowledge = await this.knowledgeContext(input.message);
-    const classified = filedAsReport(await this.classifier.classifyMessage({
+    const read = await this.classifier.classifyMessage({
       message: input.message,
       attachment: input.attachment,
       history: input.history,
       ...(background ? { background } : {}),
       knowledge_context: knowledge.context,
-    }), this.router.reportDesk());
+    });
+    const classified = filedAsReport(read, this.router.reportDesk(read.category));
 
     const newMatter = changesMatter(session, classified);
     // The customer explained what an OTHERS conversation was about: no relay, no new conversation,

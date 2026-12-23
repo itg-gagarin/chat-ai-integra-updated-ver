@@ -113,6 +113,24 @@ Keputusan user: laporan pelanggaran masuk Internal Audit, bukan HR. Menggantikan
 - Agar HR tidak bisa membaca laporan baru, kategori harus ditandai **Confidential**.
 - PIC di `HR_MISCONDUCT` tidak menerima laporan baru lagi.
 
+## 5b. Perubahan 2026-12-23: dibagi menurut jenis laporan
+
+Tabel dari user, menggantikan "semua laporan ke Internal Audit" di §5a. Model mengisi `report_type`,
+kode menentukan tujuannya (`REPORT_TYPE` di `misconduct-report.ts`).
+
+| Jenis | `report_type` | Tujuan |
+|---|---|---|
+| Ketenagakerjaan | `employment` | HR |
+| Keselamatan dan kesehatan kerja (K3) | `safety` | HR (tabel: HRD/HSE) |
+| Etika dan perilaku | `conduct` | HR |
+| Fraud, korupsi, kickback | `fraud` | Internal Audit |
+| Kerahasiaan data | `data_leak` | Internal Audit (tabel: Internal Audit/Legal) |
+
+- Jenis belum jelas: Internal Audit. Cocok dengan beberapa jenis: `fraud` atau `data_leak` yang menang.
+- HSE dan Legal belum menerima apa pun: belum ada keputusan apakah mereka penerima utama atau tambahan.
+- Jenis laporan ditulis di depan ringkasan, jadi terbaca di email PIC. Tidak ada kolom database baru.
+- Laporan tentang orang HR sendiri tetap ke HR untuk tiga jenis pertama; tabel tidak mengecualikannya.
+
 ## 5. Catatan / di luar cakupan
 - Pembatasan dashboard per departemen: percakapan HR (termasuk laporan pelanggaran) terlihat oleh
   user departemen HR. Bila laporan menyangkut orang HR, mereka bisa melihatnya. Perlu keputusan user

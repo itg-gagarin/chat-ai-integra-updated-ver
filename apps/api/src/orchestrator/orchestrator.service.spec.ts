@@ -391,8 +391,8 @@ describe('OrchestratorService (single shot)', () => {
         expect(result.conversation.mode).not.toBe('intake_ask');
       });
 
-      it('goes to Internal Audit once that category is live, whatever the model chose', async () => {
-        for (const chosen of ['HR', 'SALES', 'INTERNAL_AUDIT'] as const) {
+      it('goes to Internal Audit once that category is live, unless it was filed with HR', async () => {
+        for (const chosen of ['SALES', 'INTERNAL_AUDIT'] as const) {
           const { service, picRegistry } = harness({ audit: true, classification: report({ category: chosen as never }), llmAnswer: CARING });
           picRegistry.resolveChainByKey.mockImplementation(async (key: string) => (key.endsWith('_MISCONDUCT') ? [] : [picFor(key)]));
           const result = await service.process({ message: WAREHOUSE });
@@ -405,8 +405,17 @@ describe('OrchestratorService (single shot)', () => {
         }
       });
 
+      it('keeps a report filed with HR there, beside Internal Audit (2026-12-23)', async () => {
+        const { service, picRegistry } = harness({ audit: true, classification: report({ category: 'HR', report_type: 'conduct' }), llmAnswer: CARING });
+        picRegistry.resolveChainByKey.mockImplementation(async (key: string) => (key.endsWith('_MISCONDUCT') ? [] : [picFor(key)]));
+        const result = await service.process({ message: WAREHOUSE });
+        expect(result.route).toMatchObject({ category: 'HR', routing_key: 'HR_MISCONDUCT' });
+        expect(result.plan.auto_reply).toMatchObject({ send: true, text: CARING, includes_pic_contact: false });
+        expect(result.plan.forward).toMatchObject({ send: true, pic_id: 'pic-hr' });
+      });
+
       it('names nobody from HR when Internal Audit has no PIC, and still answers and forwards', async () => {
-        const { service, picRegistry } = harness({ audit: true, classification: report(), llmAnswer: CARING });
+        const { service, picRegistry } = harness({ audit: true, classification: report({ category: 'INTERNAL_AUDIT' as never }), llmAnswer: CARING });
         picRegistry.resolveChainByKey.mockImplementation(async (key: string) => (key.startsWith('INTERNAL_AUDIT') ? [] : [picFor(key)]));
         const result = await service.process({ message: WAREHOUSE });
         expect(result.route).toMatchObject({ pic: null, desk_fallback_reason: 'no_active_pic_in_misconduct_desk' });

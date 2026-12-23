@@ -142,7 +142,7 @@ export function MisconductReplyCard({ state, language, onLanguage }: {
   const audit = reportsGoToAudit(policy.categories.definitions);
   const confidential = policy.routing.behaviour.INTERNAL_AUDIT?.confidential === true;
 
-  return <Card title={t('Reply to a misconduct report')} subtitle={audit ? t('Reports always go to Internal audit') : t('Reports go to the HR misconduct team')} icon={ShieldAlert}
+  return <Card title={t('Reply to a misconduct report')} subtitle={audit ? t('Used for every report. HR has work, safety and conduct reports, Internal audit has fraud and leaked data') : t('Reports go to the HR misconduct team')} icon={ShieldAlert}
     actions={<Segmented size="sm" label={t('Language of the misconduct report reply')} value={language} onChange={onLanguage} options={languageOptions} />}>
     <div className="space-y-4">
       {audit && !confidential && <Alert tone="warning" title={t('Internal audit is not confidential: other accounts can read these reports')} />}

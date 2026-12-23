@@ -244,9 +244,9 @@ export class RulePolicySimulatorService {
     product: { code: string | null; confidence: ProductConfidence; reason: string } = { code: null, confidence: 'unknown', reason: '' },
     signal: ReplySignalPreview = {},
   ): SimulationResult {
-    // A report of misconduct has its own category whichever was picked, exactly as the classifier and the
+    // A report of misconduct is HR's or Internal Audit's whichever category was picked, exactly as the classifier and the
     // router file it, so the product and intake halves must not run for the category picked either.
-    const category = categoryForFlags(chosen, signal.flags, misconductDeskFor(snapshot.categories));
+    const category = categoryForFlags(chosen, signal.flags, misconductDeskFor(snapshot.categories, chosen));
     return {
       mode: 'policy_preview',
       mode_reason_id: reasonId,
@@ -366,7 +366,7 @@ export class RulePolicySimulatorService {
         ? !this.othersForwardWithheld(snapshot, signal)
         : (routing?.forward.enabled ?? true) || misconduct || this.needsPerson(signal),
       pic_category: (routing?.forward.pic_category ?? category) as MessageCategory,
-      ...(misconduct ? { routing_key: misconductDeskFor(snapshot.categories).routing_key } : {}),
+      ...(misconduct ? { routing_key: misconductDeskFor(snapshot.categories, category).routing_key } : {}),
       reply_language: language,
       tone: entry?.tone ?? '',
       reply_mode: routing?.reply_mode ?? 'ai',
@@ -485,8 +485,8 @@ export class RulePolicySimulatorService {
   }): string {
     if (input.misconduct) {
       return (input.category === AUDIT_CATEGORY
-        ? 'Laporan pelanggaran oleh karyawan: selalu INTERNAL_AUDIT dan hanya diteruskan ke PIC-nya. Bila belum ada, tidak dikirim ke tim lain dan muncul peringatan. '
-        : 'Laporan pelanggaran oleh karyawan: masuk HR karena kategori INTERNAL_AUDIT belum aktif, diteruskan ke PIC pelanggaran (HR_MISCONDUCT), atau ke PIC HR bila belum ada. ')
+        ? 'Laporan pelanggaran (fraud, kebocoran data, atau jenisnya belum jelas): masuk INTERNAL_AUDIT dan hanya diteruskan ke PIC-nya. Bila belum ada, tidak dikirim ke tim lain dan muncul peringatan. '
+        : 'Laporan pelanggaran: masuk HR, diteruskan ke PIC pelanggaran (HR_MISCONDUCT), atau ke PIC HR bila belum ada. ')
         + 'Balasan ditulis AI mengikuti teks baku di bawah, tanpa nomor PIC: terima kasih, laporan diterima dan akan ditangani, tim terkait akan menghubungi pelapor. '
         + 'AI boleh menambah satu kalimat singkat kepedulian, tanpa berlebihan, dan tidak meminta tambahan data. '
         + 'Bila tulisannya gagal pemeriksaan, teks baku di bawah yang dikirim.';

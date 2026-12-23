@@ -9,7 +9,7 @@ import type { RulePolicySnapshot } from './rule-policy.schema';
  * are forwarded and everything shared by all categories stay with a super admin.
  */
 
-/** Reports of misconduct are Internal audit's once that category is active, HR's until then. */
+/** Whose settings hold the one reply to every report of misconduct: Internal audit's once that category is active, HR's until then. */
 export const misconductOwner = (view: EditablePolicyView) => (view.categories.definitions.INTERNAL_AUDIT?.active ? 'INTERNAL_AUDIT' : 'HR');
 
 /**

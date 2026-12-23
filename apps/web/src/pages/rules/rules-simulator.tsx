@@ -154,7 +154,7 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
   const ai = result.mode === 'llm_classification';
   const product = result.product;
   const misconduct = Boolean(result.outcome.routing_key);
-  // Internal audit's own PICs receive its reports; before that category exists, HR has a team for them.
+  // Internal audit's own PICs receive its reports; HR has a team for its own.
   const audit = misconduct && result.outcome.category === 'INTERNAL_AUDIT';
   const destinationKey = product?.routing_key ?? (audit ? result.outcome.category : result.outcome.routing_key) ?? result.outcome.pic_category;
   const staffed = staffing[destinationKey] ?? 0;

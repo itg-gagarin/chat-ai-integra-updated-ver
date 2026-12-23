@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AGENT_CAPABILITIES, DELIVERY_KINDS, FORWARD_STATUSES, CATEGORY_CODE_PATTERN, MESSAGE_FLAGS, NEXT_ACTIONS, OTHERS_REASONS, PRODUCT_CONFIDENCE_LEVELS, PRODUCT_GROUP_CODE_PATTERN, ROUTING_KEY_PATTERN, RULE_ACTIONS, RULE_OPERATORS, RULE_PHASES } from './constants';
+import { AGENT_CAPABILITIES, DELIVERY_KINDS, FORWARD_STATUSES, CATEGORY_CODE_PATTERN, MESSAGE_FLAGS, REPORT_TYPES, NEXT_ACTIONS, OTHERS_REASONS, PRODUCT_CONFIDENCE_LEVELS, PRODUCT_GROUP_CODE_PATTERN, ROUTING_KEY_PATTERN, RULE_ACTIONS, RULE_OPERATORS, RULE_PHASES } from './constants';
 
 export const ClassificationSchema = z.object({
   skip: z.boolean(),
@@ -312,6 +312,8 @@ export const CategoryClassificationSchema = z.object({
    * deduplicates instead, which costs nothing and cannot lose a message.
    */
   flags: z.array(MessageFlagSchema).default([]),
+  /** Only with the flag `misconduct_report`: which kind it is, which decides HR or Internal Audit. */
+  report_type: z.enum(REPORT_TYPES).nullable().default(null),
   /** Drives the empathetic tone. Never an admission that anything went wrong. */
   is_complaint: z.boolean().default(false),
   /** SALES only. Null means "no product group applies", which is a routable answer, not a failure. */

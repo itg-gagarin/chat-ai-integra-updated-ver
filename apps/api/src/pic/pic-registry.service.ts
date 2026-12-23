@@ -5,7 +5,7 @@ import { DatabaseService } from '../database/database.service';
 import { CategoryCatalogService, type CatalogCategory } from '../rules/category-catalog.service';
 import { categoryOfDesk, policyCategories } from '../rules/category-list';
 import { RuleRegistryService } from '../rules/rule-registry.service';
-import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, misconductDeskFor } from '../orchestrator/misconduct-report';
+import { HR_MISCONDUCT_DESK } from '../orchestrator/misconduct-report';
 
 export interface PicContactRecord {
   /** Row id from pic_contacts, or a deterministic `rule:<key>:<number>` id for a YAML entry. */
@@ -222,7 +222,7 @@ export class PicRegistryService {
    *
    *   - every category, as its own general desk, a drafted one included so it can be staffed
    *     before it goes live;
-   *   - HR_MISCONDUCT, the confidential HR desk for reports of misconduct, until they go to Internal Audit;
+   *   - HR_MISCONDUCT, the confidential HR desk for the reports of misconduct that are HR's;
    *   - every ACTIVE product group in the published policy, labelled with its business name;
    *   - any desk that already has a PIC on it, even if its product group was since archived —
    *     those rows are history and must stay visible, but they are not offered for new work.
@@ -245,14 +245,12 @@ export class PicRegistryService {
       });
     }
 
-    // Reports of misconduct by an employee (2026-12-11). Routed by code, not by policy, so the desk is
-    // offered without a product group. Once Internal Audit is live its own PICs receive them, and this
-    // desk only finishes the conversations it already holds: shown while somebody is on it, not offered.
-    const inUse = misconductDeskFor(this.rules?.getPolicy('CATEGORY_POLICY')).category !== AUDIT_CATEGORY;
+    // HR's reports of misconduct (2026-12-11). Routed by code, not by policy, so the desk is offered
+    // without a product group. Internal Audit's reports need no desk here: its own PICs receive them.
     const { routing_key: hrDesk, category: hr } = HR_MISCONDUCT_DESK;
-    if (inUse || counts.has(hrDesk)) destinations.set(hrDesk, {
+    destinations.set(hrDesk, {
       routing_key: hrDesk, category: hr, product_code: null,
-      label: 'Laporan pelanggaran (HRD)', kind: inUse ? 'misconduct' : 'archived', assignable: inUse,
+      label: 'Laporan pelanggaran (HRD)', kind: 'misconduct', assignable: true,
       usable_pic_count: counts.get(hrDesk) ?? 0,
     });
 
