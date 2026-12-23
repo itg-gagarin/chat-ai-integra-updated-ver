@@ -1,9 +1,9 @@
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, UserCheck, UserX, UsersRound } from 'lucide-react';
+import { KeyRound, ShieldCheck, Pencil, Plus, Search, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useAuth } from '../../auth';
 import {
-  Button, Card, ConfirmDialog, DataTable, DropdownMenu, Empty, StatusPill, categoryTone, formatDateTime, formatRecent,
+  Avatar, Button, Card, ConfirmDialog, DataTable, DropdownMenu, Empty, Input, StatusPill, TableToolbar, categoryTone, formatDateTime, formatRecent,
   type DataTableColumn, type MenuItem,
 } from '../../components';
 import { api } from '../../lib';
@@ -25,6 +25,9 @@ export function UsersCard() {
   const toast = useToast();
   const query = useQuery({ queryKey: ['admin-users'], queryFn: () => api<{ data: AdminAccount[] }>('/admin-users') });
   const accounts = query.data?.data ?? [];
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const shown = accounts.filter((account) => !needle || [account.display_name, account.email, roleLabel(account.role), ...account.departments].some((value) => value.toLowerCase().includes(needle)));
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const [resetting, setResetting] = useState<AdminAccount | null>(null);
   const [disabling, setDisabling] = useState<AdminAccount | null>(null);
@@ -60,14 +63,15 @@ export function UsersCard() {
 
   const columns: ReadonlyArray<DataTableColumn<AdminAccount>> = [
     {
-      key: 'name', label: 'Name', render: (account) => <div className="min-w-0">
-        <div className="truncate font-medium leading-[1.3] text-ink">
-          {account.display_name}{account.id === user?.id && <span className="font-normal text-muted"> (you)</span>}
+      key: 'name', label: 'Name', render: (account) => <div className="flex items-center gap-3">
+        <Avatar name={account.display_name}/>
+        <div className="min-w-0">
+          <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{account.display_name}{account.id === user?.id && <span className="font-normal text-muted"> (you)</span>}</div>
+          <div className="max-w-60 truncate text-small text-muted">{account.email}</div>
         </div>
-        <div className="truncate text-small leading-[1.3] text-muted">{account.email}</div>
       </div>,
     },
-    { key: 'role', label: 'Role', render: (account) => <StatusPill tone={account.role === 'SUPER_ADMIN' ? 'commit' : 'neutral'}>{roleLabel(account.role)}</StatusPill> },
+    { key: 'role', label: 'Role', render: (account) => roleLabel(account.role) },
     {
       key: 'departments', label: <span title="Whose customers this account sees">Departments</span>,
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
@@ -77,32 +81,38 @@ export function UsersCard() {
     },
     {
       key: 'status', label: 'Status', render: (account) => account.status === 'ACTIVE'
-        ? <StatusPill tone="emerald" dot>Active</StatusPill>
-        : <StatusPill dot>Disabled</StatusPill>,
+        ? <StatusPill plain tone="emerald" dot>Active</StatusPill>
+        : <StatusPill plain dot>Disabled</StatusPill>,
     },
     {
       key: 'last_login_at', label: 'Last sign-in', muted: true,
       render: (account) => <span title={formatDateTime(account.last_login_at)}>{formatRecent(account.last_login_at)}</span>,
     },
     {
-      key: 'actions', label: <span className="sr-only">Actions</span>, align: 'right', sticky: 'right', width: 48,
+      key: 'actions', label: <span className="sr-only">Actions</span>, align: 'right', sticky: 'right', width: 64, className: '!px-3',
       render: (account) => <DropdownMenu label={`Actions for ${account.display_name}`} items={actionsFor(account)}/>,
     },
   ];
 
   return <>
-    <Card title="Users" icon={UsersRound} padding={0}
-      actions={<Button variant="outline" size="sm" icon={Plus} onClick={() => setDialog({ mode: 'create' })}>Add user</Button>}>
-      <div className="mt-3 border-t border-hairline">
+    <Card padding={0}>
+      <TableToolbar action={<Button variant="advance" icon={Plus} onClick={() => setDialog({ mode: 'create' })}>Add user</Button>}>
+        <div className="w-full sm:w-60"><Input compact icon={Search} value={search} placeholder="Search" aria-label="Search users by name, email, role or department"
+          onChange={(event) => setSearch(event.target.value)}/></div>
+      </TableToolbar>
+      <div>
         {query.isLoading
           ? <div className="px-4 py-6 text-body text-muted" role="status">Loading users…</div>
           : query.isError
             ? <Empty title="Users unavailable" body={message(query.error)}/>
-            : <DataTable columns={columns} rows={accounts} rowKey={(account) => account.id} rowHeight={48} minWidth={760}
+            : <DataTable columns={columns} rows={shown} rowKey={(account) => account.id} rowHeight={56} minWidth={760} paginate
                 caption="Dashboard users" rowClassName={(account) => account.status === 'DISABLED' ? '[&>td:not(:last-child)]:opacity-60' : undefined}
-                empty={<Empty icon={UsersRound} title="No users yet" body="Add the people who should sign in to the dashboard."/>}/>}
+                empty={<Empty icon={UsersRound} title={needle ? 'No user matches' : 'No users yet'}/>}/>}
       </div>
-      <dl className="m-0 grid gap-x-6 gap-y-2 border-t border-hairline px-5 py-4 text-small sm:grid-cols-[130px_minmax(0,1fr)]">
+    </Card>
+
+    <Card title="What each role can do" icon={ShieldCheck}>
+      <dl className="m-0 grid gap-x-6 gap-y-3 text-body sm:grid-cols-[160px_minmax(0,1fr)]">
         {rolesFor().map((role) => <Fragment key={role.value}>
           <dt className="font-medium text-ink">{role.label}</dt><dd className="m-0 text-muted">{role.hint}</dd>
         </Fragment>)}

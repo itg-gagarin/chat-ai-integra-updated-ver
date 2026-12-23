@@ -3,26 +3,18 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Forward, UserPen, type LucideIcon } from 'lucide-react';
 import { formatDateTime } from '../../components';
 import { cn } from '../../lib';
-import { contactInitials, type ManualLabel } from '../conversation-thread';
+import { type ManualLabel } from '../conversation-thread';
 import { correctionLink } from '../label-corrections';
 import { aiSaid, correctionStatusLabel, examplesUsedLabel, labelledBy } from './manual-label';
 
-/** The round initials avatar of the inbox (32px in lists and the thread header, 28px in the table). */
-export function Avatar({ name, size = 32 }: { name: string | null | undefined; size?: 28 | 32 }) {
-  return <span aria-hidden="true" style={{ width: size, height: size }}
-    className="grid shrink-0 place-items-center rounded-full bg-subtle text-[11px] font-semibold leading-none text-muted">
-    {contactInitials(name)}
-  </span>;
-}
-
-/** One block of the context panel: muted 16px icon, 13px / 600 title, content 10px below. */
+/** One block of the context panel: muted 16px icon, 14px / 600 title, content 14px below. */
 export function PanelSection({ icon: Icon, title, caption, children }: { icon: LucideIcon; title: string; caption?: ReactNode; children: ReactNode }) {
-  return <section className="flex flex-col gap-2.5 border-b border-hairline p-4 last:border-b-0">
+  return <section className="flex flex-col gap-3.5 border-b border-hairline p-5 last:border-b-0">
     <div>
-      <h3 className="m-0 flex items-center gap-2 text-body font-semibold text-ink">
+      <h3 className="m-0 flex items-center gap-2 text-h4 text-ink">
         <Icon size={16} aria-hidden="true" className="shrink-0 text-muted"/>{title}
       </h3>
-      {caption && <div className="mt-1 text-caption text-muted">{caption}</div>}
+      {caption && <div className="mt-1 text-small text-muted">{caption}</div>}
     </div>
     {children}
   </section>;
@@ -30,7 +22,7 @@ export function PanelSection({ icon: Icon, title, caption, children }: { icon: L
 
 /** A label / value grid (96px labels), as in the mockup's context panel. */
 export function Facts({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={cn('m-0 grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-small', className)}>{children}</dl>;
+  return <dl className={cn('m-0 grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-3 gap-y-3 text-body', className)}>{children}</dl>;
 }
 
 export function Fact({ label, children, title }: { label: string; children: ReactNode; title?: string }) {

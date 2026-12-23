@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleX, Contact, GitFork, History, ScanSearch, X } from 'lucide-react';
+import { ArrowLeftRight, CircleX, ClipboardList, Contact, History, ScanSearch, X } from 'lucide-react';
 import { Button, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import {
@@ -12,10 +12,10 @@ import { Fact, Facts, PanelSection } from './parts';
 import { Resolution } from './resolution';
 
 /**
- * The right-hand panel (300px): what the AI decided, where it was routed and whether it got
- * there, who has the conversation now, its model usage in one line, and the contact. Classification
- * and routing describe the newest classified customer message, which is what the assistant last
- * acted on. Model usage per message is in the thread, under each customer message.
+ * The right-hand panel (300px): what the customer wants and who has it, what the assistant collected,
+ * whether it is settled, and the contact. Every fact stands here once, and only when it says
+ * something: "No CV" or a routing key equal to the category would only be read past. The enquiry
+ * describes the newest classified customer message; everything about one message is under it in the thread.
  */
 export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closing, canClose, className }: {
   thread: ConversationThread | undefined;
@@ -36,83 +36,65 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <IconButton icon={X} label="Hide details" variant="ghost" onClick={onHide}/>
     </div>
     {thread ? <>
-      <Classification thread={thread}/>
-      <Routing thread={thread}/>
-      <Handover thread={thread}/>
+      <Enquiry thread={thread}/>
+      <Progress thread={thread}/>
+      {thread.intake && <Intake intake={thread.intake} status={thread.status}/>}
       <Resolution key={thread.id} thread={thread} canAct={canClose}/>
       {thread.carried && <LastConversation carried={thread.carried}/>}
-      <ModelUsageSummary query={modelCalls}/>
       <ContactSection thread={thread} onRequestClose={onRequestClose} closing={closing} canClose={canClose}/>
+      <ModelUsageSummary query={modelCalls}/>
     </> : <div className="p-4 text-small text-muted" role="status">Loading details…</div>}
   </aside>;
 }
 
-function Classification({ thread }: { thread: ConversationThread }) {
+function Enquiry({ thread }: { thread: ConversationThread }) {
   const categorization = newestCategorized(thread.messages)?.categorization;
   if (!categorization) {
-    return <PanelSection icon={ScanSearch} title="AI classification">
-      <p className="m-0 text-small text-muted">No customer message in this session has been classified yet.</p>
-    </PanelSection>;
+    return <PanelSection icon={ScanSearch} title="Enquiry"><p className="m-0 text-body text-muted">Not sorted yet.</p></PanelSection>;
   }
   const flags = categorization.flags ?? [];
-  return <PanelSection icon={ScanSearch} title="AI classification"
-    caption={`Newest classified message${categorization.classified_at ? `, ${formatTime(categorization.classified_at)}` : ''}`}>
-    <Facts>
-      <Fact label="Category"><StatusPill tone={categoryTone(categorization.category)}>{categorization.category ?? 'Unknown'}</StatusPill></Fact>
-      <Fact label="Confidence"><span className="capitalize">{categorization.confidence ?? '—'}</span></Fact>
-      <Fact label="Language">{languageLabel(categorization.language)}</Fact>
-      <Fact label="Product group">{categorization.product_category ?? '—'}</Fact>
-      <Fact label="CV signal">{categorization.has_cv ? 'CV detected' : 'No CV'}</Fact>
-      <Fact label="Manual review">{categorization.needs_manual_review ? <StatusPill tone="amber">Required</StatusPill> : 'Not required'}</Fact>
-      {categorization.label_source === 'conversation' && <Fact label="Label source">From the conversation</Fact>}
-      {categorization.label_source === 'manual' && categorization.manual_label && <Fact label="Label source">
-        Manual · {labellerName(categorization.manual_label)}
-      </Fact>}
-      {categorization.label_source === 'manual' && categorization.manual_label && <Fact label="AI label">{aiLabelText(categorization.manual_label)}</Fact>}
-      {categorization.others_reason && <Fact label="Why OTHERS">{othersReasonLabel(categorization.others_reason)}</Fact>}
-    </Facts>
-    {(flags.length > 0 || categorization.is_complaint) && <div className="flex flex-wrap gap-1">
+  const manual = categorization.label_source === 'manual' ? categorization.manual_label : null;
+  return <PanelSection icon={ScanSearch} title="Enquiry">
+    {categorization.summary && <p className="m-0 text-body leading-[1.6] text-ink">{categorization.summary}</p>}
+    {(flags.length > 0 || categorization.is_complaint || categorization.needs_manual_review) && <div className="flex flex-wrap gap-1.5">
+      {categorization.needs_manual_review && <StatusPill tone="amber">Needs review</StatusPill>}
       {categorization.is_complaint && <StatusPill tone="amber">Complaint</StatusPill>}
       {flags.map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
     </div>}
-    {categorization.summary && <div className="rounded-md border border-hairline px-2.5 py-2 text-small text-muted">{categorization.summary}</div>}
-  </PanelSection>;
-}
-
-function Routing({ thread }: { thread: ConversationThread }) {
-  const categorization = newestCategorized(thread.messages)?.categorization;
-  return <PanelSection icon={GitFork} title="Routing and delivery">
-    {categorization ? <Facts>
-      <Fact label="Routing key"><span className="font-mono text-[12px] font-medium">{categorization.routing_key ?? '—'}</span></Fact>
-      <Fact label="PIC">{categorization.pic_name ? `${categorization.pic_name}${categorization.pic_category ? ` · ${categorization.pic_category}` : ''}` : 'None recorded'}</Fact>
-      <Fact label="Auto-reply"><StatusPill tone={pipelineTone(categorization.auto_reply_status)}>{pipelineLabel(categorization.auto_reply_status)}</StatusPill></Fact>
-      <Fact label="Forward"><StatusPill tone={pipelineTone(categorization.forward_status)}>{pipelineLabel(categorization.forward_status)}</StatusPill></Fact>
-      {categorization.forwarded_at && <Fact label="Forwarded"><span className="tabular-nums">{formatTime(categorization.forwarded_at)}</span></Fact>}
-    </Facts> : <p className="m-0 text-small text-muted">Nothing routed yet.</p>}
-  </PanelSection>;
-}
-
-function Handover({ thread }: { thread: ConversationThread }) {
-  const session = sessionPresentation(thread.status);
-  const matter = thread.matter;
-  return <PanelSection icon={ArrowLeftRight} title="Handover">
     <Facts>
-      <Fact label="Session"><StatusPill tone={session.tone} dot>{session.label}</StatusPill></Fact>
-      {matter && <>
-        <Fact label="Matter"><StatusPill tone={categoryTone(matter.category)}>{matter.category}</StatusPill></Fact>
-        <Fact label="Routing key"><span className="font-mono text-[12px] font-medium">{matter.routing_key}</span></Fact>
-        <Fact label="PIC">{matter.pic_name ?? 'None recorded'}</Fact>
-        <Fact label="Handed over"><span className="tabular-nums">{formatTime(matter.handed_over_at)}</span></Fact>
-      </>}
-      {thread.status === 'CONTACT_SENT' && thread.quiet_until && <Fact label="Quiet until"><span className="tabular-nums">{formatTime(thread.quiet_until)}</span></Fact>}
-      {thread.takeover && <>
-        <Fact label="Taken over by">{thread.takeover.by_name || thread.takeover.by_email || '—'}</Fact>
-        <Fact label="Taken over"><span className="tabular-nums">{formatTime(thread.takeover.at)}</span></Fact>
-      </>}
-      {thread.closed_at && <Fact label="Closed"><span className="tabular-nums">{formatTime(thread.closed_at)}</span></Fact>}
+      <Fact label="Category"><StatusPill tone={categoryTone(categorization.category)}>{categorization.category ?? 'Unknown'}</StatusPill></Fact>
+      {categorization.product_category && <Fact label="Product">{categorization.product_category}</Fact>}
+      {categorization.others_reason && <Fact label="Why OTHERS">{othersReasonLabel(categorization.others_reason)}</Fact>}
+      <Fact label="Confidence"><span className="capitalize">{categorization.confidence ?? '—'}</span></Fact>
+      <Fact label="Language">{languageLabel(categorization.language)}</Fact>
+      {categorization.has_cv && <Fact label="CV">Attached</Fact>}
+      {manual && <Fact label="Label by">{labellerName(manual)}</Fact>}
+      {manual && <Fact label="AI label">{aiLabelText(manual)}</Fact>}
     </Facts>
-    {!matter && !thread.intake && !thread.takeover && <p className="m-0 text-small text-muted">No handover recorded for this session.</p>}
-    {thread.intake && <Intake intake={thread.intake} status={thread.status}/>}
+  </PanelSection>;
+}
+
+/** Who has the conversation, and whether the last enquiry got where it should. */
+function Progress({ thread }: { thread: ConversationThread }) {
+  const categorization = newestCategorized(thread.messages)?.categorization;
+  const session = sessionPresentation(thread.status);
+  const { matter, takeover } = thread;
+  const pic = categorization?.pic_name ?? matter?.pic_name;
+  const routingKey = matter?.routing_key ?? categorization?.routing_key;
+  return <PanelSection icon={ArrowLeftRight} title="Progress">
+    <Facts>
+      <Fact label="Status"><StatusPill plain tone={session.tone} dot>{session.label}</StatusPill></Fact>
+      {takeover && <Fact label="Taken over"><span title={formatTime(takeover.at)}>{takeover.by_name || takeover.by_email || '—'}</span></Fact>}
+      <Fact label="PIC">{pic ?? '—'}</Fact>
+      {matter?.pic_name && pic !== matter.pic_name && <Fact label="First PIC">{matter.pic_name}</Fact>}
+      {matter && matter.category !== categorization?.category && <Fact label="Matter"><StatusPill tone={categoryTone(matter.category)}>{matter.category}</StatusPill></Fact>}
+      {routingKey && routingKey !== (matter?.category ?? categorization?.category) && <Fact label="Team"><span className="break-all font-mono text-[12px] font-medium">{routingKey}</span></Fact>}
+      {categorization && <Fact label="Auto-reply"><StatusPill plain tone={pipelineTone(categorization.auto_reply_status)}>{pipelineLabel(categorization.auto_reply_status)}</StatusPill></Fact>}
+      {categorization && <Fact label="Forward"><StatusPill plain tone={pipelineTone(categorization.forward_status)}>{pipelineLabel(categorization.forward_status)}</StatusPill></Fact>}
+      {matter && <Fact label="Handed over">{formatTime(matter.handed_over_at)}</Fact>}
+      {thread.status === 'CONTACT_SENT' && thread.quiet_until && <Fact label="Quiet until">{formatTime(thread.quiet_until)}</Fact>}
+      {thread.closed_at && <Fact label="Closed">{formatTime(thread.closed_at)}</Fact>}
+    </Facts>
   </PanelSection>;
 }
 
@@ -140,9 +122,8 @@ function Intake({ intake, status }: { intake: ThreadIntake; status: string }) {
   const entries = Object.entries(intake.fields).filter(([, value]) => value?.trim());
   const reason = handoverReasonLabel(intake.handover_reason);
   const request = buyerRequestLabel(intake.buyer_request);
-  return <div className="flex flex-col gap-2 rounded-md border border-hairline p-2.5">
-    <div className="text-small font-semibold text-ink">{intakeTitle(intake)}</div>
-    <div className="flex flex-wrap gap-1">
+  return <PanelSection icon={ClipboardList} title={intakeTitle(intake)}>
+    <div className="flex flex-wrap gap-1.5">
       {!intake.channel && (intake.category ?? 'SALES') === 'SALES' && <StatusPill tone={intake.scope === 'full' ? 'commit' : 'neutral'}>{intake.scope === 'full' ? 'Export checklist' : 'Short checklist'}</StatusPill>}
       <StatusPill>{intake.asked_turns === 1 ? '1 question asked' : `${intake.asked_turns} questions asked`}</StatusPill>
       {status === 'INTAKE' && <StatusPill tone="amber">Not forwarded yet</StatusPill>}
@@ -150,15 +131,14 @@ function Intake({ intake, status }: { intake: ThreadIntake; status: string }) {
     </div>
     {entries.length
       ? <Facts>{entries.map(([key, value]) => <Fact key={key} label={intakeFieldLabel(key)}>{value}</Fact>)}</Facts>
-      : <p className="m-0 text-small text-muted">Nothing collected yet.</p>}
-    {reason && <p className="m-0 text-caption text-muted">Handed over because {reason}.</p>}
-  </div>;
+      : <p className="m-0 text-body text-muted">Nothing collected yet.</p>}
+    {reason && <p className="m-0 text-small text-muted">Handed over because {reason}.</p>}
+  </PanelSection>;
 }
 
 function ContactSection({ thread, onRequestClose, closing, canClose }: { thread: ConversationThread; onRequestClose(): void; closing: boolean; canClose: boolean }) {
   return <PanelSection icon={Contact} title="Contact">
     <Facts>
-      <Fact label="Name">{thread.contact.display_name ?? 'Unknown contact'}</Fact>
       <Fact label={isEmail(thread.channel) ? 'Email' : 'Number'}><span className="break-all tabular-nums">{thread.contact.external_id ?? 'No number'}</span></Fact>
       <Fact label="Channel">{isEmail(thread.channel) ? 'Email' : thread.channel === 'whatsapp' ? 'WhatsApp' : thread.channel}</Fact>
       <Fact label="Started"><span className="tabular-nums">{formatTime(thread.started_at)}</span></Fact>
@@ -166,8 +146,8 @@ function ContactSection({ thread, onRequestClose, closing, canClose }: { thread:
     </Facts>
     {thread.status !== 'CLOSED' && (canClose
       ? <div className="mt-1 flex gap-2">
-          <Button variant="destructive" size="sm" icon={CircleX} disabled={closing} onClick={onRequestClose}>Close session</Button>
+          <Button variant="outline" size="sm" icon={CircleX} disabled={closing} onClick={onRequestClose}>Close session</Button>
         </div>
-      : <Locked>Your role can view conversations only. Closing a session needs any other role.</Locked>)}
+      : <Locked>Your role can view conversations only.</Locked>)}
   </PanelSection>;
 }

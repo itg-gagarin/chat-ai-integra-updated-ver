@@ -156,7 +156,7 @@ color-scheme:dark;
   .t-code { font: 500 12px/1.5 var(--font-mono); }
 
   /* --- standard table: frozen header, sentence-case muted headers, 40px rows, tabular figures ---
-     <table className="data-table">. Add `data-table-44` / `data-table-48` for taller rows. */
+     <table className="data-table">. Add `data-table-44` / `-48` / `-56` for taller rows. */
   .data-table { width: 100%; border-collapse: separate; border-spacing: 0; }
   .data-table th {
     position: sticky; top: 0; z-index: 1; height: 40px; padding: 8px 20px;
@@ -167,8 +167,10 @@ color-scheme:dark;
     height: var(--row-height); padding: 0 20px; border-bottom: 1px solid var(--border-default);
     font: 400 13px/1.4 var(--font-numeric); font-variant-numeric: tabular-nums; color: var(--text-default);
   }
+  .data-table td.text-muted { color: var(--text-muted); }
   .data-table-44 td { height: 44px; }
   .data-table-48 td { height: 48px; }
+  .data-table-56 td { height: 56px; }
   .data-table tbody tr { transition: background var(--duration-fast) var(--ease-standard); }
   .data-table tbody tr:hover > td { background: var(--surface-hover); }
 }

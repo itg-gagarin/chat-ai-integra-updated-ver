@@ -1,12 +1,11 @@
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FileText, Inbox as InboxIcon, Paperclip, RefreshCw, Search } from 'lucide-react';
-import { Empty, IconButton, Input, StatusPill } from '../../components';
+import { Avatar, Empty, IconButton, Input, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import { categoryTone, formatTime, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import { EmptyList } from './conversation-list';
 import type { ListState } from './list-state';
 import { awaitingAnswer, mailSnippet, mailSubject } from './mail';
-import { Avatar } from './parts';
 
 /** File names shown under a row before the rest is counted. */
 const FILES_SHOWN = 2;

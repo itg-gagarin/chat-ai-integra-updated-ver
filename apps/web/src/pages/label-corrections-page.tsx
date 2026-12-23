@@ -139,8 +139,8 @@ function CorrectionRow({ correction, model }: { correction: LabelCorrection; mod
     } finally { setBusy(null); }
   };
 
-  return <article className="flex flex-col gap-2.5 p-4 sm:flex-row sm:items-start sm:gap-4" aria-label={`Correction to ${correction.human.category}`}>
-    <div className="flex min-w-0 flex-1 flex-col gap-2">
+  return <article className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:gap-6" aria-label={`Correction to ${correction.human.category}`}>
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-small text-muted">AI</span>
         <LabelPill label={correction.ai}/>
@@ -149,11 +149,11 @@ function CorrectionRow({ correction, model }: { correction: LabelCorrection; mod
         <StatusPill tone={statusTone(correction.status)} dot>{STATUS_LABEL[correction.status]}</StatusPill>
         {inactive && <StatusPill tone="neutral">{inactive}</StatusPill>}
       </div>
-      <p className={cn('m-0 line-clamp-4 whitespace-pre-wrap break-words rounded-md border border-hairline px-3 py-2 text-body leading-[1.45]', inactive ? 'text-muted' : 'text-ink')}>
+      <p className={cn('m-0 line-clamp-4 whitespace-pre-wrap break-words border-l-2 border-hairline pl-3.5 text-body leading-[1.45]', inactive ? 'text-muted' : 'text-ink')}>
         {correction.message_text || 'No text content'}
       </p>
       {correction.note && <p className="m-0 whitespace-pre-wrap break-words text-small text-muted"><span className="font-medium text-ink">Note:</span> {correction.note}</p>}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted tabular-nums">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted tabular-nums">
         <span>Labelled by {personName(correction.labelled_by)} · {formatDateTime(correction.labelled_at)}</span>
         {correction.reviewed_at && <span>· {STATUS_LABEL[correction.status]} by {personName(correction.reviewed_by)} · {formatDateTime(correction.reviewed_at)}</span>}
         {notUsed && <span className="text-status-amber-text">· {notUsed}</span>}

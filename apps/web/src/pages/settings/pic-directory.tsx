@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, UserPlus, Users, UserX } from 'lucide-react';
 import { useAuth } from '../../auth';
 import { canManagePics } from '../../departments';
-import { Button, Card, ConfirmDialog, Empty, IconButton, Input, Locked, Segmented, StatusPill, Toggle, type PillTone } from '../../components';
+import {
+  Avatar, Button, Card, ConfirmDialog, DataTable, DropdownMenu, Empty, Input, Locked, Segmented, Select, StatusPill, TableToolbar, Toggle, type DataTableColumn, type PillTone,
+} from '../../components';
 import { api, cn } from '../../lib';
 import { useCategories } from '../../use-categories';
 import { useToast } from '../../toast';
@@ -18,11 +20,10 @@ const ROLE_TONE: Record<PicRole, PillTone> = {
   primary: 'emerald', backup: 'commit', inactive: 'neutral', invalid: 'amber',
 };
 
-const COLUMNS = 5;
-
 /**
- * Who receives forwarded messages, as one table grouped the way a message travels: category, then
- * the team (desk) inside it, then the people on that team in the order they are tried.
+ * Who receives forwarded messages: one row per person, in the order a message travels (category, team,
+ * then the order people on a team are tried). Teams nobody is on have no row to show, so they stand
+ * together in a card below the table, with where their messages go meanwhile.
  *
  * Every change ends in a toast, so a save is never silent, and the row that changed is
  * highlighted so the eye lands on it. Switching a PIC off can be undone from that same toast.
@@ -47,6 +48,7 @@ export function PicDirectory({ department }: {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [category, setCategory] = useState('');
 
   const refresh = () => client.invalidateQueries({ queryKey: ['pic'] });
 
@@ -84,115 +86,92 @@ export function PicDirectory({ department }: {
   });
 
   const ready = pics.filter((pic) => pic.active && pic.usable);
-  const unstaffed = destinations.filter((desk) => desk.assignable && !ready.some((pic) => pic.routing_key === desk.routing_key));
-  const needsCheck = pics.filter((pic) => pic.active && !pic.usable);
+  const needsCheck = pics.filter((pic) => !pic.active || !pic.usable || !pic.email);
+
+  const order = [...new Set([...categories.map((entry) => entry.code), ...destinations.map((desk) => desk.category)])];
+  const desks = [...destinations].sort((left, right) => order.indexOf(left.category) - order.indexOf(right.category)
+    || Number(right.kind === 'general') - Number(left.kind === 'general') || left.label.localeCompare(right.label));
+  const vacant = desks.filter((desk) => desk.assignable && !ready.some((pic) => pic.routing_key === desk.routing_key));
 
   const needle = search.trim().toLowerCase();
-  const matches = (pic: Pic) => !needle
-    || [pic.name, pic.wa_number, pic.email ?? ''].some((value) => value.toLowerCase().includes(needle));
-
-  const groups = useMemo(() => [...new Set([...categories.map((category) => category.code), ...destinations.map((desk) => desk.category)])].flatMap((category) => destinations
-    .filter((desk) => desk.category === category)
-    .map((desk) => ({ desk, people: deskOrder(pics.filter((pic) => pic.routing_key === desk.routing_key)) }))
-    // Archived or unknown desks only matter while somebody is still assigned to them.
-    .filter(({ desk, people }) => desk.assignable || people.length > 0)
-    .sort((left, right) => Number(right.desk.kind === 'general') - Number(left.desk.kind === 'general') || left.desk.label.localeCompare(right.desk.label))
-    .map(({ desk, people }) => {
-      const staffed = people.some((pic) => pic.active && pic.usable);
-      const attention = !staffed || people.some((pic) => !pic.active || !pic.usable);
-      return { desk, people: people.filter(matches), staffed, attention, total: people.length };
-    })
-    .filter((entry) => (filter === 'all' || entry.attention) && (!needle || entry.people.length > 0))),
-  [categories, destinations, pics, filter, needle]);
+  const rows = desks.flatMap((desk) => deskOrder(pics.filter((pic) => pic.routing_key === desk.routing_key)))
+    .filter((pic) => (!category || pic.category === category) && (filter === 'all' || needsCheck.includes(pic))
+      && (!needle || [pic.name, pic.wa_number, pic.email ?? '', deskLabel(destinations, pic.routing_key)].some((value) => value.toLowerCase().includes(needle))));
 
   const deletingNext = deleting
     ? deskOrder(pics.filter((pic) => pic.routing_key === deleting.routing_key && pic.id !== deleting.id && pic.active && pic.usable))[0]
     : undefined;
   const deletingDesk = deleting ? destinations.find((desk) => desk.routing_key === deleting.routing_key) : undefined;
 
-  // Product teams nobody is on would fill the list with empty rows; they are offered together below it.
-  const listed = groups.filter(({ desk, total }) => desk.kind !== 'product' || total > 0);
-  const vacant = needle ? [] : groups.filter(({ desk, total }) => desk.kind === 'product' && !total).map(({ desk }) => desk);
   const addTo = (desk: Destination) => setDialog({ mode: 'create', preset: { category: desk.category, routing_key: desk.routing_key } });
+  const busy = (pic: Pic) => (setActive.isPending && setActive.variables?.pic.id === pic.id) || (remove.isPending && remove.variables?.id === pic.id);
+
+  const columns: ReadonlyArray<DataTableColumn<Pic>> = [
+    { key: 'name', label: 'Name', render: (pic) => <div id={`pic-${pic.id}`} className="flex items-center gap-3">
+      <Avatar name={pic.name}/>
+      <div className="min-w-0" title={`Customers get: ${sharedWithCustomer(pic)}`}>
+        <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{pic.name}</div>
+        <div className={cn('max-w-60 truncate text-small', pic.email ? 'text-muted' : 'text-status-amber-text')}>{pic.email ?? 'No email: gets no forwards'}</div>
+      </div>
+    </div> },
+    { key: 'team', label: 'Team', render: (pic) => {
+      const desk = destinations.find((entry) => entry.routing_key === pic.routing_key);
+      return <span className="inline-flex items-center gap-2">{desk?.label ?? pic.routing_key}{desk?.kind === 'archived' && <StatusPill tone="amber">Archived</StatusPill>}</span>;
+    } },
+    { key: 'wa_number', label: 'WhatsApp', muted: true },
+    { key: 'role', label: <span title="The main PIC gets a team’s messages. A backup takes over when the main PIC is off.">Status</span>, render: (pic) => {
+      const role = roleOf(pic, pics.filter((candidate) => candidate.routing_key === pic.routing_key));
+      return <StatusPill plain dot tone={ROLE_TONE[role]}>{ROLE_LABEL[role]}</StatusPill>;
+    } },
+    { key: 'active', label: 'Active', render: (pic) => <Toggle checked={pic.active} disabled={busy(pic) || !canEdit} onChange={(active) => setActive.mutate({ pic, active })}
+      ariaLabel={`${pic.active ? 'Switch off' : 'Switch on'} ${pic.name}`}/> },
+    ...(canEdit ? [{ key: 'actions', label: <span className="sr-only">Actions</span>, align: 'right', sticky: 'right', width: 64, className: '!px-3', render: (pic: Pic) => {
+      const desk = destinations.find((entry) => entry.routing_key === pic.routing_key);
+      return <DropdownMenu label={`Actions for ${pic.name}`} items={[
+        { label: 'Edit', icon: Pencil, disabled: busy(pic), onSelect: () => setDialog({ mode: 'edit', pic }) },
+        ...(desk?.assignable ? [{ label: 'Add a colleague', icon: UserPlus, hint: `Another PIC for ${desk.label}`, onSelect: () => addTo(desk) }] : []),
+        { label: 'Delete', icon: Trash2, destructive: true, disabled: busy(pic), onSelect: () => setDeleting(pic) },
+      ]}/>;
+    } } satisfies DataTableColumn<Pic>] : []),
+  ];
 
   return <div className="flex flex-col gap-6">
-    <Card title="PICs" icon={Users} padding={0} subtitle="The first active PIC of a team gets its messages"
-      actions={canEdit ? <Button variant="outline" size="sm" icon={Plus}
-        onClick={() => setDialog(department ? { mode: 'create', preset: { category: department, routing_key: department } } : { mode: 'create' })}>Add PIC</Button> : undefined}>
-      {!department && <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
-        <Input compact icon={Search} className="w-full sm:w-72" value={search} placeholder="Search name, number or email"
-          aria-label="Search PICs" onChange={(event) => setSearch(event.target.value)}/>
+    <Card padding={0}>
+      <TableToolbar action={canEdit && <Button variant={department ? 'commit' : 'advance'} icon={Plus}
+        onClick={() => setDialog(department ? { mode: 'create', preset: { category: department, routing_key: department } } : { mode: 'create' })}>Add PIC</Button>}>
+        <div className="w-full sm:w-60"><Input compact icon={Search} value={search} placeholder="Search" aria-label="Search PICs by name, team, number or email"
+          onChange={(event) => setSearch(event.target.value)}/></div>
+        {!department && <div className="w-44"><Select aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}>
+          <option value="">All categories</option>
+          {order.map((code) => <option key={code} value={code}>{code}</option>)}
+        </Select></div>}
         <Segmented label="Show" value={filter} onChange={setFilter}
-          options={[{ id: 'all', label: 'All' }, { id: 'attention', label: 'Needs attention', count: unstaffed.length + needsCheck.length }]}/>
-      </div>}
-
-      {query.isLoading && <div className="px-5 py-6 text-body text-muted">Loading PICs…</div>}
-      {query.isError && <Empty title="The PIC list could not be loaded" body={message(query.error)}/>}
-
-      {!query.isLoading && !query.isError && (listed.length
-        // `relative` makes this scroller the containing block of the Toggles' visually hidden
-        // checkboxes (position: absolute). Without it they resolve against the page, keep their
-        // static position past the card's right edge, and widen the whole document.
-        ? <div className="scrollbar relative mt-4 overflow-x-auto border-t border-hairline">
-            <table className="data-table data-table-48 min-w-[640px]">
-              <caption className="sr-only">PICs by team, in the order a message tries them</caption>
-              <thead className="sr-only">
-                <tr><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Email</th><th scope="col">Active</th><th scope="col">Actions</th></tr>
-              </thead>
-              <tbody>
-                {listed.map(({ desk, people, staffed }) => <Fragment key={desk.routing_key}>
-                  <tr>
-                    <td colSpan={COLUMNS} className="!h-11 bg-subtle">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-body font-semibold text-ink">{desk.label}</span>
-                        {desk.kind === 'archived' && <StatusPill tone="amber">Archived</StatusPill>}
-                        {!staffed && <StatusPill tone="amber" title={fallbackRoute(desk)}>No PIC</StatusPill>}
-                        {canEdit && desk.assignable && <IconButton icon={Plus} variant="ghost" size={28} className="ml-auto" label={`Add a PIC to ${desk.label}`} onClick={() => addTo(desk)}/>}
-                      </div>
-                    </td>
-                  </tr>
-                  {people.map((pic) => {
-                    const role = roleOf(pic, pics.filter((candidate) => candidate.routing_key === pic.routing_key));
-                    const pending = (setActive.isPending && setActive.variables?.pic.id === pic.id) || (remove.isPending && remove.variables?.id === pic.id);
-                    return <tr key={pic.id} id={`pic-${pic.id}`}
-                      className={cn('transition-opacity', highlight === pic.id && '[&>td]:!bg-tint', pending && 'opacity-60')}>
-                      <td>
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-ink">{pic.name}</span>
-                          <StatusPill tone={ROLE_TONE[role]}>{ROLE_LABEL[role]}</StatusPill>
-                        </div>
-                      </td>
-                      <td className={cn(!pic.usable && 'text-status-amber-text')}>{pic.wa_number}</td>
-                      <td title={`Customers get: ${sharedWithCustomer(pic)}`}>
-                        {pic.email ?? <span className="text-status-amber-text">No email: gets no forwards</span>}
-                      </td>
-                      <td className="w-[60px]">
-                        <Toggle checked={pic.active} disabled={pending || !canEdit} onChange={(active) => setActive.mutate({ pic, active })}
-                          ariaLabel={`${pic.active ? 'Switch off' : 'Switch on'} ${pic.name}`}/>
-                      </td>
-                      <td className="w-[84px] !px-3">
-                        {canEdit && <div className="flex justify-end gap-0.5">
-                          <IconButton icon={Pencil} variant="ghost" size={28} label={`Edit ${pic.name}`} disabled={pending}
-                            onClick={() => setDialog({ mode: 'edit', pic })}/>
-                          <IconButton icon={Trash2} variant="ghost" size={28} label={`Delete ${pic.name}`} disabled={pending}
-                            onClick={() => setDeleting(pic)}/>
-                        </div>}
-                      </td>
-                    </tr>;
-                  })}
-                </Fragment>)}
-              </tbody>
-            </table>
-          </div>
-        : !vacant.length && <Empty icon={Users} title={needle ? 'No PIC matches this search' : filter === 'attention' ? 'Every team is in order' : 'No PICs yet'}/>)}
-      {!canEdit && <div className="px-5 py-4"><Locked>Only a super admin can change PICs.</Locked></div>}
+          options={[{ id: 'all', label: 'All' }, { id: 'attention', label: 'Needs attention', count: needsCheck.length }]}/>
+      </TableToolbar>
+      {query.isLoading ? <div className="px-5 py-6 text-body text-muted" role="status">Loading PICs…</div>
+        : query.isError ? <Empty title="The PIC list could not be loaded" body={message(query.error)}/>
+        : <DataTable columns={columns} rows={rows} rowKey={(pic) => pic.id} rowHeight={56} minWidth={720} paginate revealKey={highlight}
+            caption="PICs by team, in the order a message tries them"
+            rowClassName={(pic) => cn('transition-opacity', highlight === pic.id && '[&>td]:!bg-tint', busy(pic) && 'opacity-60')}
+            empty={<Empty icon={Users} title={pics.length ? filter === 'attention' && !needle && !category ? 'Every PIC is in order' : 'No PIC matches' : 'No PICs yet'}/>}/>}
+      {!canEdit && <div className="border-t border-hairline px-5 py-4"><Locked>Only a super admin can change PICs.</Locked></div>}
     </Card>
 
-    {vacant.length > 0 && <Card title="Product teams without a PIC" subtitle="Their messages go to the general Sales team" icon={Boxes}>
-      <div className="flex flex-wrap gap-2">
-        {vacant.map((desk) => <Button key={desk.routing_key} variant="outline" size="sm" icon={canEdit ? Plus : undefined} disabled={!canEdit}
-          title={`Add a PIC to ${desk.label}`} onClick={() => addTo(desk)}>{desk.label}</Button>)}
-      </div>
+    {!query.isLoading && !query.isError && vacant.length > 0 && <Card title="Teams without an active PIC" icon={UserX} padding={0}>
+      <ul className="m-0 mt-3 list-none border-t border-hairline p-0">
+        {vacant.filter((desk) => desk.kind !== 'product').map((desk) => <li key={desk.routing_key} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-5 py-2.5 last:border-b-0">
+          <span className="w-52 text-body font-medium text-ink">{desk.label}</span>
+          <span className="min-w-0 flex-1 basis-48 text-body text-muted">{fallbackRoute(desk)}</span>
+          {canEdit && <Button variant="outline" size="sm" icon={Plus} onClick={() => addTo(desk)} aria-label={`Add a PIC to ${desk.label}`}>Add</Button>}
+        </li>)}
+        {vacant.some((desk) => desk.kind === 'product') && <li className="flex flex-col gap-3 px-5 py-4">
+          <span className="text-body text-muted">Product teams: messages go to the general Sales team.</span>
+          <div className="flex flex-wrap gap-2">
+            {vacant.filter((desk) => desk.kind === 'product').map((desk) => <Button key={desk.routing_key} variant="outline" size="sm" icon={canEdit ? Plus : undefined} disabled={!canEdit}
+              title={`Add a PIC to ${desk.label}`} onClick={() => addTo(desk)}>{desk.label}</Button>)}
+          </div>
+        </li>}
+      </ul>
     </Card>}
 
     {dialog && <PicFormDialog state={dialog} pics={pics} destinations={destinations}

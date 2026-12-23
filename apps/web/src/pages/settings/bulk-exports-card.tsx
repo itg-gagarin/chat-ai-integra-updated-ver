@@ -118,7 +118,7 @@ export function BulkExportsCard() {
     <Card title="Export history" icon={History} padding={0}>
       {list.isError
         ? <div className="px-4 pb-4"><Alert tone="critical" title="Could not load the exports">{message(list.error)}</Alert></div>
-        : <div className="mt-3 border-t border-hairline"><DataTable columns={columns} rows={exports} rowKey={(entry) => entry.id} rowHeight={48} minWidth={680}
+        : <div className="mt-3 border-t border-hairline"><DataTable columns={columns} rows={exports} rowKey={(entry) => entry.id} rowHeight={56} minWidth={680}
             caption="Bulk exports, newest first" paginate empty={list.isPending ? 'Loading exports…' : 'No bulk export has been made yet.'}/></div>}
     </Card>
   </>;

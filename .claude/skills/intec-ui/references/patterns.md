@@ -305,3 +305,16 @@ connection card on Settings → General (741–749). The web app no longer calls
   state for a typed address. The API refuses the same things.
 - Department admins use `pages/department/`; it reuses the Category routing and email cards with one
   category in them, so a change to a card shows in both places.
+
+## Lists and conversations (2026-12-23)
+
+- A list is a flat table: `<Card padding={0}>`, `TableToolbar` (search, filters, the add button right), visible column headers,
+  one 56px row per item, `Avatar` + name with the second fact (email, number) under it, status as `StatusPill plain dot`,
+  a `Toggle` where a row can be switched, and one `DropdownMenu` (⋮) last, sticky, with delete in red. No group header rows:
+  the group is a column and a filter. The table must fit at 1280 without scrolling sideways past a control.
+- A column shows what differs between rows. "Sent" on every row is noise: show what needs attention, or "—".
+- Chat: customer left (white), assistant right (indigo tint), colleague right (green tint). The name stands above the first
+  message of a run, time and delivery inside the bubble, a day divider between days.
+- What happened to a message goes under it in `MessageNotes`, one `Note` per thing, as a sentence. A failure is said once, in red,
+  with its button; the full explanation is in the tooltip and in Details.
+- The side panel shows each fact once and leaves out what is empty or normal.

@@ -29,7 +29,7 @@ export function Resolution({ thread, canAct }: { thread: ConversationThread; can
           <Fact label="Resolved by">{resolved.by_name ?? '—'}</Fact>
           <Fact label="Resolved"><span className="tabular-nums">{formatTime(resolved.at)}</span></Fact>
         </Facts>
-      : <p className="m-0 text-small text-muted">Not marked resolved. Marking it does not close the session or message the customer.</p>}
+      : <p className="m-0 text-body text-muted" title="Marking it does not close the session or message the customer.">Not marked resolved.</p>}
     {change.isError && <Alert tone="critical" title="Could not save this">{change.error.message}</Alert>}
     {canAct
       ? <div className="mt-1 flex gap-2">

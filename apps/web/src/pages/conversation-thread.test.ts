@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  alertReasonLabel, canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
+  alertReasonLabel, attentionNotes, forwardProblem, canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
   inlineMedia, intakeFieldLabel, isQuietFollowUp, isSessionStatus, lastMessagePreview, latestDelivery, messageKind, newestCategorized, othersReasonLabel,
   pipelineLabel, pipelineTone, sessionPresentation, shortTime,
   type MessageContent, type ThreadCategorization, type ThreadDelivery, type ThreadMessage,
@@ -152,12 +152,38 @@ describe('latestDelivery', () => {
   });
 });
 
+describe('attentionNotes', () => {
+  const row = { forward_status: 'SENT', auto_reply_status: 'SENT', needs_manual_review: false, unclassified_newer_inbound: 0 };
+  const labels = (patch: Partial<typeof row>) => attentionNotes({ ...row, ...patch }).map((note) => note.label);
+  it('is empty when all went as it should, held back on purpose included', () => {
+    assert.deepEqual(labels({}), []);
+    assert.deepEqual(labels({ forward_status: 'WITHHELD', auto_reply_status: 'SKIPPED' }), []);
+  });
+  it('names each thing somebody should look at', () => {
+    assert.deepEqual(labels({ forward_status: 'UNROUTED', auto_reply_status: 'FAILED', needs_manual_review: true, unclassified_newer_inbound: 2 }),
+      ['Not forwarded', 'Reply failed', 'Needs review', '2 not sorted']);
+  });
+});
+
+describe('forwardProblem', () => {
+  it('tells a forward held back on purpose from one that failed', () => {
+    assert.equal(forwardProblem('SKIPPED', true), 'Not forwarded, on purpose');
+    assert.match(forwardProblem('UNROUTED', false), /no active PIC/);
+    assert.match(forwardProblem('FAILED', false), /could not be delivered/);
+  });
+});
+
 describe('inboundEvents', () => {
   it('turns a PIC forward attempt into an event carrying its real delivery state', () => {
     const events = inboundEvents(inbound({ deliveries: [delivery({ id: 'f', kind: 'PIC_FORWARD', status: 'FAILED', target_name: 'Sales Desk' })] }), new Set());
     assert.equal(events.length, 1);
-    assert.equal(events[0]!.title, 'Forwarded to PIC · Sales Desk');
+    assert.equal(events[0]!.title, 'Not forwarded to Sales Desk');
     assert.equal(events[0]!.delivery?.status, 'FAILED');
+  });
+
+  it('says "Forwarded" only for a forward that went out', () => {
+    const title = (status: string) => inboundEvents(inbound({ deliveries: [delivery({ kind: 'PIC_FORWARD', status, target_name: 'Dewi' })] }), new Set())[0]!.title;
+    assert.deepEqual(['SENT', 'PENDING', 'FAILED'].map(title), ['Forwarded to Dewi', 'Forwarding to Dewi', 'Not forwarded to Dewi']);
   });
 
   it('shows a pipeline-reported forward without an attempt row as reported, not as a delivery', () => {

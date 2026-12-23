@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  ArrowLeft, Bot, ChevronRight, Clock, FlaskConical, Forward, Headset, Info, MessagesSquare, PanelRight, Play, SendHorizontal, User, type LucideIcon,
+  ArrowLeft, ChevronRight, Clock, FlaskConical, Forward, Headset, Info, MessagesSquare, PanelRight, TriangleAlert, Play, SendHorizontal,
 } from 'lucide-react';
-import { Alert, Button, Empty, IconButton, StatusPill, Textarea, categoryTone, formatDateTime } from '../../components';
+import { Avatar, Alert, Button, Empty, IconButton, StatusPill, Textarea, categoryTone, formatDateTime } from '../../components';
 import { cn } from '../../lib';
 import { clarifiedBy, escalatedBy, flagLabel, sessionPresentation } from '../conversation-thread';
 import { sessionBanner } from '../inbox/thread-pane';
 import { useAuth } from '../../auth';
 import { canLabelMessages } from '../inbox/manual-label';
-import { Avatar, ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ThreadDivider } from '../inbox/parts';
+import { Bubble, BubbleText, MessageNotes, Note, SessionNote } from '../inbox/bubble';
+import { ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed } from '../inbox/parts';
+import { placeMessages } from '../inbox/thread-layout';
 import { REPLY_MAX_LENGTH, canTakeOver, composerKeyAction, replyProblem } from '../inbox/takeover';
 import { MODE_LABEL, SIMULATION_NOTICE, eventLabel, reasonLabel, wouldLabel } from './sim-labels';
 import {
@@ -61,6 +63,7 @@ export function SimThread({
   const scroller = useRef<HTMLDivElement>(null);
   const messages = conversation ? sortedMessages(conversation) : [];
   const stamps = conversation ? threadStamps(conversation, messages) : new Map<string, string>();
+  const places = placeMessages(messages.map((message) => ({ id: message.id, at: message.at, sender: `${message.kind} ${message.author ?? ''}` })));
   const shown = messages.length + outbox.length;
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
@@ -89,23 +92,21 @@ export function SimThread({
         aria-expanded={detailsOpen} aria-controls="simulation-context" onClick={onToggleDetails}/>
     </header>
 
-    <div ref={scroller} aria-live="polite" className="scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-5 sm:px-6">
+    <div ref={scroller} aria-live="polite" className="scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-6">
       <div className="mx-auto flex max-w-xl items-center gap-1.5 rounded-pill bg-subtle px-2.5 py-1 text-caption font-medium text-muted">
         <FlaskConical size={12} aria-hidden="true"/>{SIMULATION_NOTICE}
       </div>
       {error && <Alert tone="critical" title="The simulation could not continue">{error}</Alert>}
       {!conversation && !outbox.length
         ? <Empty icon={MessagesSquare} title="No conversation yet" body="Type as this customer below."/>
-        : <ol className="m-0 flex list-none flex-col gap-4 p-0" aria-label="Messages, oldest first">
-            {messages.map((message) => <li key={message.id} className="flex flex-col gap-2">
-              <SimItem message={message} stamp={stamps.get(message.id) ?? formatDateTime(message.at)} customer={entry.contact.name} clock={clock} pending={pending}
+        : <ol className="m-0 flex list-none flex-col gap-5 p-0" aria-label="Messages, oldest first">
+            {messages.map((message) => <li key={message.id} className={cn('flex flex-col gap-2.5', !places.get(message.id)!.first && '-mt-2.5')}>
+              <SimItem message={message} first={places.get(message.id)!.first} stamp={stamps.get(message.id) ?? formatDateTime(message.at)} customer={entry.contact.name} clock={clock} pending={pending}
                 clarified={clarifiedBy(conversation?.refined, message.id)} escalated={escalatedBy(conversation?.escalated, message.id)}
                 onSelectConversation={onSelectConversation}/>
             </li>)}
             {outbox.map((text, index) => <li key={`outbox-${index}`} className="flex flex-col gap-2">
-              <Bubble side="start" icon={User} byline={`${entry.contact.name} · queued`}>
-                <p className="m-0 whitespace-pre-wrap break-words text-body text-ink">{text}</p>
-              </Bubble>
+              <Bubble tone="customer" name={index === 0 && entry.contact.name} time="Queued"><BubbleText>{text}</BubbleText></Bubble>
             </li>)}
           </ol>}
       {busy && <div className="flex justify-end">
@@ -129,28 +130,11 @@ export function SimThread({
   </section>;
 }
 
-function Bubble({ side, icon, byline, tone = 'card', children, footer }: {
-  side: 'start' | 'end'; icon: LucideIcon; byline: string; tone?: 'card' | 'subtle' | 'tint'; children: ReactNode; footer?: ReactNode;
-}) {
-  const Icon = icon;
-  return <div className={cn('flex max-w-[88%] flex-col gap-1.5 sm:max-w-[72%]', side === 'start' ? 'items-start self-start' : 'items-end self-end')}>
-    <div className={cn('flex items-center gap-1 text-caption font-medium text-muted tabular-nums', side === 'end' && 'justify-end')}>
-      <Icon size={12} aria-hidden="true" className="shrink-0"/><span>{byline}</span>
-    </div>
-    <div className={cn('max-w-full rounded-lg px-3 py-2.5',
-      tone === 'card' && 'border border-hairline bg-card', tone === 'subtle' && 'bg-subtle', tone === 'tint' && 'border border-hairline bg-tint')}>
-      {children}
-    </div>
-    {footer}
-  </div>;
-}
-
-function Text({ children }: { children: string }) {
-  return <p className="m-0 whitespace-pre-wrap break-words text-body text-ink">{children}</p>;
-}
-
-function SimItem({ message, stamp, customer, clock, pending, clarified, escalated, onSelectConversation }: {
-  message: SimMessage; stamp: string; customer: string; clock: number; pending: PendingBurst[];
+function SimItem({ message, first, stamp, customer, clock, pending, clarified, escalated, onSelectConversation }: {
+  message: SimMessage;
+  /** The first of a run by one sender, which carries the name. */
+  first: boolean;
+  stamp: string; customer: string; clock: number; pending: PendingBurst[];
   /** Set on the message that clarified an OTHERS conversation. */
   clarified: { from: string; to: string } | null;
   /** Set on the message whose turn handed an unclear conversation to the General PIC: why, in words. */
@@ -158,13 +142,10 @@ function SimItem({ message, stamp, customer, clock, pending, clarified, escalate
   onSelectConversation(id: string): void;
 }) {
   switch (message.kind) {
-    case 'customer': return <CustomerMessage message={message} stamp={stamp} customer={customer} clock={clock} pending={pending} clarified={clarified} escalated={escalated}/>;
-    case 'assistant': return <Bubble side="end" icon={Bot} tone="subtle" byline={`AI auto-reply · ${stamp}`}
-      footer={<StatusPill tone="emerald">Would send</StatusPill>}><Text>{message.text}</Text></Bubble>;
-    case 'handover_line': return <Bubble side="end" icon={Bot} tone="subtle" byline={`Handover line from the sweeper · ${stamp}`}
-      footer={<StatusPill tone="emerald">Would send</StatusPill>}><Text>{message.text}</Text></Bubble>;
-    case 'agent': return <Bubble side="end" icon={Headset} tone="tint" byline={`${message.author ?? 'Agent'} (agent) · ${stamp}`}
-      footer={<StatusPill tone="neutral">Recorded, not sent</StatusPill>}><Text>{message.text}</Text></Bubble>;
+    case 'customer': return <CustomerMessage message={message} stamp={stamp} name={first ? customer : undefined} clock={clock} pending={pending} clarified={clarified} escalated={escalated}/>;
+    case 'assistant': return <Bubble tone="assistant" name={first && 'AI assistant'} time={stamp} status="Would send"><BubbleText>{message.text}</BubbleText></Bubble>;
+    case 'handover_line': return <Bubble tone="assistant" name={first && 'AI assistant · handover line'} time={stamp} status="Would send"><BubbleText>{message.text}</BubbleText></Bubble>;
+    case 'agent': return <Bubble tone="agent" name={first && `${message.author ?? 'Agent'} (agent)`} time={stamp} status="Recorded, not sent"><BubbleText>{message.text}</BubbleText></Bubble>;
     case 'event': return message.event ? <div className="mx-auto flex max-w-xl items-start gap-1.5 rounded-md bg-subtle px-2.5 py-1.5 text-caption text-muted">
       <Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>
       <div className="min-w-0">
@@ -180,8 +161,8 @@ function SimItem({ message, stamp, customer, clock, pending, clarified, escalate
   }
 }
 
-function CustomerMessage({ message, stamp, customer, clock, pending, clarified, escalated }: {
-  message: SimMessage; stamp: string; customer: string; clock: number; pending: PendingBurst[]; clarified: { from: string; to: string } | null;
+function CustomerMessage({ message, stamp, name, clock, pending, clarified, escalated }: {
+  message: SimMessage; stamp: string; name?: string; clock: number; pending: PendingBurst[]; clarified: { from: string; to: string } | null;
   escalated: string | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -192,14 +173,14 @@ function CustomerMessage({ message, stamp, customer, clock, pending, clarified, 
   if (!message.processed_in) {
     note = <span>{burst ? `Waiting ${secondsLeft(burst, clock)} s to merge…` : 'Waiting to merge with the next message…'}</span>;
   } else if (message.processed_in !== message.id) {
-    note = <span>Merged with a later message and processed with it.</span>;
+    note = <span>Read together with a later message</span>;
   }
   const panelId = `sim-result-${message.id}`;
   return <>
-    <Bubble side="start" icon={User} byline={`${customer} · ${stamp}`}><Text>{message.text}</Text></Bubble>
-    {note && <div className="flex items-start gap-1.5 text-caption text-muted"><Info size={12} aria-hidden="true" className="mt-0.5 shrink-0"/>{note}</div>}
-    {result && <div className="flex w-full flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5 text-caption text-muted">
+    <Bubble tone="customer" name={name} time={stamp}><BubbleText>{message.text}</BubbleText></Bubble>
+    {note && <MessageNotes><Note icon={Info}>{note}</Note></MessageNotes>}
+    {result && <MessageNotes>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-small text-muted">
         <StatusPill tone={categoryTone(result.category)}>{result.category}</StatusPill>
         <span>{MODE_LABEL[result.mode]}</span>
         {clarified && <ClarifiedMarker from={clarified.from} to={clarified.to}/>}
@@ -211,13 +192,13 @@ function CustomerMessage({ message, stamp, customer, clock, pending, clarified, 
         {result.flags.map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
         {result.new_matter && <StatusPill tone="commit">New matter</StatusPill>}
         <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-          className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
+          className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-small font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
           <ChevronRight size={12} aria-hidden="true" className={cn('transition-transform duration-fast', open && 'rotate-90')}/>{open ? 'Hide details' : 'Details'}
         </button>
       </div>
-      <ForwardChip result={result}/>
-      <div id={panelId} hidden={!open} className="rounded-md border border-hairline bg-card p-3">
-        <dl className="m-0 grid gap-x-6 gap-y-2.5 text-small sm:grid-cols-2">
+      <ForwardNote result={result}/>
+      <div id={panelId} hidden={!open} className="rounded-md border border-hairline bg-card p-4">
+        <dl className="m-0 grid gap-x-6 gap-y-3.5 text-small sm:grid-cols-2">
           <Detail label="Confidence"><span className="capitalize">{result.confidence}</span></Detail>
           <Detail label="Routing key"><span className="font-mono text-[12px] font-medium">{result.routing_key}</span></Detail>
           {result.alert && <Detail label="Alert">Would be raised in Overview · {reasonLabel(result.alert)}</Detail>}
@@ -232,21 +213,21 @@ function CustomerMessage({ message, stamp, customer, clock, pending, clarified, 
           </Detail>}
         </dl>
       </div>
-    </div>}
+    </MessageNotes>}
   </>;
 }
 
-function ForwardChip({ result }: { result: NonNullable<SimMessage['result']> }) {
+function ForwardNote({ result }: { result: NonNullable<SimMessage['result']> }) {
   const state = wouldLabel(result.forward.status, 'forward');
   const title = result.forward.status === 'SENT'
-    ? `Forward to ${result.forward.pic_name ?? 'the PIC'}${result.forward.pic_email ? ` (${result.forward.pic_email})` : ''} by email`
+    ? `Would go to ${result.forward.pic_name ?? 'the PIC'}${result.forward.pic_email ? ` (${result.forward.pic_email})` : ''} by email`
     : result.forward.status === 'WITHHELD' ? 'Kept on the dashboard, not forwarded'
     : result.forward.status === 'UNROUTED' ? 'No PIC with an email address on this desk'
     : `Not forwarded${reasonLabel(result.forward.reason) ? `: ${reasonLabel(result.forward.reason)}` : ''}`;
-  return <ThreadDivider>
-    <Forward size={12} aria-hidden="true" className="shrink-0"/><span className="font-medium text-ink">{title}</span>
-    <StatusPill tone={state.tone}>{state.label}</StatusPill>
-  </ThreadDivider>;
+  const bad = state.tone === 'red';
+  return <Note icon={bad ? TriangleAlert : Forward} tone={bad ? 'red' : 'muted'}>
+    <span className={cn('font-medium', !bad && 'text-ink')}>{title}</span>
+  </Note>;
 }
 
 function Detail({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -257,17 +238,11 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
 }
 
 function Banner({ conversation, quietUntil }: { conversation: SimConversation; quietUntil: string | null }) {
-  const { icon: Icon, title, body } = sessionBanner({
+  const banner = sessionBanner({
     status: conversation.status, matter: conversation.matter, quiet_until: quietUntil,
     takeover: conversation.takeover, intake: conversation.intake,
   });
-  return <div role="note" aria-label="Session status" className="flex flex-none items-start gap-3 border-t border-hairline bg-card px-4 py-3">
-    <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-muted"/>
-    <div className="min-w-0 flex-1">
-      <div className="text-body font-medium text-ink">{title}</div>
-      {body && <div className="text-small text-muted">{body}</div>}
-    </div>
-  </div>;
+  return <SessionNote {...banner} className="border-t border-hairline bg-card px-5 py-3.5"/>;
 }
 
 /** Types as the simulated customer. Enter sends, Shift+Enter adds a line. */

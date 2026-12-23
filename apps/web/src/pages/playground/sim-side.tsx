@@ -1,14 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeftRight, CircleX, Clock, Contact, FastForward, GitFork, Pencil, ScanSearch, Trash2, UserPlus, Users, X } from 'lucide-react';
 import {
-  Alert, Button, Dialog, DropdownMenu, Empty, IconButton, Input, Select, StatusPill, categoryTone, formatDateTime, formatRecent,
+  Alert, Avatar, Button, Dialog, DropdownMenu, Empty, IconButton, Input, Select, StatusPill, categoryTone, formatDateTime, formatRecent,
 } from '../../components';
 import { cn } from '../../lib';
 import {
   buyerRequestLabel, flagLabel, handoverReasonLabel, intakeFieldLabel, intakeTitle, languageLabel, othersReasonLabel, sessionPresentation,
 } from '../conversation-thread';
 import { LastConversation } from '../inbox/context-panel';
-import { Avatar, Fact, Facts, PanelSection } from '../inbox/parts';
+import { Fact, Facts, PanelSection } from '../inbox/parts';
 import { MODE_LABEL, reasonLabel, wouldLabel } from './sim-labels';
 import {
   QUICK_ADVANCES, contactProblem, conversationCategory, lastSaid, newestResult, offsetLabel, parseAdvance, sortedConversations,
@@ -127,17 +127,17 @@ export function SimContext({
           <Fact label="Category"><StatusPill tone={categoryTone(newest.category)}>{newest.category}</StatusPill></Fact>
           <Fact label="Confidence"><span className="capitalize">{newest.confidence}</span></Fact>
           <Fact label="Language">{languageLabel(newest.language)}</Fact>
-          <Fact label="Product group">{newest.product_category ?? '—'}</Fact>
+          {newest.product_category && <Fact label="Product">{newest.product_category}</Fact>}
           <Fact label="Turn">{MODE_LABEL[newest.mode]}</Fact>
-          <Fact label="Manual review">{newest.needs_manual_review ? <StatusPill tone="amber">Required</StatusPill> : 'Not required'}</Fact>
           {newest.label_source === 'conversation' && <Fact label="Label source">From the conversation</Fact>}
           {newest.others_reason && <Fact label="Why OTHERS">{othersReasonLabel(newest.others_reason)}</Fact>}
         </Facts>
-        {(newest.flags.length > 0 || newest.is_complaint) && <div className="flex flex-wrap gap-1">
+        {(newest.flags.length > 0 || newest.is_complaint || newest.needs_manual_review) && <div className="flex flex-wrap gap-1.5">
+          {newest.needs_manual_review && <StatusPill tone="amber">Needs review</StatusPill>}
           {newest.is_complaint && <StatusPill tone="amber">Complaint</StatusPill>}
           {newest.flags.map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
         </div>}
-        {newest.summary && <div className="rounded-md border border-hairline px-2.5 py-2 text-small text-muted">{newest.summary}</div>}
+        {newest.summary && <p className="m-0 text-body leading-[1.6] text-ink">{newest.summary}</p>}
       </> : <p className="m-0 text-small text-muted">No message in this conversation has been processed yet.</p>}
     </PanelSection>
 
@@ -168,7 +168,6 @@ export function SimContext({
 
     <PanelSection icon={Contact} title="Contact and clock">
       <Facts>
-        <Fact label="Name">{entry.contact.name}</Fact>
         <Fact label="Number"><span className="tabular-nums">{entry.contact.number}</span></Fact>
         <Fact label="Clock"><span className="tabular-nums">{formatDateTime(clock)}</span>
           {offsetLabel(entry.offset_ms) && <span className="text-muted"> ({offsetLabel(entry.offset_ms)})</span>}</Fact>
@@ -176,7 +175,7 @@ export function SimContext({
       </Facts>
       <AdvanceTime busy={busy} onAdvance={onAdvance}/>
       {conversation && conversation.status !== 'CLOSED' && <div className="mt-1 flex gap-2">
-        <Button variant="destructive" size="sm" icon={CircleX} disabled={busy} onClick={onRequestClose}>Close session</Button>
+        <Button variant="outline" size="sm" icon={CircleX} disabled={busy} onClick={onRequestClose}>Close session</Button>
       </div>}
     </PanelSection>
   </aside>;

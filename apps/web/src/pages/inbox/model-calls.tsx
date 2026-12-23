@@ -129,10 +129,9 @@ export function ModelUsageSummary({ query }: { query: ModelCallsQuery }) {
     if (data.truncated) line += ' (first calls only)';
   }
   return <PanelSection icon={Cpu} title="Model usage">
-    <p className="m-0 text-small text-muted tabular-nums" role={data ? undefined : 'status'}>
+    <p className="m-0 text-body text-muted tabular-nums" role={data ? undefined : 'status'}>
       {line}
       {data && data.totals.failed > 0 && <> · <span className="text-status-red">{formatTokens(data.totals.failed)} failed</span></>}
     </p>
-    {data && data.totals.calls > 0 && <p className="m-0 text-caption text-muted">Per message: hover a customer message and open its model usage.</p>}
   </PanelSection>;
 }

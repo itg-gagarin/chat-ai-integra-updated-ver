@@ -1,7 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '../lib';
-import { Button } from './button';
+import { IconButton } from './button';
+import { pageWindow } from './pages';
 
 export interface DataTableColumn<T> {
   /** Unique per column; also the row field shown when there is no `render`. */
@@ -33,15 +34,18 @@ export interface DataTableProps<T> {
   selectedKey?: string | null;
   /** Shown in a single full-width row when `rows` is empty. Say what the table is for. */
   empty?: ReactNode;
-  /** Row height: 40 (default), 44 or 48. */
-  rowHeight?: 40 | 44 | 48;
+  /** Row height: 40 (default), 44, 48, or 56 for a list of people or things that is read row by row. */
+  rowHeight?: 40 | 44 | 48 | 56;
   /** Scroll height of the body; the header stays frozen. Omit to let the page scroll. */
   maxHeight?: number | string;
   /**
-   * Client-side paging with a rows-per-page footer (the design system's default, 10/20/50).
+   * Client-side paging with a rows-per-page footer (the design system's default, 10/20/50), shown
+   * once there are more rows than the smallest page.
    * For server paging leave this off and render `<Pager>` yourself.
    */
   paginate?: boolean | { pageSizes?: number[]; defaultPageSize?: number };
+  /** With `paginate`: turns to the page that holds this row, e.g. the one just saved. */
+  revealKey?: string | null;
   /** Anything under the table inside the same frame, e.g. a server-side `<Pager>`. */
   footer?: ReactNode;
   /**
@@ -61,7 +65,7 @@ export interface DataTableProps<T> {
  * row hover fill, tabular figures. Put it inside `<Card padding={0}>` for the standard frame.
  * The same look is available as plain CSS: `<table className="data-table">`.
  */
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, empty = 'Nothing to show yet.', rowHeight = 40, maxHeight, paginate, footer, rowClassName, caption, minWidth, className }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, empty = 'Nothing to show yet.', rowHeight = 40, maxHeight, paginate, revealKey, footer, rowClassName, caption, minWidth, className }: DataTableProps<T>) {
   const options = typeof paginate === 'object' ? paginate : {};
   const pageSizes = options.pageSizes ?? [10, 20, 50];
   const [pageSize, setPageSize] = useState(options.defaultPageSize ?? pageSizes[0]);
@@ -69,11 +73,19 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, e
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const current = Math.min(page, pages);
   const view = useMemo(() => paginate ? rows.slice((current - 1) * pageSize, current * pageSize) : rows, [rows, paginate, current, pageSize]);
+  // A search that shortens the list leaves the reader on its last page, also after the search is cleared.
+  useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
+  useEffect(() => {
+    const index = revealKey == null ? -1 : rows.findIndex((row, at) => rowKey(row, at) === revealKey);
+    if (index >= 0) setPage(Math.floor(index / pageSize) + 1);
+    // Only a newly revealed row turns the page; paging on from it must not snap back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealKey]);
   const align = (value?: 'left' | 'right' | 'center') => value === 'right' ? 'text-right' : value === 'center' ? 'text-center' : 'text-left';
 
   return <div className={cn('flex min-w-0 flex-col', className)}>
-    <div className="scrollbar overflow-auto" style={maxHeight !== undefined ? { maxHeight } : undefined}>
-      <table className={cn('data-table', rowHeight === 44 && 'data-table-44', rowHeight === 48 && 'data-table-48')} style={minWidth !== undefined ? { minWidth } : undefined}>
+    <div className="scrollbar relative overflow-auto" style={maxHeight !== undefined ? { maxHeight } : undefined}>
+      <table className={cn('data-table', rowHeight === 44 && 'data-table-44', rowHeight === 48 && 'data-table-48', rowHeight === 56 && 'data-table-56')} style={minWidth !== undefined ? { minWidth } : undefined}>
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>{columns.map((column) => <th key={column.key} scope="col" style={{ width: column.width }}
@@ -100,9 +112,20 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, e
         </tbody>
       </table>
     </div>
-    {paginate && <Pager page={current} pageSize={pageSize} total={rows.length} pageSizes={pageSizes}
+    {paginate && rows.length > Math.min(...pageSizes) && <Pager page={current} pageSize={pageSize} total={rows.length} pageSizes={pageSizes}
       onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}/>}
     {footer}
+  </div>;
+}
+
+/**
+ * The row above a table inside its card: search and filters on the left, the one thing to add on the
+ * right (`action`). With it the card needs no title of its own when the page or tab already names it.
+ */
+export function TableToolbar({ children, action }: { children?: ReactNode; action?: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-3 border-b border-hairline px-5 py-4">
+    {children}
+    {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
   </div>;
 }
 
@@ -121,23 +144,30 @@ export interface PagerProps {
   className?: string;
 }
 
-/** "Rows [10] · 1–10 of 43 · Previous [1] Next". Works for server paging (state lives with the caller). */
+/** "Rows per page [10] · 1–10 of 43 · « ‹ 1 2 3 › »". Works for server paging (state lives with the caller). */
 export function Pager({ page, pageSize, total, onPageChange, onPageSizeChange, pageSizes = [10, 20, 50], busy, className }: PagerProps) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(total, page * pageSize);
-  return <div className={cn('flex flex-wrap items-center gap-3 px-4 py-3 text-small text-muted', className)}>
+  const step = (icon: typeof ChevronLeft, label: string, to: number) =>
+    <IconButton icon={icon} label={label} variant="ghost" size={28} disabled={busy || to < 1 || to > pages || to === page} onClick={() => onPageChange(to)}/>;
+  return <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-small text-muted', className)}>
     {onPageSizeChange && <label className="flex items-center gap-2">
-      <span>Rows</span>
+      <span>Rows per page</span>
       <select className="field min-h-7 w-16 py-[4px] pl-2 text-small" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
         {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
       </select>
     </label>}
     <span className="flex-1 tabular-nums">{from}–{to} of {total.toLocaleString()}</span>
-    <div className="flex items-center gap-2">
-      <Button variant="outline" size="sm" icon={ChevronLeft} disabled={busy || page <= 1} onClick={() => onPageChange(page - 1)}>Previous</Button>
-      <span className="inline-flex h-7 min-w-6 items-center justify-center rounded-sm bg-subtle px-1.5 text-[12px] font-semibold text-ink tabular-nums" aria-current="page">{page}</span>
-      <Button variant="outline" size="sm" iconRight={ChevronRight} disabled={busy || page >= pages} onClick={() => onPageChange(page + 1)}>Next</Button>
-    </div>
+    <nav aria-label="Pages" className="flex items-center gap-0.5">
+      {step(ChevronsLeft, 'First page', 1)}
+      {step(ChevronLeft, 'Previous page', page - 1)}
+      {pageWindow(page, pages).map((number) => <button key={number} type="button" aria-label={`Page ${number}`} aria-current={number === page ? 'page' : undefined}
+        disabled={busy} onClick={() => number !== page && onPageChange(number)}
+        className={cn('h-7 min-w-7 rounded-sm px-1.5 text-small font-medium tabular-nums transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none',
+          number === page ? 'bg-subtle text-ink' : 'text-muted hover:bg-subtle hover:text-ink')}>{number}</button>)}
+      {step(ChevronRight, 'Next page', page + 1)}
+      {step(ChevronsRight, 'Last page', pages)}
+    </nav>
   </div>;
 }

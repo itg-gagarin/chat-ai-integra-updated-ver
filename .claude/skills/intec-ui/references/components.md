@@ -7,10 +7,10 @@ file.
 
 ## Contents
 - Actions: Button, ButtonLink, IconButton, DropdownMenu
-- Status: StatusPill, Badge, CountBadge, toneStyle
+- Status: StatusPill, Badge, CountBadge, toneStyle, Avatar
 - Forms: Field, Input, Textarea, Select, Toggle, Segmented, Tabs
 - Surfaces: Card, StatTile, Dialog, Modal, ConfirmDialog, Tooltip, Empty, Alert, Locked, Collapsible
-- Data: DataTable, Pager
+- Data: DataTable, TableToolbar, Pager
 - Charts: LineChart, BarChart, DonutChart, CATEGORICAL, ChartTooltip, ChartLegend
 - Plain helpers: ui/category.ts, ui/format.ts
 - Outside components.tsx: shell, theme, toast, lib, auth
@@ -60,6 +60,10 @@ action on the object; destructive items last.
 **`StatusPill`** — `tone` (`PillTone`: `neutral` (default) · `advance` · `commit` · `sales` ·
 `amber` · `emerald` · `red`), `dot` (5px dot in the full hue), `solid` (rare), `title`, `className`.
 20px, 11px / 500, soft 10% tint. Text is short nouns: "Sent", "Failed", "Needs review".
+
+`plain` drops the tint: coloured text with a dot, for a status column.
+
+**`Avatar`** — `name`, `size` 32 (default) / 28: initials in front of a person's name.
 
 **`Badge`** — old adapter over StatusPill; also accepts `success`/`warning`/`critical`/`info`.
 Prefer `StatusPill` in new code.
@@ -156,6 +160,11 @@ Column (`DataTableColumn<T>`): `key`, `label` (sentence case; wrap in `<span tit
 `align`, `width`, `mono`, `muted`, `sticky: 'right'` (row actions), `wrap`, `className`,
 `render(row, i)`. Put it in `<Card padding={0}>`.
 
+`rowHeight={56}` is the default choice for a list of people or things; `revealKey` turns a paginated table
+to the row just saved. The client pager shows once there are more rows than the smallest page.
+
+**`TableToolbar`** — the row above a table in its card: search and filters as children, the add button as `action`.
+
 **`Pager`** — `page` (1-based), `pageSize`, `total`, `onPageChange`, `onPageSizeChange` (omit to
 hide the size select), `pageSizes` (default `[10, 20, 50]`), `busy`, `className`. State lives with
 the caller (URL for server paging).
@@ -228,7 +237,9 @@ admin is never limited). The server filters the data; the dashboard only says so
 
 ## Page-level shared parts (reuse inside their area; promote before reusing elsewhere)
 
-- `pages/inbox/parts.tsx`: `Avatar` (initials, 32/28), `PanelSection`, `Facts` / `Fact`
+- `pages/inbox/bubble.tsx`: `Bubble`, `BubbleText`, `MessageNotes`, `Note`, `DayDivider`, `SessionNote`, shared by the inbox and the
+  Playground; `thread-layout.ts` decides where names and day lines go
+- `pages/inbox/parts.tsx`: `PanelSection`, `Facts` / `Fact`
   (96px label grid).
 - `pages/inbox/takeover.ts` (Node-tested): role and status rules for Take over, composer key and
   length rules, the 24-hour window check, agent reply state, `newClientMessageId`. Used by

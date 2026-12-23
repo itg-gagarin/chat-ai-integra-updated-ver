@@ -1,11 +1,10 @@
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MessagesSquare, Search } from 'lucide-react';
-import { Empty, IconButton, Input, StatusPill } from '../../components';
+import { Avatar, Empty, IconButton, Input, StatusPill } from '../../components';
 import { useAuth } from '../../auth';
 import { inScope } from '../../departments';
 import { cn } from '../../lib';
 import { categoryTone, formatTime, isEmail, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
-import { Avatar } from './parts';
 import type { ListState } from './list-state';
 import { mailSnippet, mailSubject } from './mail';
 
@@ -83,7 +82,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
         {conversation.needs_manual_review && <StatusPill tone="amber">Needs review</StatusPill>}
         {conversation.manually_labelled && <span className="text-caption text-muted" title="A super admin corrected the label of at least one message">Manual label</span>}
         {conversation.unclassified_newer_inbound > 0 && <span className="text-caption text-muted" title="Newer inbound messages whose worker job is pending or failed">
-          +{conversation.unclassified_newer_inbound} not classified
+          +{conversation.unclassified_newer_inbound} not sorted
         </span>}
       </div>
     </div>

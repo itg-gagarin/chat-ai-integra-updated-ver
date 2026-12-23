@@ -37,6 +37,8 @@ export interface StatusPillProps {
   dot?: boolean;
   /** Full-colour fill instead of the soft tint. Rarely needed. */
   solid?: boolean;
+  /** Coloured text without the tint, for a status column where a pill in every row is too much. */
+  plain?: boolean;
   children?: ReactNode;
   className?: string;
   /** Native tooltip, e.g. the reason behind a state. */
@@ -44,11 +46,11 @@ export interface StatusPillProps {
 }
 
 /** A 20px state pill: 11px / 500, soft tint, no visible border. Short nouns: "Sent", "Failed", "Waiting agent". */
-export function StatusPill({ tone = 'neutral', dot, solid, children, className, title }: StatusPillProps) {
+export function StatusPill({ tone = 'neutral', dot, solid, plain, children, className, title }: StatusPillProps) {
   const [hue, onHue] = PILL_COLOR[tone] ?? PILL_COLOR.neutral;
-  const style: CSSProperties = solid ? { background: hue, color: onHue } : toneStyle(tone);
+  const style: CSSProperties = solid ? { background: hue, color: onHue } : plain ? { color: toneStyle(tone).color } : toneStyle(tone);
   return <span title={title} style={style}
-    className={cn('inline-flex h-5 shrink-0 items-center gap-[5px] whitespace-nowrap rounded-pill px-2 text-[11px] font-medium leading-none', className)}>
+    className={cn('inline-flex h-5 shrink-0 items-center gap-[5px] whitespace-nowrap rounded-pill px-2 text-[11px] font-medium leading-none', plain && 'px-0 text-[13px]', className)}>
     {dot && <span aria-hidden="true" className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: solid ? onHue : hue }}/>}
     {children}
   </span>;

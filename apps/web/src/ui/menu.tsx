@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis, type LucideIcon } from 'lucide-react';
+import { EllipsisVertical, type LucideIcon } from 'lucide-react';
 import { cn } from '../lib';
 import { IconButton } from './button';
 
@@ -21,7 +21,7 @@ export interface DropdownMenuProps {
   /** Accessible name of the trigger and the menu, e.g. "Actions for Door catalog 2026". */
   label: string;
   items: ReadonlyArray<MenuItem>;
-  /** Trigger glyph. Default `Ellipsis` (the "More" button at the end of a row). */
+  /** Trigger glyph. Default `EllipsisVertical` (the "More" button at the end of a row). */
   icon?: LucideIcon;
   /** Trigger style and size, as for `IconButton`. Default ghost, 28px. */
   variant?: 'outline' | 'ghost';
@@ -46,7 +46,7 @@ const EDGE = 8;
  * runs the item, Escape closes and returns focus to the trigger, Tab closes. A click outside, a
  * scroll or a resize closes it too, since a fixed menu would otherwise drift away from its trigger.
  */
-export function DropdownMenu({ label, items, icon = Ellipsis, variant = 'ghost', size = 28, align = 'end', width = 220, className }: DropdownMenuProps) {
+export function DropdownMenu({ label, items, icon = EllipsisVertical, variant = 'ghost', size = 28, align = 'end', width = 220, className }: DropdownMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();

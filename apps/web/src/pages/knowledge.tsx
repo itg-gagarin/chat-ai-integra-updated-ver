@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import {
   Alert, Button, Card, ConfirmDialog, DataTable, Dialog, DropdownMenu, Empty, Field, IconButton, Input, Locked, Select, StatTile,
-  StatusPill, formatDate, type DataTableColumn, type MenuItem, type PillTone,
+  StatusPill, TableToolbar, formatDate, type DataTableColumn, type MenuItem, type PillTone,
 } from '../components';
 import { useAuth } from '../auth';
 import { canWriteKnowledgeDocument, departmentPhrase, isLimited, limitOf, writableKnowledgeDepartments } from '../departments';
@@ -221,7 +221,7 @@ export function Knowledge() {
         const archived = isArchived(doc);
         const status = statusOf(doc);
         return <div className="flex flex-col items-start gap-1 py-1.5">
-          <StatusPill tone={status.tone} dot>{status.label}</StatusPill>
+          <StatusPill plain tone={status.tone} dot>{status.label}</StatusPill>
           {archived && <div className="text-caption text-muted">
             Not used for answers{doc.archived_at ? ` · ${formatDate(doc.archived_at)}` : ''}
             {doc.archived_by ? ` · ${doc.archived_by}` : ''}
@@ -236,7 +236,7 @@ export function Knowledge() {
     },
     { key: 'updated', label: 'Updated', align: 'right', muted: true, render: (doc) => formatDate(doc.updated_at ?? doc.created_at) },
     {
-      key: 'actions', label: <span className="sr-only">Actions</span>, width: 48, align: 'right', className: '!px-2',
+      key: 'actions', label: <span className="sr-only">Actions</span>, width: 64, align: 'right', sticky: 'right', className: '!px-3',
       render: (doc) => {
         const items = actionsFor(doc);
         return items.length ? <DropdownMenu label={`Actions for ${doc.title}`} items={items}/> : null;
@@ -247,8 +247,6 @@ export function Knowledge() {
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center gap-3">
       <p className="m-0 min-w-60 flex-1 text-body text-muted">Documents the assistant reads before it answers</p>
-      <Input compact icon={Search} type="search" value={search} placeholder="Search documents" aria-label="Search documents"
-        className="w-60" onChange={(event) => setSearch(event.target.value)}/>
       <IconButton icon={RefreshCw} label="Refresh" loading={query.isFetching} onClick={() => query.refetch()} disabled={query.isFetching}/>
       {canWrite && <Button variant="advance" icon={Upload} onClick={openUpload}>Upload file</Button>}
     </div>
@@ -277,9 +275,11 @@ export function Knowledge() {
                 ? 'Upload the first one.'
                 : undefined}
               action={canWrite ? <Button variant="outline" icon={Upload} onClick={openUpload}>Upload file</Button> : undefined}/>
-          : <DataTable rows={visible} rowKey={(doc) => doc.id} columns={columns} rowHeight={44} minWidth={880}
+          : <><TableToolbar><div className="w-full sm:w-72"><Input compact icon={Search} type="search" value={search} placeholder="Search" aria-label="Search documents"
+              onChange={(event) => setSearch(event.target.value)}/></div></TableToolbar>
+            <DataTable rows={visible} rowKey={(doc) => doc.id} columns={columns} rowHeight={56} paginate minWidth={880}
               caption="Knowledge documents" rowClassName={(doc) => isArchived(doc) ? DIMMED : undefined}
-              empty={`No documents match “${search.trim()}”. Clear the search to see all ${docs.length.toLocaleString()} documents.`}/>}
+              empty={`No documents match “${search.trim()}”. Clear the search to see all ${docs.length.toLocaleString()} documents.`}/></>}
       {!canWrite && docs.length > 0 && <div className="border-t border-hairline px-5 py-4"><Locked>Only a department admin or super admin can change documents.</Locked></div>}
     </Card>
 

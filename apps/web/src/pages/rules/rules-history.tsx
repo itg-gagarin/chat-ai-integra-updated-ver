@@ -113,14 +113,14 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
 
     {view === 'versions' && <Card padding={0}>
       {versions.length
-        ? <DataTable columns={versionColumns} rows={versions} rowKey={(version) => version.id} rowHeight={48} caption="Rule version history" />
+        ? <DataTable columns={versionColumns} rows={versions} rowKey={(version) => version.id} rowHeight={56} caption="Rule version history" />
         : <Empty icon={GitBranch} title="No versions yet"
           body="The first one appears with the first draft." />}
     </Card>}
 
     {view === 'activity' && <Card padding={0}>
       {audit.data?.data.length
-        ? <DataTable columns={activityColumns} rows={audit.data.data} rowKey={(entry) => entry.id} rowHeight={48}
+        ? <DataTable columns={activityColumns} rows={audit.data.data} rowKey={(entry) => entry.id} rowHeight={56}
           maxHeight={560} caption="User activity trail" />
         : <Empty icon={History} title="No activity yet"
           body="Drafts, publishing and restores are recorded here." />}

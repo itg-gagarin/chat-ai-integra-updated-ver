@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ArrowLeft, Bot, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FileText, Headset, History, PanelRight, RefreshCw, Reply } from 'lucide-react';
-import { Alert, Button, Empty, IconButton, Locked, StatusPill } from '../../components';
+import { Avatar, Alert, Button, Empty, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
@@ -12,10 +12,11 @@ import {
 import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
 import { mailBody, mailFiles, mailSubject, openMails, recipientsLine } from './mail';
 import { ModelUsagePanel, ModelUsageToggle } from './model-calls';
-import { Avatar, ThreadDivider } from './parts';
+import { SessionNote } from './bubble';
+import { ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { AGENT_REPLY_LABEL, agentReplyState, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
-import { Categorization, DeliveryError, ErrorState, EventDivider, InlineImage, LoadingState, sessionBanner } from './thread-pane';
+import { Categorization, DeliveryError, ErrorState, InlineImage, LoadingState, sessionBanner } from './thread-pane';
 
 /**
  * An email conversation, laid out like Gmail's: the subject on top with its labels, then every mail
@@ -117,15 +118,12 @@ function Step({ to, label, children, className }: { to?: string; label: string; 
 }
 
 function Session({ thread }: { thread: ConversationThread }) {
-  const { icon: Icon, title, ...banner } = sessionBanner(thread);
+  const { icon, title, ...banner } = sessionBanner(thread);
   // A mail thread stays one conversation, and its questions go out together.
   const body = thread.status === 'HANDED_OVER' ? 'New mail in this thread is forwarded to the PIC without an answer.'
-    : thread.status === 'INTAKE' ? 'The assistant asked for the details that were missing. The enquiry goes to the PIC once they are in, or when the customer stays silent.'
+    : thread.status === 'INTAKE' ? 'Goes to the PIC once the missing details are in, or when the customer stays silent.'
     : thread.status === 'CLOSED' ? 'A new mail from the customer is handled by the assistant again.' : banner.body;
-  return <div role="note" aria-label="Session status" className="flex items-start gap-3 rounded-md border border-hairline px-3 py-2.5">
-    <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-muted"/>
-    <div className="min-w-0"><div className="text-body font-medium text-ink">{title}</div>{body && <div className="text-small text-muted">{body}</div>}</div>
-  </div>;
+  return <SessionNote icon={icon} title={title} body={body} className="rounded-lg border border-hairline px-4 py-3.5"/>;
 }
 
 function Mails({ thread, pending, modelCalls, canRetry, retrying, onRetry }: {
@@ -297,15 +295,12 @@ function Analysis({ thread, message, calls, answered }: { thread: ConversationTh
   const events = inboundEvents(message, answered);
   const panelId = `model-usage-${message.id}`;
   return <div className="group/message flex flex-col gap-2">
-    <Categorization message={message} conversationId={thread.id} takenOver={thread.status === 'TAKEN_OVER'} heldByAgent={Boolean(thread.takeover)}
+    <Categorization message={message} conversationId={thread.id} events={events} takenOver={thread.status === 'TAKEN_OVER'} heldByAgent={Boolean(thread.takeover)}
       clarified={clarifiedBy(thread.refined, message.id)} escalated={escalatedBy(thread.escalated, message.id)}
       usage={calls?.length ? {
         toggle: <ModelUsageToggle groups={calls} open={usageOpen} panelId={panelId} onToggle={() => setUsageOpen(!usageOpen)}/>,
         panel: usageOpen ? <ModelUsagePanel id={panelId} groups={calls}/> : null,
       } : undefined}/>
-    {events.length > 0 && <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Activity for this message">
-      {events.map((event) => <li key={event.key}><EventDivider event={event}/></li>)}
-    </ul>}
   </div>;
 }
 

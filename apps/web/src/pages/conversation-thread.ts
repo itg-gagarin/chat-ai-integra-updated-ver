@@ -292,7 +292,7 @@ export function deliveryPresentation(delivery: ThreadDelivery | undefined | null
     case 'DELIVERED': return { label: 'Delivered', tone: 'emerald', hint: null };
     case 'FAILED': return { label: 'Failed', tone: 'red', hint: null };
     case 'SENT': return {
-      label: 'Sent to gateway', tone: 'commit',
+      label: 'Sent', tone: 'commit',
       hint: delivery.gateway_tracked
         ? 'Accepted by the WA Gateway. No delivered or read receipt has arrived yet.'
         : 'Accepted by the WA Gateway, but no gateway message ID was stored, so receipts cannot be matched to it.',
@@ -371,6 +371,14 @@ export function forwardAttention(status: string | null | undefined, quiet = fals
   if (status === 'SKIPPED' && quiet) return 'Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.';
   if (status === 'SKIPPED') return 'Not forwarded. If this message should have reached a PIC, resend it.';
   return null;
+}
+
+/** The same outcome in one short line for the thread; `forwardAttention` is the full explanation. */
+export function forwardProblem(status: string | null | undefined, quiet: boolean): string {
+  if (quiet) return 'Not forwarded, on purpose';
+  if (status === 'UNROUTED') return 'Not forwarded: no active PIC with an email. Add one in Settings, then resend.';
+  if (status === 'FAILED') return 'Not forwarded: the email could not be delivered.';
+  return 'Not forwarded';
 }
 
 export function sessionPresentation(status: string): { label: string; tone: Tone } {
@@ -459,6 +467,13 @@ export function languageLabel(code: string | null | undefined): string {
   return LANGUAGES[code] ? `${LANGUAGES[code]} (${code})` : code;
 }
 
+/** The title says how it went, so a forward that failed never reads as "Forwarded". */
+function forwardTitle(status: string | null, name: string | null | undefined): string {
+  const who = name ?? 'the PIC';
+  if (status === 'FAILED' || status === 'UNROUTED') return `Not forwarded to ${who}`;
+  return status === 'PENDING' ? `Forwarding to ${who}` : `Forwarded to ${who}`;
+}
+
 /**
  * The activity hanging off one inbound message: its PIC forwards, plus any auto-reply attempt
  * whose reply text was never stored. When the categorization reports a settled outcome but no
@@ -467,8 +482,8 @@ export function languageLabel(code: string | null | undefined): string {
 export function inboundEvents(message: ThreadMessage, repliedInboundIds: ReadonlySet<string>): ThreadEvent[] {
   const events: ThreadEvent[] = message.deliveries.map((delivery) => ({
     key: delivery.id,
-    title: delivery.kind === 'PIC_FORWARD' ? `Forwarded to PIC${delivery.target_name ? ` · ${delivery.target_name}` : ''}`
-      : delivery.kind === 'PIC_CONTACT' ? `PIC contact card${delivery.target_name ? ` · ${delivery.target_name}` : ''}`
+    title: delivery.kind === 'PIC_FORWARD' ? forwardTitle(delivery.status, delivery.target_name)
+      : delivery.kind === 'PIC_CONTACT' ? `Contact card of ${delivery.target_name ?? 'the PIC'}`
       : delivery.kind === 'AUTO_REPLY' ? 'Auto-reply attempt'
       : `Delivery (${delivery.kind})`,
     at: delivery.attempted_at,
@@ -481,7 +496,7 @@ export function inboundEvents(message: ThreadMessage, repliedInboundIds: Readonl
   const settled = (status: string | null) => status === 'SENT' || status === 'FAILED' || status === 'UNROUTED';
   if (categorization && settled(categorization.forward_status) && !message.deliveries.some((delivery) => delivery.kind === 'PIC_FORWARD')) {
     events.push({
-      key: `${message.id}-forward-status`, title: `Forward to PIC${categorization.pic_name ? ` · ${categorization.pic_name}` : ''}`,
+      key: `${message.id}-forward-status`, title: forwardTitle(categorization.forward_status, categorization.pic_name),
       at: categorization.forwarded_at, delivery: null, status: categorization.forward_status,
       detail: 'Reported by the pipeline; no delivery attempt record was found for it.',
     });
@@ -495,6 +510,17 @@ export function inboundEvents(message: ThreadMessage, repliedInboundIds: Readonl
     });
   }
   return events.sort((a, b) => (a.at ? new Date(a.at).getTime() : Infinity) - (b.at ? new Date(b.at).getTime() : Infinity));
+}
+
+/** What somebody should look at in a conversation, for its row in the table. Empty when all went as it should. */
+export function attentionNotes(conversation: Pick<ConversationSummary, 'forward_status' | 'auto_reply_status' | 'needs_manual_review' | 'unclassified_newer_inbound'>): Array<{ label: string; tone: Tone; title: string }> {
+  const notes: Array<{ label: string; tone: Tone; title: string }> = [];
+  if (conversation.forward_status === 'FAILED' || conversation.forward_status === 'UNROUTED') notes.push({ label: 'Not forwarded', tone: 'red', title: 'A message has not reached a PIC' });
+  if (conversation.auto_reply_status === 'FAILED') notes.push({ label: 'Reply failed', tone: 'red', title: 'An automatic reply did not reach the customer' });
+  if (conversation.needs_manual_review) notes.push({ label: 'Needs review', tone: 'amber', title: 'The AI was not sure about the opening message' });
+  const waiting = conversation.unclassified_newer_inbound;
+  if (waiting > 0) notes.push({ label: `${waiting} not sorted`, tone: 'neutral', title: 'Newer messages whose worker job is pending or failed' });
+  return notes;
 }
 
 export function lastMessagePreview(preview: ConversationSummary['last_message']): string | null {
@@ -517,11 +543,7 @@ export function shortTime(value: string | null | undefined, now: Date = new Date
   return formatRecent(value, now);
 }
 
-/** Two letters for the avatar: the first letters of the first two words. "?" when there are none. */
-export function contactInitials(name: string | null | undefined): string {
-  const letters = (name ?? '').split(/\s+/).map((word) => word.match(/\p{L}/u)?.[0] ?? '').filter(Boolean);
-  return letters.slice(0, 2).join('').toUpperCase() || '?';
-}
+export { contactInitials } from '../ui/initials.ts';
 
 /** The newest inbound message that has a categorization: what the context panel describes. */
 export function newestCategorized(messages: ReadonlyArray<ThreadMessage>): ThreadMessage | undefined {

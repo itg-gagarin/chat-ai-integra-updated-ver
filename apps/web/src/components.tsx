@@ -15,6 +15,7 @@ export {
   Button, ButtonLink, IconButton,
   type ButtonLinkProps, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps,
 } from './ui/button';
+export { Avatar } from './ui/avatar';
 export { Badge, CountBadge, StatusPill, toneStyle, type LegacyBadgeTone, type PillTone, type StatusPillProps } from './ui/status';
 export {
   Field, Input, Segmented, Select, Tabs, Textarea, Toggle,
@@ -24,7 +25,7 @@ export {
   Alert, Card, Collapsible, ConfirmDialog, Dialog, Empty, Locked, Modal, StatTile, Tooltip,
   type Accent, type CardProps, type DeltaTone, type DialogProps, type StatTileProps,
 } from './ui/surfaces';
-export { DataTable, Pager, type DataTableColumn, type DataTableProps, type PagerProps } from './ui/table';
+export { DataTable, Pager, TableToolbar, type DataTableColumn, type DataTableProps, type PagerProps } from './ui/table';
 export { DropdownMenu, type DropdownMenuProps, type MenuItem } from './ui/menu';
 export {
   BarChart, CATEGORICAL, ChartLegend, ChartTooltip, DonutChart, LineChart,
