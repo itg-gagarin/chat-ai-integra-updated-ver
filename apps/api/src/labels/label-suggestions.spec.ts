@@ -342,7 +342,7 @@ describe('adding to the draft policy', () => {
 });
 
 describe('who may use suggestions', () => {
-  const ROLES: AdminRole[] = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
+  const ROLES: AdminRole[] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
   const guard = new RolesGuard(new Reflector());
   const principal = (role: AdminRole): AuthPrincipal => ({ sub: `user-${role}`, email: `${role}@integra.test`, name: role, role, iat: 0, exp: 0, iss: 'integra-ai', aud: 'integra-dashboard' });
   const context = (method: keyof LabelSuggestionsController, user?: AuthPrincipal) => ({

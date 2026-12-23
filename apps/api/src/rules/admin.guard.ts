@@ -3,7 +3,7 @@ import { AuthTokenService, type AuthPrincipal } from '../auth/auth-token.service
 import { AuthService } from '../auth/auth.service';
 import { hasServiceToken } from '../auth/service-token';
 
-const ADMIN_ROLES: readonly AuthPrincipal['role'][] = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
+const ADMIN_ROLES: readonly AuthPrincipal['role'][] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
 
 /**
  * "Is this a known caller?" — the worker's service token, or a signed-in admin.

@@ -7,7 +7,7 @@ export interface AuthPrincipal {
   sub: string;
   email: string;
   name: string;
-  role: 'SUPER_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER';
+  role: 'SUPER_ADMIN' | 'DEPARTMENT_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER';
   /**
    * Not in the token. AdminGuard reads it, with the role, from `admin_users` on every request, so
    * a change takes effect at once. Absent only on claims that have not passed AdminGuard.

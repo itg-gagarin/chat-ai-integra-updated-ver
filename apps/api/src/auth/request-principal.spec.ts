@@ -54,7 +54,7 @@ describe('request principal wiring', () => {
 
   it('records the person who archived or deleted a knowledge document', async () => {
     const request = await authenticate();
-    const knowledge = { archive: vi.fn().mockResolvedValue({}), remove: vi.fn().mockResolvedValue({}) };
+    const knowledge = { assertWritable: vi.fn(), archive: vi.fn().mockResolvedValue({}), remove: vi.fn().mockResolvedValue({}) };
     const controller = new KnowledgeController(knowledge as never);
 
     await controller.archive('doc-1', request as never);
@@ -69,7 +69,7 @@ describe('request principal wiring', () => {
   it('falls back to null rather than throwing when no principal was attached', async () => {
     // The service-token path never sets one. A @Roles route refuses it outright, but the handler
     // must not blow up if it is ever called outside a guard chain — a null author is still true.
-    const knowledge = { archive: vi.fn().mockResolvedValue({}) };
+    const knowledge = { assertWritable: vi.fn(), archive: vi.fn().mockResolvedValue({}) };
     await new KnowledgeController(knowledge as never).archive('doc-1', {} as never);
     expect(knowledge.archive).toHaveBeenCalledWith('doc-1', null);
   });

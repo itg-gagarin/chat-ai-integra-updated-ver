@@ -63,6 +63,8 @@ export const EmailRulesSchema = z.object({
 
 export type EmailQuestion = z.infer<typeof QuestionSchema>;
 export type EmailTeam = z.infer<typeof TeamSchema>;
+/** One team's part, as its department admin saves it (2026-12-23). */
+export const EmailTeamSchema = TeamSchema;
 export type EmailRules = z.infer<typeof EmailRulesSchema>;
 
 const question = (key: string, label: string, id: string, en: string): EmailQuestion => ({ key, label, ask: { id, en }, on: true });

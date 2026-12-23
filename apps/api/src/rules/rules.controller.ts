@@ -3,13 +3,15 @@ import { RuleContextSchema } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import { RolesGuard } from '../auth/roles.guard';
 import { RULE_POLICY_ACTIVATE_ROLES, Roles } from '../auth/roles.decorator';
+import { UnscopedOnlyGuard } from '../auth/unscoped-only.guard';
 import { AdminGuard } from './admin.guard';
 import { RuleEngineService } from './rule-engine.service';
 import { RuleRegistryService } from './rule-registry.service';
 import { RulePolicyService } from './rule-policy.service';
 import { actorOf, type PrincipalRequest } from './rule-policy.controller';
 
-@UseGuards(AdminGuard, RolesGuard)
+/** Every department's rules, so not for an account limited to some of them. */
+@UseGuards(AdminGuard, RolesGuard, UnscopedOnlyGuard)
 @Controller('api/v1/rules')
 export class RulesController {
   constructor(

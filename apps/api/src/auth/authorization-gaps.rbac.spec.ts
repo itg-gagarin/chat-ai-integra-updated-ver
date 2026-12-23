@@ -23,7 +23,7 @@ import { ServiceTokenOnlyGuard } from './service-token-only.guard';
 
 type Handler = (...args: never[]) => unknown;
 
-const ROLES: AdminRole[] = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
+const ROLES: AdminRole[] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
 const TOKEN = 'service-token-for-tests';
 
 const principal = (role: AdminRole): AuthPrincipal => ({
@@ -119,8 +119,8 @@ describe('PIC registry', () => {
     expect(allowedRoles(pic, 'list')).toEqual(ROLES);
   });
 
-  it.each(['create', 'update', 'remove'])('lets only SUPER_ADMIN %s a PIC, never the service token', (method) => {
-    expect(allowedRoles(pic, method)).toEqual(['SUPER_ADMIN']);
+  it.each(['create', 'update', 'remove'])('lets SUPER_ADMIN and DEPARTMENT_ADMIN %s a PIC, never the service token', (method) => {
+    expect(allowedRoles(pic, method)).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN']);
     expect(allows(pic, method, undefined)).toBe(false);
   });
 });
@@ -132,13 +132,14 @@ describe('knowledge', () => {
     expect(allowedRoles(knowledge, method)).toEqual(ROLES);
   });
 
-  it.each(['upload', 'process', 'retry', 'updateLabels', 'reindex'])('lets SUPER_ADMIN and KNOWLEDGE_EDITOR %s, never the service token', (method) => {
-    expect(allowedRoles(knowledge, method)).toEqual(['SUPER_ADMIN', 'KNOWLEDGE_EDITOR']);
+  it.each(['upload', 'process', 'retry', 'updateLabels', 'reindex'])('lets the knowledge roles %s, never the service token', (method) => {
+    expect(allowedRoles(knowledge, method)).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'KNOWLEDGE_EDITOR']);
     expect(allows(knowledge, method, undefined)).toBe(false);
   });
 
-  it.each(['archive', 'restore', 'remove'])('keeps %s for SUPER_ADMIN alone', (method) => {
-    expect(allowedRoles(knowledge, method)).toEqual(['SUPER_ADMIN']);
+  it('keeps deleting for SUPER_ADMIN alone; a department admin may archive and restore', () => {
+    expect(allowedRoles(knowledge, 'remove')).toEqual(['SUPER_ADMIN']);
+    for (const method of ['archive', 'restore']) expect(allowedRoles(knowledge, method)).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN']);
   });
 
   it('records the signed-in uploader, not the one the form names', async () => {
@@ -154,7 +155,7 @@ describe('resend forward', () => {
   it('is for every role but VIEWER, like the other conversation actions', () => {
     const channels = ChannelsController.prototype;
     expect(guardsOf(channels, 'resendForward')).toEqual([AdminGuard, RolesGuard]);
-    expect(allowedRoles(channels, 'resendForward')).toEqual(['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST']);
+    expect(allowedRoles(channels, 'resendForward')).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST']);
     expect(allows(channels, 'resendForward', undefined)).toBe(false);
   });
 });

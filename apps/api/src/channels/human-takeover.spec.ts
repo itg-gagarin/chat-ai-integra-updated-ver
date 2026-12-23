@@ -589,7 +589,7 @@ describe('who may take over, reply and close', () => {
     const guards = Reflect.getMetadata(GUARDS_METADATA, ChannelsController.prototype[method]) as unknown[];
     expect(guards).toEqual([AdminGuard, RolesGuard]);
     expect(Reflect.getMetadata(ROLES_METADATA_KEY, ChannelsController.prototype[method])).toEqual([...CONVERSATION_ACTION_ROLES]);
-    expect(CONVERSATION_ACTION_ROLES).toEqual(['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST']);
+    expect(CONVERSATION_ACTION_ROLES).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST']);
   });
 
   it.each(['takeOver', 'reply', 'closeConversation'] as const)('%s refuses a VIEWER and the service token', (method) => {

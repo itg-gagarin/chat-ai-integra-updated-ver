@@ -28,11 +28,7 @@ describe('UnscopedOnlyGuard', () => {
     expect(new UnscopedOnlyGuard().canActivate(contextFor(user as Partial<AuthPrincipal>))).toBe(true);
   });
 
-  it('guards every draft endpoint of the rule policy, and nothing that only reads', () => {
-    const guarded = (method: string) =>
-      ((Reflect.getMetadata(GUARDS_METADATA, (RulePolicyController.prototype as unknown as Record<string, object>)[method]!) as unknown[] | undefined) ?? [])
-        .includes(UnscopedOnlyGuard);
-    for (const method of ['createDraft', 'saveDraft', 'validate', 'simulate', 'discard']) expect(guarded(method)).toBe(true);
-    expect(guarded('version')).toBe(false);
+  it('guards the whole rule policy, reading included: it holds every department\'s rules', () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, RulePolicyController)).toContain(UnscopedOnlyGuard);
   });
 });

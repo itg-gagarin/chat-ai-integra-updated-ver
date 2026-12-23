@@ -86,6 +86,19 @@ describe.skipIf(!DATABASE_URL)('admin accounts in Postgres', () => {
     expect(JSON.stringify(audit)).not.toMatch(/password|scrypt/);
   });
 
+  it('gives a department admin at least one department, in the service and in the database', async () => {
+    const made = await users.create({ email: newEmail(), display_name: 'Audit', role: 'DEPARTMENT_ADMIN', departments: ['HR'], password: PASSWORD }, actor);
+    expect(made).toMatchObject({ role: 'DEPARTMENT_ADMIN', departments: ['HR'] });
+    await expect(users.create({ email: newEmail(), display_name: 'B', role: 'DEPARTMENT_ADMIN', departments: [], password: PASSWORD }, actor))
+      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(users.update(made.id, { departments: [] }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    const viewer = await users.create({ email: newEmail(), display_name: 'C', role: 'VIEWER', departments: [], password: PASSWORD }, actor);
+    await expect(users.update(viewer.id, { role: 'DEPARTMENT_ADMIN' }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    await client.query('SAVEPOINT raw');
+    await expect(client.query(`UPDATE admin_users SET departments = '{}' WHERE id = $1`, [made.id])).rejects.toThrow(/department_admin_check/);
+    await client.query('ROLLBACK TO SAVEPOINT raw');
+  });
+
   it('refuses an email already used, whatever its case', async () => {
     const email = newEmail();
     await users.create({ email, display_name: 'A', role: 'VIEWER', departments: [], password: PASSWORD }, actor);

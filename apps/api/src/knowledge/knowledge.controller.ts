@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { KNOWLEDGE_CATEGORIES } from '@integra/shared';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { scopeOf } from '../auth/departments';
-import { KNOWLEDGE_WRITE_ROLES, Roles } from '../auth/roles.decorator';
+import { DEPARTMENT_SETTINGS_ROLES, KNOWLEDGE_WRITE_ROLES, Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { CategoryCatalogService } from '../rules/category-catalog.service';
@@ -111,28 +111,26 @@ export class KnowledgeController {
     return this.knowledge.reindex(id);
   }
 
-  // --- taking a document out of use: SUPER_ADMIN only --------------------------------------
+  // --- taking a document out of use ---------------------------------------------------------
   //
-  // Uploading and relabelling are additive: a wrong label is fixed by editing it again. These
-  // three are not. The first two change what the assistant knows the moment they run, and the
-  // third destroys the stored file. So they sit with testing mode and policy publication rather
-  // than with the rest of this controller, and a KNOWLEDGE_EDITOR token cannot reach them from
-  // curl either — hiding the buttons in React would not have closed that.
-  //
-  // A super admin has no department limit, so these need no scope check. The ones above do: an
-  // account limited to departments changes only its own departments' documents, never GENERAL
-  // or an unlabelled one, and cannot move a document out of its departments (Tahap 4).
+  // Archiving changes what the assistant knows at once but can be undone, so a department admin may
+  // do it to its own departments' documents. Deleting destroys the stored file: SUPER_ADMIN only.
+  // assertWritable keeps an account limited to departments away from GENERAL and unlabelled ones.
 
   /** Purges the embeddings and keeps the file, so the document can be brought back. */
   @Post(':id/archive')
-  @Roles('SUPER_ADMIN')
-  archive(@Param('id') id: string, @Req() request: PrincipalRequest) {
+  @Roles(...DEPARTMENT_SETTINGS_ROLES)
+  async archive(@Param('id') id: string, @Req() request: PrincipalRequest) {
+    await this.knowledge.assertWritable(id, scopeOf(request.user));
     return this.knowledge.archive(id, request.user?.email ?? null);
   }
 
   @Post(':id/restore')
-  @Roles('SUPER_ADMIN')
-  restore(@Param('id') id: string) { return this.knowledge.restore(id); }
+  @Roles(...DEPARTMENT_SETTINGS_ROLES)
+  async restore(@Param('id') id: string, @Req() request: PrincipalRequest) {
+    await this.knowledge.assertWritable(id, scopeOf(request.user));
+    return this.knowledge.restore(id);
+  }
 
   /**
    * Deletes the document, its chunks, its vectors and its stored file. Not reversible.

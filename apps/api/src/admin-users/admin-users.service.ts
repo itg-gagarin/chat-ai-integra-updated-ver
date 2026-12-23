@@ -16,7 +16,7 @@ import { CATEGORY_CODE } from '../rules/category-list';
  * able to manage the system.
  */
 
-export const ADMIN_ROLES = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'] as const;
+export const ADMIN_ROLES = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'] as const;
 export const MIN_PASSWORD_LENGTH = 12;
 
 const password = z.string()
@@ -62,6 +62,7 @@ type AuditAction = 'CREATE' | 'UPDATE' | 'DISABLE' | 'ENABLE' | 'RESET_PASSWORD'
 type Actor = Pick<AuthPrincipal, 'sub' | 'email'>;
 
 const SUPER_ADMIN_UNSCOPED = 'Super admin selalu melihat semua department, jadi tidak bisa diberi department';
+const DEPARTMENT_ADMIN_SCOPED = 'Choose at least one department for a department admin';
 const LAST_SUPER_ADMIN = 'Harus tersisa minimal satu super admin aktif';
 
 /** The trigger from migration 029 refuses a department that is not a category; said in words here. */
@@ -83,6 +84,7 @@ export class AdminUsersService {
 
   async create(input: CreateAdminUser, actor: Actor): Promise<AdminUserView> {
     if (input.role === 'SUPER_ADMIN' && input.departments.length) throw new BadRequestException(SUPER_ADMIN_UNSCOPED);
+    if (input.role === 'DEPARTMENT_ADMIN' && !input.departments.length) throw new BadRequestException(DEPARTMENT_ADMIN_SCOPED);
     const hash = await this.passwords.hash(input.password);
     return this.database.transaction(async (client) => {
       const taken = new ConflictException(`Email ${input.email} sudah dipakai akun lain`);
@@ -116,6 +118,7 @@ export class AdminUsersService {
         departments: patch.departments ?? (patch.role === 'SUPER_ADMIN' ? [] : before.departments),
       };
       if (next.role === 'SUPER_ADMIN' && next.departments.length) throw new BadRequestException(SUPER_ADMIN_UNSCOPED);
+      if (next.role === 'DEPARTMENT_ADMIN' && !next.departments.length) throw new BadRequestException(DEPARTMENT_ADMIN_SCOPED);
       if (id === actor.sub && next.role !== before.role) {
         throw new BadRequestException('Role akun sendiri tidak bisa diubah. Minta super admin lain.');
       }

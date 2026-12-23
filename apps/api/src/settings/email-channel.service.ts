@@ -1,8 +1,9 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { ConflictException, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { knownAdmin } from '../auth/known-admin.sql';
 import { DatabaseService } from '../database/database.service';
 import { emailPermission, parseEmailSetting, replyStop, type EmailChannelSetting, type EmailPermission, type ThreadReplies } from '../email/email-policy';
-import { emailRules, emailTeam, useEmailRules, type EmailRules } from '../email/email-rules';
+import { emailRules, emailTeam, useEmailRules, type EmailRules, type EmailTeam } from '../email/email-rules';
 import { errorText, logEvent } from '../observability/structured-log';
 import { TestingModeService } from './testing-mode.service';
 
@@ -22,6 +23,7 @@ export interface SavedEmailRules { rules: EmailRules; updated_at: string | null;
 @Injectable()
 export class EmailChannelService implements OnModuleInit {
   private readonly logger = new Logger(EmailChannelService.name);
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly database: DatabaseService, private readonly testing: TestingModeService) {}
 
@@ -42,8 +44,42 @@ export class EmailChannelService implements OnModuleInit {
     return { rules: useEmailRules(value), ...saved };
   }
 
-  /** Null goes back to the shipped rules. */
-  async saveRules(rules: EmailRules | null, actorId: string | null): Promise<SavedEmailRules> {
+  /**
+   * Null goes back to the shipped rules. `seen` is the `updated_at` the form was filled from: a
+   * department may have saved its own part since, and the form would put the old one back.
+   */
+  saveRules(rules: EmailRules | null, actorId: string | null, seen?: string | null): Promise<SavedEmailRules> {
+    return this.inTurn(async () => {
+      if (seen !== undefined && (await this.rules()).updated_at !== seen) {
+        throw new ConflictException('A department saved its email settings in the meantime. Reload the page before saving.');
+      }
+      return this.storeRules(rules, actorId);
+    });
+  }
+
+  /** One department's part of the rules. `revision` changes when that part does. */
+  async team(code: string): Promise<{ team: EmailTeam; revision: string }> {
+    const team = emailTeam(code, (await this.rules()).rules);
+    return { team, revision: createHash('sha256').update(JSON.stringify(team)).digest('hex') };
+  }
+
+  saveTeam(code: string, team: EmailTeam, revision: string, actorId: string | null): Promise<{ team: EmailTeam; revision: string }> {
+    return this.inTurn(async () => {
+      if ((await this.team(code)).revision !== revision) throw new ConflictException('Somebody else saved these settings in the meantime. Reload the page to see them.');
+      const { rules } = await this.rules();
+      await this.storeRules({ ...rules, categories: { ...rules.categories, [code]: team } }, actorId);
+      return this.team(code);
+    });
+  }
+
+  /** One write at a time: every save reads the whole set and writes it back. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async storeRules(rules: EmailRules | null, actorId: string | null): Promise<SavedEmailRules> {
     if (rules) await this.write(EMAIL_RULES_KEY, rules, actorId);
     else await this.database.query('DELETE FROM app_settings WHERE key = $1', [EMAIL_RULES_KEY]);
     logEvent(this.logger, 'warn', 'email_rules_changed', { reset: !rules, actor: actorId });

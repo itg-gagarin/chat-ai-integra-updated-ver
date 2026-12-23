@@ -16,6 +16,7 @@ import { RulePolicyService } from './rule-policy.service';
 import { RulePolicyController } from './rule-policy.controller';
 import { RulesController } from './rules.controller';
 import { AdminGuard } from './admin.guard';
+import { DepartmentSettingsController } from './department-settings.controller';
 import { CategoriesController } from './categories.controller';
 import { CategoryCatalogService } from './category-catalog.service';
 
@@ -33,7 +34,7 @@ import { CategoryCatalogService } from './category-catalog.service';
   // closes a second cycle. Optional injection again: without it, the preview simply reports that
   // the intake is off rather than refusing to construct.
   imports: [forwardRef(() => ClassifierModule), forwardRef(() => IntakeModule), SettingsModule],
-  controllers: [RulePolicyController, RulesController, CategoriesController],
+  controllers: [RulePolicyController, RulesController, CategoriesController, DepartmentSettingsController],
   providers: [
     RuleFileLoaderService, RuleSourceAdapterService, RuleCompilerService, RuleRegistryService,
     RuleEvaluatorService, RuleActionExecutorService, RuleEngineService,

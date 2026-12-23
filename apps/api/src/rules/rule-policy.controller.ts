@@ -29,6 +29,8 @@ const CreateDraftSchema = z.object({
 const SaveDraftSchema = z.object({
   note: NoteSchema,
   policy: EditablePolicySchema,
+  /** `updated_at` of the draft the form was filled from. A department may have changed it since. */
+  updated_at: z.string().datetime({ offset: true }).optional(),
 });
 
 const SimulateSchema = z.object({
@@ -65,13 +67,17 @@ const VersionQuerySchema = z.coerce.number().int().positive().optional();
  * as a courtesy, not as a control, and a curl with a VIEWER token gets the same 403 the UI
  * implies. The machine principal (`x-service-token`) authenticates but never authorises here:
  * RolesGuard refuses a request that AdminGuard admitted without resolving a person.
+ *
+ * The third guard is about whose rules these are: the policy holds every department's, so an
+ * account limited to departments neither reads nor drafts it (2026-12-23). Its own part is at
+ * /api/v1/department-settings.
  */
-@UseGuards(AdminGuard, RolesGuard)
+@UseGuards(AdminGuard, RolesGuard, UnscopedOnlyGuard)
 @Controller('api/v1/rules/policy')
 export class RulePolicyController {
   constructor(private readonly policy: RulePolicyService) {}
 
-  // --- read: every admin role -------------------------------------------------------------
+  // --- read: every role that sees every department -------------------------------------------------------------
 
   /** Everything the editor screen needs in one call: active state, form values, locks, history. */
   @Get()
@@ -92,39 +98,32 @@ export class RulePolicyController {
     return { data: await this.policy.getVersion(version) };
   }
 
-  // --- draft: RULE_EDITOR and SUPER_ADMIN, without a department limit ----------------------
-  //
-  // The policy applies to every category at once, so it cannot be split by department: an
-  // account limited to departments reads it but does not draft (docs/DEPARTMENT-SCOPING-PLAN.md §2).
+  // --- draft: RULE_EDITOR and SUPER_ADMIN ----------------------------------------------------
 
   @Post('drafts')
   @Roles(...RULE_POLICY_DRAFT_ROLES)
-  @UseGuards(UnscopedOnlyGuard)
   async createDraft(@Req() request: PrincipalRequest, @Body(new ZodBody(CreateDraftSchema)) body: z.infer<typeof CreateDraftSchema>) {
     return { data: await this.policy.createDraft(actorOf(request), body) };
   }
 
   @Post('versions/:version/save')
   @Roles(...RULE_POLICY_DRAFT_ROLES)
-  @UseGuards(UnscopedOnlyGuard)
   async saveDraft(
     @Req() request: PrincipalRequest,
     @Param('version', ParseIntPipe) version: number,
     @Body(new ZodBody(SaveDraftSchema)) body: z.infer<typeof SaveDraftSchema>,
   ) {
-    return { data: await this.policy.saveDraft(version, actorOf(request), body.policy, body.note) };
+    return { data: await this.policy.saveDraft(version, actorOf(request), body.policy, body.note, body.updated_at) };
   }
 
   @Post('versions/:version/validate')
   @Roles(...RULE_POLICY_DRAFT_ROLES)
-  @UseGuards(UnscopedOnlyGuard)
   async validate(@Req() request: PrincipalRequest, @Param('version', ParseIntPipe) version: number) {
     return { data: await this.policy.validateDraft(version, actorOf(request)) };
   }
 
   @Post('versions/:version/simulate')
   @Roles(...RULE_POLICY_DRAFT_ROLES)
-  @UseGuards(UnscopedOnlyGuard)
   async simulate(
     @Req() request: PrincipalRequest,
     @Param('version', ParseIntPipe) version: number,
@@ -135,7 +134,6 @@ export class RulePolicyController {
 
   @Post('versions/:version/discard')
   @Roles(...RULE_POLICY_DRAFT_ROLES)
-  @UseGuards(UnscopedOnlyGuard)
   async discard(@Req() request: PrincipalRequest, @Param('version', ParseIntPipe) version: number) {
     return { data: await this.policy.discardDraft(version, actorOf(request)) };
   }

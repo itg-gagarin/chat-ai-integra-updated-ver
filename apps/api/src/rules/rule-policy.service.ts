@@ -10,6 +10,7 @@ import {
 } from './rule-policy-store.service';
 import { RuleSourceAdapterService, RuleValidationError, type RuleValidationIssue } from './rule-source-adapter.service';
 import { policyCategories } from './category-list';
+import { departmentPatch, departmentView, mergeIntoDraft, misconductOwner } from './department-settings';
 import { POLICY_DOCUMENT_KEYS, POLICY_DOCUMENT_KIND, type RulePolicySnapshot } from './rule-policy.schema';
 import {
   LOCKED_INVARIANTS,
@@ -38,6 +39,15 @@ export interface PolicyVersionDetail extends PolicyVersionSummary {
   validation: { valid: boolean; issues: RuleValidationIssue[] };
 }
 
+/** What a department admin sees and edits: its own category, with every other one taken out. */
+export interface DepartmentSettings {
+  code: string;
+  policy: EditablePolicyView;
+  owns_misconduct: boolean;
+  /** Changes when this department's settings do. Sent back on save, so nobody overwrites unseen work. */
+  revision: string;
+}
+
 /**
  * The lifecycle of a business-policy edit: draft, validate, simulate, publish, roll back.
  *
@@ -58,6 +68,7 @@ export interface PolicyVersionDetail extends PolicyVersionSummary {
 @Injectable()
 export class RulePolicyService {
   private readonly logger = new Logger(RulePolicyService.name);
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly store: RulePolicyStoreService,
@@ -161,10 +172,17 @@ export class RulePolicyService {
    * snapshot has been validated and compiled. An invalid edit is a 400 with the offending
    * fields; it is never written, so the draft on disk is always a policy that could be published.
    */
-  async saveDraft(version: number, actor: PolicyActor, patch: EditablePolicyPatch, note?: string): Promise<PolicyVersionDetail> {
+  async saveDraft(version: number, actor: PolicyActor, patch: EditablePolicyPatch, note?: string, seen?: string): Promise<PolicyVersionDetail> {
+    return this.inTurn(() => this.storeDraft(version, actor, patch, note, seen));
+  }
+
+  private async storeDraft(version: number, actor: PolicyActor, patch: EditablePolicyPatch, note?: string, seen?: string): Promise<PolicyVersionDetail> {
     const record = await this.require(version);
     if (record.status !== 'DRAFT') {
       throw new ConflictException(`Versi v${version} berstatus ${record.status} dan tidak bisa diubah. Buat draft baru.`);
+    }
+    if (seen && new Date(seen).getTime() !== new Date(record.updated_at).getTime()) {
+      throw new ConflictException('This draft changed since you opened it, for example because a department saved its settings. Reload the page before saving.');
     }
     await this.assertRemovable(patch.categories?.remove ?? []);
     const next = this.stamp(this.normalise(applyEditablePatch(this.withOptionalDocuments(record.snapshot, patch), patch), `draft v${version}`, version), version);
@@ -221,7 +239,11 @@ export class RulePolicyService {
    * in-memory policy; the next restart picks the new one up. That is the honest failure mode for
    * a persisted decision, and it is reported rather than swallowed.
    */
-  async publish(version: number, actor: PolicyActor, note?: string): Promise<{ version: number; active: ActivePolicyState; previous_version: number | null }> {
+  publish(version: number, actor: PolicyActor, note?: string) {
+    return this.inTurn(() => this.promote(version, actor, note));
+  }
+
+  private async promote(version: number, actor: PolicyActor, note?: string, metadata: Record<string, unknown> = {}): Promise<{ version: number; active: ActivePolicyState; previous_version: number | null }> {
     const record = await this.require(version);
     if (record.status !== 'DRAFT') {
       throw new ConflictException(`Hanya draft yang bisa dipublikasikan. Versi v${version} berstatus ${record.status}.`);
@@ -248,6 +270,7 @@ export class RulePolicyService {
         // it is usually a sign the editor's change did not land where they thought it did.
         unchanged: previousHash !== null && previousHash === promoted.published.document_hash,
         note: note?.trim() ?? null,
+        ...metadata,
       },
     });
 
@@ -261,7 +284,11 @@ export class RulePolicyService {
    * resurrecting the old row. History stays append-only: "what was live at 14:00 on Tuesday" has
    * one answer forever, and the rollback itself is a visible event with its own version number.
    */
-  async rollback(targetVersion: number, actor: PolicyActor, note?: string): Promise<{ version: number; rolled_back_from: number; active: ActivePolicyState }> {
+  rollback(targetVersion: number, actor: PolicyActor, note?: string) {
+    return this.inTurn(() => this.restore(targetVersion, actor, note));
+  }
+
+  private async restore(targetVersion: number, actor: PolicyActor, note?: string): Promise<{ version: number; rolled_back_from: number; active: ActivePolicyState }> {
     const target = await this.require(targetVersion);
     const active = this.registry.activePolicy();
     if (active.source === 'DATABASE' && active.version === targetVersion) {
@@ -294,6 +321,60 @@ export class RulePolicyService {
     return { version: draft.version, rolled_back_from: targetVersion, active: nextActive };
   }
 
+  // --- one department ------------------------------------------------------------------------
+
+  departmentSettings(code: string): DepartmentSettings {
+    const view = toEditableView(this.effectiveSnapshot());
+    if (code === 'OTHERS' || !view.categories.definitions[code]) throw new NotFoundException(`${code} is not a published category`);
+    const owns = misconductOwner(view) === code;
+    return {
+      code, policy: departmentView(view, code), owns_misconduct: owns,
+      revision: this.adapter.hashDocument(departmentPatch(view as EditablePolicyPatch, code, owns)),
+    };
+  }
+
+  /**
+   * Saves one department's settings and publishes them as a new version: the department answers
+   * for its own part, so nobody has to approve it. Everything is validated as a whole first, the
+   * version stays in the history, and a super admin can roll it back.
+   */
+  saveDepartmentSettings(code: string, actor: PolicyActor, patch: EditablePolicyPatch, revision: string): Promise<DepartmentSettings> {
+    return this.inTurn(async () => {
+      const current = this.departmentSettings(code);
+      if (current.revision !== revision) throw new ConflictException('Somebody else saved these settings in the meantime. Reload the page to see them.');
+      const live = this.effectiveSnapshot();
+      const own = departmentPatch(patch, code, current.owns_misconduct);
+      const next = this.normalise(applyEditablePatch(live, own), code, 0);
+      if (this.hash(next) === this.hash(live)) return current;
+
+      const version = await this.store.nextVersion();
+      const snapshot = this.stamp(next, version);
+      const open = await this.store.latestDraft();
+      await this.store.createDraft({ version, snapshot, documentHash: this.hash(snapshot), note: `Department settings: ${code}`, actor });
+      try {
+        await this.promote(version, actor, undefined, { department: code });
+      } catch (error) {
+        // Never leave it behind as if somebody had a draft open.
+        await this.store.discardDraft(version);
+        throw error;
+      }
+      if (open) await this.carryIntoDraft(this.hydrate(open), live, snapshot, code);
+      return this.departmentSettings(code);
+    });
+  }
+
+  /** The change is live either way; a draft it no longer fits is left as it was, and that is logged. */
+  private async carryIntoDraft(draft: RulePolicyVersionRecord, before: RulePolicySnapshot, after: RulePolicySnapshot, code: string): Promise<void> {
+    try {
+      const merged = mergeIntoDraft(before, after, draft.snapshot, code);
+      if (!merged) return;
+      const next = this.stamp(this.normalise(merged, `draft v${draft.version}`, draft.version), draft.version);
+      if (this.hash(next) !== this.hash(draft.snapshot)) await this.store.saveDraft(draft.version, { snapshot: next, documentHash: this.hash(next) });
+    } catch (error) {
+      this.logger.warn(`Draft v${draft.version} did not take over the ${code} settings: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /** Re-reads rule/*.yaml. A published policy still wins afterwards; this does not un-publish. */
   async reloadFromYaml(actor: PolicyActor) {
     const result = await this.registry.reload(true);
@@ -306,6 +387,13 @@ export class RulePolicyService {
   }
 
   // --- internals ---------------------------------------------------------------------------
+
+  /** One change to the policy at a time: two departments saving together must both be kept. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
 
   private async activate(reason: string): Promise<ActivePolicyState> {
     const result = await this.registry.reload(true);

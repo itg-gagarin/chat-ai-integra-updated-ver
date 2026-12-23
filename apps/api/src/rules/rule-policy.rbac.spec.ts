@@ -5,6 +5,7 @@ import { Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { RolesGuard } from '../auth/roles.guard';
+import { UnscopedOnlyGuard } from '../auth/unscoped-only.guard';
 import { ROLES_METADATA_KEY, type AdminRole } from '../auth/roles.decorator';
 import { AdminGuard } from './admin.guard';
 import { RulePolicyController } from './rule-policy.controller';
@@ -13,7 +14,7 @@ import { RulesModule } from './rules.module';
 
 type Handler = (...args: never[]) => unknown;
 
-const ROLES: AdminRole[] = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
+const ROLES: AdminRole[] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
 
 const principal = (role: AdminRole): AuthPrincipal => ({
   sub: `user-${role}`, email: `${role.toLowerCase()}@integra.test`, name: role, role,
@@ -58,14 +59,14 @@ describe('rule policy RBAC', () => {
   it.each(DRAFT)('lets only RULE_EDITOR and SUPER_ADMIN reach %s', (method) => {
     expect(allows(policyController, method, 'RULE_EDITOR')).toBe(true);
     expect(allows(policyController, method, 'SUPER_ADMIN')).toBe(true);
-    for (const role of ['VIEWER', 'ANALYST', 'KNOWLEDGE_EDITOR'] as AdminRole[]) {
+    for (const role of ['DEPARTMENT_ADMIN', 'VIEWER', 'ANALYST', 'KNOWLEDGE_EDITOR'] as AdminRole[]) {
       expect(allows(policyController, method, role)).toBe(false);
     }
   });
 
   it.each(ACTIVATE)('lets only SUPER_ADMIN reach %s', (method) => {
     expect(allows(policyController, method, 'SUPER_ADMIN')).toBe(true);
-    for (const role of ['RULE_EDITOR', 'VIEWER', 'ANALYST', 'KNOWLEDGE_EDITOR'] as AdminRole[]) {
+    for (const role of ['DEPARTMENT_ADMIN', 'RULE_EDITOR', 'VIEWER', 'ANALYST', 'KNOWLEDGE_EDITOR'] as AdminRole[]) {
       expect(allows(policyController, method, role)).toBe(false);
     }
   });
@@ -152,7 +153,7 @@ describe('rule policy RBAC', () => {
     it('is edited through saveDraft, which only RULE_EDITOR and SUPER_ADMIN may reach', () => {
       expect(allows(policyController, 'saveDraft', 'RULE_EDITOR')).toBe(true);
       expect(allows(policyController, 'saveDraft', 'SUPER_ADMIN')).toBe(true);
-      for (const role of ['VIEWER', 'ANALYST', 'KNOWLEDGE_EDITOR'] as AdminRole[]) {
+      for (const role of ['DEPARTMENT_ADMIN', 'VIEWER', 'ANALYST', 'KNOWLEDGE_EDITOR'] as AdminRole[]) {
         expect(allows(policyController, 'saveDraft', role)).toBe(false);
       }
     });
@@ -177,10 +178,10 @@ describe('rule policy RBAC', () => {
     });
   });
 
-  it('runs both guards on both controllers, so authentication cannot be skipped', () => {
+  it('runs every guard on both controllers, so authentication cannot be skipped', () => {
     for (const controller of [RulePolicyController, RulesController]) {
       const guards = Reflect.getMetadata('__guards__', controller) as unknown[] | undefined;
-      expect(guards).toEqual([AdminGuard, RolesGuard]);
+      expect(guards).toEqual([AdminGuard, RolesGuard, UnscopedOnlyGuard]);
     }
   });
 

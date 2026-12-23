@@ -336,7 +336,7 @@ describe('the effect is the label only', () => {
 });
 
 describe('who may label', () => {
-  const ROLES: AdminRole[] = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
+  const ROLES: AdminRole[] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
   const guard = new RolesGuard(new Reflector());
   const principal = (role: AdminRole): AuthPrincipal => ({
     sub: `user-${role}`, email: `${role.toLowerCase()}@integra.test`, name: role, role, iat: 0, exp: 0, iss: 'integra-ai', aud: 'integra-dashboard',
