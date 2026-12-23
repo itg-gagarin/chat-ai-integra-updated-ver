@@ -8,7 +8,7 @@ import { ClassifierService, type MessageAttachment } from '../classifier/classif
 import { isPureSalutation } from '../classifier/salutation';
 import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
-import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, heldReportIsHr, intakeCategory, reportNeedsPersonNow, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, heldReportIsHr, intakeCategory, questionIn, reportNeedsPersonNow, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
 import { emailLanguage } from '../email/email-rules';
 import { requestContext } from '../observability/request-context';
@@ -947,9 +947,8 @@ export class OrchestratorService {
   /**
    * The words of one intake turn.
    *
-   * By default these are the policy's own: a lead-in and the next question, verbatim. With
-   * SALES_INTAKE_REPLY_MODE=llm the model writes those of SALES and of a report to Internal Audit
-   * (reportWording) instead, answering what the buyer actually
+   * The model writes them, for every category that asks (a report to Internal Audit in
+   * reportWording), unless SALES_INTAKE_REPLY_MODE=template sends the policy's own: answering what the buyer actually
    * said — but the decision it words was made above and does not change, and anything it writes
    * that the validator rejects, or that carries a phone number, falls back to the verbatim text.
    */
@@ -962,23 +961,24 @@ export class OrchestratorService {
     background: string | null = null,
   ): Promise<{ text: string; generated: boolean; validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const verbatim = { text: decision.text, generated: false };
-    // The model words a sale and a report of misconduct; the other checklists go out as approved.
-    if (this.intake?.conversational() && classification.category === AUDIT_CATEGORY) return this.reportWording(input, classification, decision, firstReply);
-    if (!this.intake?.conversational() || classification.category !== SALES) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
+    if (!this.intake?.conversational()) return { ...verbatim, validation: { valid: true, errors: [], warnings: [] } };
+    const { category } = classification;
+    if (category === AUDIT_CATEGORY) return this.reportWording(input, classification, decision, firstReply);
 
     const language = classification.language;
     const contactLength = pic ? this.prompts.picContactLine(language, pic).length + 2 : 0;
     const maxLength = Math.max(120, Number(process.env.MAX_RESPONSE_LENGTH ?? 480) - contactLength);
-    const collected = this.intake.fieldsFor(decision.state.scope)
+    const collected = this.intake.fieldsFor(decision.state.scope, category)
       .map((field) => ({ label: field.label, value: (decision.state.fields[field.key] ?? '').trim() }))
       .filter((field) => field.value);
     const ask = decision.action === 'ask'
-      ? decision.asked.map((field) => ({ label: field.label, question: field.questions[language] ?? field.questions.id ?? field.label }))
+      ? decision.asked.map((field) => ({ label: field.label, question: questionIn(field, language) }))
       : [];
 
     try {
       const response = await this.llm.chat(
         this.prompts.buildIntakeReply({
+          ...(category === SALES ? {} : { category, approved: decision.text }),
           language, task: decision.action, senderMessage: input.message, history: input.history,
           collected, ask, firstReply, ...(background ? { background } : {}), complete: decision.action === 'handover' && decision.reason === 'complete',
           appendsContact: Boolean(pic),
@@ -993,6 +993,8 @@ export class OrchestratorService {
       // A turn that asks must contain a question. A model that decides the buyer has already
       // answered writes a closing instead, and the buyer then waits on a handover that never comes.
       if (decision.action === 'ask' && !/[?？]/.test(validated.text)) errors.push('missing_question');
+      if (category !== SALES && (validated.text.match(/[?？]/g) ?? []).length > 1) errors.push('several_questions');
+      if (category !== SALES && decision.action === 'handover' && /[?？]/.test(validated.text)) errors.push('unexpected_question');
       // And a turn that only answers the buyer must not slip a question back in: that is exactly
       // the habit this turn exists to break.
       if (decision.action === 'acknowledge' && /[?？]/.test(validated.text)) errors.push('unexpected_question');
@@ -1029,7 +1031,7 @@ export class OrchestratorService {
           ? this.prompts.buildMisconductReply({ language, senderMessage: input.message, closing: { approved, complete: decision.reason === 'complete' } })
           : this.prompts.buildReportQuestion({
             language, senderMessage: input.message, history: input.history, known, approved, firstReply,
-            ask: asked.map((field) => field.questions[language] ?? field.questions.id ?? field.label),
+            ask: asked[0] ? questionIn(asked[0], language) : null,
           }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
       );

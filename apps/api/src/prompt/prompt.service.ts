@@ -45,6 +45,10 @@ export interface AutoReplyContext {
 /** One intake turn, as the model is asked to word it. The decision itself is already made. */
 export interface IntakeReplyContext {
   language: ReplyLanguage;
+  /** Absent means SALES. Another category's list has a prompt of its own. */
+  category?: string;
+  /** Another category: the approved text of this turn, for its meaning. */
+  approved?: string;
   /**
    * ask: one more checklist question. acknowledge: answer what the buyer said, ask nothing.
    * handover: the enquiry goes to Sales now, nothing is asked.
@@ -99,8 +103,8 @@ export interface ReportQuestionContext {
   history?: string[];
   /** Labels of what is known already, never the answers: a name is not to be repeated. */
   known: string[];
-  /** The questions due, in the approved wording. Empty when the turn only answers the reporter. */
-  ask: string[];
+  /** The question due, as the team wrote it. Null when the turn only answers the reporter. */
+  ask: string | null;
   /** The approved text, sent as it is when the model's fails its checks. */
   approved: string;
   firstReply: boolean;
@@ -183,7 +187,7 @@ export class PromptService {
   }
 
   /**
-   * One SALES intake turn worded by the model (SALES_INTAKE_REPLY_MODE=llm).
+   * One intake turn worded by the model (unless SALES_INTAKE_REPLY_MODE=template).
    *
    * The code has already decided whether to ask or hand over and which detail is next; the model
    * only turns that into something a person would send, in reply to what the buyer actually said.
@@ -191,6 +195,12 @@ export class PromptService {
    * questions about price, timing or capacity are deferred to Sales rather than answered.
    */
   buildIntakeReply(context: IntakeReplyContext): ChatMessage[] {
+    if (context.category && context.category !== 'SALES') {
+      return [
+        { role: 'system', content: this.checklistSystemPrompt(context.category, context.language, context.appendsContact), cache: true },
+        { role: 'user', content: this.checklistUserPrompt(context) },
+      ];
+    }
     return [
       { role: 'system', content: this.intakeSystemPrompt(context.language, context.appendsContact), cache: true },
       { role: 'user', content: this.intakeUserPrompt(context) },
@@ -277,21 +287,20 @@ export class PromptService {
 
   /**
    * Internal Audit's questions, worded for this reporter as a person would type them (the user,
-   * 2026-12-23: the bulleted text read like a form next to the Sales replies). All that are due go
-   * in one message. Checked afterwards by reportQuestionProblems.
+   * 2026-12-23: the bulleted text read like a form next to the Sales replies), one a message. Checked afterwards by reportQuestionProblems.
    */
   buildReportQuestion(context: ReportQuestionContext): ChatMessage[] {
     return [
       { role: 'system', content: this.reportQuestionSystemPrompt(context.language), cache: true },
       { role: 'user', content: [
-        context.ask.length
-          ? `TASK: ask for the details below, all of them and nothing else, in one flowing sentence or two. The approved wording shows what is meant:\n${context.ask.map((question) => `- ${question}`).join('\n')}`
+        context.ask
+          ? `TASK: ask for the detail below and nothing else, as ONE natural question. The text is the team's note of what they need, not a sentence to copy:\n- ${context.ask}`
           : 'TASK: the sender asked something of their own. Respond to that in one or two sentences, saying that the relevant team will explain it when they contact them. Ask nothing: no question mark.',
         context.firstReply
           ? 'This is your first message to this sender: thank them for trusting us with the report.'
           : 'You already thanked and greeted this sender: do not do it again. A short "Baik, terima kasih infonya." in their language is enough.',
         `ALREADY KNOWN, do not ask again: ${context.known.join(', ') || '(nothing)'}`,
-        `The approved text, for its meaning only. Do not copy its list form:\n"""\n${context.approved}\n"""`,
+        `The approved text, for its meaning only:\n"""\n${context.approved}\n"""`,
         `RECENT MESSAGES:\n${(context.history ?? []).slice(-6).join('\n') || '(none)'}`,
         `SENDER'S LATEST MESSAGE:\n${context.senderMessage}`,
       ].join('\n\n') },
@@ -418,7 +427,7 @@ export class PromptService {
       `Write entirely in ${LANGUAGE_NAME[language]}. Write as a calm, attentive person would type in a chat: relaxed if they write casually, formal if they write formally, always polite. Never like a form.`,
       `Length: 2 or 3 short sentences, at most 50 words and ${policy?.limits?.max_characters ?? 480} characters.`,
       'Start from what they wrote: show in a few words that you understood what the report is about, as something they report ("dugaan suap", "the theft you are reporting"), never as a fact. You may add at most one short clause of concern when the matter is personal or distressing, and none otherwise.',
-      'When you ask, make clear in a few words that they only need to answer what they know.',
+      'With your first question, make clear in a few words that they only need to answer what they know.',
       [
         'Rules, all of them required:',
         '- Never confirm, deny, judge or comment on the accusation, and never apologise for the employee or for Integra.',
@@ -493,6 +502,48 @@ export class PromptService {
       'Return only the message to send. No preamble, no quotes around it, no explanation.',
     ];
     return sections.filter(Boolean).join('\n\n');
+  }
+
+  /** A category's own questions (2026-12-23): its team lists what to find out, the model does the talking. */
+  private checklistSystemPrompt(category: string, language: ReplyLanguage, appendsContact: boolean): string {
+    const policy = this.policy();
+    const limits = policy?.limits;
+    const tone = policy?.categories?.[category as MessageCategory]?.tone;
+    return [
+      'You are the WhatsApp assistant of Integra Group, an Indonesian manufacturer of furniture and wood products. You are talking with someone who contacted the company, collecting a few details before the relevant team takes over.',
+      `Write entirely in ${LANGUAGE_NAME[language]}. Write as an attentive person would type in a chat, never like a form. Match the sender's tone: relaxed if they write casually, formal if they write formally, always polite.`,
+      tone ? `Tone: ${tone}` : '',
+      `Length: at most ${limits?.max_sentences ?? 3} sentences and ${limits?.max_characters ?? 480} characters.`,
+      'Respond to the sender\'s latest message first, in a few words and in their own terms. Never thank them for information they did not give.',
+      'You decide and know nothing on the company\'s behalf: not whether an offer or application is wanted or accepted, not a vacancy, a salary, a price, a payment, a schedule, a rule or a right. When asked about any of these, say the relevant team will explain it.',
+      `Never promise or state any of: ${(policy?.must_not_promise ?? DEFAULT_MUST_NOT_PROMISE).join(', ')}.`,
+      `Never include: ${(policy?.must_not_contain ?? ['placeholder brackets', 'raw JSON', 'invented contact details']).join(', ')}.`,
+      `These are forbidden in every reply, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
+      'Never ask for a detail already given, and never ask about anything other than the detail named in the task.',
+      limits?.emoji === false ? 'Use no emoji.' : '',
+      'Plain WhatsApp text only: no markdown, no lists, no square-bracket placeholders, no em dash, no sign-off block.',
+      'Never write a phone number, an email address, a link, or the name of a member of staff.'
+        + (appendsContact ? ' The system appends the correct contact details after your message.' : ''),
+      'Return only the message to send. No preamble, no quotes around it, no explanation.',
+    ].filter(Boolean).join('\n\n');
+  }
+
+  private checklistUserPrompt(context: IntakeReplyContext): string {
+    const task = context.task === 'ask'
+      ? `TASK: find out the detail below with ONE natural question that follows from what the sender wrote. The text is the team's note of what they need, not a sentence to copy.\n${context.ask.map((field) => `- ${field.label}: ${field.question}`).join('\n')}`
+      : context.task === 'acknowledge'
+        ? 'TASK: respond only to what the sender just said. Ask nothing at all: no question, no question mark.'
+        : `TASK: ask nothing more. Tell the sender their message is being passed to the relevant team, who will contact them. ${
+          context.complete ? 'They answered everything, so thank them for the details.' : 'Do not say or hint why the questions stopped.'}`;
+    return [
+      task,
+      context.firstReply ? 'This is your first message to this sender: open with a brief thank-you for contacting Integra Group.' : 'You have already greeted this sender: do not greet or introduce Integra again.',
+      ...(context.approved ? [`The approved text, for its meaning only:\n"""\n${context.approved}\n"""`] : []),
+      `ALREADY COLLECTED:\n${context.collected.map((field) => `- ${field.label}: ${field.value}`).join('\n') || '(nothing yet)'}`,
+      ...(context.background ? [earlierConversation(context.background)] : []),
+      `RECENT MESSAGES:\n${(context.history ?? []).slice(-6).join('\n') || '(none)'}`,
+      `SENDER'S LATEST MESSAGE:\n${context.senderMessage}`,
+    ].join('\n\n');
   }
 
   private intakeUserPrompt(context: IntakeReplyContext): string {

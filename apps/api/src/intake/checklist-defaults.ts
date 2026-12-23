@@ -17,3 +17,19 @@ export const DEFAULT_CHECKLIST_MESSAGES: Record<'opening' | 'follow_up' | 'hando
     zh: '好的，我们现在就将您的信息转交相关团队，他们会与您联系跟进。',
   },
 };
+
+const ASK_FOR: Record<'id' | 'en' | 'zh', (label: string) => string> = {
+  id: (label) => `Boleh dibantu informasinya: ${label}?`,
+  en: (label) => `Could you tell us the following: ${label}?`,
+  zh: (label) => `请告诉我们以下信息：${label}？`,
+};
+
+/**
+ * A category's question as it goes out when the model has not worded it. What the team wrote may be
+ * a note to the model ("nama lengkap, jangan tanya NIK"), which no customer should read: without a
+ * question mark, the question's name is asked instead.
+ */
+export function writtenQuestion(field: { label: string; questions: Partial<Record<'id' | 'en' | 'zh', string>> }, language: 'id' | 'en' | 'zh'): string {
+  const text = field.questions[language]?.trim() || field.questions.id?.trim() || '';
+  return /[?？]\s*$/.test(text) ? text : ASK_FOR[language](field.label);
+}

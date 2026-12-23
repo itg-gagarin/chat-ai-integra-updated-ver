@@ -27,7 +27,7 @@ export function departmentSlice({ code, policy, owns_misconduct }: Pick<Departme
 export function departmentProblem({ code, policy }: Pick<DepartmentSettings, 'code' | 'policy'>): string | null {
   if (!policy.categories.definitions[code]?.summary.trim()) return t('The description is empty.');
   const checklist = policy.sales_intake?.checklists[code];
-  const bad = checklist?.fields.findIndex((field) => !field.label.trim() || LANGUAGES.some((language) => !field.questions[language].trim())) ?? -1;
-  if (bad >= 0) return t('Question {0} needs a name and a text in every language.', bad + 1);
+  const bad = checklist?.fields.findIndex((field) => !field.label.trim() || !field.questions.id.trim()) ?? -1;
+  if (bad >= 0) return t('Question {0} needs a name and what to ask.', bad + 1);
   return checklist?.enabled && !checklist.fields.length ? t('Add a question, or switch the questions off.') : null;
 }

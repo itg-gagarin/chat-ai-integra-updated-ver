@@ -1,3 +1,4 @@
+import { writtenQuestion } from '../intake/checklist-defaults';
 import { Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common';
 import {
   OTHERS_REPLY_REASONS, PRODUCT_ROUTING_CATEGORY,
@@ -390,22 +391,22 @@ export class RulePolicySimulatorService {
       const checklist = snapshot.sales_intake?.sales_intake.checklists?.[category];
       const first = checklist?.enabled ? checklist.fields[0] : undefined;
       if (!checklist || !first) return null;
-      const lead = checklist.messages.opening[language] ?? checklist.messages.opening.id;
+      const first_message = `${checklist.messages.opening[language] ?? checklist.messages.opening.id} ${writtenQuestion(first, language)}`;
       if (category === AUDIT_CATEGORY) {
-        // Only somebody reporting misconduct is asked, and everything at once (sales-intake.service.ts).
+        // Only somebody reporting misconduct is asked (sales-intake.service.ts).
         if (!reportsMisconduct(flags)) return null;
         return {
           enabled: true,
-          first_message: [lead, ...checklist.fields.map((field) => `- ${field.questions[language] ?? field.questions.id}`)].join('\n'),
-          note_id: 'Laporan lewat WhatsApp ditanyai dulu, lalu diteruskan ke PIC bersama jawabannya, atau setelah 1 jam tanpa jawaban. Lewat email laporan langsung diteruskan.',
-          note_en: 'A report on WhatsApp is asked these questions, then forwarded with the answers, or after 1 hour without one. By email it is forwarded at once.',
+          first_message,
+          note_id: 'Laporan lewat WhatsApp ditanyai dulu satu per satu dengan kalimat AI, lalu diteruskan ke PIC bersama jawabannya, atau setelah 1 jam tanpa jawaban. Lewat email laporan langsung diteruskan.',
+          note_en: 'A report on WhatsApp is asked its questions one at a time, worded by the AI, then forwarded with the answers, or after 1 hour without one. By email it is forwarded at once.',
         };
       }
       return {
         enabled: true,
-        first_message: `${checklist.messages.opening[language] ?? checklist.messages.opening.id} ${first.questions[language] ?? first.questions.id}`,
-        note_id: `Pesan ${category} ditanyai dulu menurut daftarnya, dan belum ada yang diteruskan ke PIC. Balasan di bawah dikirim bila pesannya komplain atau berlabel peringatan.`,
-        note_en: `A ${category} message is asked its checklist first and nothing reaches a PIC yet. The reply below is what a complaint or a flagged message gets instead.`,
+        first_message,
+        note_id: `Pesan ${category} ditanyai dulu menurut daftarnya, satu per satu dengan kalimat AI, dan belum ada yang diteruskan ke PIC. Balasan di bawah dikirim bila pesannya komplain atau berlabel peringatan.`,
+        note_en: `A ${category} message is asked its checklist first, one question at a time and worded by the AI, and nothing reaches a PIC yet. The reply below is what a complaint or a flagged message gets instead.`,
       };
     }
     // The draft's own intake document when it carries one; otherwise the live policy, which is

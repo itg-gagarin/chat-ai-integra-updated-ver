@@ -809,13 +809,20 @@ export const IntakeFieldSchema = z.object({
   questions: LocalizedMessagesSchema,
 });
 
-/** How many questions a category's own list may hold. The shared ceiling on turns still applies. */
+/**
+ * What to ask, for a category's own list: context for the model, which words it for each customer
+ * (the user, 2026-12-23). Only a reply the model could not write sends it as it stands, in
+ * Indonesian where a language was left empty.
+ */
+const ChecklistQuestionSchema = z.object({ id: z.string().trim().min(1), en: z.string().default(''), zh: z.string().default('') });
+
+/** How many questions a category's own list may hold, asked one at a time. */
 export const MAX_CHECKLIST_FIELDS = 8;
 
 /** What a category other than SALES asks before it is forwarded (Phase 2, item 15). */
 export const CategoryChecklistSchema = z.object({
   enabled: z.boolean(),
-  fields: z.array(IntakeFieldSchema.omit({ scope: true })).max(MAX_CHECKLIST_FIELDS),
+  fields: z.array(IntakeFieldSchema.omit({ scope: true }).extend({ questions: ChecklistQuestionSchema })).max(MAX_CHECKLIST_FIELDS),
   messages: z.object({
     opening: LocalizedMessagesSchema,
     follow_up: LocalizedMessagesSchema,

@@ -36,7 +36,9 @@ describe('what a department saves', () => {
   it('says what is still missing', () => {
     const edited = policy();
     assert.equal(departmentProblem({ code: 'HR', policy: edited }), null);
-    edited.sales_intake!.checklists.HR!.fields[0]!.questions.en = ' ';
+    edited.sales_intake!.checklists.HR!.fields[0]!.questions.en = '';
+    assert.equal(departmentProblem({ code: 'HR', policy: edited }), null);
+    edited.sales_intake!.checklists.HR!.fields[0]!.questions.id = ' ';
     assert.match(departmentProblem({ code: 'HR', policy: edited }) ?? '', /Question 1/);
     edited.sales_intake!.checklists.HR!.fields = [];
     assert.match(departmentProblem({ code: 'HR', policy: edited }) ?? '', /Add a question/);

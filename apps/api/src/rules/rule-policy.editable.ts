@@ -790,8 +790,8 @@ export const LOCKED_INVARIANTS: Array<{ id: string; scope: string; label_id: str
   {
     id: 'intake_asks_from_policy',
     scope: 'sales_intake',
-    label_id: 'Pertanyaan yang diajukan diambil apa adanya dari berkas aturan. AI hanya membaca jawaban; ia tidak pernah mengarang pertanyaan sendiri.',
-    label_en: 'The questions are taken verbatim from the rule files. The AI only reads the answers; it never invents a question.',
+    label_id: 'AI hanya menanyakan hal yang ada di daftar pertanyaan, dengan kalimatnya sendiri. Kalau kalimatnya tidak lolos pemeriksaan, teks aslinya yang dikirim.',
+    label_en: 'The AI only asks what is on the list of questions, in its own words. A sentence that fails the checks is replaced by the text as written.',
   },
   {
     id: 'intake_turn_ceiling',

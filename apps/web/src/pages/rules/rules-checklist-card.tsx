@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { Button, Card, Collapsible, Field, IconButton, Input, Segmented, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
 import { MAX_CHECKLIST_QUESTIONS, plainMessage, questionKey } from './rules-state';
-import { Problem, SubHeading, matcher } from './rules-shared';
+import { Problem, matcher } from './rules-shared';
 import type { CategoryState } from './use-rules-policy';
 import { t } from '../../i18n/t.ts';
 
@@ -44,10 +44,8 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
   const add = (own: NonNullable<typeof checklist>) => own.fields.push({ key: questionKey('', own.fields.map((field) => field.key)), label: '', questions: blank() });
 
   return <Card title={t('Questions before forwarding')} icon={ListChecks} data-testid={`rules-checklist-${category}`}
-    subtitle={category === 'INTERNAL_AUDIT' ? t('Asked on WhatsApp when someone reports misconduct. Forwarded with the answers, or after 1 hour without a reply')
-      : checklist?.enabled ? t('Forwarded with the answers, or after {0} hours without a reply', intake.limits.idle_handover_hours) : t('Asked before the message goes to the PIC')}
-    actions={checklist && <Segmented size="sm" label={t('Language of the questions')} value={language} onChange={onLanguage}
-      options={LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }))} />}>
+    subtitle={category === 'INTERNAL_AUDIT' ? t('The AI asks one at a time when someone reports misconduct on WhatsApp. Forwarded with the answers, or after 1 hour without a reply')
+      : checklist?.enabled ? t('The AI asks one at a time. Forwarded with the answers, or after {0} hours without a reply', intake.limits.idle_handover_hours) : t('Asked before the message goes to the PIC')}>
     <div className="flex flex-col gap-5">
       <Toggle checked={checklist?.enabled ?? false} disabled={readOnly} label={t('Ask these questions first')}
         onChange={(next) => update((draftPolicy) => {
@@ -85,25 +83,28 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
                   onClick={() => edit((own) => { own.fields.splice(index, 1); })} />
               </div>}
             </div>
-            <Textarea rows={2} value={field.questions[language]} disabled={readOnly} aria-label={t('Question {0} in {1}', index + 1, LANGUAGE_LABEL[language])}
-              placeholder={t('The question in {0}', LANGUAGE_LABEL[language])}
-              onChange={(event) => edit((own) => { own.fields[index]!.questions[language] = event.target.value; })} />
-            {LANGUAGES.some((code) => !field.questions[code].trim()) && <p className="m-0 text-small text-muted">{t('Missing in')}{' '}{LANGUAGES.filter((code) => !field.questions[code].trim()).map((code) => LANGUAGE_LABEL[code]).join(', ')}
-            </p>}
+            <Textarea rows={2} value={field.questions.id} disabled={readOnly} aria-label={t('What to ask, question {0}', index + 1)}
+              placeholder={t('What to ask. The AI writes the sentence in the customer\'s language')}
+              onChange={(event) => edit((own) => { own.fields[index]!.questions.id = event.target.value; })} />
+            {!field.questions.id.trim() && <p className="m-0 text-small text-muted">{t('Needs what to ask')}</p>}
             {!field.label.trim() && <p className="m-0 text-small text-muted">{t('Needs a name')}</p>}
             {/* The API's own words for an empty text add nothing to the two lines above. */}
-            {field.label.trim() && LANGUAGES.every((code) => field.questions[code].trim()) && <Problem messages={[...new Set(problem(`${at}.fields.${index}.`))]} />}
+            {field.label.trim() && field.questions.id.trim() && <Problem messages={[...new Set(problem(`${at}.fields.${index}.`))]} />}
           </div>)}
           {!fields.length && <p className="m-0 text-small text-muted">{t('No questions yet.')}</p>}
           {!readOnly && (fields.length < MAX_CHECKLIST_QUESTIONS
             ? <div><Button variant="outline" size="sm" icon={Plus} onClick={() => edit(add)}>{t('Add question')}</Button></div>
             : <p className="m-0 text-small text-muted">{t('A category can ask at most')}{' '}{MAX_CHECKLIST_QUESTIONS}{' '}{t('questions.')}</p>)}
-          {fields.length > intake.limits.max_ask_turns * intake.limits.max_questions_per_message && <p className="m-0 text-small text-status-amber-text">{t('The limit of')}{' '}{intake.limits.max_ask_turns}{' '}{t('question turns is reached before the last question is asked.')}</p>}
         </div>
 
-        <Collapsible id={`rules-checklist-lines-${category}`} title={t('Lines around the questions')}>
+        <Collapsible id={`rules-checklist-lines-${category}`} title={t('Backup text')} summary={t('Sent only when the AI cannot write a reply')}>
           <div className="flex flex-col gap-4">
-            <SubHeading>{LANGUAGE_LABEL[language]}</SubHeading>
+            <div><Segmented size="sm" label={t('Language of the backup text')} value={language} onChange={onLanguage}
+              options={LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }))} /></div>
+            {language !== 'id' && fields.map((field, index) => <Field key={field.key} label={field.label}>
+              <Textarea rows={2} value={field.questions[language]} disabled={readOnly} placeholder={field.questions.id}
+                onChange={(event) => edit((own) => { own.fields[index]!.questions[language] = event.target.value; })} />
+            </Field>)}
             {LINES.map(([key, label, hint]) => <Field key={key} label={label} hint={hint || undefined}>
               <Textarea rows={2} value={checklist.messages[key]?.[language] ?? ''} disabled={readOnly}
                 onChange={(event) => edit((own) => { own.messages[key]![language] = event.target.value; })} />

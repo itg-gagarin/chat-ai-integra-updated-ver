@@ -304,8 +304,8 @@ const PROMISES_SECRECY = [
 ];
 
 /**
- * The same net for a turn of Internal Audit's questions (2026-12-23). One that asks must ask every
- * question due, because each is recorded as asked; one that answers the reporter must ask nothing.
+ * The same net for a turn of Internal Audit's questions (2026-12-23). One that asks must ask the
+ * question due, because it is recorded as asked; one that answers the reporter must ask nothing.
  */
 export function reportQuestionProblems(text: string, context: ReplyCheckContext, asked: readonly string[]): string[] {
   const problems = commonProblems(text, context);
@@ -313,6 +313,7 @@ export function reportQuestionProblems(text: string, context: ReplyCheckContext,
   if (PROMISES_SECRECY.some((pattern) => pattern.test(text))) problems.push('promises_secrecy');
   if (!asked.length && /[?？]/.test(text)) problems.push('unexpected_question');
   if (asked.length && !/[?？]/.test(text)) problems.push('missing_question');
+  if ((text.match(/[?？]/g) ?? []).length > 1) problems.push('several_questions');
   if (asked.some((key) => ASKS_FOR[key] && !ASKS_FOR[key]!.test(text))) problems.push('question_left_out');
   return problems;
 }
@@ -324,7 +325,7 @@ interface ReplyCheckContext {
 }
 
 /** Words of that answer which are no name. */
-const NO_NAME_IN_ANSWER = new Set(['orang', 'staf', 'staff', 'karyawan', 'bagian', 'departemen', 'divisi', 'dari', 'person', 'employee', 'someone', 'from', 'department']);
+const NO_NAME_IN_ANSWER = new Set(['orang', 'staf', 'staff', 'karyawan', 'bagian', 'departemen', 'divisi', 'dari', 'person', 'employee', 'someone', 'from', 'department', 'tahu', 'bersedia', 'menjawab', 'know', 'unknown']);
 
 function commonProblems(text: string, context: ReplyCheckContext): string[] {
   const problems: string[] = [];

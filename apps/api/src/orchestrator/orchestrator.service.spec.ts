@@ -1,6 +1,6 @@
 import { AUDIT_CHECKLIST } from '../rules/report-setup';
 import { resolve } from 'node:path';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGE_CATEGORIES, type CategoryClassification, type MessageCategory } from '@integra/shared';
 import { PromptService } from '../prompt/prompt.service';
 import { RuleFileLoaderService } from '../rules/rule-file-loader.service';
@@ -40,6 +40,10 @@ describe('OrchestratorService (single shot)', () => {
   });
 
   const rules = () => ({ getPolicy: vi.fn((kind: string) => structuredClone(policies.get(kind))) });
+
+  // The tests of what is asked and when read the text as written; the model's own are marked.
+  beforeAll(() => { process.env.SALES_INTAKE_REPLY_MODE = 'template'; });
+  afterAll(() => { delete process.env.SALES_INTAKE_REPLY_MODE; });
 
   function harness(options: {
     classification?: CategoryClassification;
@@ -868,7 +872,7 @@ describe('OrchestratorService (single shot)', () => {
 
     describe('with SALES_INTAKE_REPLY_MODE=llm', () => {
       beforeEach(() => { process.env.SALES_INTAKE_REPLY_MODE = 'llm'; });
-      afterEach(() => { delete process.env.SALES_INTAKE_REPLY_MODE; });
+      afterEach(() => { process.env.SALES_INTAKE_REPLY_MODE = 'template'; });
 
       const userPrompt = (llm: { chat: { mock: { calls: unknown[][] } } }) =>
         (llm.chat.mock.calls[0]![0] as Array<{ role: string; content: string }>).find((message) => message.role === 'user')!.content;
@@ -1029,6 +1033,56 @@ describe('OrchestratorService (single shot)', () => {
       expect(classifier.classifyProduct).not.toHaveBeenCalled();
     }));
 
+    describe('worded by the model unless told otherwise', () => {
+      beforeEach(() => { delete process.env.SALES_INTAKE_REPLY_MODE; });
+      afterEach(() => { process.env.SALES_INTAKE_REPLY_MODE = 'template'; });
+      const first = { classification: supplier() };
+
+      it('gives the model the question as context, and none about a buyer or Sales', () => withChecklist(on, async () => {
+        const llmAnswer = 'Terima kasih sudah menghubungi Integra Group. Boleh tahu produk apa yang ingin ditawarkan?';
+        const { service, llm } = harness({ ...first, llmAnswer });
+        const result = await service.process({ message: 'Kami mau menawarkan produk' });
+        expect(result.plan.auto_reply).toMatchObject({ text: llmAnswer, generated: true, reason: 'intake_question' });
+        const prompt = (llm.chat.mock.calls as unknown as Array<[Array<{ content: string }>]>)[0]![0].map((part) => part.content).join('\n');
+        expect(prompt).toContain('- Barang: Barang apa yang ditawarkan?');
+        expect(prompt).not.toMatch(/Kapasitas|\bbuyer\b|Sales team/);
+      }));
+
+      it.each([
+        ['asks two things', 'Produk apa yang ditawarkan? Berapa kapasitasnya?', 'several_questions'],
+        ['asks nothing', 'Terima kasih, kami catat dulu ya penawarannya.', 'missing_question'],
+      ])('sends the text as written when the model %s', (_name, llmAnswer, error) => withChecklist(on, async () => {
+        const result = await harness({ ...first, llmAnswer }).service.process({ message: 'Kami mau menawarkan produk' });
+        expect(result.validation.errors).toContain(error);
+        expect(result.plan.auto_reply).toMatchObject({ text: 'Terima kasih. Barang apa yang ditawarkan?', generated: false });
+      }));
+
+      it('closes in its own words, with the contact the system adds', () => withChecklist(on, async () => {
+        const llmAnswer = 'Terima kasih atas infonya. Pesan Anda kami teruskan ke tim terkait, dan mereka akan menghubungi Anda.';
+        const { service } = harness({ classification: supplier(), session: asked, llmAnswer, extraction: { fields: { capacity: '20.000' }, buyer_cannot_answer: false, buyer_asked: false } });
+        const result = await service.process({ message: '20.000', conversation_id: 'c-1', message_id: 'm-2' });
+        expect(result.plan.auto_reply).toMatchObject({ generated: true, includes_pic_contact: true });
+        expect(result.plan.auto_reply.text).toContain(llmAnswer);
+        expect(result.plan.forward.send).toBe(true);
+      }));
+    });
+
+    it('asks a whole long list, past the turns Sales allows, one question each', () => withChecklist(on, async () => {
+      const { sales_intake } = policies.get('SALES_INTAKE') as { sales_intake: { limits: Record<string, number>; checklists: Record<string, unknown> } };
+      sales_intake.limits.max_ask_turns = 2; sales_intake.limits.max_questions_per_message = 4;
+      const fields = Array.from({ length: 8 }, (_, index) => ({ key: `q${index}`, label: `Hal ${index}`, questions: { id: `Pertanyaan ${index}?`, en: '', zh: '' } }));
+      sales_intake.checklists.SUPPLIER = { ...checklist, fields };
+      const known = Object.fromEntries(fields.slice(0, 7).map((field) => [field.key, 'ada']));
+      const { service } = harness({ classification: supplier({ language: 'en' }), extraction: { fields: {}, buyer_cannot_answer: false, buyer_asked: false },
+        session: { ...asked, intake: { ...asked.intake, fields: known, asked_turns: 7, asked_fields: {} } } });
+      const result = await service.process({ message: 'ok', conversation_id: 'c-1', message_id: 'm-2' });
+      // English was left empty, so the text as written is the Indonesian one.
+      expect(result.plan.auto_reply).toMatchObject({ reason: 'intake_question', text: 'Baik. Pertanyaan 7?' });
+      // A note to the model is never sent as it stands.
+      fields[7]!.questions.id = 'jangan tanya NIK';
+      expect((await service.process({ message: 'ok', conversation_id: 'c-1', message_id: 'm-3' })).plan.auto_reply.text).toBe('Baik. Could you tell us the following: Hal 7?');
+    }));
+
     it('gives no contact when the category shares none', () => withChecklist({ auto_reply: true, include_pic_contact: false }, async () => {
       const { service } = harness({ classification: supplier(), session: asked, extraction: { fields: { capacity: '20.000' }, buyer_cannot_answer: false, buyer_asked: false } });
       const result = await service.process({ message: '20.000', conversation_id: 'c-1', message_id: 'm-2' });
@@ -1074,32 +1128,35 @@ describe('OrchestratorService (single shot)', () => {
       started_at: new Date().toISOString(), updated_at: new Date().toISOString(), handover_reason: null, handed_over_at: null, ...patch,
     } });
 
-    it('asks all three at once and forwards nothing yet', () => withQuestions(async () => {
+    it('asks one question at a time and forwards nothing yet', () => withQuestions(async () => {
       const { service } = harness({ audit: true, classification: report({ report_type: 'fraud' }), extraction: answer({}) });
       const result = await service.process({ message: 'Mau lapor, ada yang mencuri kayu' });
       expect(result.plan.auto_reply).toMatchObject({ send: true, includes_pic_contact: false, reason: 'intake_question' });
-      expect(result.plan.auto_reply.text).toMatch(/- Siapa yang dilaporkan\?\n- Dari departemen mana\?\n- Di mana kejadiannya\?$/);
+      expect(result.plan.auto_reply.text).toMatch(/Siapa yang dilaporkan\?$/);
+      expect(result.plan.auto_reply.text).not.toContain('departemen');
       expect(result.plan.forward.send).toBe(false);
       expect(result.conversation.intake_state).toMatchObject({ category: 'INTERNAL_AUDIT', report_type: 'fraud', said: ['Mau lapor, ada yang mencuri kayu'] });
     }));
 
     describe('worded by the model, as SALES is', () => {
       beforeEach(() => { process.env.SALES_INTAKE_REPLY_MODE = 'llm'; });
-      afterEach(() => { delete process.env.SALES_INTAKE_REPLY_MODE; });
+      afterEach(() => { process.env.SALES_INTAKE_REPLY_MODE = 'template'; });
       const prompt = (llm: { chat: { mock: { calls: unknown[][] } } }) => (llm.chat.mock.calls[0]![0] as Array<{ content: string }>).map((part) => part.content).join('\n');
       const first = 'saya mau melaporkan dugaan suap di pembelian kayu';
-      const good = 'Terima kasih sudah mempercayakan laporan soal dugaan suap di pembelian kayu ini kepada kami. Kalau Anda tahu, siapa yang dilaporkan, dari departemen mana, dan di mana kejadiannya?';
+      const good = 'Terima kasih sudah mempercayakan laporan soal dugaan suap di pembelian kayu ini kepada kami. Kalau Anda tahu, siapa yang dilaporkan?';
 
-      it('asks the three questions in one natural message', () => withQuestions(async () => {
+      it('asks the first question in its own words', () => withQuestions(async () => {
         const { service, llm } = harness({ audit: true, classification: report({ report_type: 'fraud' }), extraction: answer({}), llmAnswer: good });
         const result = await service.process({ message: first });
         expect(result.plan.auto_reply).toMatchObject({ text: good, generated: true, reason: 'intake_question', includes_pic_contact: false });
         expect(result.plan.forward.send).toBe(false);
-        expect(prompt(llm as never)).toContain('- Dari departemen mana?');
+        expect(prompt(llm as never)).toContain('- Siapa yang dilaporkan?');
+        expect(prompt(llm as never)).not.toContain('- Dari departemen mana?');
       }));
 
       it.each([
-        ['leaves a question out', 'Terima kasih atas laporannya. Siapa yang dilaporkan dan di mana kejadiannya?', 'question_left_out'],
+        ['leaves a question out', 'Terima kasih atas laporannya. Di mana kejadiannya?', 'question_left_out'],
+        ['asks twice', `${good} Di mana kejadiannya?`, 'several_questions'],
         ['promises secrecy', `Laporan Anda dirahasiakan. ${good}`, 'promises_secrecy'],
         ['asks who the sender is', `${good} Boleh tahu nama Anda?`, 'asks_for_more_information'],
         ['judges', `Suap itu tidak dapat dibenarkan. ${good}`, 'judges_accusation'],
@@ -1109,11 +1166,11 @@ describe('OrchestratorService (single shot)', () => {
         const result = await service.process({ message: first });
         expect(result.validation.errors).toContain(error);
         expect(result.plan.auto_reply).toMatchObject({ generated: false });
-        expect(result.plan.auto_reply.text).toMatch(/- Di mana kejadiannya\?$/);
+        expect(result.plan.auto_reply.text).toMatch(/Siapa yang dilaporkan\?$/);
       }));
 
       it('lets a leak of confidential data be called that', () => withQuestions(async () => {
-        const llmAnswer = 'Terima kasih sudah menyampaikan laporan soal penyebaran data rahasia ini. Setahu Anda, siapa yang dilaporkan, dari departemen mana, dan di mana kejadiannya?';
+        const llmAnswer = 'Terima kasih sudah menyampaikan laporan soal penyebaran data rahasia ini. Setahu Anda, siapa yang dilaporkan?';
         const { service } = harness({ audit: true, classification: report({ report_type: 'data_leak' }), extraction: answer({}), llmAnswer });
         expect((await service.process({ message: 'Ada yang menyebarkan data rahasia' })).plan.auto_reply.generated).toBe(true);
       }));
@@ -1122,10 +1179,10 @@ describe('OrchestratorService (single shot)', () => {
         const run = async (llmAnswer: string) => (await harness({
           audit: true, classification: report({ report_type: 'fraud' }), session: session(), extraction: answer({ reported_person: 'budi' }), llmAnswer,
         }).service.process({ message: 'budi', conversation_id: 'c-1', message_id: 'm-2' }));
-        const named = await run('Baik, terima kasih. Budi dari departemen mana, dan di mana kejadiannya?');
+        const named = await run('Baik, terima kasih. Budi dari departemen mana?');
         expect(named.validation.errors).toContain('names_reported_person');
         expect(named.plan.auto_reply.generated).toBe(false);
-        expect((await run('Baik, terima kasih infonya. Beliau dari departemen mana, dan di mana kejadiannya?')).plan.auto_reply.generated).toBe(true);
+        expect((await run('Baik, terima kasih infonya. Beliau dari departemen mana?')).plan.auto_reply.generated).toBe(true);
       }));
 
       it('closes in its own words, and by the approved line when it asks again', () => withQuestions(async () => {

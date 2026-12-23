@@ -5,7 +5,7 @@ import { LlmService } from '../llm/llm.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { AUDIT_CATEGORY, reportCategory, type ReportType } from '../orchestrator/misconduct-report';
-import { DEFAULT_CHECKLIST_MESSAGES } from './checklist-defaults';
+import { DEFAULT_CHECKLIST_MESSAGES, writtenQuestion } from './checklist-defaults';
 
 export type IntakeScope = 'full' | 'short';
 
@@ -84,6 +84,10 @@ const REPORT_ACKNOWLEDGEMENT: Record<ReplyLanguage, string> = {
   en: 'Thank you, we have noted your question. The relevant team will explain it when they contact you.',
   zh: '好的，您的问题已记录，相关团队与您联系时会向您说明。',
 };
+
+/** What to ask, in this language or else in Indonesian: a category's own list may leave the others empty. */
+export const questionIn = (field: IntakeField, language: ReplyLanguage): string =>
+  field.questions[language]?.trim() || field.questions.id?.trim() || field.label;
 
 /** Whoever is reported works in HR: the model said so, or the answer to "which department" does. */
 const reportIsAboutHr = (state: IntakeState): boolean =>
@@ -231,15 +235,15 @@ export class SalesIntakeService {
   }
 
   /**
-   * Whether the model words the intake replies (SALES_INTAKE_REPLY_MODE=llm), instead of the
-   * verbatim lead-in and question from this policy.
+   * Whether the model words the intake replies, for every category that asks. On unless
+   * SALES_INTAKE_REPLY_MODE=template, which sends the lead-in and question from this policy as written.
    *
-   * An experiment, off unless switched on. The decisions — what is still missing, when to hand
+   * The decisions — what is still missing, when to hand
    * over, how many turns — stay here either way; only the wording moves to the model, and the
    * verbatim text remains the fallback whenever a generated reply fails or is rejected.
    */
   conversational(): boolean {
-    return process.env.SALES_INTAKE_REPLY_MODE === 'llm';
+    return process.env.SALES_INTAKE_REPLY_MODE?.trim() !== 'template';
   }
 
   limits() {
@@ -375,7 +379,10 @@ export class SalesIntakeService {
     if (!missing.length) return this.handover(state, 'complete', language, now);
 
     const limits = this.limits();
-    if (state.asked_turns >= limits.max_ask_turns) return this.handover(state, 'max_turns', language, now);
+    // The ceiling is set for the Sales list. Another list goes one question at a time, so its own
+    // length decides, with room to put two again.
+    const own = intakeCategory(state) !== SALES;
+    if (state.asked_turns >= (own ? this.checklistOf(state).length + 2 : limits.max_ask_turns)) return this.handover(state, 'max_turns', language, now);
 
     // A questionnaire the buyer is not answering is a questionnaire in the way (2026-10-20):
     // two replies in a row that answer nothing, or no question left that has not been put twice,
@@ -392,8 +399,8 @@ export class SalesIntakeService {
       return { action: 'acknowledge', state: next, text: collectsForAudit(state) ? REPORT_ACKNOWLEDGEMENT[language] : this.message('follow_up', language, intakeCategory(state)) };
     }
 
-    // A report is asked everything in one message: its PIC should not wait for one answer at a time.
-    const asked = askable.slice(0, collectsForAudit(state) ? askable.length : Math.max(1, limits.max_questions_per_message));
+    // One question a message, as a person would, for every category that asks (the user, 2026-12-23).
+    const asked = askable.slice(0, own ? 1 : Math.max(1, limits.max_questions_per_message));
     const askedFields = { ...state.asked_fields };
     for (const field of asked) askedFields[field.key] = (askedFields[field.key] ?? 0) + 1;
     const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, asked_fields: askedFields, updated_at: now.toISOString() };
@@ -503,7 +510,7 @@ export class SalesIntakeService {
    */
   private questionText(fields: IntakeField[], language: ReplyLanguage, first: boolean, category: string): string {
     const lead = this.message(first ? 'opening' : 'follow_up', language, category);
-    const questions = fields.map((field) => field.questions[language] ?? field.questions.id ?? field.label);
+    const questions = fields.map((field) => (category === SALES ? questionIn(field, language) : writtenQuestion(field, language)));
     return questions.length === 1
       ? `${lead} ${questions[0]}`
       : [lead, ...questions.map((question) => `- ${question}`)].join('\n');
@@ -549,7 +556,9 @@ export class SalesIntakeService {
       `fields has one key per checklist entry below. Put the sender's own words, shortened, or null when the message does not say. Never guess, and never invent a name, a number or a date.\n${
         fields.map((field) => `${field.key}: ${field.label} — ${field.questions.id ?? ''}`).join('\n')}`,
       'A plain no is an answer, not silence. When the sender replies to the assistant\'s last question with "tidak ada", "belum ada", "no", "none" or the like, put that answer in the field the question asked about. null means the message did not address the field at all.',
-      'buyer_cannot_answer is true when the sender says they do not know, cannot say yet, would rather not answer, or asks to speak to a person. It is the signal that questioning should stop.',
+      // One question at a time: not knowing the name is no reason to skip the place.
+      'Not knowing is an answer too: when the sender says they do not know, or would rather not say, what the assistant\'s last question asked ("tidak tahu", "kurang tahu", "not sure"), put "Tidak tahu" or "Tidak bersedia menjawab" in that field, and leave buyer_cannot_answer false.',
+      'buyer_cannot_answer is true only when the sender does not want any more questions, or asks to speak to a person. It is the signal that questioning should stop.',
       'buyer_asked is true when the sender asks a question or raises a point of their own instead of answering what the assistant asked. False when the message answers the question, even if it also asks something.',
     ].join('\n\n');
   }
