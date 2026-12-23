@@ -31,7 +31,7 @@ describe('the warnings on top of Settings', () => {
       pics: { data: [pic('SALES'), pic('HR', { email: null }), pic('EXIM', { usable: false })], destinations: [desk('SALES'), desk('HR'), desk('EXIM')] },
     });
     assert.deepEqual(found.map((entry) => [entry.id, entry.tab]), [['testing', 'general'], ['gmail', 'email'], ['alerts', 'email'], ['pic', 'pic'], ['numbers', 'pic']]);
-    assert.match(found[0]!.text, /every incoming message is ignored/);
-    assert.match(found[3]!.text, /^2 general teams have no active PIC with an email: HR, EXIM\.$/);
+    assert.match(found[0]!.text, /every message is ignored/);
+    assert.match(found[3]!.text, /^No PIC with an email: HR, EXIM$/);
   });
 });

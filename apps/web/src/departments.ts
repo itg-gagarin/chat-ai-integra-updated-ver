@@ -8,7 +8,17 @@
  * hide a button but never grant one.
  */
 
-export type AdminRole = 'SUPER_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER';
+export type AdminRole = 'SUPER_ADMIN' | 'DEPARTMENT_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER';
+
+/** The name people read for each role. ANALYST is the stored code of what the dashboard calls Staff. */
+export const ROLE_LABEL: Record<AdminRole, string> = {
+  SUPER_ADMIN: 'Super admin',
+  DEPARTMENT_ADMIN: 'Department admin',
+  RULE_EDITOR: 'Rule editor',
+  KNOWLEDGE_EDITOR: 'Knowledge editor',
+  ANALYST: 'Staff',
+  VIEWER: 'Viewer',
+};
 
 /** The slice of the signed-in user these helpers read. `departments` is absent in an old session. */
 export interface ScopedUser { role: AdminRole; departments?: readonly string[] }
@@ -19,9 +29,37 @@ export function limitOf(user: ScopedUser | null | undefined): string[] {
   return [...(user.departments ?? [])];
 }
 
-/** True when the account sees only some departments. */
+/** True when the account sees only some departments. A department admin always does. */
 export function isLimited(user: ScopedUser | null | undefined): boolean {
-  return limitOf(user).length > 0;
+  return limitOf(user).length > 0 || user?.role === 'DEPARTMENT_ADMIN';
+}
+
+/** The pages that are not for every account. Overview, Conversations, Reporting and Knowledge are. */
+export type RestrictedPage = 'playground' | 'rules' | 'labels' | 'department' | 'settings';
+
+/**
+ * Which menus an account has. Shared rules and settings are for accounts that can change them and
+ * see every department; a department admin gets the page with its own department's settings instead.
+ */
+export function canOpen(user: ScopedUser | null | undefined, page: RestrictedPage): boolean {
+  if (!user) return false;
+  if (page === 'department') return user.role === 'DEPARTMENT_ADMIN';
+  if (page === 'labels') return user.role === 'SUPER_ADMIN';
+  if (isLimited(user)) return false;
+  if (page === 'playground') return ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR'].includes(user.role);
+  return user.role === 'SUPER_ADMIN' || user.role === 'RULE_EDITOR';
+}
+
+/** The restricted page a path belongs to, or null when every account may open it. Settings holds the account tab, so it is not here. */
+export function pageOf(pathname: string): RestrictedPage | null {
+  const first = pathname.split('/')[1];
+  return first === 'playground' || first === 'rules' || first === 'department' ? first : first === 'label-corrections' ? 'labels' : null;
+}
+
+/** Whether this account may add, change and remove PICs of a department (the server's rule). */
+export function canManagePics(user: ScopedUser | null | undefined, department?: string): boolean {
+  if (user?.role === 'SUPER_ADMIN') return true;
+  return user?.role === 'DEPARTMENT_ADMIN' && (department === undefined || limitOf(user).includes(department));
 }
 
 /** "SALES", "SALES and EXIM", "SALES, HR and EXIM". Category codes stay as they are. */
@@ -56,11 +94,11 @@ export function canSeeModelUsage(user: ScopedUser | null | undefined): boolean {
  */
 export function writableKnowledgeDepartments(user: ScopedUser | null | undefined, all: readonly string[]): string[] {
   const limit = limitOf(user);
-  return limit.length ? all.filter((department) => limit.includes(department)) : [...all];
+  return isLimited(user) ? all.filter((department) => limit.includes(department)) : [...all];
 }
 
 /** Whether this account may change a document with this department (the server's rule). */
 export function canWriteKnowledgeDocument(user: ScopedUser | null | undefined, department: string | null | undefined): boolean {
   const limit = limitOf(user);
-  return !limit.length || (Boolean(department) && limit.includes(department as string));
+  return !isLimited(user) || (Boolean(department) && limit.includes(department as string));
 }

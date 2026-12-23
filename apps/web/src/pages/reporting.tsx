@@ -82,59 +82,55 @@ export function Reporting() {
   const totals = summary?.totals;
   const othersTotal = summary?.others_reasons.reduce((sum, entry) => sum + entry.total, 0) ?? 0;
 
-  return <div className="flex flex-col gap-4">
+  return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center gap-3">
       <Segmented<Window> label="Date range" value={String(days) as Window} onChange={(next) => setDays(Number(next))}
         options={WINDOWS.map((window) => ({ id: window, label: `${window} days` }))}/>
-      <p className="m-0 min-w-0 flex-1 text-body text-muted">
-        Conversations{scope} that started in the last {days} days, each counted once in one category, however many messages it took.
-      </p>
     </div>
 
     {query.isError && <Card><Empty title="Reporting unavailable" body={query.error.message}/></Card>}
     {!summary && !query.isError && <Card className="p-6 text-body text-muted" role="status">Loading reporting…</Card>}
 
     {summary && totals && <>
-      <section className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
+      <section className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))]">
         <StatTile label="Conversations" value={count(totals.conversations)} accent="advance"
-          caption={`${count(totals.messages)} classified messages`}/>
-        <StatTile label="First message to first reply" value={duration(summary.latency_seconds.inbound_to_auto_reply.average)} accent="commit"
-          caption={`p90 ${duration(summary.latency_seconds.inbound_to_auto_reply.p90)} · ${count(summary.latency_seconds.inbound_to_auto_reply.measured)} conversations`}/>
-        <StatTile label="First message to PIC" value={duration(summary.latency_seconds.inbound_to_pic.average)} accent="commit"
-          caption={`p90 ${duration(summary.latency_seconds.inbound_to_pic.p90)} · ${count(summary.latency_seconds.inbound_to_pic.measured)} conversations · Sales intake included`}/>
+          caption={`${count(totals.messages)} messages`}/>
+        <StatTile label="Time to first reply" value={duration(summary.latency_seconds.inbound_to_auto_reply.average)} accent="commit"
+          caption={summary.latency_seconds.inbound_to_auto_reply.measured ? `90% within ${duration(summary.latency_seconds.inbound_to_auto_reply.p90)}` : undefined}/>
+        <StatTile label="Time to a PIC" value={duration(summary.latency_seconds.inbound_to_pic.average)} accent="commit"
+          caption={summary.latency_seconds.inbound_to_pic.measured ? `90% within ${duration(summary.latency_seconds.inbound_to_pic.p90)}` : undefined}/>
         <StatTile label="Reached a PIC" value={totals.forward_rate} unit="%" accent="emerald"
-          caption={`${count(totals.forwarded)} of ${count(totals.conversations - totals.held_back)} conversations${totals.held_back ? ` · ${count(totals.held_back)} kept back by policy` : ''}`}/>
-        <StatTile label="Needs manual review" value={totals.manual_review_rate} unit="%" accent={totals.manual_review_rate > 20 ? 'amber' : 'none'}
-          caption={`${count(totals.needs_manual_review)} conversations that opened with something the AI could not place (a greeting in front does not count)`}/>
+          caption={`${count(totals.forwarded)} of ${count(totals.conversations - totals.held_back)}`}/>
+        <StatTile label="Needs review" value={totals.manual_review_rate} unit="%" accent={totals.manual_review_rate > 20 ? 'amber' : 'none'}
+          caption={count(totals.needs_manual_review)}/>
       </section>
 
       {totals.conversations === 0 && !summary.categories.some((row) => row.closed || row.resolved)
-        ? <Card><Empty title={`No conversations${scope} in this window`} body="Metrics appear once a conversation that started in this window has a classified message."/></Card>
+        ? <Card><Empty title={`No conversations${scope} in this window`}/></Card>
         : <>
-          <section className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-            <Card title="By category" subtitle={`Conversations started in the last ${summary.window_days} days`} icon={BarChart3}>
+          <section className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+            <Card title="Conversations by category" icon={BarChart3}>
               <BarChart horizontal height={240} data={summary.categories.map((entry) => ({ label: entry.category, value: entry.conversations, color: categoryColor(entry.category) }))}
                 valueLabel="Conversations" ariaLabel={`Conversations by category, last ${summary.window_days} days`}/>
             </Card>
 
-            <Card title="Per category" subtitle={`${count(totals.conversations)} conversations · ${count(totals.messages)} messages`} icon={Table2} padding={0}>
-              <div className="mt-3 border-t border-hairline">
+            <Card title="Details" icon={Table2} padding={0}>
+              <div className="mt-4 border-t border-hairline">
                 <DataTable columns={CATEGORY_COLUMNS} rows={summary.categories} rowKey={(row) => row.category} caption="Conversations per category"/>
               </div>
             </Card>
           </section>
 
-          {othersTotal > 0 && <Card title="OTHERS conversations by reason" icon={ListTree} padding={0}
-            subtitle="How each OTHERS conversation opened: who was turned away, and what could not be read">
-            <div className="mt-3 border-t border-hairline">
-              <DataTable columns={REASON_COLUMNS} rows={summary.others_reasons} rowKey={(row) => row.reason} caption="OTHERS conversations by reason"/>
+          {othersTotal > 0 && <Card title="Why conversations landed in OTHERS" icon={ListTree} padding={0}>
+            <div className="mt-4 border-t border-hairline">
+              <DataTable columns={REASON_COLUMNS} rows={summary.others_reasons.filter((row) => row.total > 0)} rowKey={(row) => row.reason} caption="OTHERS conversations by reason"/>
             </div>
           </Card>}
         </>}
 
       {totals.conversations > 0 && totals.forward_rate < 100 &&
-        <Alert tone="warning" title={`${count(totals.conversations - totals.held_back - totals.forwarded)} conversation(s) never reached a PIC`}>
-          Conversations kept back on purpose (greetings, spam, OTPs, follow-ups after the PIC&rsquo;s contact) are not counted; anything else means an intake still collecting, a missing PIC, or a delivery failure.
+        <Alert tone="warning" title={`${count(totals.conversations - totals.held_back - totals.forwarded)} conversations never reached a PIC`}>
+          Details are still being collected, the PIC is missing, or the email failed.
         </Alert>}
     </>}
 

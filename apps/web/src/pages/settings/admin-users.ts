@@ -1,4 +1,4 @@
-import type { AdminRole } from '../../departments.ts';
+import { ROLE_LABEL, type AdminRole } from '../../departments.ts';
 
 /**
  * Settings → Users (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 6): the rules of the account forms,
@@ -22,14 +22,19 @@ export interface AdminAccount {
 }
 
 export const ROLE_OPTIONS: ReadonlyArray<{ value: AdminRole; label: string; hint: string }> = [
-  { value: 'SUPER_ADMIN', label: 'Super admin', hint: 'Everything, including users, publishing rules and settings. Always sees every department.' },
-  { value: 'RULE_EDITOR', label: 'Rule editor', hint: 'Drafts category routing for a super admin to publish, and handles conversations.' },
-  { value: 'KNOWLEDGE_EDITOR', label: 'Knowledge editor', hint: 'Uploads and relabels knowledge documents, and handles conversations.' },
-  { value: 'ANALYST', label: 'Analyst', hint: 'Reads reports and handles conversations: take over, reply, close.' },
-  { value: 'VIEWER', label: 'Viewer', hint: 'Reads everything it can see, changes nothing.' },
+  { value: 'SUPER_ADMIN', label: ROLE_LABEL.SUPER_ADMIN, hint: 'Everything, in every department.' },
+  { value: 'DEPARTMENT_ADMIN', label: ROLE_LABEL.DEPARTMENT_ADMIN, hint: 'Edits the settings, PICs and knowledge of its own departments.' },
+  { value: 'ANALYST', label: ROLE_LABEL.ANALYST, hint: 'Answers customers. Changes no settings.' },
+  { value: 'VIEWER', label: ROLE_LABEL.VIEWER, hint: 'Reads only.' },
+  { value: 'RULE_EDITOR', label: ROLE_LABEL.RULE_EDITOR, hint: 'Drafts the rules of every category; a super admin publishes.' },
+  { value: 'KNOWLEDGE_EDITOR', label: ROLE_LABEL.KNOWLEDGE_EDITOR, hint: 'Manages knowledge documents.' },
 ];
 
-export const roleLabel = (role: string) => ROLE_OPTIONS.find((option) => option.value === role)?.label ?? role;
+/** From before the department admin. Offered only on accounts that already have them. */
+const OLDER_ROLES: readonly AdminRole[] = ['RULE_EDITOR', 'KNOWLEDGE_EDITOR'];
+export const rolesFor = (current?: AdminRole) => ROLE_OPTIONS.filter((option) => !OLDER_ROLES.includes(option.value) || option.value === current);
+
+export const roleLabel = (role: string) => ROLE_LABEL[role as AdminRole] ?? role;
 
 export interface AccountForm {
   email: string;
@@ -41,7 +46,7 @@ export interface AccountForm {
 
 export type AccountField = keyof AccountForm;
 
-export const emptyAccountForm = (): AccountForm => ({ email: '', display_name: '', role: 'ANALYST', departments: [], password: '' });
+export const emptyAccountForm = (): AccountForm => ({ email: '', display_name: '', role: 'DEPARTMENT_ADMIN', departments: [], password: '' });
 
 export const formFromAccount = (account: AdminAccount): AccountForm => ({
   email: account.email, display_name: account.display_name, role: account.role, departments: [...account.departments], password: '',
@@ -68,6 +73,7 @@ export function accountFormProblems(form: AccountForm, editing: boolean): Partia
   if (form.role === 'SUPER_ADMIN' && form.departments.length) {
     problems.departments = 'A super admin always sees every department.';
   }
+  if (form.role === 'DEPARTMENT_ADMIN' && !form.departments.length) problems.departments = 'Choose at least one department.';
   return problems;
 }
 

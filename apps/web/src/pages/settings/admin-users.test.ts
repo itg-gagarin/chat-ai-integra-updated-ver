@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  accountFormProblems, createPayload, disableBlocked, emptyAccountForm, formFromAccount, toggleDepartment, updatePatch, type AdminAccount,
+  accountFormProblems, createPayload, disableBlocked, emptyAccountForm, formFromAccount, rolesFor, toggleDepartment, updatePatch, type AdminAccount,
 } from './admin-users.ts';
 
 const account = (patch: Partial<AdminAccount> = {}): AdminAccount => ({
@@ -53,5 +53,12 @@ describe('disable', () => {
     assert.equal(disableBlocked(other, 'me', [me, other]), null);
     assert.match(disableBlocked(other, 'x', [other, account()]) ?? '', /one active super admin/);
     assert.equal(disableBlocked(account(), 'me', [me]), null);
+  });
+});
+
+describe('the roles on offer', () => {
+  it('keeps the two older roles for accounts that already have one', () => {
+    assert.deepEqual(rolesFor().map((role) => role.value), ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'ANALYST', 'VIEWER']);
+    assert.ok(rolesFor('RULE_EDITOR').some((role) => role.value === 'RULE_EDITOR'));
   });
 });

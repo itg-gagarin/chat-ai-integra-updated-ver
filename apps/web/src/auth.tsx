@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import type { AdminRole } from './departments';
 import { api, clearAccessToken, publicApi } from './lib';
 
 /**
@@ -8,7 +9,7 @@ import { api, clearAccessToken, publicApi } from './lib';
  * docs/DEPARTMENT-SCOPING-PLAN.md). Optional because a session saved before it existed lacks it
  * until /auth/me answers. Read it through `departments.ts`.
  */
-export interface AdminUser { id: string; email: string; display_name: string; role: 'SUPER_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER'; departments?: string[]; }
+export interface AdminUser { id: string; email: string; display_name: string; role: AdminRole; departments?: string[]; }
 interface AuthContextValue { user: AdminUser | null; loading: boolean; login(email: string, password: string): Promise<void>; logout(): void; }
 const AuthContext = createContext<AuthContextValue | null>(null);
 

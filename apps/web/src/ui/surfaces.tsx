@@ -26,7 +26,7 @@ export interface CardProps extends Omit<ComponentProps<'section'>, 'title'> {
   /** Bottom bar with a hairline, right-aligned (buttons). */
   footer?: ReactNode;
   /**
-   * Body padding. Default 16px whenever the card has a header or footer; pass `0` for a card that
+   * Body padding. Default 20px whenever the card has a header or footer; pass `0` for a card that
    * holds a full-width table or list. A card with none of title/actions/footer/padding is a plain
    * sheet with no padding at all (the old `<Card className="p-5">` usage keeps working).
    */
@@ -46,18 +46,18 @@ export function Card({ title, subtitle, icon: Icon, actions, footer, padding, sp
   if (!structured) {
     return <section className={cn('min-w-0 rounded-lg border border-hairline bg-card', className)} style={{ ...spineStyle, ...style }} {...rest}>{children}</section>;
   }
-  const bodyPadding = padding === undefined ? 16 : padding;
+  const bodyPadding = padding === undefined ? 20 : padding;
   return <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-lg border border-hairline bg-card', className)} style={{ ...spineStyle, ...style }} {...rest}>
-    {(title !== undefined || actions !== undefined || Icon) && <header className="flex min-h-8 items-center gap-3 px-4 pt-3">
+    {(title !== undefined || actions !== undefined || Icon) && <header className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 px-5 pt-4 sm:flex-nowrap">
       {Icon && <Icon size={16} aria-hidden="true" className="shrink-0 text-muted"/>}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[45%] flex-1 sm:min-w-0">
         {title !== undefined && <h3 className="m-0 text-h4 text-ink">{title}</h3>}
         {subtitle !== undefined && <div className="text-small text-muted">{subtitle}</div>}
       </div>
       {actions !== undefined && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </header>}
     <div className={cn('min-w-0 flex-1', bodyClassName)} style={{ padding: bodyPadding }}>{children}</div>
-    {footer !== undefined && <footer className="flex flex-wrap justify-end gap-2 border-t border-hairline px-4 py-3">{footer}</footer>}
+    {footer !== undefined && <footer className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 py-4">{footer}</footer>}
   </section>;
 }
 
@@ -95,7 +95,7 @@ export function StatTile({ label, value, unit, delta, deltaTone, caption, accent
   const rule = accent ?? (tone ? TONE_ACCENT[tone] : 'advance');
   const up = typeof delta === 'string' ? !delta.trim().startsWith('-') : (delta ?? 0) >= 0;
   const dTone = deltaTone ?? (up ? 'emerald' : 'red');
-  return <div className={cn('flex min-w-0 flex-col gap-2 rounded-lg border border-hairline bg-card p-4', className)}>
+  return <div className={cn('flex min-w-0 flex-col gap-2 rounded-lg border border-hairline bg-card p-5', className)}>
     <div className="flex items-center gap-2 text-label text-muted">
       <span aria-hidden="true" className="h-3 w-[3px] shrink-0 rounded-[2px]" style={{ background: ACCENT[rule] }}/>
       {label}
@@ -273,7 +273,7 @@ export function Alert({ tone, title, children, action, className }: {
 }) {
   const { pill, icon: Icon } = ALERT_TONE[tone];
   const { background, color } = toneStyle(pill);
-  return <div role={tone === 'critical' ? 'alert' : undefined} className={cn('flex items-start gap-2.5 rounded-md px-3 py-2.5 text-body', className)} style={{ background }}>
+  return <div role={tone === 'critical' ? 'alert' : undefined} className={cn('flex items-start gap-2.5 rounded-md px-4 py-3 text-body', className)} style={{ background }}>
     <Icon size={16} aria-hidden="true" className="mt-px shrink-0" style={{ color }}/>
     <div className="min-w-0 flex-1">
       <div className="font-semibold text-ink">{title}</div>

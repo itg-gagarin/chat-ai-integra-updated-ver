@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MessagesSquare } from 'lucide-react';
-import { Empty, Segmented } from '../../components';
+import { Empty, Segmented, Select } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { useFullBleed } from '../../shell';
@@ -24,8 +24,12 @@ type Layout = 'list' | 'table';
 const FILTERS: ReadonlyArray<{ id: InboxFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'review', label: 'Needs review' },
-  { id: 'manual', label: 'Manually labelled' },
-  ...SESSION_STATUSES.map((status) => ({ id: status, label: sessionPresentation(status).label })),
+];
+
+/** Used less often, so they sit in one menu instead of six more buttons. */
+const MORE_FILTERS: ReadonlyArray<{ value: InboxFilter; label: string }> = [
+  { value: 'manual', label: 'Manually labelled' },
+  ...SESSION_STATUSES.map((status) => ({ value: status, label: sessionPresentation(status).label })),
 ];
 
 const LAYOUTS: ReadonlyArray<{ id: Layout; label: string }> = [{ id: 'list', label: 'List' }, { id: 'table', label: 'Table' }];
@@ -108,9 +112,10 @@ export function Inbox() {
   return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
     <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', !id ? 'flex' : mailbox ? 'hidden' : 'hidden lg:flex')}>
       <Segmented label="Filter conversations" value={list.filter} onChange={list.setFilter} options={FILTERS}/>
+      <Select compact aria-label="Filter by status" className="w-44" value={MORE_FILTERS.some((entry) => entry.value === list.filter) ? list.filter : ''}
+        onChange={(event) => list.setFilter((event.target.value || 'all') as InboxFilter)} options={[{ value: '', label: 'Any status' }, ...MORE_FILTERS]}/>
       <div className="flex-1"/>
       {!mailbox && <div className="flex items-center gap-2">
-        <span className="text-label text-muted" aria-hidden="true">Layout</span>
         <Segmented label="Layout" value={layout} onChange={setLayout} options={LAYOUTS}/>
       </div>}
     </div>
@@ -131,8 +136,7 @@ export function Inbox() {
                   className={detailsOpen ? 'flex' : 'hidden xl:flex'}/>}
               </>
             : !mailbox && <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
-                <Empty icon={MessagesSquare} title="Select a conversation"
-                  body="Pick one from the list to read its thread, how the AI classified it, and whether it reached a PIC."/>
+                <Empty icon={MessagesSquare} title="Select a conversation"/>
               </div>}
         </div>}
 

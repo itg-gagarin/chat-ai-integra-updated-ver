@@ -1,3 +1,4 @@
+import type { AdminRole } from '../departments.ts';
 import { formatDateTime } from '../ui/format.ts';
 
 /** A category code. Which codes exist is part of the policy itself: `policy.categories.definitions`. */
@@ -257,7 +258,7 @@ export interface SimulationResult {
  * Mirrors the server's capability matrix. The server is what actually decides — this only
  * decides whether a button is worth showing, so a stale copy can annoy but never authorise.
  */
-export type AdminRole = 'SUPER_ADMIN' | 'RULE_EDITOR' | 'KNOWLEDGE_EDITOR' | 'ANALYST' | 'VIEWER';
+export type { AdminRole };
 export const canDraft = (role?: AdminRole) => role === 'SUPER_ADMIN' || role === 'RULE_EDITOR';
 export const canActivate = (role?: AdminRole) => role === 'SUPER_ADMIN';
 

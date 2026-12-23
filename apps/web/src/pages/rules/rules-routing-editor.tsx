@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Boxes, Forward, Settings, ShieldCheck } from 'lucide-react';
-import { Alert, Button, Card, Locked, Select, StatusPill, Toggle } from '../../components';
+import { Alert, Button, Card, Select, StatusPill, Toggle } from '../../components';
 import { CORE_CATEGORIES, type Category } from '../rules-policy.types';
 import { Problem, matcher } from './rules-shared';
 import type { PicChainEntry, RulesPolicy } from './use-rules-policy';
@@ -23,25 +23,20 @@ export function AccessCard({ state, category }: { state: RulesPolicy; category: 
   const behaviour = policy.routing.behaviour[category]!;
   const problem = matcher(issues, 'routing');
 
-  return <Card title="Access and follow-up" subtitle="Who sees these conversations, and how they are settled" icon={ShieldCheck}
+  return <Card title="Access and follow-up" icon={ShieldCheck}
     data-testid={`rules-access-${category}`}>
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {category === 'OTHERS'
-        ? <p className="m-0 text-small leading-[1.5] text-muted">Others cannot be confidential, because every message nobody could place lands here.</p>
+        ? null
         : <Toggle checked={behaviour.confidential} disabled={readOnly} label="Confidential"
-          hint="Only this category's own PICs receive these messages, without copies. On the dashboard only super admins and accounts with this department see them."
+          hint="Only this department's PICs and accounts see these conversations."
           onChange={(next) => update((draftPolicy) => {
             draftPolicy.routing.behaviour[category]!.confidential = next;
             // Another team's PICs would receive what only this one may read.
             if (next) draftPolicy.routing.pic_category[category] = category;
           })} />}
-      {behaviour.confidential && <Alert tone="info" title="Nobody else gets these messages">
-        When this category has no active PIC, the message is not sent to the General PIC. It waits on the dashboard and is
-        raised in Overview. An account without a department limit does not see these conversations until the department is
-        added to it in Settings.
-      </Alert>}
       <Toggle checked={behaviour.resolvable} disabled={readOnly} label="Resolved button"
-        hint="Staff can mark a conversation resolved. Reporting counts it apart from closed."
+        hint="Lets staff mark a conversation resolved."
         onChange={(next) => update((draftPolicy) => { draftPolicy.routing.behaviour[category]!.resolvable = next; })} />
       <Problem messages={problem(`rules.${Object.keys(policy.routing.behaviour).indexOf(category)}.confidential`)} />
     </div>
@@ -75,7 +70,7 @@ export function ForwardToCard({ state, category, onProductRouting }: {
     destinations.find((destination) => destination.routing_key === routingKey)?.label ?? routingKey;
   const chain = chainFor(state, category);
 
-  return <Card title="Forward to" subtitle="Tried in order, one PIC per message" icon={Forward} data-testid={`rules-routing-${category}`}
+  return <Card title="Forward to" subtitle="One PIC per message, first available" icon={Forward} data-testid={`rules-routing-${category}`}
     actions={locked
       ? <StatusPill tone="emerald" title="The system depends on this category, so its messages are always forwarded.">Always on</StatusPill>
       : <Toggle checked={behaviour.forward} disabled={readOnly} ariaLabel={`Forward ${category} messages to a PIC`}
@@ -85,11 +80,8 @@ export function ForwardToCard({ state, category, onProductRouting }: {
           // A customer is never given a contact who was not told about the message.
           if (!next) row.include_pic_contact = false;
         })} />}>
-    <div className="flex flex-col gap-3">
-      {!behaviour.forward && <Alert tone="info" title="These messages stay on the dashboard">
-        No PIC is told about them, and each new message gets the auto-reply again. A message with a warning label, a
-        complaint or an attachment is still forwarded to the team below.
-      </Alert>}
+    <div className="flex flex-col gap-4">
+      {!behaviour.forward && <Alert tone="info" title="Off: no PIC is told">Complaints, warnings and attachments are still forwarded.</Alert>}
       <Select label="Team" value={target} disabled={readOnly || behaviour.confidential}
         aria-label={`Team for ${policy.categories.definitions[category]?.label ?? category} messages`}
         onChange={(event) => update((next) => { next.routing.pic_category[category] = event.target.value; })}>
@@ -101,7 +93,7 @@ export function ForwardToCard({ state, category, onProductRouting }: {
       {chain === null && <div className="text-small text-muted">PIC details are not available right now.</div>}
       {chain !== null && !chain.length && <div className="flex items-start gap-2 rounded-md border border-hairline px-3 py-2 text-small text-ink">
         <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />
-        <span>No active PIC on {labelFor(target)} yet. Add one in the PIC registry so these messages reach someone.</span>
+        <span>No active PIC on {labelFor(target)}.</span>
       </div>}
       {chain !== null && chain.length > 0 && <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {chain.map((pic, index) => <li key={pic.id ?? `${pic.name}-${index}`}
@@ -117,7 +109,7 @@ export function ForwardToCard({ state, category, onProductRouting }: {
 
       {category === 'SALES' && <div className="flex items-start gap-2 text-small leading-[1.5] text-muted">
         <Boxes size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-        <span>A Sales message about a known product goes to that product&apos;s team first.{' '}
+        <span>Known products go to their own team first.{' '}
           <button type="button" onClick={onProductRouting}
             className="rounded-xs font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-current focus-visible:shadow-focus focus-visible:outline-none">
             Product routing
@@ -125,15 +117,9 @@ export function ForwardToCard({ state, category, onProductRouting }: {
       </div>}
 
       <div>
-        <Button variant="ghost" size="sm" icon={Settings} onClick={() => navigate('/settings')}>Manage in PIC registry</Button>
+        <Button variant="ghost" size="sm" icon={Settings} onClick={() => navigate('/settings?tab=pic')}>Manage PICs</Button>
       </div>
 
-      <Locked>
-        {locked
-          ? 'SALES, HR and OTHERS are always forwarded and this cannot be switched off. '
-          : 'A message is never deleted: one that is not forwarded can be forwarded by hand from the dashboard. '}
-        The system sends each message to one PIC, in priority order.
-      </Locked>
     </div>
   </Card>;
 }

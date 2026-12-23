@@ -1,6 +1,7 @@
 import { Forward, MessageSquareReply } from 'lucide-react';
-import { Alert, Card, Collapsible, StatusPill, Toggle } from '../../components';
-import { PaneCaption, Problem, matcher } from './rules-shared';
+import { Card, Collapsible, StatusPill, Toggle } from '../../components';
+import { EveryCategoryCard } from './rules-category-editor';
+import { Problem, matcher } from './rules-shared';
 import { TechnicalSources } from './rules-overview';
 import type { RulesPolicy } from './use-rules-policy';
 
@@ -9,11 +10,11 @@ import type { RulesPolicy } from './use-rules-policy';
  * unplaceable messages, spam and OTPs (2026-10-20); a bare file is not listed because it always goes.
  */
 const OTHERS_FORWARD_SWITCHES: Array<[string, string, string]> = [
-  ['out_of_scope', 'Request outside the product line', 'For example mattresses, sweets, logs. The sender already got a polite refusal; forwarding it tells Sales which requests cannot be served.'],
-  ['greeting', 'Greetings and replies with no content', 'Hello, okay, sure, thank you, stickers, test messages. A bare greeting is still answered when the greeting reply switch is on.'],
-  ['unclear', 'Message that cannot be placed', 'A message the AI cannot make sense of at all. When the request for details is on, the sender is asked what they need, at most twice by default, and the next unplaceable message goes to the General PIC whatever this switch says.'],
-  ['spam', 'Spam and promotions', 'Loan promotions, broadcasts, wrong numbers, software offers, agencies, consultants, loans, insurance, investment.'],
-  ['admin', 'Automated messages', 'OTPs, payment notifications, shipping receipts, system notices.'],
+  ['out_of_scope', 'Outside the product line', ''],
+  ['greeting', 'Greetings and thank-yous', ''],
+  ['unclear', 'Cannot be placed', 'Always forwarded after two questions'],
+  ['spam', 'Spam and promotions', ''],
+  ['admin', 'Automated messages', 'OTPs, receipts, notices'],
 ];
 
 const SCOPE_LABEL: Record<string, string> = {
@@ -45,57 +46,48 @@ export function RulesAdvanced({ policy: state }: { policy: RulesPolicy }) {
     byScope.set(invariant.scope, [...(byScope.get(invariant.scope) ?? []), invariant]);
   }
 
-  return <div className="flex flex-col gap-4">
-    <PaneCaption>What happens when the AI is unsure, plus the system&apos;s fixed protections and the technical status of the rules.</PaneCaption>
-
-    <div className="grid gap-4 xl:grid-cols-2">
-      <Card title="Replies to Others messages" icon={MessageSquareReply} subtitle="The only fallback replies you can change">
+  return <div className="flex flex-col gap-6">
+    <EveryCategoryCard state={state} />
+    <div className="grid gap-6 xl:grid-cols-2">
+      <Card title="Reply to Others messages" icon={MessageSquareReply}>
         <div className="flex flex-col gap-4">
           <div>
             <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly}
               label="Send a short reply to Others messages"
-              hint="Only for the reasons that may get a reply. Spam, greetings and automated messages are never answered. Whether the message is forwarded is set separately below."
               onChange={(next) => update((draftPolicy) => { draftPolicy.fallback.others_auto_ack = next; })} />
             <Problem messages={problem('others_auto_ack')} />
           </div>
           <div>
             <Toggle checked={policy.routing.others_replies.unclear} disabled={readOnly}
               label="Ask for details when a message cannot be placed"
-              hint="When the AI cannot tell the category, the sender is asked to explain what they need. Without it the message gets silence, although a buyer who writes too little lands here too. On by default. Switch it off if this reply keeps answering spam that was not recognised as spam, since this reason catches everything else. The text is in Categories, under Others."
+              hint="At most twice"
               onChange={(next) => update((draftPolicy) => { draftPolicy.routing.others_replies.unclear = next; })} />
             <Problem messages={routingProblem('others_replies.unclear')} />
           </div>
           <div>
             <Toggle checked={policy.routing.salutation_reply} disabled={readOnly}
               label="Answer a greeting sent with nothing else"
-              hint="When the sender only greets (hello, good morning, assalamualaikum) and writes nothing else for 25 seconds, the AI returns the greeting. Thank-you, okay and the like still get no reply. The text is in Categories, under Others."
               onChange={(next) => update((draftPolicy) => { draftPolicy.routing.salutation_reply = next; })} />
             <Problem messages={routingProblem('salutation_reply')} />
           </div>
         </div>
       </Card>
 
-      <Card title="Forwarding Others messages to the PIC" icon={Forward}
-        subtitle="Which reasons reach the General PIC. A message that is not forwarded stays in Conversations as WITHHELD and can be forwarded by hand with Resend.">
+      <Card title="Forward Others messages" icon={Forward} subtitle="The rest stays in Conversations">
         <div className="flex flex-col gap-4">
           {OTHERS_FORWARD_SWITCHES.map(([reason, label, hint]) => <div key={reason}>
-            <Toggle checked={policy.routing.others_forwards[reason] !== false} disabled={readOnly} label={label} hint={hint}
+            <Toggle checked={policy.routing.others_forwards[reason] !== false} disabled={readOnly} label={label} hint={hint || undefined}
               onChange={(next) => update((draftPolicy) => { draftPolicy.routing.others_forwards = { ...draftPolicy.routing.others_forwards, [reason]: next }; })} />
             <Problem messages={routingProblem(`others_forwards.${reason}`)} />
           </div>)}
-          <Toggle checked disabled label="Attachment without a caption"
-            hint="Always forwarded and cannot be switched off: nobody has read the file yet, and it could be a CV or a PO." onChange={() => undefined} />
-          <Alert tone="info" title="Always forwarded, whatever the switches">
-            Messages with a warning label or a complaint, messages with an attachment, messages the AI guessed as a
-            business category but was unsure about, and messages that failed to classify because of a system fault.
-          </Alert>
+          <p className="m-0 text-small text-muted">Complaints, warnings and attachments are always forwarded.</p>
         </div>
       </Card>
     </div>
 
     <Collapsible id="rules-locked" tone="locked"
       title="Fixed system protections"
-      summary={`${overview.locked_invariants.length} protections are run by the system and cannot be switched off from this page. Among them: no message is dropped, the AI never makes up a phone number, and every failure falls back to a general team that has someone on it.`}>
+      summary={`${overview.locked_invariants.length} rules that cannot be switched off`}>
       <div className="flex flex-col gap-4">
         {[...byScope.entries()].map(([scope, invariants]) => <div key={scope}>
           <div className="text-label text-muted">{SCOPE_LABEL[scope] ?? scope}</div>
@@ -111,7 +103,7 @@ export function RulesAdvanced({ policy: state }: { policy: RulesPolicy }) {
 
     <Collapsible id="rules-fallback-branches"
       title="What happens when the AI fails"
-      summary="All three cases are treated the same: recorded as Others, flagged for review, not replied to, and still forwarded.">
+      >
       <div className="scrollbar overflow-x-auto rounded-md border border-hairline">
         <table className="data-table min-w-[520px]">
           <caption className="sr-only">What the system does in each failure case</caption>
@@ -128,8 +120,7 @@ export function RulesAdvanced({ policy: state }: { policy: RulesPolicy }) {
       </div>
     </Collapsible>
 
-    <Collapsible id="rules-technical-sources" title="Technical status of the rule sources"
-      summary="The YAML files that are loaded, their rule kinds and a fingerprint of their contents.">
+    <Collapsible id="rules-technical-sources" title="Rule files">
       <TechnicalSources policy={state} />
     </Collapsible>
   </div>;

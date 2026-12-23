@@ -34,7 +34,7 @@ const FIGURE_COLUMNS: ReadonlyArray<DataTableColumn<Row>> = [
 
 /** One figure of the summary strip: muted label, value, muted note. */
 function Figure({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="min-w-0 rounded-md border border-hairline px-3 py-2.5">
+  return <div className="min-w-0">
     <div className="text-label text-muted">{label}</div>
     <div className="text-h3 font-semibold tabular-nums text-ink">{value}</div>
     <div className="truncate text-caption leading-[1.3] text-muted" title={note}>{note}</div>
@@ -51,7 +51,7 @@ export function ModelUsageCard({ days }: { days: number }) {
   const usage = query.data?.data;
 
   const card = (children: ReactNode, padded = true) => <Card title="Model usage" icon={Cpu} padding={padded ? undefined : 0}
-    subtitle={`Every model call in the last ${days} days, WhatsApp and Playground · tokens only`}
+    subtitle={'AI calls and tokens'}
     actions={usage && usage.totals.calls > 0 ? <Segmented<Breakdown> size="sm" label="Break down model usage" value={breakdown} onChange={setBreakdown} options={BREAKDOWNS}/> : undefined}>
     {children}
   </Card>;
@@ -59,8 +59,7 @@ export function ModelUsageCard({ days }: { days: number }) {
   if (query.isError) return card(<Empty title="Model usage unavailable" body={query.error.message}/>);
   if (!usage) return card(<p className="m-0 text-body text-muted" role="status">Loading model usage…</p>);
   if (usage.totals.calls === 0) {
-    return card(<Empty icon={Cpu} title="No model calls in this window"
-      body="Each classification, reply, intake extraction and knowledge answer is recorded here with its tokens and timing, from the moment it is made."/>);
+    return card(<Empty icon={Cpu} title="No model calls in this window"/>);
   }
 
   const { totals } = usage;
@@ -70,13 +69,13 @@ export function ModelUsageCard({ days }: { days: number }) {
     : usage.by_model.map((entry) => ({ ...entry, key: entry.model ?? 'unknown', name: entry.model ?? 'Unknown model' }));
 
   return card(<>
-    <div className="flex flex-col gap-4 p-4 pt-3">
+    <div className="flex flex-col gap-5 p-5">
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))]">
         <Figure label="Calls" value={formatTokens(totals.calls)} note={totals.failed ? `${formatTokens(totals.failed)} failed` : 'None failed'}/>
         <Figure label="Tokens" value={compactTokens(totals.total_tokens)} note={`${formatTokens(totals.input_tokens)} in · ${formatTokens(totals.output_tokens)} out`}/>
         <Figure label="Cached input" value={compactTokens(totals.cache_read_input_tokens + totals.cache_creation_input_tokens)}
           note={`${formatTokens(totals.cache_read_input_tokens)} read · ${formatTokens(totals.cache_creation_input_tokens)} written`}/>
-        <Figure label="Latency p50, successful calls" value={formatLatency(totals.latency_ms.p50)} note={`p95 ${formatLatency(totals.latency_ms.p95)}`}/>
+        <Figure label="Typical time" value={formatLatency(totals.latency_ms.p50)} note={`p95 ${formatLatency(totals.latency_ms.p95)}`}/>
       </div>
       <div>
         <div className="mb-2 text-label text-muted">Tokens per day, input, output and cache ({usage.timezone})</div>

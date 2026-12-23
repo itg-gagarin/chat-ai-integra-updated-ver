@@ -21,7 +21,7 @@ import type {
 export const RULES_VIEWS = [
   { id: 'categories', label: 'Categories' },
   { id: 'product', label: 'Product routing' },
-  { id: 'intake', label: 'Sales intake' },
+  { id: 'intake', label: 'Sales questions' },
   { id: 'advanced', label: 'Advanced' },
   { id: 'test', label: 'Simulate' },
   { id: 'history', label: 'History' },
@@ -34,7 +34,7 @@ export const EDITOR_SECTIONS = [
   { id: 'response', label: 'Auto-reply', blurb: 'What the sender receives.' },
   { id: 'routing', label: 'Forward to', blurb: 'Which team receives each kind of message.' },
   { id: 'product', label: 'Product routing', blurb: 'Sales messages split by product.' },
-  { id: 'intake', label: 'Sales intake', blurb: 'What is asked before a lead goes to a PIC.' },
+  { id: 'intake', label: 'Sales questions', blurb: 'What is asked before a lead goes to a PIC.' },
   { id: 'advanced', label: 'Advanced', blurb: 'Fallbacks, system protections and technical status.' },
 ] as const;
 export type EditorSection = (typeof EDITOR_SECTIONS)[number]['id'];
@@ -65,8 +65,9 @@ export function issuesByView(issues: ValidationIssue[]): Partial<Record<RulesVie
  */
 export function sectionForIssue(issue: ValidationIssue): EditorSection {
   switch (issue.document) {
-    case 'categories': return 'categories';
-    case 'response_policy': return 'response';
+    // What is not one category's own is shared by all of them, and edited under Advanced.
+    case 'categories': return issue.path && !issue.path.includes('definitions') ? 'advanced' : 'categories';
+    case 'response_policy': return /limits|pic_contact_line|must_|complaint_tone/.test(issue.path) ? 'advanced' : 'response';
     case 'routing': return 'routing';
     case 'product_routing': return 'product';
     // A category's own checklist is edited with the category; only the Sales one has its own tab.
@@ -74,6 +75,39 @@ export function sectionForIssue(issue: ValidationIssue): EditorSection {
     case 'fallback': return 'advanced';
     default: return 'overview';
   }
+}
+
+/** The validator's own words, in plain ones. Anything else is the server's sentence and stays as it is. */
+export function plainMessage(message: string): string {
+  const number = (pattern: RegExp) => message.match(pattern)?.[1];
+  if (message === 'Required') return 'Fill this in.';
+  const least = number(/^String must contain at least (\d+) character/);
+  if (least) return least === '1' ? 'Fill this in.' : `Use at least ${least} characters.`;
+  const most = number(/^String must contain at most (\d+) character/);
+  if (most) return `Use at most ${most} characters.`;
+  if (/^Array must contain at least/.test(message)) return 'Add at least one.';
+  const low = number(/^Number must be greater than or equal to ([\d.]+)/);
+  if (low) return `Use ${low} or more.`;
+  const high = number(/^Number must be less than or equal to ([\d.]+)/);
+  return high ? `Use ${high} or less.` : message;
+}
+
+/** Where an issue is, as a person would say it: "INTERNAL_AUDIT, question 1". */
+export function issuePlace(issue: ValidationIssue, codes: readonly string[]): string {
+  const code = codes.find((entry) => new RegExp(`(^|\\.)${entry}(\\.|$)`).test(issue.path));
+  const section = EDITOR_SECTIONS.find((entry) => entry.id === sectionForIssue(issue))!.label;
+  const question = issue.path.match(/fields\.(\d+)/);
+  if (question) return `${code ?? section}, question ${Number(question[1]) + 1}`;
+  return code ? `${code}, ${section.toLowerCase()}` : section;
+}
+
+/** The policy with the empty lines of its lists taken out: a list is typed one entry per line. */
+export function withoutBlankLines<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return (value.every((entry) => typeof entry === 'string') ? value.map((entry) => entry.trim()).filter(Boolean) : value.map(withoutBlankLines)) as T;
+  }
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutBlankLines(entry)])) as T;
 }
 
 /** Issue counts per section, for the badges on the section list. */

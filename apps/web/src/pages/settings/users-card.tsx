@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Pencil, Plus, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useAuth } from '../../auth';
@@ -8,7 +8,7 @@ import {
 } from '../../components';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
-import { disableBlocked, roleLabel, type AdminAccount } from './admin-users';
+import { disableBlocked, roleLabel, rolesFor, type AdminAccount } from './admin-users';
 import { ResetPasswordDialog, UserFormDialog, type UserDialogState } from './user-dialogs';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -92,7 +92,6 @@ export function UsersCard() {
 
   return <>
     <Card title="Users" icon={UsersRound} padding={0}
-      subtitle="Who can sign in to the dashboard. The role decides what they may do; the departments decide whose customers they see."
       actions={<Button variant="outline" size="sm" icon={Plus} onClick={() => setDialog({ mode: 'create' })}>Add user</Button>}>
       <div className="mt-3 border-t border-hairline">
         {query.isLoading
@@ -103,10 +102,11 @@ export function UsersCard() {
                 caption="Dashboard users" rowClassName={(account) => account.status === 'DISABLED' ? '[&>td:not(:last-child)]:opacity-60' : undefined}
                 empty={<Empty icon={UsersRound} title="No users yet" body="Add the people who should sign in to the dashboard."/>}/>}
       </div>
-      <p className="m-0 border-t border-hairline px-4 py-3 text-small leading-relaxed text-muted">
-        A change to role, departments or status applies on the person&rsquo;s next request. Resetting a password signs that account out
-        everywhere. Every change is recorded with who made it.
-      </p>
+      <dl className="m-0 grid gap-x-6 gap-y-2 border-t border-hairline px-5 py-4 text-small sm:grid-cols-[130px_minmax(0,1fr)]">
+        {rolesFor().map((role) => <Fragment key={role.value}>
+          <dt className="font-medium text-ink">{role.label}</dt><dd className="m-0 text-muted">{role.hint}</dd>
+        </Fragment>)}
+      </dl>
     </Card>
 
     {dialog && <UserFormDialog state={dialog} myId={user?.id} onClose={() => setDialog(null)}

@@ -106,7 +106,7 @@ not this component (see patterns.md).
 ## Surfaces (`src/ui/surfaces.tsx`)
 
 **`Card`** — `title`, `subtitle`, `icon` (muted 16px), `actions` (right side of the header),
-`footer` (hairline bar, right-aligned), `padding` (default 16 when there is a header/footer; `0`
+`footer` (hairline bar, right-aligned), `padding` (default 20 when there is a header/footer; `0`
 for a full-width table or list), `spine` (3px top edge in an `Accent`; use sparingly),
 `bodyClassName`, plus `<section>` props. With none of title/subtitle/icon/actions/footer/padding
 it is a plain sheet with no padding. Structured cards are `overflow-hidden`; add

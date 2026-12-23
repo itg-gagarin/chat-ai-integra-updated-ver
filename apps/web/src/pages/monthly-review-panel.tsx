@@ -34,13 +34,12 @@ export function MonthlyReviewPanel() {
 
   if (list.isPending) return <Card className="p-6 text-small text-muted" role="status">Loading reviews…</Card>;
   if (list.isError) return <Card><Empty title="Reviews unavailable" body={list.error.message}/></Card>;
-  if (!month) return <Card><Empty icon={CalendarCheck} title="No monthly review yet"
-    body="One is made by itself after a month ends: what landed in Others, what kept coming back, and how the classifier does on your corrections."/></Card>;
+  if (!month) return <Card><Empty icon={CalendarCheck} title="No monthly review yet" body="One is made after each month ends."/></Card>;
 
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-3">
       <p className="m-0 min-w-0 flex-1 basis-64 text-body text-muted">
-        What the assistant could not place, and how it does on your corrections. Nothing here changes a rule by itself.
+        What the assistant could not place
       </p>
       <div className="w-full sm:w-52"><Select compact aria-label="Month" value={month}
         onChange={(event) => setParams({ tab: 'monthly', month: event.target.value })}
@@ -77,7 +76,7 @@ function Review({ review }: { review: MonthlyReview }) {
     </div>
 
     <Card title="What kept coming back in Others" icon={Layers}
-      subtitle="Grouped by the AI from messages that were out of scope or unclear, three or more of a kind. Check the examples before acting on one.">
+      subtitle="Grouped by the AI, three or more of a kind">
       {review.themes === null
         ? <Alert tone="warning" title="The messages are not grouped yet"
             action={<Button variant="outline" size="sm" icon={RotateCcw} loading={busy === 'group'} disabled={Boolean(busy)} onClick={() => void act('group')}>{busy === 'group' ? 'Grouping…' : 'Try again'}</Button>}>

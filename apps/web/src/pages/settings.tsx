@@ -2,8 +2,9 @@ import { useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { Card, StatusPill, categoryTone, type PillTone } from '../components';
-import { useAuth, type AdminUser } from '../auth';
-import { limitOf } from '../departments';
+import { useAuth } from '../auth';
+import { canOpen, limitOf, type AdminRole } from '../departments';
+import { ROLE_OPTIONS, roleLabel } from './settings/admin-users';
 import { cn } from '../lib';
 import { AlertRecipientsCard } from './settings/alert-recipients-card';
 import { BulkExportsCard } from './settings/bulk-exports-card';
@@ -13,14 +14,14 @@ import { EmailChannelTab } from './settings/email-channel-card';
 import { ForwardRecipientsCard } from './settings/forward-recipients-card';
 import { GmailSenderCard } from './settings/gmail-sender-card';
 import { PicDirectory } from './settings/pic-directory';
-import { SettingsWarnings } from './settings/settings-warnings-summary';
+import { SettingsWarnings, useSettingsWarnings } from './settings/settings-warnings-summary';
 import { UsersCard } from './settings/users-card';
 import { TestingModeCard } from './testing-mode-card';
 
 /** `superAdmin`: shown only to a super admin (the API refuses everyone else as well). */
 const TABS = [
   { id: 'general', label: 'General' },
-  { id: 'pic', label: 'PIC registry' },
+  { id: 'pic', label: 'PICs' },
   { id: 'email', label: 'Email sender' },
   { id: 'inbox', label: 'Email channel' },
   { id: 'users', label: 'Users', superAdmin: true },
@@ -29,13 +30,8 @@ const TABS = [
 ] as const;
 type TabId = typeof TABS[number]['id'];
 
-const ROLE: Record<AdminUser['role'], { label: string; tone: PillTone }> = {
-  SUPER_ADMIN: { label: 'Super admin', tone: 'commit' },
-  RULE_EDITOR: { label: 'Rule editor', tone: 'advance' },
-  KNOWLEDGE_EDITOR: { label: 'Knowledge editor', tone: 'emerald' },
-  ANALYST: { label: 'Analyst', tone: 'amber' },
-  VIEWER: { label: 'Viewer', tone: 'neutral' },
-};
+/** Your account is for everybody; the other tabs are for accounts that can open Settings at all. */
+const ROLE_TONE: Partial<Record<AdminRole, PillTone>> = { SUPER_ADMIN: 'commit', DEPARTMENT_ADMIN: 'advance' };
 
 /**
  * Settings in tabs, with the open tab in the URL (`?tab=pic`) so a link can point at one.
@@ -44,13 +40,14 @@ const ROLE: Record<AdminUser['role'], { label: string; tone: PillTone }> = {
  */
 export function SettingsPage() {
   const { user } = useAuth();
-  const tabs = TABS.filter((entry) => !('superAdmin' in entry) || user?.role === 'SUPER_ADMIN');
+  const tabs = TABS.filter((entry) => entry.id === 'account' || (canOpen(user, 'settings') && (!('superAdmin' in entry) || user?.role === 'SUPER_ADMIN')));
+  const warnings = useSettingsWarnings(canOpen(user, 'settings'));
   const isTab = (value: string | null): value is TabId => tabs.some((entry) => entry.id === value);
   const [params, setParams] = useSearchParams();
   // Remembered from the first render: the Gmail card drops `gmail=` from the URL straight away.
   const [gmailReturn] = useState(() => params.has('gmail'));
   const requested = params.get('tab');
-  const tab: TabId = isTab(requested) ? requested : gmailReturn ? 'email' : 'general';
+  const tab: TabId = isTab(requested) ? requested : gmailReturn && tabs.length > 1 ? 'email' : tabs[0]!.id;
 
   const select = (next: TabId) => setParams((current) => {
     const updated = new URLSearchParams(current);
@@ -67,24 +64,28 @@ export function SettingsPage() {
     document.getElementById(`settings-tab-${next}`)?.focus();
   };
 
-  return <div className="grid max-w-[1200px] grid-cols-1 gap-6 md:grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)]">
+  if (tabs.length === 1) return <div className="max-w-[720px]"><AccountCard/></div>;
+
+  return <div className="grid max-w-[1200px] grid-cols-1 gap-6 md:grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)] xl:gap-8">
     <div role="tablist" aria-label="Settings sections" aria-orientation="vertical"
       className="scrollbar flex gap-0.5 overflow-x-auto md:flex-col md:overflow-visible">
       {tabs.map((entry, index) => {
         const on = entry.id === tab;
+        const attention = warnings.some((warning) => warning.tab === entry.id);
         return <button key={entry.id} id={`settings-tab-${entry.id}`} type="button" role="tab"
           aria-selected={on} aria-controls="settings-panel" tabIndex={on ? 0 : -1}
           onClick={() => select(entry.id)} onKeyDown={(event) => onKey(event, index)}
-          className={cn('h-8 shrink-0 whitespace-nowrap rounded-sm px-2.5 text-left text-body transition-colors duration-fast hover:bg-subtle',
+          className={cn('flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-body transition-colors duration-fast hover:bg-subtle',
             'focus-visible:shadow-focus focus-visible:outline-none',
             on ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted')}>
-          {entry.label}
+          <span className="flex-1">{entry.label}</span>
+          {attention && <span role="img" aria-label="Needs attention" title="Needs attention" className="h-1.5 w-1.5 rounded-full bg-status-amber"/>}
         </button>;
       })}
     </div>
 
-    <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="flex min-w-0 flex-col gap-4">
-      <SettingsWarnings onOpen={select}/>
+    <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="flex min-w-0 flex-col gap-6">
+      <SettingsWarnings warnings={warnings.filter((warning) => warning.tab === tab)}/>
       {tab === 'general' && <>
         <TestingModeCard/>
         <CareerLinkCard/>
@@ -106,33 +107,21 @@ export function SettingsPage() {
 
 function AccountCard() {
   const { user } = useAuth();
-  const role = user ? ROLE[user.role] : undefined;
   const departments = limitOf(user);
-  const initials = user?.display_name?.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
-
-  return <Card title="Your account" subtitle="The session you are signed in with" icon={ShieldCheck} padding={0}
-    footer={<p className="m-0 mr-auto text-small leading-relaxed text-muted">
-      Passwords and the JWT secret are managed only in the backend environment and are never shown by the dashboard.
-    </p>}>
-    <div className="mt-3 flex min-h-[52px] flex-wrap items-center gap-3 border-t border-hairline px-4 py-2">
-      <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-pill bg-subtle text-[11px] font-semibold text-muted">{initials}</span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-body font-medium text-ink">{user?.display_name ?? '—'}</div>
-        <div className="truncate text-small text-muted">{user?.email ?? '—'}</div>
-      </div>
-      {role
-        ? <StatusPill tone={role.tone} title={user?.role}>{role.label}</StatusPill>
-        : <StatusPill>{user?.role ?? '—'}</StatusPill>}
-      <StatusPill tone="emerald" dot>Signed in</StatusPill>
-    </div>
-    <div className="flex min-h-[44px] flex-wrap items-center gap-2 border-t border-hairline px-4 py-2">
-      <span className="mr-1 text-small text-muted">Departments</span>
-      {departments.length
-        ? departments.map((department) => <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)
-        : <span className="text-small text-ink">All departments</span>}
-      {departments.length > 0 && <span className="basis-full text-small text-muted">
-        You see conversations, reports, knowledge and PICs of these departments only. A super admin changes this in Settings, Users.
-      </span>}
-    </div>
+  if (!user) return null;
+  return <Card title={user.display_name} subtitle={user.email} icon={ShieldCheck}>
+    <dl className="m-0 grid gap-x-6 gap-y-4 text-body sm:grid-cols-[120px_minmax(0,1fr)]">
+      <dt className="text-muted">Role</dt>
+      <dd className="m-0 flex flex-col items-start gap-1.5">
+        <StatusPill tone={ROLE_TONE[user.role] ?? 'neutral'}>{roleLabel(user.role)}</StatusPill>
+        <span className="text-ink">{ROLE_OPTIONS.find((option) => option.value === user.role)?.hint}</span>
+      </dd>
+      <dt className="text-muted">Departments</dt>
+      <dd className="m-0 flex flex-wrap gap-1.5">
+        {departments.length
+          ? departments.map((department) => <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)
+          : <span className="text-ink">All</span>}
+      </dd>
+    </dl>
   </Card>;
 }

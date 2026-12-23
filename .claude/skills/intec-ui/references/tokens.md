@@ -76,7 +76,7 @@ Global type helper classes also exist in index.css: `t-display`, `t-h1`, `t-h2`,
   Focus: `focus-visible:shadow-focus focus-visible:outline-none` (green halo; inputs use
   `shadow-focus-input` + `border-advance`). A global `:focus-visible` rule already covers links,
   buttons, tabs and switches.
-- Spacing (8px base, 4px half-step): card padding 16, gap between cards 16 (`gap-4`), page padding
+- Spacing (8px base, 4px half-step): card padding 20, gap between cards 24 (`gap-6`), page padding
   24 (`p-4 sm:p-6`, set by the shell). Sizes: `h-control` 32, `h-input` 36, `h-row` 40,
   `topbar` 56 (`top-14` for things that stick under it), `w-sidebar` 228.
 - Motion: `transition-colors duration-fast ease-standard` (120ms). Colour/position only.

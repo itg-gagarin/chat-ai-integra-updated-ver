@@ -107,7 +107,7 @@ export function Knowledge() {
   const { user } = useAuth();
   const canRemove = user?.role === 'SUPER_ADMIN';
   // Uploading, relabelling, reprocessing and retrying, as the API enforces (2026-11-19).
-  const canWrite = canRemove || user?.role === 'KNOWLEDGE_EDITOR';
+  const canWrite = canRemove || user?.role === 'KNOWLEDGE_EDITOR' || user?.role === 'DEPARTMENT_ADMIN';
   // An account limited to departments sees its departments plus GENERAL, and changes only its
   // own departments' documents (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 4; the server enforces it).
   const limited = isLimited(user);
@@ -121,7 +121,7 @@ export function Knowledge() {
 
   const archive = useMutation({
     mutationFn: (id: string) => api<{ chunks_removed: number }>(`/knowledge/${id}/archive`, { method: 'POST', body: '{}' }),
-    onSuccess: (result) => settle(`Document archived. ${result.chunks_removed} chunks were removed from the index; the file is still stored.`),
+    onSuccess: (result) => settle(`Document archived. The file is kept.`),
     onError: fail,
   });
 
@@ -136,7 +136,7 @@ export function Knowledge() {
     // A stored file that refused to go is worth saying out loud rather than hiding behind a tick:
     // the document is already unreachable, but somebody has to know an orphan was left behind.
     onSuccess: (result) => settle(result.file_removed
-      ? `Document deleted permanently, with its ${result.chunks_removed} index chunks.`
+      ? `Document deleted permanently.`
       : 'Document removed from the index and the database, but its file could not be deleted from storage. Check the API log.'),
     onError: fail,
   });
@@ -175,15 +175,16 @@ export function Knowledge() {
     if (canChange(doc)) actions.push({ label: 'Edit labels', icon: Tags, onSelect: () => { setNotice(''); setEditing(doc); } });
     if (canChange(doc) && !archived && doc.processing_status === 'READY') actions.push({
       label: 'Reprocess', icon: RefreshCw, disabled: reindex.isPending,
-      hint: 'So every chunk carries the latest labels', onSelect: () => reindex.mutate(doc.id),
+      onSelect: () => reindex.mutate(doc.id),
     });
     if (canChange(doc) && !archived && doc.processing_status === 'FAILED') actions.push({
       label: retry.isPending ? 'Queueing…' : 'Retry', icon: RotateCcw, disabled: retry.isPending, onSelect: () => retry.mutate(doc.id),
     });
-    if (canRemove) actions.push(archived
-      ? { label: 'Restore', icon: ArchiveRestore, disabled: busy, hint: 'Use this document again and rebuild its index',
+    // Archiving can be undone, so whoever changes a document may do it; deleting stays with a super admin.
+    if (user?.role !== 'KNOWLEDGE_EDITOR' && canChange(doc)) actions.push(archived
+      ? { label: 'Restore', icon: ArchiveRestore, disabled: busy,
           onSelect: () => { setNotice(''); restore.mutate(doc.id); } }
-      : { label: 'Archive', icon: Archive, disabled: busy, hint: 'Stop using it; the file stays stored',
+      : { label: 'Archive', icon: Archive, disabled: busy, hint: 'Can be undone',
           onSelect: () => { setNotice(''); setPending({ doc, action: 'archive' }); } });
     if (canRemove) actions.push({
       label: 'Delete permanently', icon: Trash2, disabled: busy, destructive: true,
@@ -243,13 +244,9 @@ export function Knowledge() {
     },
   ];
 
-  return <div className="flex flex-col gap-4">
+  return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center gap-3">
-      <p className="m-0 min-w-60 flex-1 text-body text-muted">
-        {limited
-          ? `Documents for ${ownDepartments}, and the GENERAL documents every department shares. The assistant reads all documents, whichever department they belong to.`
-          : 'Approved documents the assistant reads as context when it drafts replies and guesses product groups.'}
-      </p>
+      <p className="m-0 min-w-60 flex-1 text-body text-muted">Documents the assistant reads before it answers</p>
       <Input compact icon={Search} type="search" value={search} placeholder="Search documents" aria-label="Search documents"
         className="w-60" onChange={(event) => setSearch(event.target.value)}/>
       <IconButton icon={RefreshCw} label="Refresh" loading={query.isFetching} onClick={() => query.refetch()} disabled={query.isFetching}/>
@@ -259,7 +256,7 @@ export function Knowledge() {
     {query.data && <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
       <StatTile label="Documents in use" value={counts.active.toLocaleString()} accent="advance"
         caption={counts.archived ? `${counts.archived.toLocaleString()} archived` : undefined}/>
-      <StatTile label="Product routing evidence" value={counts.evidence.toLocaleString()} accent="commit" caption="Product catalog + Sales"/>
+      <StatTile label="Product routing evidence" value={counts.evidence.toLocaleString()} accent="commit" />
       <StatTile label="Processing" value={counts.processing.length.toLocaleString()} accent="amber"
         caption={counts.processing.length === 1 ? counts.processing[0]!.title : undefined}/>
       <StatTile label="Failed" value={counts.failed.toLocaleString()} accent="red" caption={counts.failed ? 'Retry or relabel' : undefined}/>
@@ -277,23 +274,16 @@ export function Knowledge() {
         : docs.length === 0
           ? <Empty icon={FileText} title={limited ? `No ${ownDepartments} or GENERAL documents yet` : 'No documents yet'}
               body={canWrite
-                ? 'Upload the first approved document so the assistant can use it as reference.'
-                : 'Approved documents appear here once a super admin or knowledge editor uploads them.'}
+                ? 'Upload the first one.'
+                : undefined}
               action={canWrite ? <Button variant="outline" icon={Upload} onClick={openUpload}>Upload file</Button> : undefined}/>
           : <DataTable rows={visible} rowKey={(doc) => doc.id} columns={columns} rowHeight={44} minWidth={880}
               caption="Knowledge documents" rowClassName={(doc) => isArchived(doc) ? DIMMED : undefined}
               empty={`No documents match “${search.trim()}”. Clear the search to see all ${docs.length.toLocaleString()} documents.`}/>}
-      {!canRemove && docs.length
-        ? <div className="border-t border-hairline px-4 py-3"><Locked>{!canWrite
-            ? 'Only a super admin or knowledge editor can add or change documents.'
-            : limited
-              ? `This account changes ${ownDepartments} documents only. GENERAL documents are changed by an account without a department limit, and only a super admin can archive or delete documents.`
-              : 'Only a super admin can archive or delete documents.'}</Locked></div>
-        : null}
+      {!canWrite && docs.length > 0 && <div className="border-t border-hairline px-5 py-4"><Locked>Only a department admin or super admin can change documents.</Locked></div>}
     </Card>
 
     {uploadOpen && <Dialog title="Upload document" width={640} busy={uploading}
-      description="These labels travel with the document and are stored on every chunk, which is how search is filtered."
       onClose={() => { setUploadOpen(false); setError(''); }}
       footer={<Button variant="outline" onClick={() => { setUploadOpen(false); setError(''); }} disabled={uploading}>Cancel</Button>}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -319,8 +309,7 @@ export function Knowledge() {
         </Field>
       </div>
       <p className="mb-0 mt-3 text-small text-muted">
-        Only documents labelled <span className="font-semibold text-ink">Product catalog + Sales</span> are read when
-        the system guesses the product group of a Sales message.
+        <span className="font-semibold text-ink">Product catalog + Sales</span> also helps to find the product team.
       </p>
       <div className="mt-4 flex flex-col items-center rounded-md border border-dashed border-hairline-strong px-4 py-6 text-center"
         onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!uploading) upload(e.dataTransfer.files[0]); }}>
@@ -347,9 +336,8 @@ export function Knowledge() {
       onCancel={() => setPending(null)}
       onConfirm={() => archive.mutate(pending.doc.id)}
       body={<>
-        <strong className="text-ink">{pending.doc.title}</strong> will no longer be read when the assistant drafts a
-        reply or guesses a product group, starting now. Its index chunks are removed, but the file and its labels stay
-        stored — so you can use it again at any time without uploading it again.
+        <strong className="text-ink">{pending.doc.title}</strong> is no longer read by the assistant. The file stays
+        and can be used again at any time.
       </>} />}
 
     {pending?.action === 'delete' && <ConfirmDialog
@@ -359,9 +347,8 @@ export function Knowledge() {
       onCancel={() => setPending(null)}
       onConfirm={() => remove.mutate(pending.doc.id)}
       body={<>
-        <strong className="text-ink">{pending.doc.title}</strong> will be deleted together with all its index chunks
-        and the original file in storage. This cannot be undone, and the only way back is to upload the file again.
-        {' '}If you only want to stop using it, choose <strong className="text-ink">Archive</strong> instead.
+        <strong className="text-ink">{pending.doc.title}</strong> and its file are deleted. This cannot be undone. To
+        only stop using it, choose <strong className="text-ink">Archive</strong>.
       </>} />}
   </div>;
 }

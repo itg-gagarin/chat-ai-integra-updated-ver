@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { GitBranch, History, Undo2 } from 'lucide-react';
 import { Alert, Button, Card, ConfirmDialog, DataTable, Empty, Segmented, StatusPill, type DataTableColumn } from '../../components';
 import { api } from '../../lib';
+import { roleLabel } from '../settings/admin-users';
 import { ACTION_LABEL, formatMoment, type AuditEntry, type VersionSummary } from '../rules-policy.types';
 import { PaneCaption } from './rules-shared';
 import type { RulesPolicy } from './use-rules-policy';
@@ -105,7 +106,6 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
       { id: 'versions', label: 'Rule versions', count: versions.length },
       { id: 'activity', label: 'User activity', count: audit.data?.data.length },
     ]} />}>
-      Every version of the rules, and what each user did to them.
     </PaneCaption>
 
     {error && <Alert tone="critical" title="Could not restore the version">{error}</Alert>}
@@ -115,7 +115,7 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
       {versions.length
         ? <DataTable columns={versionColumns} rows={versions} rowKey={(version) => version.id} rowHeight={48} caption="Rule version history" />
         : <Empty icon={GitBranch} title="No versions yet"
-          body="The system is still on the built-in rules. The first version appears once the first draft is created." />}
+          body="The first one appears with the first draft." />}
     </Card>}
 
     {view === 'activity' && <Card padding={0}>
@@ -123,21 +123,17 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
         ? <DataTable columns={activityColumns} rows={audit.data.data} rowKey={(entry) => entry.id} rowHeight={48}
           maxHeight={560} caption="User activity trail" />
         : <Empty icon={History} title="No activity yet"
-          body="Creating, saving, publishing and restoring versions is recorded here." />}
+          body="Drafts, publishing and restores are recorded here." />}
     </Card>}
 
     {confirm && <ConfirmDialog
       title={`Restore the contents of v${confirm.version}?`}
-      body={<>The contents of v{confirm.version} are published as a <strong className="font-medium text-ink">new
-        version</strong>. The old history is kept, and the next messages use those rules straight away.</>}
+      body="They are published as a new version and apply to the next message."
       confirmLabel="Restore" tone="primary" busy={rollback.isPending}
       onCancel={() => setConfirm(null)}
       onConfirm={() => { const target = confirm.version; setConfirm(null); rollback.mutate(target); }}
     />}
 
-    <p className="m-0 flex items-center gap-1.5 text-small text-muted">
-      <History size={14} aria-hidden="true" /> History is append-only. Restoring a version creates a new version and deletes nothing.
-    </p>
   </div>;
 }
 
@@ -168,12 +164,3 @@ function summariseMetadata(metadata: Record<string, unknown>): string {
   return parts.join(' · ') || '—';
 }
 
-function roleLabel(role: string): string {
-  return ({
-    SUPER_ADMIN: 'Super admin',
-    RULE_EDITOR: 'Rule editor',
-    KNOWLEDGE_EDITOR: 'Knowledge editor',
-    ANALYST: 'Analyst',
-    VIEWER: 'Viewer',
-  } as Record<string, string>)[role] ?? role;
-}

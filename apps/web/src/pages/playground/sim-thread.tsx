@@ -95,8 +95,7 @@ export function SimThread({
       </div>
       {error && <Alert tone="critical" title="The simulation could not continue">{error}</Alert>}
       {!conversation && !outbox.length
-        ? <Empty icon={MessagesSquare} title="No conversation yet"
-            body="Type as this customer below. The first message opens a conversation, exactly as a WhatsApp message would."/>
+        ? <Empty icon={MessagesSquare} title="No conversation yet" body="Type as this customer below."/>
         : <ol className="m-0 flex list-none flex-col gap-4 p-0" aria-label="Messages, oldest first">
             {messages.map((message) => <li key={message.id} className="flex flex-col gap-2">
               <SimItem message={message} stamp={stamps.get(message.id) ?? formatDateTime(message.at)} customer={entry.contact.name} clock={clock} pending={pending}
@@ -300,7 +299,7 @@ function CustomerComposer({ name, onSend }: { name: string; onSend(text: string)
         error={length > REPLY_MAX_LENGTH ? `Messages are limited to ${REPLY_MAX_LENGTH.toLocaleString()} characters.` : undefined}/>
       <Button type="submit" variant="advance" size="lg" icon={SendHorizontal} disabled={!length || length > REPLY_MAX_LENGTH}>Send</Button>
     </div>
-    <div className="text-caption text-muted">Arrives as a WhatsApp message from {name}. Enter sends, Shift+Enter adds a line.</div>
+    <div className="text-caption text-muted">You type as {name}. Enter sends.</div>
   </form>;
 }
 
@@ -327,7 +326,7 @@ function AgentComposer({ onReply, disabled }: { onReply(text: string): Promise<b
     <Textarea value={text} rows={2} aria-label="Agent reply" placeholder="Reply as the agent. Recorded in the simulation only."
       onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} className="max-h-48 min-h-[60px]"/>
     <div className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 text-caption text-muted">You hold this conversation. The reply is recorded here and never sent.</span>
+      <span className="min-w-0 flex-1 text-caption text-muted">Recorded here, never sent.</span>
       <Button type="submit" variant="outline" size="sm" icon={Headset} disabled={disabled || !text.trim()}>Record reply</Button>
     </div>
   </form>;

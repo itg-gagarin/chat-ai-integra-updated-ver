@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, FileCode2, FlaskConical, History, Lock, Plus, Save, StickyNote, Trash2, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileCode2, Lock, Plus, Save, StickyNote, Trash2, Upload, X } from 'lucide-react';
 import { Alert, Button, ConfirmDialog, IconButton, Input, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import { formatMoment } from '../rules-policy.types';
@@ -13,7 +13,7 @@ import type { RulesPolicy } from './use-rules-policy';
  * green action of the screen, Publish draft (or Start a draft while there is none). Publish stays
  * visible but disabled until the draft is saved and checked, with the reason as its tooltip.
  */
-export function RulesDraftBar({ policy, onHistory, onSimulate }: { policy: RulesPolicy; onHistory(): void; onSimulate(): void }) {
+export function RulesDraftBar({ policy }: { policy: RulesPolicy }) {
   const { workflow, capabilities, draft, overview, note, setNote, busy, actions, error, ok, issues, clearFeedback } = policy;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmFromYaml, setConfirmFromYaml] = useState(false);
@@ -36,16 +36,14 @@ export function RulesDraftBar({ policy, onHistory, onSimulate }: { policy: Rules
         text: workflow.valid === null ? 'Not checked yet' : workflow.valid ? 'Check passed' : `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'} to fix`,
         strong: workflow.valid === false,
       },
-      { text: `last saved ${formatMoment(draft.updated_at)} by ${draft.created_by_email}` },
       { text: `live: ${activeLabel}` },
     ]
     : [
       {
         text: active.published_at
           ? `Published ${formatMoment(active.published_at)}${active.published_by_email ? ` by ${active.published_by_email}` : ''}`
-          : 'No changes have been published from this page yet',
+          : 'Nothing published yet',
       },
-      ...(capabilities.edit ? [{ text: 'start a draft to make changes' }] : [{ text: 'your role can view the rules only' }]),
     ];
 
   return <div className="sticky top-14 z-10 border-b border-hairline bg-card" data-testid="rules-draft-bar">
@@ -59,9 +57,6 @@ export function RulesDraftBar({ policy, onHistory, onSimulate }: { policy: Rules
       </span>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" icon={History} onClick={onHistory}>History</Button>
-        <Button variant="outline" icon={FlaskConical} onClick={onSimulate}>Simulate</Button>
-
         {draft && capabilities.edit && <>
           <IconButton icon={StickyNote} label="Change note" variant="ghost" onClick={() => setShowNote(!showNote)}
             aria-expanded={showNote} aria-controls="rules-draft-note" />
@@ -106,7 +101,6 @@ export function RulesDraftBar({ policy, onHistory, onSimulate }: { policy: Rules
     <div id="rules-draft-note" hidden={!showNote} className="border-t border-hairline px-4 py-3 sm:px-6">
       <Input id="rules-note-input" wrapperClassName="max-w-lg" label="Change note (optional)" value={note}
         placeholder="For example: update the Sales reply"
-        hint="Shown in the version history, so others know why this change was made."
         onChange={(event) => setNote(event.target.value)} />
     </div>
 
@@ -119,9 +113,8 @@ export function RulesDraftBar({ policy, onHistory, onSimulate }: { policy: Rules
 
     {confirmFromYaml && <ConfirmDialog
       title="Start a draft from the rule files?"
-      body={<>A new draft is created from the rule files the development team ships, not from the live version
-        ({activeLabel}). Any change typed on this page that is not in those files is replaced once the draft is
-        published. The live version does not change until you publish, and you can try the draft in Simulate first.</>}
+      body={<>The draft starts from the rule files instead of the live version ({activeLabel}). Publishing it replaces
+        everything changed on this page.</>}
       confirmLabel="Create draft from files" busy={busy}
       onCancel={() => setConfirmFromYaml(false)}
       onConfirm={() => { setConfirmFromYaml(false); actions.createDraft.mutate({ fromYaml: true }); }}
@@ -129,8 +122,7 @@ export function RulesDraftBar({ policy, onHistory, onSimulate }: { policy: Rules
 
     {confirmDiscard && draft && <ConfirmDialog
       title={`Discard draft v${draft.version}?`}
-      body={<>Every change in the draft is discarded and cannot be recovered. The live version
-        ({activeLabel}) is not affected.</>}
+      body="Every change in it is lost. The live version stays as it is."
       confirmLabel="Discard draft" busy={busy}
       onCancel={() => setConfirmDiscard(false)}
       onConfirm={() => { setConfirmDiscard(false); actions.discard.mutate(); }}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Archive, ArchiveRestore, Plus, SlidersHorizontal, Tag, Trash2 } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, CountBadge, Dialog, Empty, Field, IconButton, Input, Select, StatusPill, Textarea, categoryTone } from '../../components';
+import { Archive, ArchiveRestore, ListChecks, Plus, SlidersHorizontal, Tag, Trash2 } from 'lucide-react';
+import { Alert, Button, Card, Collapsible, CountBadge, Dialog, Empty, Field, IconButton, Input, Segmented, Select, StatusPill, Textarea, categoryTone } from '../../components';
 import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
@@ -8,15 +8,15 @@ import { AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersReplies
 import { ChecklistCard } from './rules-checklist-card';
 import { AccessCard, ForwardToCard, chainFor } from './rules-routing-editor';
 import { addCategory, categoryCodeProblem, removeCategory, reportsGoToAudit, toCategoryCode } from './rules-state';
-import type { RulesPolicy } from './use-rules-policy';
+import type { CategoryState, RulesPolicy } from './use-rules-policy';
 
 /** The five prompt-level instructions, hidden behind one disclosure until someone wants them. */
 const GUIDANCE = [
-  ['subject_precedence', 'What the message is about comes first', 'The AI judges what the sender mainly needs, not just words about buying or complaining.'],
-  ['direction_policy', 'Direction of the request: Sales or Supplier', 'Tell apart a sender who wants to buy from Integra and one who offers goods to Integra.'],
-  ['purchase_policy', 'Rules about purchases', 'When an intent to buy is Sales and when it is Others.'],
-  ['history_usage', 'How conversation history is used', 'History only clarifies words like "that one" or "the one before".'],
-  ['confidence_policy', 'When the AI may be confident', 'A message that is too short or only a greeting counts as not clear enough.'],
+  ['subject_precedence', 'What the message is about comes first'],
+  ['direction_policy', 'Sales or Supplier'],
+  ['purchase_policy', 'Purchases'],
+  ['history_usage', 'Use of earlier messages'],
+  ['confidence_policy', 'When the AI may be confident'],
 ] as const;
 
 /** Validation issues that belong to one category, across the three documents a category spans. */
@@ -28,18 +28,16 @@ export function categoryIssueCount(state: RulesPolicy, category: Category): numb
     + state.issues.filter((issue) => issue.document === 'sales_intake' && new RegExp(`checklists\\.${category}(\\.|$)`).test(issue.path)).length;
 }
 
-/**
- * Category routing, as in the mockup: the policy's categories on the left, and on the right everything
- * that decides what happens to the selected one — what the AI looks for (with examples), the
- * auto-reply, and who it is forwarded to. Settings that apply to every category at once sit in
- * one card underneath, each behind a disclosure that says what it is for first.
- */
-export function RulesCategoryView({ state, category: selected, onCategory, language, onLanguage, onProductRouting }: {
+type Section = 'definition' | 'reply' | 'questions' | 'forward';
+
+/** The categories on the left; the selected one on the right, one part at a time. */
+export function RulesCategoryView({ state, category: selected, onCategory, language, onLanguage, onProductRouting, onIntake }: {
   state: RulesPolicy; category: Category; onCategory(next: Category): void;
-  language: Language; onLanguage(next: Language): void; onProductRouting(): void;
+  language: Language; onLanguage(next: Language): void; onProductRouting(): void; onIntake(): void;
 }) {
   const { policy, update, capabilities, draft } = state;
   const [adding, setAdding] = useState(false);
+  const [section, setSection] = useState<Section>('definition');
   if (!policy) return null;
   const definitions = policy.categories.definitions;
   // The selected one can disappear: a removed category, or a discarded draft that had it.
@@ -47,49 +45,53 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
   const readOnly = !capabilities.edit || !draft;
   const active = Object.keys(definitions).filter((code) => definitions[code]!.active);
   const archived = Object.keys(definitions).filter((code) => !definitions[code]!.active);
+  const sections: Array<{ id: Section; label: string }> = [
+    { id: 'definition', label: 'What belongs here' }, { id: 'reply', label: 'Reply' },
+    ...(category === 'OTHERS' ? [] : [{ id: 'questions' as const, label: 'Questions' }]), { id: 'forward', label: 'Forwarding' },
+  ];
+  const shown = sections.some((entry) => entry.id === section) ? section : 'definition';
 
   const item = (code: Category) => {
     const count = categoryIssueCount(state, code);
     const chain = chainFor(state, code);
     const meta = !definitions[code]!.active ? 'Archived'
       : policy.routing.behaviour[code]?.forward === false ? 'Not forwarded'
-        : chain === null ? undefined : chain[0] ? `Forward to ${chain[0].name}` : 'No active PIC';
+        : chain === null ? undefined : chain[0] ? chain[0].name : 'No PIC';
     return <MasterItem key={code} selected={category === code} onSelect={() => onCategory(code)}
-      testId={`rules-category-${code}`}
-      lead={<StatusPill tone={categoryTone(code)} className="max-w-[140px]"><span className="truncate leading-[1.3]">{code}</span></StatusPill>}
-      title={definitions[code]!.label} meta={meta}
-      badge={<CountBadge count={count} label={`${count} to fix`} />} />;
+      testId={`rules-category-${code}`} title={definitions[code]!.label} meta={meta}
+      badge={count ? <CountBadge count={count} label={`${count} to fix`} />
+        : <StatusPill tone={categoryTone(code)} className="max-w-[120px]"><span className="truncate leading-[1.3]">{code}</span></StatusPill>} />;
   };
 
   return <><MasterDetail
     listLabel="Categories"
     list={<div className="flex flex-col gap-2">
-      <div className="px-1 pb-1 text-label text-muted">Categories</div>
       {active.map(item)}
-      {archived.length > 0 && <div className="px-1 pb-1 pt-2 text-label text-muted">Archived</div>}
+      {archived.length > 0 && <div className="px-1 pb-1 pt-3 text-label text-muted">Archived</div>}
       {archived.map(item)}
       {!readOnly && <Button variant="outline" icon={Plus} fullWidth data-testid="rules-add-category" onClick={() => setAdding(true)}>Add category</Button>}
     </div>}
     detail={<div className="flex flex-col gap-4">
-      <DefinitionCard state={state} category={category} />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <Segmented label={`Part of ${category}`} value={shown} onChange={setSection} options={sections} className="self-start" />
+      {shown === 'definition' && <DefinitionCard state={state} category={category} />}
+      {shown === 'reply' && <>
         {policy.response_policy.categories[category]
           ? <AutoReplyCard state={state} category={category} language={language} onLanguage={onLanguage} />
-          : <Card title="Auto-reply"><Empty icon={Tag} title="Save the draft to set the reply"
-            body="A new category starts without an auto-reply. Its reply texts and switches appear here after the first save." /></Card>}
-        <div className="flex min-w-0 flex-col gap-4">
-          <ForwardToCard state={state} category={category} onProductRouting={onProductRouting} />
-          <AccessCard state={state} category={category} />
-        </div>
-      </div>
-      <ChecklistCard state={state} category={category} language={language} onLanguage={onLanguage} />
-      {category === 'OTHERS' && <OthersRepliesCard state={state} language={language} onLanguage={onLanguage} />}
-      {category === (reportsGoToAudit(definitions) ? 'INTERNAL_AUDIT' : 'HR') && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}
-      <EveryCategoryCard state={state} />
+          : <Card><Empty icon={Tag} title="Save the draft first" body="The reply of a new category appears after the first save." /></Card>}
+        {category === 'OTHERS' && <OthersRepliesCard state={state} language={language} onLanguage={onLanguage} />}
+        {category === (reportsGoToAudit(definitions) ? 'INTERNAL_AUDIT' : 'HR') && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}
+      </>}
+      {shown === 'questions' && (category === 'SALES'
+        ? <Card><Empty icon={ListChecks} title="Sales has its own questions" action={<Button variant="outline" onClick={onIntake}>Open Sales questions</Button>} /></Card>
+        : <ChecklistCard state={state} category={category} language={language} onLanguage={onLanguage} />)}
+      {shown === 'forward' && <>
+        <ForwardToCard state={state} category={category} onProductRouting={onProductRouting} />
+        <AccessCard state={state} category={category} />
+      </>}
     </div>}
   />
   {adding && <AddCategoryDialog existing={Object.keys(definitions)} onClose={() => setAdding(false)}
-    onAdd={(entry) => { update((next) => addCategory(next, entry)); onCategory(entry.code); setAdding(false); }} />}
+    onAdd={(entry) => { update((next) => addCategory(next, entry)); onCategory(entry.code); setSection('definition'); setAdding(false); }} />}
   </>;
 }
 
@@ -117,7 +119,7 @@ function AddCategoryDialog({ existing, onAdd, onClose }: {
   };
 
   return <Dialog title="Add category" width={520} onClose={onClose}
-    description="Added to the draft only. Customers are not affected until the draft is published."
+    description="Joins the draft. Live after publishing."
     footer={<>
       <Button variant="outline" onClick={onClose}>Cancel</Button>
       <Button variant="commit" type="submit" form="add-category-form">Add to draft</Button>
@@ -127,26 +129,25 @@ function AddCategoryDialog({ existing, onAdd, onClose }: {
         <Input label="Name" value={label} maxLength={60} placeholder="Internal audit" error={submitted ? problems.label : undefined}
           onChange={(event) => setLabel(event.target.value)} />
         <Input label="Code" mono value={code} maxLength={40} placeholder="INTERNAL_AUDIT"
-          hint="Permanent once published. History and reports use it."
+          hint="Permanent once published"
           error={submitted || typedCode !== null ? problems.code : undefined}
           onChange={(event) => setTypedCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))} />
       </div>
       <Textarea label="Description" rows={2} value={summary} maxLength={300} error={submitted ? problems.summary : undefined}
-        hint="One sentence for the AI: what kind of message belongs here." placeholder="Questions and documents for the internal audit team."
+        placeholder="Questions and documents for the internal audit team"
         onChange={(event) => setSummary(event.target.value)} />
       <Textarea label="Example message" rows={2} value={example} maxLength={300} error={submitted ? problems.example : undefined}
-        hint="A message a customer could really send. More can be added afterwards."
         onChange={(event) => setExample(event.target.value)} />
-      <p className="m-0 text-small leading-[1.5] text-muted">
-        A new category sends no auto-reply and forwards to its own team. Until that team has a PIC in Settings, its
-        messages go to the General PIC.
-      </p>
     </form>
   </Dialog>;
 }
 
 /** What the AI looks for: the one-line meaning, examples, and what does and does not belong. */
-function DefinitionCard({ state, category }: { state: RulesPolicy; category: Category }) {
+export function DefinitionCard({ state, category, department = false }: {
+  state: CategoryState; category: Category;
+  /** On a department's own page: the name and archiving are a super admin's. */
+  department?: boolean;
+}) {
   const known = useCategories().find((entry) => entry.code === category);
   // Published once means it can only be archived: history keeps its code.
   const published = known !== undefined && known.status !== 'draft';
@@ -159,44 +160,40 @@ function DefinitionCard({ state, category }: { state: RulesPolicy; category: Cat
   const setDefinition = (part: Partial<typeof definition>) =>
     update((next) => { next.categories.definitions[category] = { ...next.categories.definitions[category]!, ...part }; });
 
-  return <Card title={`${category} · ${definition.label}`} icon={Tag}
-    subtitle="What the AI looks for to place a message here. The code is permanent; history and reports use it."
-    actions={readOnly || CORE_CATEGORIES.includes(category) ? undefined
+  return <Card title={department ? 'What belongs here' : definition.label} icon={Tag}
+    subtitle={department ? 'How the AI recognises your messages' : undefined}
+    actions={readOnly || department || CORE_CATEGORIES.includes(category) ? undefined
       : removable
         ? <Button variant="outline" size="sm" icon={Trash2} onClick={() => update((next) => removeCategory(next, category))}>Remove from draft</Button>
         : definition.active
           ? <Button variant="outline" size="sm" icon={Archive} onClick={() => setDefinition({ active: false })}>Archive category</Button>
           : <Button variant="outline" size="sm" icon={ArchiveRestore} onClick={() => setDefinition({ active: true })}>Restore category</Button>}>
-    <div className="flex flex-col gap-4">
-      {!definition.active && <Alert tone="info" title="Archived">
-        New messages are not placed here. A conversation already filed here keeps its category, reply and PIC until it closes.
-      </Alert>}
+    <div className="flex flex-col gap-6">
+      {!definition.active && <Alert tone="info" title="Archived: new messages are not placed here" />}
       <Problem messages={[...problem(`definitions.${category}.active`), ...issues.filter((issue) => issue.document === 'categories' && issue.path.endsWith(`definitions.${category}`)).map((issue) => issue.message)]} />
-      <Input label="Name" value={definition.label} maxLength={60} disabled={readOnly} wrapperClassName="max-w-sm"
-        error={problem(`definitions.${category}.label`)[0]} onChange={(event) => setDefinition({ label: event.target.value })} />
-      <Field label="Description" hint="One sentence: what kind of message belongs here.">
-        <Textarea rows={2} value={definition.summary} disabled={readOnly}
+      {!department && <Input label="Name" value={definition.label} maxLength={60} disabled={readOnly} wrapperClassName="max-w-sm"
+        error={problem(`definitions.${category}.label`)[0]} onChange={(event) => setDefinition({ label: event.target.value })} />}
+      <Field label="Description">
+        <Textarea rows={2} value={definition.summary} disabled={readOnly} placeholder="One sentence: what kind of message belongs here"
           onChange={(event) => setDefinition({ summary: event.target.value })} />
         <Problem messages={problem(`definitions.${category}.summary`)} />
       </Field>
-
       <div className="flex flex-col gap-2">
-        <SubHeading>Example messages the AI should place here</SubHeading>
+        <SubHeading>Example messages</SubHeading>
         <ExampleChips examples={definition.examples} readOnly={readOnly}
           onChange={(next) => setDefinition({ examples: next })} />
         <Problem messages={problem(`definitions.${category}.examples`)} />
       </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Field label="Belongs here" hint="Things that clearly belong to this category.">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Field label="Belongs here" hint={readOnly ? undefined : 'One per line'}>
           <PhraseList items={definition.includes} readOnly={readOnly} label="Belongs here"
-            placeholder="For example: a question about price or stock"
+            placeholder="A question about price or stock"
             onChange={(next) => setDefinition({ includes: next })} />
           <Problem messages={problem(`definitions.${category}.includes`)} />
         </Field>
-        <Field label="Does not belong here" hint="Similar things that should go to another category.">
-          <PhraseList items={definition.excludes} readOnly={readOnly} label="Does not belong here"
-            placeholder="For example: an offer from a supplier"
+        <Field label="Goes to another category" hint={readOnly ? undefined : 'One per line'}>
+          <PhraseList items={definition.excludes} readOnly={readOnly} label="Goes to another category"
+            placeholder="An offer from a supplier"
             onChange={(next) => setDefinition({ excludes: next })} />
         </Field>
       </div>
@@ -205,31 +202,29 @@ function DefinitionCard({ state, category }: { state: RulesPolicy; category: Cat
 }
 
 /** Classifier guidance and reply rules shared by every category. */
-function EveryCategoryCard({ state }: { state: RulesPolicy }) {
+export function EveryCategoryCard({ state }: { state: RulesPolicy }) {
   const { policy, update, capabilities, draft, issues } = state;
   const problem = matcher(issues, 'categories');
   const readOnly = !capabilities.edit || !draft;
   if (!policy) return null;
   const categories = policy.categories;
 
-  return <Card title="Settings for every category" icon={SlidersHorizontal}
-    subtitle="Classifier guidance and reply rules that apply to all categories at once">
+  return <Card title="Every category" icon={SlidersHorizontal}>
     <div className="flex flex-col gap-3">
       <Collapsible id="rules-advanced-guidance"
-        title="Advanced classification guidance"
-        summary="General instructions for every category: what is judged first, how to tell the direction of a request, and when the AI may be confident. Change them only when classification keeps missing in the same way.">
+        title="How the AI decides">
         <div className="flex flex-col gap-4">
-          <Field label="Business lines served" hint="Product and material keywords that are Integra's business.">
+          <Field label="Business lines served">
             <PhraseList items={categories.business_domains} readOnly={readOnly} label="Business line"
               placeholder="For example: wood raw materials"
               onChange={(next) => update((draftPolicy) => { draftPolicy.categories.business_domains = next; })} />
           </Field>
-          <Field label="Business contexts served" hint="Kinds of matters that are reasonably addressed to Integra.">
+          <Field label="Business contexts served">
             <PhraseList items={categories.business_contexts} readOnly={readOnly} label="Business context"
               placeholder="For example: procurement of goods"
               onChange={(next) => update((draftPolicy) => { draftPolicy.categories.business_contexts = next; })} />
           </Field>
-          {GUIDANCE.map(([key, label, hint]) => <Field key={key} label={label} hint={hint}>
+          {GUIDANCE.map(([key, label]) => <Field key={key} label={label}>
             <Textarea rows={3} value={categories[key]} disabled={readOnly}
               onChange={(event) => update((draftPolicy) => { draftPolicy.categories[key] = event.target.value; })} />
             <Problem messages={problem(`categories.${key}`)} />
@@ -238,13 +233,10 @@ function EveryCategoryCard({ state }: { state: RulesPolicy }) {
       </Collapsible>
 
       <Collapsible id="rules-classifier-vocabulary"
-        title="Others reasons, warning labels and complaints"
-        summary="What the AI reads to sort the six Others reasons and the six warning labels. The reasons and labels themselves are locked; only their explanations can change.">
+        title="Others reasons, warning labels and complaints">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-3">
-            <SubHeading hint={<>Only <strong className="font-medium text-ink">outside the product line</strong> and{' '}
-              <strong className="font-medium text-ink">file without a caption</strong> get a reply. The other four are always
-              silent and only forwarded.</>}>Six Others reasons</SubHeading>
+            <SubHeading>Others reasons</SubHeading>
             {Object.entries(categories.others_reasons).map(([key, value]) => <Field key={key} label={<span className="font-mono text-[12px]">{key}</span>}>
               <Textarea rows={2} value={value} disabled={readOnly}
                 onChange={(event) => update((draftPolicy) => { draftPolicy.categories.others_reasons[key] = event.target.value; })} />
@@ -253,12 +245,7 @@ function EveryCategoryCard({ state }: { state: RulesPolicy }) {
           </div>
 
           <div className="flex flex-col gap-3">
-            <SubHeading hint={<>Two labels change what happens, and both are locked by the system.{' '}
-              <strong className="font-medium text-ink">employee_inquiry</strong> (an outsider asking about a specific employee)
-              gets only the approved HR wording, with no PIC contact.{' '}
-              <strong className="font-medium text-ink">misconduct_report</strong> goes to {reportsGoToAudit(categories.definitions) ? 'Internal audit' : 'HR, on its misconduct team,'} whatever the message is about, and
-              gets an AI reply that follows its approved text, with no PIC contact; it wins when both are set. The others never change where a message
-              goes.</>}>Six warning labels</SubHeading>
+            <SubHeading>Warning labels</SubHeading>
             {Object.entries(categories.flags).map(([key, value]) => <Field key={key} label={<span className="font-mono text-[12px]">{key}</span>}>
               <Textarea rows={2} value={value} disabled={readOnly}
                 onChange={(event) => update((draftPolicy) => { draftPolicy.categories.flags[key] = event.target.value; })} />
@@ -267,7 +254,7 @@ function EveryCategoryCard({ state }: { state: RulesPolicy }) {
           </div>
 
           <Field label="When a message counts as a complaint"
-            hint="Sets the reply tone, and keeps the message out of the Sales checklist.">
+            >
             <Textarea rows={3} value={categories.complaint_policy} disabled={readOnly}
               onChange={(event) => update((draftPolicy) => { draftPolicy.categories.complaint_policy = event.target.value; })} />
             <Problem messages={problem('complaint_policy')} />
@@ -277,13 +264,12 @@ function EveryCategoryCard({ state }: { state: RulesPolicy }) {
 
       <Collapsible id="rules-discriminators"
         title="Rules for similar categories"
-        summary={`${categories.discriminators.length} pairs of categories that are often confused, each with one telling question and examples. Useful when certain messages keep landing in the wrong category.`}>
+        summary={`${categories.discriminators.length} pairs that are often confused`}>
         <DiscriminatorList state={state} readOnly={readOnly} />
       </Collapsible>
 
       <Collapsible id="rules-global-response"
-        title="General reply settings"
-        summary="Length limits, emoji, the complaint tone, content rules and the PIC contact line format. Applies to every category.">
+        title="Reply limits and wording">
         <GeneralReplySettings state={state} />
       </Collapsible>
     </div>
@@ -338,7 +324,7 @@ function DiscriminatorList({ state, readOnly }: { state: RulesPolicy; readOnly: 
           });
         })}>Add rule</Button>
       <span className="basis-full text-small text-muted">
-        {exists ? 'This pair already has a rule above.' : 'Fill in the telling question and one example for each category before saving.'}
+        {exists ? 'This pair already has a rule above.' : 'Each rule needs a telling question and one example per category.'}
       </span>
     </div>}
   </div>;

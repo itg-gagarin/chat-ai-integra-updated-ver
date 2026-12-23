@@ -21,8 +21,8 @@ export const MAX_QUESTIONS = 15;
 export const EMPTY_TEAM: EmailTeam = { flow: 'once', signature: '', cc: [], cc_pic: true, guidance: '', questions: [] };
 
 export const FLOWS: Array<{ value: EmailTeam['flow']; label: string }> = [
-  { value: 'collect', label: 'Ask until the details are in, then forward' },
-  { value: 'once', label: 'Answer once and forward at once' },
+  { value: 'collect', label: 'After the questions are answered' },
+  { value: 'once', label: 'At once, with one answer' },
 ];
 
 export function copyProblem(raw: string, list: readonly string[]): string | null {
@@ -50,13 +50,18 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
 
 const whole = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
 
+/** What keeps one list of questions from being saved. */
+export const questionsProblem = (questions: EmailQuestion[]): string | null =>
+  questions.some((entry) => !entry.label.trim() || !entry.ask.id.trim() || !entry.ask.en.trim()) ? 'Every question needs a name and both wordings.' : null;
+
 /** What keeps the rules from being saved, by the part of the form it is in. */
 export function rulesProblems(rules: EmailRules): Record<string, string> {
   const problems: Record<string, string> = {};
   if (!whole(rules.max_replies, 1, 5)) problems.max_replies = 'From 1 to 5';
   if (!whole(rules.idle_hours, 1, 168)) problems.idle_hours = 'From 1 to 168 hours';
   const check = (part: string, questions: EmailQuestion[]) => {
-    if (questions.some((entry) => !entry.label.trim() || !entry.ask.id.trim() || !entry.ask.en.trim())) problems[part] = 'Every question needs a name and both wordings.';
+    const found = questionsProblem(questions);
+    if (found) problems[part] = found;
   };
   check('COMPLAINT', rules.complaint.questions);
   for (const [code, team] of Object.entries(rules.categories)) check(code, team.questions);

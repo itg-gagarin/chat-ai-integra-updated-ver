@@ -1,5 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Alert, Button, Dialog, Input, Segmented, Select, Toggle } from '../../components';
+import { useAuth } from '../../auth';
+import { isLimited, limitOf } from '../../departments';
 import { categoryLabel, selectableCodes } from '../../categories';
 import { ApiError, api } from '../../lib';
 import { useCategories } from '../../use-categories';
@@ -43,6 +45,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
         routing_key: state.mode === 'create' ? state.preset?.routing_key ?? state.preset?.category ?? 'SALES' : 'SALES',
         name: '', wa_number: '', email: '', contact_share: 'both', priority: 10, active: true,
       });
+  const { user } = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -141,9 +144,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
   return <Dialog
     width={520}
     title={editing ? `Edit ${editing.name}` : 'Add PIC'}
-    description={editing
-      ? 'Nothing is saved until you press Save changes. Changes apply to the next message routed to this team.'
-      : 'A PIC receives forwarded messages, and their contact is sent to the customer.'}
+    description={editing ? undefined : 'Gets the messages of one team by email. Customers get their contact.'}
     busy={busy}
     onClose={onClose}
     footer={<>
@@ -151,7 +152,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
       <Button type="submit" form="pic-form" variant="commit" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Add PIC'}</Button>
     </>}
   >
-    <form id="pic-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form id="pic-form" onSubmit={submit} noValidate className="flex flex-col gap-5">
       {serverError && <Alert tone="critical" title="Not saved">{serverError}</Alert>}
 
       <div className="grid gap-3.5 sm:grid-cols-2">
@@ -160,12 +161,11 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
         <Input label="WhatsApp number" mono value={values.wa_number} disabled={busy} placeholder="628xxxxxxxxxx" inputMode="tel"
           error={shown('wa_number')} onChange={(event) => set('wa_number', event.target.value)}/>
         <Select label="Category" value={values.category} disabled={Boolean(editing) || busy}
-          hint={editing ? 'The category cannot change. Delete the PIC and add it again if needed.' : undefined}
-          options={selectableCodes(categories, [values.category]).map((code) => ({ value: code, label: `${code} · ${categoryLabel(categories, code)}` }))}
+          options={(isLimited(user) ? limitOf(user) : selectableCodes(categories, [values.category])).map((code) => ({ value: code, label: `${code} · ${categoryLabel(categories, code)}` }))}
           onChange={(event) => setValues((current) => ({ ...current, category: event.target.value, routing_key: event.target.value }))}/>
         <Select label="Team" value={values.routing_key} disabled={busy} error={shown('routing_key')}
           hint={destinations.find((entry) => entry.routing_key === values.routing_key)?.kind === 'misconduct'
-            ? 'Receives misconduct reports only. The customer is never sent this PIC\'s contact.' : undefined}
+            ? 'Misconduct reports only. Never shown to customers.' : undefined}
           options={desks.map((desk) => ({
             value: desk.routing_key,
             label: `${desk.kind === 'general' ? `${desk.label} (general)` : desk.label}${desk.kind === 'archived' ? ' (archived)' : ''}`,
@@ -174,22 +174,22 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
       </div>
 
       <Input label="Email" type="email" value={values.email} disabled={busy} placeholder="name@integragroup.co.id"
-        error={shown('email')} hint="Where customer messages are forwarded." onChange={(event) => set('email', event.target.value)}/>
+        error={shown('email')} onChange={(event) => set('email', event.target.value)}/>
 
       <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-label text-ink">Contact shared with the customer</span>
+        <span className="text-label text-ink">Shown to the customer</span>
         <Segmented label="Contact shared with the customer" value={values.contact_share} className="self-start"
           onChange={(next) => set('contact_share', next)}
           options={(['both', 'whatsapp', 'email'] as const).map((id) => ({ id, label: CONTACT_SHARE_LABEL[id] }))}/>
         {shown('contact_share') && <span role="alert" className="text-small text-status-red">{shown('contact_share')}</span>}
         <div className="rounded-md border border-hairline px-3 py-2.5 text-small">
-          <span className="text-muted">Customer receives: </span>
+          <span className="text-muted"></span>
           <span className="font-mono text-ink">{contactPreview(values.name, values.wa_number, values.email, values.contact_share)}</span>
         </div>
       </div>
 
       {placeholderNumber && <Alert tone="warning" title="This looks like a placeholder number">
-        It can still be saved, but it will not receive messages until it is replaced with a real number.
+        This PIC gets no messages until it is a real number.
       </Alert>}
 
       <div className="rounded-md border border-hairline p-4">
@@ -203,9 +203,8 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
               onClick={() => set('priority', Math.max(20, highest + 10))}>Make backup</Button>
           </div>
         </div>
-        <p className="mb-0 mt-3 text-small leading-relaxed text-muted">
-          Lower numbers are tried first. With these values, {values.name.trim() || 'this PIC'} becomes{' '}
-          <strong className="font-semibold text-ink">{ROLE_PHRASE[previewRole]}</strong> on {deskLabel(values.routing_key)}.
+        <p className="mb-0 mt-3 text-small text-muted">
+          The lowest number goes first: {values.name.trim() || 'this PIC'} is <strong className="font-semibold text-ink">{ROLE_PHRASE[previewRole]}</strong>.
         </p>
         {colleagues.length > 0 && <ul className="mb-0 mt-2 flex list-none flex-col gap-1 p-0 text-small text-muted">
           {colleagues.map((pic) => <li key={pic.id} className="tabular-nums">
@@ -215,7 +214,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
       </div>
 
       <Toggle checked={values.active} disabled={busy} onChange={(next) => set('active', next)}
-        label="Active" hint="Switch off while the PIC is on leave; messages then go to the next PIC on this team."/>
+        label="Active" hint="Off during leave: the next PIC gets the messages"/>
     </form>
   </Dialog>;
 }

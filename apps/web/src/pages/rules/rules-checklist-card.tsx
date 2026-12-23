@@ -1,16 +1,16 @@
 import { ArrowDown, ArrowUp, ListChecks, Plus, Trash2 } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, Field, IconButton, Input, Segmented, Textarea, Toggle } from '../../components';
+import { Button, Card, Collapsible, Field, IconButton, Input, Segmented, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
-import { MAX_CHECKLIST_QUESTIONS, questionKey } from './rules-state';
+import { MAX_CHECKLIST_QUESTIONS, plainMessage, questionKey } from './rules-state';
 import { Problem, SubHeading, matcher } from './rules-shared';
-import type { RulesPolicy } from './use-rules-policy';
+import type { CategoryState } from './use-rules-policy';
 
 /** The approved lines around the questions, in the order the customer meets them. */
 const LINES: Array<[string, string, string]> = [
-  ['opening', 'Opening line', 'Comes before the first question.'],
-  ['follow_up', 'Linking line', 'Comes before every later question.'],
-  ['handover', 'When the details are complete', 'Sent when every question has an answer.'],
-  ['handover_early', 'When handed over early', 'Used when the customer asks for a person, stops replying, or the question limit is reached.'],
+  ['opening', 'Before the first question', ''],
+  ['follow_up', 'Before each next question', ''],
+  ['handover', 'When all questions are answered', ''],
+  ['handover_early', 'When it ends early', 'The customer asked for a person or stopped replying'],
 ];
 
 const blank = () => ({ id: '', en: '', zh: '' });
@@ -21,7 +21,7 @@ const blank = () => ({ id: '', en: '', zh: '' });
  * those messages are about.
  */
 export function ChecklistCard({ state, category, language, onLanguage }: {
-  state: RulesPolicy; category: Category; language: Language; onLanguage(next: Language): void;
+  state: CategoryState; category: Category; language: Language; onLanguage(next: Language): void;
 }) {
   const { policy, update, capabilities, draft, issues, overview } = state;
   const readOnly = !capabilities.edit || !draft;
@@ -43,12 +43,11 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
   const add = (own: NonNullable<typeof checklist>) => own.fields.push({ key: questionKey('', own.fields.map((field) => field.key)), label: '', questions: blank() });
 
   return <Card title="Questions before forwarding" icon={ListChecks} data-testid={`rules-checklist-${category}`}
-    subtitle="What the assistant asks first, so the PIC gets the message with the answers"
+    subtitle={checklist?.enabled ? `Forwarded with the answers, or after ${intake.limits.idle_handover_hours} hours without a reply` : 'Asked before the message goes to the PIC'}
     actions={checklist && <Segmented size="sm" label="Language of the questions" value={language} onChange={onLanguage}
       options={LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }))} />}>
-    <div className="flex flex-col gap-4">
-      <Toggle checked={checklist?.enabled ?? false} disabled={readOnly} label={`Ask ${category} customers these questions first`}
-        hint="Sent as written, one after another. A complaint or a message with a warning label skips them and is forwarded at once."
+    <div className="flex flex-col gap-5">
+      <Toggle checked={checklist?.enabled ?? false} disabled={readOnly} label="Ask these questions first"
         onChange={(next) => update((draftPolicy) => {
           const lists = draftPolicy.sales_intake!.checklists;
           lists[category] ??= { enabled: false, fields: [], messages: structuredClone(draftPolicy.sales_intake!.checklist_messages) };
@@ -60,19 +59,14 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
           draftPolicy.routing.behaviour[category]!.forward = true;
         })} />
       <Problem messages={issues.filter((issue) => issue.document === 'sales_intake'
-        && (issue.path.endsWith(at) || issue.path.endsWith(`${at}.fields`))).map((issue) => issue.message)} />
-      {checklist?.enabled && <Alert tone="info" title="Auto-reply and forwarding stay on for this category">
-        The PIC receives the message once every question is answered, after {intake.limits.max_ask_turns} question
-        turns, or after {intake.limits.idle_handover_hours} hours without a reply. These limits are shared with Sales
-        and are set under Sales intake.
-      </Alert>}
+        && (issue.path.endsWith(at) || issue.path.endsWith(`${at}.fields`))).map((issue) => plainMessage(issue.message))} />
 
       {checklist && <>
         <div className="flex flex-col gap-3">
-          {fields.map((field, index) => <div key={index} className="flex flex-col gap-2 rounded-md border border-hairline p-3">
+          {fields.map((field, index) => <div key={index} className="flex flex-col gap-3 rounded-md border border-hairline p-4">
             <div className="flex items-start gap-2">
               <Input compact wrapperClassName="min-w-0 flex-1" value={field.label} maxLength={80} disabled={readOnly}
-                aria-label={`Name of question ${index + 1}`} placeholder="Short name the PIC sees, such as Company name"
+                aria-label={`Name of question ${index + 1}`} placeholder="Name, such as Company name"
                 onChange={(event) => edit((own) => {
                   const target = own.fields[index]!;
                   target.label = event.target.value;
@@ -93,9 +87,9 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
               placeholder={`The question in ${LANGUAGE_LABEL[language]}`}
               onChange={(event) => edit((own) => { own.fields[index]!.questions[language] = event.target.value; })} />
             {LANGUAGES.some((code) => !field.questions[code].trim()) && <p className="m-0 text-small text-muted">
-              Still empty in {LANGUAGES.filter((code) => !field.questions[code].trim()).map((code) => LANGUAGE_LABEL[code]).join(', ')}. Every language needs its own wording.
+              Missing in {LANGUAGES.filter((code) => !field.questions[code].trim()).map((code) => LANGUAGE_LABEL[code]).join(', ')}
             </p>}
-            {!field.label.trim() && <p className="m-0 text-small text-muted">Give the question a name first.</p>}
+            {!field.label.trim() && <p className="m-0 text-small text-muted">Needs a name</p>}
             {/* The API's own words for an empty text add nothing to the two lines above. */}
             {field.label.trim() && LANGUAGES.every((code) => field.questions[code].trim()) && <Problem messages={[...new Set(problem(`${at}.fields.${index}.`))]} />}
           </div>)}
@@ -108,11 +102,10 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
           </p>}
         </div>
 
-        <Collapsible id={`rules-checklist-lines-${category}`} title="Opening and closing lines"
-          summary="The standard wording works for most categories.">
+        <Collapsible id={`rules-checklist-lines-${category}`} title="Lines around the questions">
           <div className="flex flex-col gap-4">
             <SubHeading>{LANGUAGE_LABEL[language]}</SubHeading>
-            {LINES.map(([key, label, hint]) => <Field key={key} label={label} hint={hint}>
+            {LINES.map(([key, label, hint]) => <Field key={key} label={label} hint={hint || undefined}>
               <Textarea rows={2} value={checklist.messages[key]?.[language] ?? ''} disabled={readOnly}
                 onChange={(event) => edit((own) => { own.messages[key]![language] = event.target.value; })} />
               <Problem messages={problem(`${at}.messages.${key}.${language}`)} />

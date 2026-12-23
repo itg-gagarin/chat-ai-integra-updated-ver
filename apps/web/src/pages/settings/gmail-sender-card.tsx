@@ -87,21 +87,16 @@ export function GmailSenderCard() {
   const address = to.trim();
   const busy = connect.isPending || disconnect.isPending;
 
-  return <Card title="Email sender" subtitle="The Gmail account PIC forwards are sent from" icon={Mail}
+  return <Card title="Email sender" subtitle="Sends the forwards to PICs" icon={Mail}
     actions={status ? (status.connected
       ? (status.last_error ? <StatusPill tone="amber" dot>Needs reconnecting</StatusPill> : <StatusPill tone="emerald" dot>Connected</StatusPill>)
       : <StatusPill dot>Not connected</StatusPill>) : undefined}>
-    <div className="flex flex-col gap-4">
-      <p className="m-0 text-body leading-relaxed text-muted">
-        Customer messages are forwarded to each PIC's email from this Gmail account. It is connected through Google's
-        consent screen, without a password, and access can be revoked at any time from that Google account.
-      </p>
-
+    <div className="flex flex-col gap-5">
       {query.isLoading ? <div className="text-body text-muted">Loading…</div>
         : query.isError ? <Alert tone="critical" title="The email sender could not be loaded">
             {query.error instanceof Error ? query.error.message : String(query.error)}
           </Alert>
-        : !status?.configured ? <Alert tone="warning" title="The server has no Google OAuth client">
+        : !status?.configured ? <Alert tone="warning" title="The server has no Google client yet">
             Set <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_CLIENT_ID</span>,{' '}
             <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_CLIENT_SECRET</span> and{' '}
             <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_REDIRECT_URI</span> in the backend environment, then restart the API.
@@ -115,13 +110,10 @@ export function GmailSenderCard() {
                     Connected {formatDateTime(status.connected_at)}{status.connected_by_email ? ` by ${status.connected_by_email}` : ''}
                   </div>}
                 </div>
-              : <Alert tone="warning" title="No Gmail account connected">
-                  While none is connected, forwards to PICs fail; they can be resent once an account is connected.
-                </Alert>}
+              : null}
 
             {status.last_error && <Alert tone="warning" title="Gmail refused the sign-in">
-              {status.last_error_at ? `${formatDateTime(status.last_error_at)}: ` : ''}{status.last_error}. Access may have been
-              revoked or the account password changed. Reconnect the account.
+              {status.last_error_at ? `${formatDateTime(status.last_error_at)}: ` : ''}{status.last_error}. Reconnect the account.
             </Alert>}
 
             {canEdit
@@ -141,11 +133,10 @@ export function GmailSenderCard() {
                   {test.isPending ? 'Sending…' : 'Send'}
                 </Button>
               </div>
-              <span className="text-small text-muted">One short email to this address, to check that the account can send.</span>
             </div>}
 
             {status.redirect_uri && <p className="m-0 text-caption leading-relaxed text-muted">
-              Redirect URI to register on the Google Cloud OAuth client: <span className="break-all font-mono text-ink">{status.redirect_uri}</span>
+              Redirect address for the Google client: <span className="break-all font-mono text-ink">{status.redirect_uri}</span>
             </p>}
           </>}
     </div>

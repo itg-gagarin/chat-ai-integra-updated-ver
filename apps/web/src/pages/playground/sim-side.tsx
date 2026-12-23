@@ -38,8 +38,7 @@ export function ContactList({ entries, selectedContact, selectedConversation, bu
     </div>
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto border-t border-hairline">
       {entries.length === 0
-        ? <Empty icon={Users} title="No simulated contacts yet"
-            body="Add a contact, then type as that customer. Each message is processed like a WhatsApp message."/>
+        ? <Empty icon={Users} title="No contacts yet"/>
         : <ul className="m-0 list-none p-0" aria-label="Simulated contacts">
             {entries.map((entry) => {
               const conversations = sortedConversations(entry.contact);
@@ -240,7 +239,7 @@ function AdvanceTime({ busy, onAdvance }: { busy: boolean; onAdvance(ms: number)
   };
   return <div className="flex flex-col gap-2 rounded-md border border-hairline p-2.5">
     <div className="flex items-center gap-1.5 text-small font-semibold text-ink"><Clock size={14} aria-hidden="true" className="text-muted"/>Advance time</div>
-    <p className="m-0 text-caption text-muted">Waiting messages are processed when they fall due, then the sweeper runs: idle intakes are handed over, ended windows close.</p>
+    <p className="m-0 text-caption text-muted">Waiting messages and closing times follow this clock.</p>
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Advance the clock">
       {QUICK_ADVANCES.map((step) => <Button key={step.label} variant="outline" size="sm" disabled={busy} onClick={() => onAdvance(step.ms)}>{step.label}</Button>)}
     </div>

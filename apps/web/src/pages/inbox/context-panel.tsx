@@ -118,7 +118,7 @@ function Handover({ thread }: { thread: ConversationThread }) {
 
 /** What the assistant was told about the customer's last conversation when this one started. */
 export function LastConversation({ carried }: { carried: CarriedContext }) {
-  return <PanelSection icon={History} title="Last conversation" caption="Given to the assistant as background when this conversation started">
+  return <PanelSection icon={History} title="Last conversation">
     <Facts>
       <Fact label="Category"><StatusPill tone={categoryTone(carried.category)}>{carried.category}</StatusPill></Fact>
       <Fact label="PIC">{carried.pic_name ?? 'None recorded'}</Fact>

@@ -101,13 +101,12 @@ function StartCard({ options, loading, error, onStarted }: {
   ];
 
   return <Card title="Run an evaluation" icon={FlaskConical}
-    subtitle={`Classifies every approved correction again, each with itself left out of the examples, and compares the result with the person's label. At most ${options?.cap ?? 500} corrections, the newest first. Nothing is sent or changed in any conversation.`}>
+    subtitle={`Sorts up to ${options?.cap ?? 500} approved corrections again and counts how many are right`}>
     {error ? <Alert tone="critical" title="Evaluation options unavailable">{error.message}</Alert>
       : active ? <ActiveRun run={active} cancelling={busy === 'cancel' || active.cancel_requested} onCancel={() => void cancel()}/>
       : <div className="flex flex-wrap items-end gap-4">
-          <Select label="Policy" value={policy} onChange={(event) => setPolicy(event.target.value)} options={policies} disabled={loading}
-            hint="The live policy, or a draft from Category routing." wrapperClassName="w-full sm:w-72"/>
-          <Toggle checked={compare} onChange={setCompare} label="Also run without examples" hint="Classifies each correction twice, to show what the examples add."/>
+          <Select label="Policy" value={policy} onChange={(event) => setPolicy(event.target.value)} options={policies} disabled={loading} wrapperClassName="w-full sm:w-72"/>
+          <Toggle checked={compare} onChange={setCompare} label="Also run without examples"/>
           <div className="flex-1"/>
           <Button variant="advance" icon={PlayCircle} loading={busy === 'estimate'} disabled={loading || Boolean(busy)} onClick={() => void prepare()}>
             {busy === 'estimate' ? 'Estimating…' : 'Run evaluation'}
@@ -156,7 +155,7 @@ function RunsCard({ runs, loading, error, selectedId, onSelect }: {
         : loading ? <div className="p-4 text-small text-muted" role="status">Loading runs…</div>
         : <DataTable columns={columns} rows={runs} rowKey={(run) => run.id} onRowClick={(run) => onSelect(run.id)} selectedKey={selectedId ?? undefined}
             caption="Evaluation runs" minWidth={720}
-            empty={<Empty icon={FlaskConical} title="No evaluations yet" body="Run one to see how often the classifier agrees with the approved corrections."/>}/>}
+            empty={<Empty icon={FlaskConical} title="No evaluations yet"/>}/>}
     </div>
   </Card>;
 }
@@ -197,12 +196,12 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
     </section>
 
     <section className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <Card title="By category" subtitle="Per category a person chose: how many the classifier got right, and how often its answer was right" icon={Table2} padding={0}>
+      <Card title="By category" icon={Table2} padding={0}>
         <div className="mt-3 border-t border-hairline">
           <CategoryTable rows={withExamples?.per_category ?? []}/>
         </div>
       </Card>
-      <Card title="Most confused" subtitle="Expected → predicted, most frequent first" icon={ArrowRight} padding={0}>
+      <Card title="Most confused" subtitle="Expected → predicted" icon={ArrowRight} padding={0}>
         <div className="mt-3 border-t border-hairline">
           {withExamples?.confusion.length
             ? <ul className="m-0 list-none p-0">{withExamples.confusion.map((pair) => <li key={`${pair.expected}-${pair.predicted}`}
@@ -227,7 +226,7 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
         : <p className="m-0 text-body text-muted">Every correction in both runs got the same verdict.</p>}
     </Card>}
 
-    <Card title="Still wrong" icon={ListX} subtitle="Corrections the classifier still disagrees with, with the examples it was shown" padding={0}>
+    <Card title="Still wrong" icon={ListX} padding={0}>
       <div className="mt-3 border-t border-hairline">
         {run.wrong.length
           ? <ul className="m-0 list-none p-0">{run.wrong.map((item) => <li key={`${item.correction_id}-${item.mode}`} className="border-b border-hairline last:border-b-0">

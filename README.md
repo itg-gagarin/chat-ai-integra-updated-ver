@@ -190,7 +190,7 @@ Rincian: [`docs/PRODUCT-ROUTING.md`](docs/PRODUCT-ROUTING.md).
 | `GET` | `/api/v1/channels/conversations` | admin — nomor pelanggan di-mask di API |
 | `POST` | `/api/v1/channels/conversations/:id/close`, `/takeover`, `/messages`, `/messages/:messageId/resend-forward` | semua role kecuali `VIEWER` |
 | `POST` | `/api/v1/playground/chat` | admin — klasifikasi + PIC + preview balasan |
-| `GET/POST` | `/api/v1/pic` (baca: semua role, sesuai department) · `POST /pic`, `/pic/:id/update`, `/pic/:id/delete` | `SUPER_ADMIN` — registry PIC |
+| `GET/POST` | `/api/v1/pic` (baca: semua role, sesuai department) · `POST /pic`, `/pic/:id/update`, `/pic/:id/delete` | `SUPER_ADMIN`, atau `DEPARTMENT_ADMIN` untuk department-nya — registry PIC |
 | `GET` | `/api/v1/reporting/summary?days=` | admin — metrik PRD §7 |
 | `GET` | `/api/v1/rules`, `/rules/sources`, `/rules/:id` | admin (baca) |
 | `GET` | `/api/v1/rules/policy`, `/rules/policy/versions`, `/rules/policy/audit` | admin (baca) |
@@ -199,6 +199,7 @@ Rincian: [`docs/PRODUCT-ROUTING.md`](docs/PRODUCT-ROUTING.md).
 | `GET` | `/api/v1/knowledge…` | admin (baca: department sendiri + `GENERAL`) |
 | `POST` | `/api/v1/knowledge/upload`, `/:id/process`, `/:id/retry`, `/:id/labels`, `/:id/reindex` | `SUPER_ADMIN`, `KNOWLEDGE_EDITOR` |
 | `POST` | `/api/v1/knowledge/:id/archive`, `/:id/restore`, `/:id/delete` | `SUPER_ADMIN` — lihat di bawah |
+| `GET/POST` | `/api/v1/department-settings/:code`, `/api/v1/settings/email-channel/departments/:code` | `SUPER_ADMIN`, atau `DEPARTMENT_ADMIN` untuk department-nya |
 | `GET/POST` | `/api/v1/admin-users` · `/:id/update`, `/:id/disable`, `/:id/enable`, `/:id/reset-password` | `SUPER_ADMIN` — akun admin, role, dan department |
 | `POST` | `/api/v1/auth/login` · `GET /api/v1/auth/me` | publik (maks. 10 gagal per email per 15 menit → 429) / bearer |
 | `GET` | `/health` | publik |

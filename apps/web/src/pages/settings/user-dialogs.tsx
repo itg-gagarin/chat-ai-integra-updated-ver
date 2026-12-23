@@ -4,7 +4,7 @@ import { categoryLabel, selectableCodes } from '../../categories';
 import { ApiError, api } from '../../lib';
 import { useCategories } from '../../use-categories';
 import {
-  MIN_PASSWORD_LENGTH, ROLE_OPTIONS, accountFormProblems, createPayload, emptyAccountForm, formFromAccount, passwordProblem, toggleDepartment, updatePatch,
+  MIN_PASSWORD_LENGTH, ROLE_OPTIONS, rolesFor, accountFormProblems, createPayload, emptyAccountForm, formFromAccount, passwordProblem, toggleDepartment, updatePatch,
   type AccountField, type AccountForm, type AdminAccount,
 } from './admin-users';
 
@@ -84,9 +84,6 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
 
   return <Dialog width={520} busy={busy} onClose={onClose}
     title={editing ? `Edit ${editing.display_name}` : 'Add user'}
-    description={editing
-      ? 'Role and departments apply on the next request this person makes; they do not need to sign in again.'
-      : 'The role decides what this person may do. The departments decide whose customers they see.'}
     footer={<>
       <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
       <Button type="submit" form="user-form" variant="commit" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Add user'}</Button>
@@ -103,8 +100,8 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
       </div>
 
       <Select label="Role" value={form.role} disabled={busy || ownAccount} error={shown('role')}
-        hint={ownAccount ? 'You cannot change your own role. Ask another super admin.' : role?.hint}
-        options={ROLE_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+        hint={ownAccount ? 'Another super admin can change your role.' : role?.hint}
+        options={rolesFor(editing?.role).map((option) => ({ value: option.value, label: option.label }))}
         onChange={(event) => set('role', event.target.value as AccountForm['role'])}/>
 
       {/* A fieldset, not a Field: Field is a <label>, and each Toggle is a label of its own. */}
@@ -117,11 +114,9 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
         </div>
         {shown('departments')
           ? <span role="alert" className="block text-small leading-[1.4] text-status-red">{shown('departments')}</span>
-          : <span className="block text-small leading-[1.4] text-muted">{superAdmin
-            ? 'A super admin always sees every department.'
-            : form.departments.length
-              ? 'Sees only conversations, reports, knowledge and PICs of these departments, plus GENERAL knowledge.'
-              : 'None selected: sees every department except confidential ones, including OTHERS and messages not classified yet. Select a confidential department to give access to it.'}</span>}
+          : <span className="block text-small leading-[1.4] text-muted">{superAdmin ? 'Sees every department.'
+            : form.departments.length || form.role === 'DEPARTMENT_ADMIN' ? 'Sees only these departments.'
+              : 'None selected: sees every department except confidential ones.'}</span>}
       </fieldset>
 
       {!editing && <Input label="Initial password" type="password" autoComplete="new-password" value={form.password} disabled={busy}

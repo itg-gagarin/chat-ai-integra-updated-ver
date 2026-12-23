@@ -31,10 +31,7 @@ const ACTION_ICON: Record<ReviewAction, LucideIcon> = { approve: Check, reject: 
 export function LabelCorrections() {
   const { user } = useAuth();
   if (!canLabelMessages(user?.role)) {
-    return <div className="flex flex-col gap-4">
-      <p className="m-0 text-body text-muted">Corrections super admins made to message labels, and which of them the classifier uses as examples.</p>
-      <Locked>Only a super admin can review label corrections.</Locked>
-    </div>;
+    return <Locked>Only a super admin can review label corrections.</Locked>;
   }
   return <CorrectionsTabs/>;
 }
@@ -45,7 +42,7 @@ const PAGE_TABS = [{ id: 'review', label: 'Review' }, { id: 'evaluation', label:
 function CorrectionsTabs() {
   const [params, setParams] = useSearchParams();
   const tab = correctionsTab(params);
-  return <div className="flex flex-col gap-4">
+  return <div className="flex flex-col gap-6">
     <Tabs value={tab} onChange={(next) => setParams(next === 'review' ? new URLSearchParams() : new URLSearchParams({ tab: next }))} tabs={PAGE_TABS}/>
     {tab === 'evaluation' ? <EvaluationPanel/> : tab === 'suggestions' ? <SuggestionsPanel/> : tab === 'monthly' ? <MonthlyReviewPanel/> : <CorrectionsQueue/>}
   </div>;
@@ -77,13 +74,13 @@ function CorrectionsQueue() {
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-3">
       <p className="m-0 min-w-0 flex-1 text-body text-muted">
-        Corrections super admins made to message labels. Approved ones are shown to the classifier as examples for similar messages.
+        Approved corrections teach the AI how to sort similar messages.
       </p>
       <IconButton icon={RefreshCw} label="Refresh" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
     </div>
 
     <Card padding={0}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline p-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline px-5 py-4">
         {focusId
           ? <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-small text-muted">
               <span>One correction, linked from a conversation.</span>
@@ -100,7 +97,7 @@ function CorrectionsQueue() {
         : query.isError ? <Empty title="Corrections unavailable" body={query.error.message}/>
         : rows.length === 0 ? <Empty icon={Tags} title={focusId ? 'Correction not found' : `No ${STATUS_LABEL[status].toLowerCase()} corrections`}
             body={focusId ? 'It may have been removed with its conversation.'
-              : 'A super admin corrects a label from the category of a customer message in Conversations. The correction then waits here for approval.'}/>
+              : 'Correct a category in Conversations and it waits here for approval.'}/>
         : <ul className="m-0 list-none p-0" aria-label="Label corrections">
             {rows.map((correction) => <li key={correction.id} className="border-b border-hairline last:border-b-0">
               <CorrectionRow correction={correction} model={meta?.embedding_model ?? null}/>

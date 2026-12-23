@@ -12,7 +12,7 @@ import {
   OTHERS_REASONS, OTHERS_REASON_LABEL,
   type Category, type Language, type OthersReason, type ProductConfidence, type SimulationResult,
 } from '../rules-policy.types';
-import { PaneCaption, ReplyBubble } from './rules-shared';
+import { ReplyBubble } from './rules-shared';
 import type { RulesPolicy } from './use-rules-policy';
 
 const asMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
@@ -66,45 +66,33 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
   });
 
   if (!capabilities.simulate) {
-    return <Alert tone="info" title="Simulate is available to rule editors and super admins">
-      This account can view the rules but cannot run a simulation.
-    </Alert>;
+    return <Alert tone="info" title="Only a super admin or rule editor can simulate" />;
   }
   if (!draft) {
     return <Alert tone="info" title="Start a draft first">
-      A simulation runs against a draft, so you can check changes before they are published. Choose{' '}
-      <strong className="font-medium text-ink">Start a draft</strong> in the bar above.
+      A simulation runs on a draft.
     </Alert>;
   }
 
   return <div className="flex flex-col gap-4">
-    <PaneCaption>
-      Enter a sample message to test draft v{draft.version} and see where it would go. No real message is sent.
-    </PaneCaption>
-
     <Card padding={0}>
-      <Step number={1} title="Write a sample customer message">
+      <Step number={1} title="Write a message">
         <Textarea label="Message" rows={3} value={message} data-testid="rules-sim-message"
           onChange={(event) => setMessage(event.target.value)} />
       </Step>
 
-      <Step number={2} title="Choose how to test">
+      <Step number={2} title="Choose who sorts it">
         <Segmented label="How to test" value={mode} onChange={setMode} options={[
-          { id: 'ai', label: 'AI classification' },
-          { id: 'preview', label: 'Manual preview' },
+          { id: 'ai', label: 'The AI' },
+          { id: 'preview', label: 'I pick the category' },
         ]} />
-        <p className="m-0 mt-2 max-w-2xl text-small leading-[1.5] text-muted">
-          {mode === 'ai'
-            ? 'The AI judges the message with the category definitions in the draft. Results can differ slightly between runs, as they do in real use.'
-            : 'The AI does not run. You pick the category, and the system shows what it would do for that category.'}
-        </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Field label="Category" hint={mode === 'ai' ? 'Chosen by the AI.' : 'Chosen by you.'}>
+          <Field label="Category" hint={mode === 'ai' ? 'Chosen by the AI' : undefined}>
             <Select value={category} disabled={mode === 'ai'} onChange={(event) => setCategory(event.target.value as Category)}>
               {definitions.map(([code, definition]) => <option key={code} value={code}>{code} · {definition.label}{definition.active ? '' : ' (archived)'}</option>)}
             </Select>
           </Field>
-          <Field label="Reply language" hint={mode === 'ai' ? 'Used when the AI cannot be reached.' : undefined}>
+          <Field label="Reply language" >
             <Select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
               {LANGUAGES.map((entry) => <option key={entry} value={entry}>{LANGUAGE_LABEL[entry]}</option>)}
             </Select>
@@ -124,25 +112,23 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
             </Field>
           </>}
           {mode === 'preview' && category === 'OTHERS' &&
-            <Field label="Others reason" hint="Decides whether the sender gets a reply or the message is only forwarded.">
+            <Field label="Others reason">
               <Select value={othersReason} onChange={(event) => setOthersReason(event.target.value as OthersReason)}>
                 {OTHERS_REASONS.map((entry) => <option key={entry} value={entry}>{OTHERS_REASON_LABEL[entry]}</option>)}
               </Select>
             </Field>}
           {mode === 'preview' && <div className="flex items-end pb-1">
             <Toggle checked={askingAboutEmployee} onChange={setAskingAboutEmployee}
-              label="Asks about a specific employee"
-              hint="An outsider asking about a named employee gets only the approved wording, with no PIC number." />
+              label="Asks about a specific employee" />
           </div>}
           {mode === 'preview' && <div className="flex items-end pb-1">
             <Toggle checked={reportsMisconduct} onChange={setReportsMisconduct}
-              label="Reports misconduct by an employee"
-              hint="Goes to Internal audit, or to HR while that category is not active. The AI follows the approved reply, may add one short line of concern, and gives no PIC number." />
+              label="Reports misconduct by an employee" />
           </div>}
         </div>
       </Step>
 
-      <Step number={3} title="Run it and read the result" last>
+      <Step number={3} title="Run it, nothing is sent" last>
         <Button variant="secondary" icon={PlayCircle} disabled={run.isPending || !message.trim()} onClick={() => run.mutate()} data-testid="rules-sim-run">
           {run.isPending ? 'Running…' : 'Run simulation'}
         </Button>
@@ -155,7 +141,7 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
 }
 
 function Step({ number, title, children, last }: { number: number; title: string; children: ReactNode; last?: boolean }) {
-  return <section className={last ? 'p-4' : 'border-b border-hairline p-4'}>
+  return <section className={last ? 'p-5' : 'border-b border-hairline p-5'}>
     <h3 className="m-0 flex items-center gap-2.5 text-h4 text-ink">
       <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-subtle text-[11px] font-semibold tabular-nums text-muted">{number}</span>
       {title}
@@ -240,7 +226,7 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
     </Card>
 
     <Collapsible id="rules-sim-details" title="Explanation and sources used"
-      summary="The summary for the PIC, why the AI chose the product, and the catalogue excerpts it relied on.">
+>
       <div className="flex flex-col gap-4">
         {result.classification && <div>
           <div className="text-label text-muted">Summary for the PIC</div>
@@ -271,13 +257,8 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
               </div>
               <div className="mt-1.5 whitespace-pre-wrap text-small leading-[1.5] text-ink">{item.excerpt}</div>
             </div>)}
-            <p className="m-0 text-small text-muted">
-              The AI uses these excerpts as a reference to recognise the product. Catalogue contents cannot add a product
-              group or choose the destination team.
-            </p>
           </div> : <p className="m-0 mt-2 text-small text-muted">
-            No catalogue excerpt was used. In a manual preview the AI does not run. In an AI classification it means the
-            Knowledge base has no document labelled as the Sales product catalogue yet.
+            No catalogue excerpt was used.
           </p>}
         </div>}
         {result.outcome.warnings.map((warning, index) => <div key={index} className="flex items-start gap-2 text-small text-ink">

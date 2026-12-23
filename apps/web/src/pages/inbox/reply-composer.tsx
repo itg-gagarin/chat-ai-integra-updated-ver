@@ -137,7 +137,7 @@ export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = f
       onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} className={email ? 'max-h-96 min-h-[140px]' : 'max-h-48 min-h-[60px]'}
       error={length > REPLY_MAX_LENGTH ? `Replies are limited to ${REPLY_MAX_LENGTH.toLocaleString()} characters.` : undefined}/>
     <div className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 text-caption text-muted">{email ? 'Sent from the customer mailbox, in the same thread. Sign it yourself; no name is added. Ctrl+Enter sends.' : `Sent from the business WhatsApp number as ${author}.`}</span>
+      <span className="min-w-0 flex-1 text-caption text-muted">{email ? 'Sign it yourself. Ctrl+Enter sends.' : `Sent as ${author}`}</span>
       <span className="text-caption text-muted tabular-nums" aria-live="polite">{length.toLocaleString()} / {REPLY_MAX_LENGTH.toLocaleString()}</span>
       <Button type="submit" variant="advance" size="sm" icon={SendHorizontal} loading={sending}
         disabled={sending || length === 0 || length > REPLY_MAX_LENGTH}>{sending ? 'Sending…' : 'Send'}</Button>

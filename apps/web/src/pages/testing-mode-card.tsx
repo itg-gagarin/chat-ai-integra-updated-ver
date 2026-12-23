@@ -78,36 +78,29 @@ export function TestingModeCard() {
 
   const busy = save.isPending || query.isLoading;
 
-  return <Card title="Testing mode" subtitle="Only allowlisted numbers are processed while on" icon={FlaskConical}
+  return <Card title="Testing mode" icon={FlaskConical}
     actions={enabled ? <StatusPill tone="amber" dot>On</StatusPill> : <StatusPill dot>Off</StatusPill>}>
-    <div className="flex flex-col gap-4">
-      {enabled && <Alert tone="warning" title="Messages from numbers outside this list are not processed at all">
-        They are not replied to, not forwarded to a PIC, and not stored as conversations. Switch testing mode off when
-        testing is done: while it is on, real customers' messages are ignored too.
-        {numbers.length === 0 && <> The list is empty right now, so <strong className="font-semibold text-ink">every</strong> incoming message is ignored.</>}
-        {' '}One exception: a Sales lead already running before testing mode was switched on is still handed to its PIC
-        on schedule, and the buyer receives one closing message.
-      </Alert>}
+    <div className="flex flex-col gap-5">
+      {enabled && <Alert tone="warning" title={numbers.length ? 'All other customers are ignored' : 'The list is empty: every message is ignored'}/>}
 
       <Toggle
         checked={enabled}
         disabled={!canEdit || busy}
-        label="Process allowlisted numbers only"
-        hint="Used when trying the assistant on a WhatsApp number that customers also use."
+        label="Answer only the numbers below"
         onChange={(next) => commit({
           enabled: next, numbers,
           done: next
-            ? { title: 'Testing mode switched on', body: 'Only allowlisted numbers are processed. Remember to switch it off when you are done.' }
-            : { title: 'Testing mode switched off', body: 'Every incoming message is processed as usual again.' },
+            ? { title: 'Testing mode switched on', body: 'Only the listed numbers are answered.' }
+            : { title: 'Testing mode switched off', body: 'Every customer is answered again.' },
         })}
       />
 
       {error && <Alert tone="critical" title="Not saved">{error}</Alert>}
 
       <div className="flex flex-col gap-2">
-        <div className="text-label text-muted">Allowlisted numbers</div>
+        <div className="text-label text-ink">Test numbers</div>
         {numbers.length === 0
-          ? <p className="m-0 text-body text-muted">No numbers on the list yet.</p>
+          ? <p className="m-0 text-body text-muted">None</p>
           : numbers.map((entry) => <div key={entry.wa_number}
               className="flex min-h-10 flex-wrap items-center gap-3 rounded-md border border-hairline py-1 pl-3 pr-1">
               <span className="font-mono text-[12px] font-medium text-ink">{entry.wa_number}</span>
@@ -131,12 +124,9 @@ export function TestingModeCard() {
         <Button variant="commit" size="lg" icon={Plus} disabled={busy || !draft.wa_number.trim()} onClick={add}>Add number</Button>
       </div>}
 
-      <p className="m-0 text-caption leading-relaxed text-muted">
-        Any format works: <span className="font-mono">0812…</span>, <span className="font-mono">+62 812…</span> and{' '}
-        <span className="font-mono">62812…</span> count as the same number.
-        {saved?.updated_at && <> Last changed {formatDateTime(saved.updated_at)}
-          {saved.updated_by_email ? ` by ${saved.updated_by_email}` : ''}.</>}
-      </p>
+      {saved?.updated_at && <p className="m-0 text-caption text-muted">
+        Last changed {formatDateTime(saved.updated_at)}{saved.updated_by_email ? ` by ${saved.updated_by_email}` : ''}
+      </p>}
 
       {!canEdit && <Locked className="self-start">Only a super admin can change testing mode.</Locked>}
     </div>

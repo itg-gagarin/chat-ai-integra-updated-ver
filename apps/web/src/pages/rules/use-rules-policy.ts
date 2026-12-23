@@ -7,7 +7,7 @@ import type {
   AdminRole, AuditEntry, EditablePolicy, PolicyOverview, ValidationIssue, VersionDetail,
 } from '../rules-policy.types';
 import {
-  capabilitiesFor, issuesBySection, overviewStats, unsavedChangesFor, workflowStateFor,
+  capabilitiesFor, issuesBySection, overviewStats, unsavedChangesFor, withoutBlankLines, workflowStateFor,
   type DestinationSummary, type EditorSection,
 } from './rules-state';
 
@@ -129,8 +129,8 @@ export function useRulesPolicy() {
       setOk(options?.fromYaml
         // Worth spelling out: seeding from the files REPLACES whatever was typed in the dashboard,
         // and that is the whole point of the button.
-        ? 'Draft created from the rule files in the repository. It replaces the live version once published, so try it in Simulate first.'
-        : 'Draft created from the live version. Incoming messages are not affected yet.');
+        ? 'Draft created from the rule files.'
+        : 'Draft created. Nothing changes for customers until you publish.');
       await refresh();
     },
     onError: settle,
@@ -138,14 +138,14 @@ export function useRulesPolicy() {
 
   const save = useMutation({
     mutationFn: () => api<{ data: VersionDetail }>(`/rules/policy/versions/${draft!.version}/save`, {
-      method: 'POST', body: JSON.stringify({ note: note || undefined, policy }),
+      method: 'POST', body: JSON.stringify({ note: note || undefined, policy: withoutBlankLines(policy), updated_at: versionQuery.data?.data.updated_at }),
     }),
     onSuccess: async (result) => {
       // Seed the cache with what the server stored, so clearing the local edit does not fall back
       // to the pre-save copy while the refetch is still in flight.
       client.setQueryData(['rule-policy-version', result.data.version], result);
       setLocal(null); setIssues(result.data.validation.issues); setValid(result.data.validation.valid); setError(''); setSentNote(note);
-      setOk(`Draft v${result.data.version} saved. It is not published yet.`);
+      setOk(`Draft v${result.data.version} saved.`);
       await refresh();
     },
     onError: settle,
@@ -155,7 +155,7 @@ export function useRulesPolicy() {
     mutationFn: () => api<{ data: { valid: boolean; issues: ValidationIssue[] } }>(`/rules/policy/versions/${draft!.version}/validate`, { method: 'POST', body: '{}' }),
     onSuccess: (result) => {
       setIssues(result.data.issues); setValid(result.data.valid); setError('');
-      setOk(result.data.valid ? 'Check passed. The draft is ready to publish.' : '');
+      setOk(result.data.valid ? 'Check passed. Ready to publish.' : '');
     },
     onError: settle,
   });
@@ -216,4 +216,10 @@ export function useRulesPolicy() {
 }
 
 export type RulesPolicy = ReturnType<typeof useRulesPolicy>;
+/** What one category's cards need. The rules page and a department's own page both supply it. */
+export type CategoryState = Pick<RulesPolicy, 'policy' | 'update' | 'capabilities' | 'issues'> & {
+  /** Whether there is something to edit. */
+  draft: unknown;
+  overview?: { editable: EditablePolicy } | null;
+};
 export type { AuditEntry };

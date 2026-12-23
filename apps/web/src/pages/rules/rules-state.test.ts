@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  addCategory, capabilitiesFor, categoryCodeProblem, filterProductGroups, issuesBySection, issuesByView, overviewStats, questionKey,
+  issuePlace, plainMessage, withoutBlankLines, addCategory, capabilitiesFor, categoryCodeProblem, filterProductGroups, issuesBySection, issuesByView, overviewStats, questionKey,
   productDestinationState, removeCategory, sectionForIssue, shouldBlockNavigation, reportsGoToAudit, toCategoryCode, toProductCode,
   unsavedChangesFor, unsavedChangesMessage, viewForSection, workflowStateFor,
   type DestinationSummary,
@@ -404,5 +404,24 @@ describe('navigation blocking', () => {
   // Tabs and editor sections stay on /rules; prompting there would be a prompt with nothing behind it.
   it('does not block a navigation that stays on the same route', () => {
     assert.equal(shouldBlockNavigation({ dirty: true, currentPathname: '/rules', nextPathname: '/rules' }), false);
+  });
+});
+
+describe('validation in plain words', () => {
+  const issue = (path: string) => ({ path, message: 'Required' }) as ValidationIssue;
+
+  it('rewords what the validator says and leaves real sentences alone', () => {
+    assert.equal(plainMessage('String must contain at least 1 character(s)'), 'Fill this in.');
+    assert.equal(plainMessage('String must contain at most 480 character(s)'), 'Use at most 480 characters.');
+    assert.equal(plainMessage('Number must be greater than or equal to 0'), 'Use 0 or more.');
+    assert.equal(plainMessage('A reply needs {career_link}.'), 'A reply needs {career_link}.');
+  });
+
+  it('names the category and the question', () => {
+    assert.equal(issuePlace(issue('sales_intake.checklists.INTERNAL_AUDIT.fields.0.label'), ['HR', 'INTERNAL_AUDIT']), 'INTERNAL_AUDIT, question 1');
+  });
+
+  it('drops the empty lines of a list and nothing else', () => {
+    assert.deepEqual(withoutBlankLines({ includes: ['a', ' ', 'b '], note: '', nested: [{ list: [''] }] }), { includes: ['a', 'b'], note: '', nested: [{ list: [] }] });
   });
 });

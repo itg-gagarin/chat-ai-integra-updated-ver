@@ -25,11 +25,11 @@ version. Imports: components from `'../components'`, icons from `'lucide-react'`
 
 The shell's top bar shows the title (`pageTitle()` in `shell.tsx`), so a page has **no `<h1>`,
 no eyebrow, no big description**. It starts with one optional muted caption line, with the page
-actions on the right, then a `gap-4` stack. A new route gets its title by adding it to
+actions on the right, then a `gap-6` stack. A new route gets its title by adding it to
 `NAV_GROUPS` (or `EXTRA_TITLES` for routes outside the nav) in `shell.tsx`.
 
 ```tsx
-return <div className="flex flex-col gap-4">
+return <div className="flex flex-col gap-6">
   <div className="flex flex-wrap items-center gap-3">
     <p className="m-0 min-w-0 flex-1 text-body text-muted">Today since 00:00 WIB. Problems cover the last 24 hours.</p>
     <Input compact icon={Search} type="search" value={search} onChange={…} placeholder="Search documents" aria-label="Search documents" className="w-60"/>
@@ -179,7 +179,7 @@ link), PIC registry, Email sender (Gmail sender, forward recipients), Account.
         'focus-visible:shadow-focus focus-visible:outline-none', on ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted')}>
       {entry.label}</button>)}
   </div>
-  <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="flex min-w-0 flex-col gap-4">…cards…</div>
+  <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="flex min-w-0 flex-col gap-6">…cards…</div>
 </div>
 ```
 Horizontal panel tabs inside a page: the `Tabs` component (`rules/rules-editor-shell.tsx`, with a
@@ -294,3 +294,14 @@ an editable WhatsApp number card. Removed on purpose (2026-10-28), do not rebuil
 the WhatsApp connection status in the sidebar footer (shell 46) and the "WhatsApp number" /
 connection card on Settings → General (741–749). The web app no longer calls
 `GET /channels/status`; the sidebar footer is just the user card, theme toggle and Sign out.
+
+## Few words, room to breathe (2026-12-23)
+
+- A label says it, or the control is wrong: no hint that repeats the label, no paragraph under a card title.
+  A subtitle is a few words. Consequences belong in the confirm dialog, once.
+- A problem is shown once: on the tab that fixes it, with a dot in the Settings menu.
+- Rows are separated by a hairline, not boxed inside a card that is already a box.
+- What a role cannot open is not in its menu (`canOpen` in `departments.ts`); the shell shows one short
+  state for a typed address. The API refuses the same things.
+- Department admins use `pages/department/`; it reuses the Category routing and email cards with one
+  category in them, so a change to a card shows in both places.

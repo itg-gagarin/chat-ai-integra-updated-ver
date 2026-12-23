@@ -86,28 +86,23 @@ export function BulkExportsCard() {
   ];
 
   return <>
-    <Card title="Export conversations" subtitle="Many conversations in one Excel file" icon={FileSpreadsheet}>
-      <div className="flex flex-col gap-4">
-        <p className="m-0 text-body leading-relaxed text-muted">
-          The file holds full WhatsApp numbers and every message. Whole conversations are exported, by the day they started.
-          It is made in the background, can be downloaded for 24 hours by the person who asked for it, and every export is recorded.
-        </p>
+    <Card title="Export conversations" subtitle="One Excel file, with full numbers and messages. Every export is recorded." icon={FileSpreadsheet}>
+      <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-start gap-4">
           <Input label="First day" type="date" wrapperClassName="w-44" value={period.from} onChange={(event) => setPeriod({ ...period, from: event.target.value })}/>
           <Input label="Last day" type="date" wrapperClassName="w-44" value={period.to} error={problem ?? undefined}
             onChange={(event) => setPeriod({ ...period, to: event.target.value })}/>
         </div>
         <div className="flex flex-col gap-2">
-          <div className="text-label text-muted">Categories</div>
+          <div className="text-label text-ink">Categories</div>
           <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
             {selectableCodes(categories, chosen).map((code) => <Toggle key={code} checked={chosen.includes(code)}
               label={<span className="break-all" title={categoryLabel(categories, code)}>{code}</span>}
               onChange={(on) => setChosen(on ? [...chosen, code] : chosen.filter((other) => other !== code))}/>)}
           </div>
-          <span className="text-small text-muted">None selected: every category.</span>
+          <span className="text-small text-muted">None selected: all</span>
         </div>
-        <Toggle checked={confidential} onChange={setConfidential} label="Include confidential conversations"
-          hint="Confidential categories and misconduct reports. Left out unless this is on."/>
+        <Toggle checked={confidential} onChange={setConfidential} label="Include confidential conversations"/>
         {preview.isError && <Alert tone="critical" title="Could not count the conversations">{message(preview.error)}</Alert>}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="commit" disabled={!size?.ok || busy || start.isPending} onClick={() => start.mutate()}>
@@ -120,7 +115,7 @@ export function BulkExportsCard() {
       </div>
     </Card>
 
-    <Card title="Export history" subtitle="Who exported what. The record stays after the file is removed" icon={History} padding={0}>
+    <Card title="Export history" icon={History} padding={0}>
       {list.isError
         ? <div className="px-4 pb-4"><Alert tone="critical" title="Could not load the exports">{message(list.error)}</Alert></div>
         : <div className="mt-3 border-t border-hairline"><DataTable columns={columns} rows={exports} rowKey={(entry) => entry.id} rowHeight={48} minWidth={680}

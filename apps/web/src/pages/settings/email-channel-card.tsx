@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Inbox, MailX, Plus, X } from 'lucide-react';
+import { CheckCircle2, Circle, Inbox, ListChecks, MailX, Plus, X } from 'lucide-react';
 import {
   Alert, Button, Card, ConfirmDialog, DataTable, IconButton, Input, Locked, Segmented, Select, StatusPill, formatDateTime,
 } from '../../components';
@@ -10,10 +10,11 @@ import { categoryLabel, selectableCodes } from '../../categories';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { useCategories } from '../../use-categories';
-import { EmailRulesCard } from './email-rules-card';
+import { EmailRulesCard, TryCard } from './email-rules-card';
 import {
-  EMAIL_LEVELS, EMAIL_MODES, domainProblem, ignoredReason, normalizeDomain, sameForm, withLevel, type EmailChannelForm, type EmailLevel,
+  EMAIL_LEVELS, EMAIL_MODES, domainProblem, emailSetup, ignoredReason, normalizeDomain, sameForm, withLevel, type EmailChannelForm, type EmailLevel,
 } from './email-channel';
+import type { PicResponse } from './pic-types';
 
 export type EmailChannel = EmailChannelForm & {
   /** The domains in force: the saved list, or the connected accounts' own. */
@@ -38,16 +39,48 @@ const formOf = ({ mode, staff_domains, categories }: EmailChannel): EmailChannel
 export function EmailChannelTab() {
   const { user } = useAuth();
   const query = useQuery({ queryKey: KEY, queryFn: () => api<{ data: EmailChannel }>('/settings/email-channel') });
+  const [part, setPart] = useState<'setup' | 'rules' | 'try' | 'ignored'>('setup');
   const channel = query.data?.data;
   const canEdit = user?.role === 'SUPER_ADMIN';
   if (query.isPending) return <Card title="Email channel" icon={Inbox}><div className="text-body text-muted" role="status">Loading…</div></Card>;
   if (!channel) return <Alert tone="critical" title="The email channel could not be loaded">{problem(query.error)}</Alert>;
   return <>
-    <MailboxCard channel={channel} canEdit={canEdit}/>
-    <SendingCard channel={channel} canEdit={canEdit}/>
-    <EmailRulesCard levels={channel.categories}/>
-    {canEdit && <IgnoredCard/>}
+    <Segmented label="Part of the email channel" value={part} onChange={setPart} className="self-start" options={[
+      { id: 'setup', label: 'Setup' }, { id: 'rules', label: 'Rules' },
+      ...(user?.role === 'SUPER_ADMIN' || user?.role === 'RULE_EDITOR' ? [{ id: 'try' as const, label: 'Try an email' }] : []),
+      ...(canEdit ? [{ id: 'ignored' as const, label: 'Mail left alone' }] : []),
+    ]}/>
+    {part === 'setup' && <>
+      <SetupCard channel={channel}/>
+      <MailboxCard channel={channel} canEdit={canEdit}/>
+      <SendingCard channel={channel} canEdit={canEdit}/>
+    </>}
+    {part === 'rules' && <EmailRulesCard levels={channel.categories}/>}
+    {part === 'try' && <TryCard/>}
+    {part === 'ignored' && <IgnoredCard/>}
   </>;
+}
+
+/** What is still missing before email runs by itself. Gone once everything is done. */
+function SetupCard({ channel }: { channel: EmailChannel }) {
+  const sender = useQuery({ queryKey: ['gmail-sender'], queryFn: () => api<{ data: { connected: boolean; last_error: string | null } }>('/settings/gmail') });
+  const pics = useQuery({ queryKey: ['pic'], queryFn: () => api<PicResponse>('/pic') });
+  if (!sender.data || !pics.data) return null;
+  const steps = emailSetup({ channel, sender: sender.data.data, pics: pics.data });
+  const done = steps.filter((step) => step.done).length;
+  if (done === steps.length) return null;
+  return <Card title="Before email can go live" icon={ListChecks} actions={<span className="text-small text-muted tabular-nums">{done} of {steps.length} done</span>}>
+    <ol className="m-0 flex list-none flex-col gap-3 p-0">
+      {steps.map((step) => <li key={step.id} className="flex items-start gap-3 text-body">
+        {step.done ? <CheckCircle2 size={16} aria-label="Done" className="mt-0.5 shrink-0 text-status-emerald"/> : <Circle size={16} aria-label="To do" className="mt-0.5 shrink-0 text-muted"/>}
+        <span className="min-w-0 flex-1">
+          <span className={step.done ? 'text-muted' : 'font-medium text-ink'}>{step.label}</span>
+          {!step.done && step.detail && <span className="block text-small text-muted">{step.detail}</span>}
+        </span>
+        {!step.done && step.tab && <Link to={`/settings?tab=${step.tab}`} className="shrink-0 font-medium text-ink underline">Open</Link>}
+      </li>)}
+    </ol>
+  </Card>;
 }
 
 function MailboxCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boolean }) {
@@ -88,13 +121,7 @@ function MailboxCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
     actions={!mailbox.connected ? <StatusPill dot>Not connected</StatusPill>
       : mailbox.last_error ? <StatusPill tone="amber" dot>Needs reconnecting</StatusPill> : <StatusPill tone="emerald" dot>Connected</StatusPill>}>
     <div className="flex flex-col gap-4">
-      <p className="m-0 text-body leading-relaxed text-muted">
-        New mail is read once a minute, from the moment the channel is switched on; older mail is left alone. Nothing in the
-        mailbox is changed, moved or marked as read.
-      </p>
-      {!mailbox.configured && <Alert tone="warning" title="The server has no Google OAuth client">
-        The same client as the email sender is used. The Email sender tab lists what the backend environment needs.
-      </Alert>}
+      {!mailbox.configured && <Alert tone="warning" title="The server has no Google client yet">See the Email sender tab.</Alert>}
       {mailbox.connected && <div className="rounded-md border border-hairline p-3">
         <div className="text-label text-muted">Read from</div>
         <div className="mt-1 break-all font-mono text-[13px] font-medium text-ink">{mailbox.email}</div>
@@ -103,14 +130,12 @@ function MailboxCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
             : `Last read ${formatDateTime(reading.last_read_at)}${reading.waiting ? ` · ${reading.waiting} waiting` : ''}`}
         </div>
       </div>}
-      {channel.shared_with_sender && <Alert tone="warning" title="This account also sends the forwards to PICs">
-        A PIC's answer to a forward then lands in the customer mailbox. Use a separate account for one of the two.
-      </Alert>}
+      {channel.shared_with_sender && <Alert tone="warning" title="This account also sends the forwards to PICs">Use a separate account for one of the two.</Alert>}
       {mailbox.last_error && <Alert tone="warning" title="Google refused the sign-in">
         {mailbox.last_error_at ? `${formatDateTime(mailbox.last_error_at)}: ` : ''}{mailbox.last_error}. Reconnect the account.
       </Alert>}
       {!mailbox.last_error && reading.error && <Alert tone="warning" title="The last read failed">
-        {reading.error_at ? `${formatDateTime(reading.error_at)}: ` : ''}{reading.error}. It is tried again every minute.
+        {reading.error_at ? `${formatDateTime(reading.error_at)}: ` : ''}{reading.error}
       </Alert>}
       {canEdit
         ? <div className="flex flex-wrap items-center gap-2">
@@ -156,14 +181,14 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
   };
   const live = channel.mode === 'live';
 
-  return <Card title="What email may do" subtitle="Reading, forwarding and answering" icon={Inbox}
+  return <Card title="Sending" icon={Inbox}
     actions={<StatusPill tone={live ? 'emerald' : channel.mode === 'read_only' ? 'amber' : 'neutral'} dot>{EMAIL_MODES.find((mode) => mode.id === channel.mode)!.label}</StatusPill>}>
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col items-start gap-1.5">
         {canEdit && <Segmented label="Email channel mode" value={form.mode} options={EMAIL_MODES} onChange={(mode) => !disabled && setForm((current) => ({ ...current, mode }))}/>}
         <span className="text-small text-muted">{EMAIL_MODES.find((mode) => mode.id === form.mode)!.hint}</span>
         {form.mode === 'live' && <span className="text-small text-muted">
-          Only one system may answer this mailbox. Switch off any other automatic reply on it first. While testing mode is on, email sends nothing.
+          Switch off any other automatic reply on this mailbox first, such as n8n.
         </span>}
       </div>
 
@@ -176,15 +201,13 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
         </div>
       </section>
 
-      <section aria-labelledby="staff-domains" className="flex min-w-0 flex-col gap-2 rounded-md border border-hairline p-3">
+      <section aria-labelledby="staff-domains" className="flex min-w-0 flex-col gap-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <span id="staff-domains" className="text-label text-ink">Staff domains</span>
           {form.staff_domains === null ? <span className="text-caption text-muted">From the connected accounts</span>
             : canEdit && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setDomains(null)}>Use the connected accounts</Button>}
         </div>
-        <p className="m-0 text-small text-muted">
-          Mail from these domains is a colleague's: it never starts a conversation. When a colleague answers a customer with the mailbox in copy, the assistant stops in that conversation.
-        </p>
+        <p className="m-0 text-small text-muted">Mail from these domains is never answered as a customer's.</p>
         {domains.length
           ? <ul aria-label="Staff domains" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
               {domains.map((domain) => <li key={domain} className={`inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md border border-hairline pl-2.5 ${canEdit ? 'pr-0.5' : 'pr-2.5'}`}>
@@ -192,15 +215,13 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
                 {canEdit && <IconButton icon={X} variant="ghost" size={24} label={`Remove ${domain}`} disabled={disabled} onClick={() => setDomains(domains.filter((entry) => entry !== domain))}/>}
               </li>)}
             </ul>
-          : <p className="m-0 text-small text-muted">None yet. The channel cannot be switched on without one.</p>}
-        {channel.staff_domains_missing.some((domain) => !domains.includes(domain)) && <Alert tone="warning" title="Colleagues also write from other domains"
-          action={canEdit && <Button variant="outline" size="sm" disabled={disabled} onClick={() => setDomains([...new Set([...domains, ...channel.staff_domains_missing])])}>Add to the list</Button>}>
-          {channel.staff_domains_missing.join(', ')}: used by a PIC, a copied address or a connected account. Without it, other colleagues there are answered as customers.
-        </Alert>}
+          : <p className="m-0 text-small text-muted">None yet. Needed before switching on.</p>}
+        {channel.staff_domains_missing.some((domain) => !domains.includes(domain)) && <Alert tone="warning" title={`Also used by colleagues: ${channel.staff_domains_missing.join(', ')}`}
+          action={canEdit && <Button variant="outline" size="sm" disabled={disabled} onClick={() => setDomains([...new Set([...domains, ...channel.staff_domains_missing])])}>Add</Button>}/>}
         {canEdit && <div className="flex flex-wrap items-start gap-2">
-          <Input aria-label="Add a staff domain" placeholder="integragroup.co.id" value={draft} wrapperClassName="min-w-0 flex-1 sm:max-w-sm" disabled={disabled} error={domainError}
+          <div className="min-w-0 flex-1 sm:max-w-sm"><Input aria-label="Add a staff domain" placeholder="integragroup.co.id" value={draft} disabled={disabled} error={domainError}
             onChange={(event) => { setDraft(event.target.value); setDomainError(undefined); }}
-            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addDomain(); } }}/>
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addDomain(); } }}/></div>
           <Button variant="outline" size="lg" icon={Plus} disabled={disabled || !draft.trim()} onClick={addDomain}>Add</Button>
         </div>}
       </section>
@@ -215,10 +236,10 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
 function IgnoredCard() {
   const query = useQuery({ queryKey: ['email-channel', 'ignored'], queryFn: () => api<{ data: IgnoredMail[] }>('/settings/email-channel/ignored') });
   const rows = query.data?.data ?? [];
-  return <Card title="Mail left alone" subtitle="The newest 50, to check that no customer is among them" icon={MailX} padding={rows.length ? 0 : undefined}>
+  return <Card title="Mail left alone" subtitle="The newest 50" icon={MailX} padding={rows.length ? 0 : undefined}>
     {query.isPending ? <div className="text-body text-muted" role="status">Loading…</div>
       : query.isError ? <Alert tone="critical" title="The list could not be loaded">{problem(query.error)}</Alert>
-      : !rows.length ? <p className="m-0 text-body text-muted">Newsletters, automatic answers and mail from staff appear here once the mailbox is read.</p>
+      : !rows.length ? <p className="m-0 text-body text-muted">Nothing yet.</p>
       : <DataTable caption="Mail left alone" rows={rows} rowKey={(row) => row.id} columns={[
           { key: 'reason', label: 'Reason', render: (row) => ignoredReason(row.reason) },
           { key: 'sender', label: 'Sender', render: (row) => <span className="block max-w-48 truncate" title={row.sender ?? undefined}>{row.sender ?? '—'}</span> },

@@ -53,6 +53,21 @@ Department yang dipakai: kategori pesan di `packages/shared/src/constants.ts:63`
 | Model usage (biaya LLM) | Hanya user tanpa batas. | Biaya tidak terbagi per department. |
 | Akses di luar scope lewat id | Menjawab **404**, bukan 403. | Supaya keberadaan percakapan department lain tidak bocor. |
 
+### Dari user (2026-12-23): admin department
+
+- Role baru `DEPARTMENT_ADMIN` (migration 035), wajib punya minimal satu department. Ia mengubah setting
+  department-nya sendiri dan tidak melihat setting department lain.
+- Boleh: deskripsi dan contoh kategori, auto-reply, pertanyaan, tombol Resolved, PIC, email (pertanyaan,
+  tanda tangan, CC, panduan), dan knowledge department-nya. Balasan laporan pelanggaran: HR, atau
+  INTERNAL_AUDIT bila kategori itu aktif.
+- Tetap `SUPER_ADMIN`: nama, arsip dan kerahasiaan kategori, tujuan forward, panduan bersama, batas intake,
+  product routing, mode email, akun, dan hapus permanen knowledge.
+- Simpan = langsung berlaku sebagai versi policy baru (bisa di-rollback). Tidak ada langkah persetujuan.
+- Endpoint: `GET/POST /department-settings/:code`, `GET/POST /settings/email-channel/departments/:code`.
+  Akun yang dibatasi department mendapat 403 di `/rules*` dan `/settings/email-channel`.
+- `ANALYST` tampil sebagai "Staff": menjawab customer, tidak mengubah setting. `RULE_EDITOR` dan
+  `KNOWLEDGE_EDITOR` tidak lagi ditawarkan untuk akun baru.
+
 ## 3. Spesifikasi
 
 Dikerjakan bertahap; PM meninjau tiap tahap sebelum tahap berikutnya. Tahap 0 bisa dirilis sendiri.

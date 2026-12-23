@@ -58,35 +58,21 @@ export function AlertRecipientsCard() {
   };
 
   const changed = Boolean(saved) && !sameAddresses(list, saved?.recipients ?? []);
-  const count = saved?.recipients.length ?? 0;
 
-  return <Card title="Alert recipients" subtitle="Who is emailed when an alarm fires or recovers" icon={BellRing}
+  return <Card title="Alert recipients" subtitle="Emailed when the system has a problem" icon={BellRing}
     actions={saved ? (saved.alerts_enabled
       ? <StatusPill tone="emerald" dot>Alert emails on</StatusPill>
       : <StatusPill dot>Alert emails off</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
-      <p className="m-0 text-body leading-relaxed text-muted">
-        The server checks every few minutes for failing model calls, failed or stuck inbound messages, failing PIC
-        forwards and, when a limit is set, today&rsquo;s token use. Each alarm is emailed from the connected Gmail
-        account at most once per cooldown, with one more email when it recovers.
-      </p>
-
       {query.isLoading ? <div className="text-body text-muted">Loading…</div>
         : query.isError ? <Alert tone="critical" title="The alert recipients could not be loaded">
             {query.error instanceof Error ? query.error.message : String(query.error)}
           </Alert>
         : <>
-            {saved && !saved.alerts_enabled && <Alert tone="info" title="Alert emails are off on this server (ALERTS_ENABLED)">
-              Alarms are only written to the server log. The addresses below are emailed once ALERTS_ENABLED=true is
-              set in the server environment and the server restarted.
-            </Alert>}
-            {saved?.alerts_enabled && count === 0 && <Alert tone="warning" title="Nobody is emailed">
-              Alert emails are on, but the list is empty, so alarms are only written to the server log.
-            </Alert>}
+            {saved && !saved.alerts_enabled && <p className="m-0 text-small text-muted">Switched on with <span className="font-mono text-ink">ALERTS_ENABLED=true</span> in the server environment.</p>}
 
-            <AddressList id="alert-recipients" name="Alert" max={MAX_ALERT_RECIPIENTS}
-              hint="Each address gets its own email for every alarm."
-              empty="No alert recipients. Alarms are only written to the server log."
+            <AddressList id="alert-recipients" name="Recipients" max={MAX_ALERT_RECIPIENTS}
+              empty="Nobody"
               addresses={list} draft={draft} problem={problem} canEdit={canEdit} busy={save.isPending}
               onDraft={(value) => { setDraft(value); if (problem) setProblem(undefined); }}
               onAdd={add}

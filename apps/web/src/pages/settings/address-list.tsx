@@ -11,7 +11,7 @@ export function AddressList({ id, name, hint, empty, max, addresses, draft, prob
   id: string;
   /** How the list is named in labels: "CC", "Alert". */
   name: string;
-  hint: string;
+  hint?: string;
   /** Shown when the list has no addresses: what happens then. */
   empty: string;
   max: number;
@@ -26,12 +26,11 @@ export function AddressList({ id, name, hint, empty, max, addresses, draft, prob
   onRemove: (address: string) => void;
 }) {
   const headingId = `${id}-heading`;
-  return <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2 rounded-md border border-hairline p-3">
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <span id={headingId} className="text-label text-ink">{name}</span>
-      <span className="text-caption text-muted tabular-nums">{addresses.length} of {max}</span>
-    </div>
-    <p className="m-0 text-small text-muted">{hint}</p>
+  return <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2.5">
+    <span id={headingId} className="text-label text-ink">{name}
+      {addresses.length >= max && <span className="font-normal text-muted"> · full, at most {max}</span>}
+    </span>
+    {hint && <p className="m-0 text-small text-muted">{hint}</p>}
 
     {addresses.length
       ? <ul aria-label={`${name} addresses`} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
@@ -46,15 +45,14 @@ export function AddressList({ id, name, hint, empty, max, addresses, draft, prob
 
     {canEdit
       ? <div className="flex flex-wrap items-start gap-2">
-          <Input type="email" aria-label={`Add a ${name} address`} placeholder="name@integragroup.co.id" value={draft}
-            wrapperClassName="min-w-0 flex-1 sm:max-w-sm" disabled={busy} error={problem}
-            hint="Press Enter to add it to the list. Changes apply once saved."
+          <div className="min-w-0 flex-1 sm:max-w-sm"><Input type="email" aria-label={`Add a ${name} address`} placeholder="name@integragroup.co.id" value={draft}
+            disabled={busy} error={problem}
             onChange={(event) => onDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter') return;
               event.preventDefault();
               onAdd();
-            }}/>
+            }}/></div>
           <Button variant="outline" size="lg" icon={Plus} disabled={busy || !draft.trim()} onClick={onAdd}>Add</Button>
         </div>
       : problem && <span role="alert" className="text-small text-status-red">{problem}</span>}

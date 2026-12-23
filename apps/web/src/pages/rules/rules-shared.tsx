@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, Dialog, IconButton, Input, Select, Textarea } from '../../components';
 import { cn } from '../../lib';
+import { plainMessage } from './rules-state';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language, type PolicyExample, type ValidationIssue } from '../rules-policy.types';
 
 export type PolicyDocument = 'categories' | 'routing' | 'response_policy' | 'fallback' | 'product_routing' | 'sales_intake';
@@ -13,7 +14,7 @@ export type PolicyDocument = 'categories' | 'routing' | 'response_policy' | 'fal
 export function matcher(issues: ValidationIssue[], document: PolicyDocument) {
   return (...fragments: string[]): string[] => issues
     .filter((issue) => issue.document === document && fragments.every((fragment) => issue.path.includes(fragment)))
-    .map((issue) => issue.message);
+    .map((issue) => plainMessage(issue.message));
 }
 
 export function Problem({ messages }: { messages: string[] }) {
@@ -27,7 +28,7 @@ export function Problem({ messages }: { messages: string[] }) {
  * neither pane needs horizontal scrolling. Clears the top bar and the sticky draft bar when pinned.
  */
 export function MasterDetail({ list, detail, listLabel, listWidth = 280 }: { list: ReactNode; detail: ReactNode; listLabel: string; listWidth?: number }) {
-  return <div className="grid gap-4 lg:grid-cols-[var(--rules-list)_minmax(0,1fr)]" style={{ ['--rules-list' as string]: `${listWidth}px` }}>
+  return <div className="grid gap-6 lg:grid-cols-[var(--rules-list)_minmax(0,1fr)]" style={{ ['--rules-list' as string]: `${listWidth}px` }}>
     <nav aria-label={listLabel} className="min-w-0 lg:sticky lg:top-[124px] lg:self-start">{list}</nav>
     <div className="min-w-0">{detail}</div>
   </div>;
@@ -38,7 +39,7 @@ export function MasterItem({ selected, onSelect, title, meta, badge, lead, testI
   selected: boolean; onSelect(): void; title: ReactNode; meta?: ReactNode; badge?: ReactNode; lead?: ReactNode; testId?: string;
 }) {
   return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined} data-testid={testId}
-    className={cn('flex w-full flex-col gap-1.5 rounded-md border bg-card p-3 text-left transition-colors duration-fast hover:bg-hover',
+    className={cn('flex w-full flex-col gap-1.5 rounded-md border bg-card px-4 py-3 text-left transition-colors duration-fast hover:bg-hover',
       'focus-visible:shadow-focus focus-visible:outline-none',
       selected ? 'border-hairline-strong shadow-[inset_3px_0_0_var(--brand-advance)]' : 'border-hairline')}>
     <span className="flex w-full min-w-0 items-center gap-2">
@@ -50,21 +51,14 @@ export function MasterItem({ selected, onSelect, title, meta, badge, lead, testI
   </button>;
 }
 
-/** A list of short phrases — the shape most of the classifier vocabulary takes. */
+/** A list of short phrases, typed one per line. Empty lines are dropped when it is saved. */
 export function PhraseList({ items, onChange, readOnly, placeholder, label }: {
   items: string[]; onChange(next: string[]): void; readOnly: boolean; placeholder: string; label: string;
 }) {
-  return <div className="space-y-2">
-    {items.map((item, index) => <div key={index} className="flex gap-2">
-      <Input compact value={item} disabled={readOnly} placeholder={placeholder}
-        aria-label={`${label} ${index + 1}`}
-        onChange={(event) => onChange(items.map((current, position) => (position === index ? event.target.value : current)))} />
-      {!readOnly && <IconButton icon={Trash2} variant="ghost" label={`Remove ${label.toLowerCase()} ${index + 1}`}
-        onClick={() => onChange(items.filter((_, position) => position !== index))} />}
-    </div>)}
-    {!items.length && readOnly && <div className="text-small text-muted">None.</div>}
-    {!readOnly && <Button variant="ghost" size="sm" icon={Plus} onClick={() => onChange([...items, ''])}>Add</Button>}
-  </div>;
+  const text = items.map((item) => item.replace(/\s*\n\s*/g, ' ')).join('\n');
+  const rows = items.reduce((total, item) => total + Math.max(1, Math.ceil(item.length / 60)), 0);
+  return <Textarea value={text} rows={Math.min(14, Math.max(3, rows + (readOnly ? 0 : 1)))} disabled={readOnly} placeholder={placeholder}
+    className="[field-sizing:content] min-h-24" aria-label={`${label}, one per line`} onChange={(event) => onChange(event.target.value ? event.target.value.split('\n') : [])} />;
 }
 
 /** Worked examples with a language and a reason each, edited inline (used for similar-category pairs). */
@@ -149,7 +143,6 @@ export function ExampleChips({ examples, onChange, readOnly }: {
       onClick={() => setEditing({ index: null, value: { text: '', language: 'id', why: '' } })}>Add example</Button>}
 
     {editing && <Dialog title={editing.index === null ? 'Add example' : 'Edit example'}
-      description="A message that really came in, and why it belongs to this category."
       onClose={close}
       footer={<>
         {editing.index !== null && <Button variant="ghost" icon={Trash2} className="mr-auto text-status-red" onClick={remove}>Remove</Button>}

@@ -1,10 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Boxes, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../../auth';
-import { inScope, isLimited, scopeLabel } from '../../departments';
-import { Button, Card, ConfirmDialog, Empty, IconButton, Input, Locked, Segmented, StatTile, StatusPill, Toggle, categoryTone, type PillTone } from '../../components';
-import { categoryLabel } from '../../categories';
+import { canManagePics } from '../../departments';
+import { Button, Card, ConfirmDialog, Empty, IconButton, Input, Locked, Segmented, StatusPill, Toggle, type PillTone } from '../../components';
 import { api, cn } from '../../lib';
 import { useCategories } from '../../use-categories';
 import { useToast } from '../../toast';
@@ -19,7 +18,7 @@ const ROLE_TONE: Record<PicRole, PillTone> = {
   primary: 'emerald', backup: 'commit', inactive: 'neutral', invalid: 'amber',
 };
 
-const COLUMNS = 8;
+const COLUMNS = 5;
 
 /**
  * Who receives forwarded messages, as one table grouped the way a message travels: category, then
@@ -28,19 +27,20 @@ const COLUMNS = 8;
  * Every change ends in a toast, so a save is never silent, and the row that changed is
  * highlighted so the eye lands on it. Switching a PIC off can be undone from that same toast.
  *
- * Every role may read it; only a super admin may change it, as the API enforces (2026-11-19).
+ * A super admin changes all of it, a department admin its own department's part, as the API enforces.
  */
-export function PicDirectory() {
+export function PicDirectory({ department }: {
+  /** Only this department's teams, on its own settings page. */
+  department?: string;
+} = {}) {
   const { user } = useAuth();
-  const canEdit = user?.role === 'SUPER_ADMIN';
-  // A limited account sees only its own categories' teams (the server filters them).
-  const scope = inScope(user);
+  const canEdit = canManagePics(user, department);
   const client = useQueryClient();
   const toast = useToast();
   const categories = useCategories();
   const query = useQuery({ queryKey: ['pic'], queryFn: () => api<PicResponse>('/pic') });
-  const pics = query.data?.data ?? [];
-  const destinations = query.data?.destinations ?? [];
+  const pics = (query.data?.data ?? []).filter((pic) => !department || pic.category === department);
+  const destinations = (query.data?.destinations ?? []).filter((desk) => !department || desk.category === department);
 
   const [dialog, setDialog] = useState<PicDialogState | null>(null);
   const [deleting, setDeleting] = useState<Pic | null>(null);
@@ -110,68 +110,44 @@ export function PicDirectory() {
     : undefined;
   const deletingDesk = deleting ? destinations.find((desk) => desk.routing_key === deleting.routing_key) : undefined;
 
-  return <div className="flex flex-col gap-4">
-    <div className="grid gap-4 sm:grid-cols-3">
-      <StatTile label="PICs ready to receive" value={ready.length} caption="Active, with a valid number" accent="emerald"/>
-      <StatTile label="Teams without a PIC" value={unstaffed.length} accent={unstaffed.length ? 'amber' : 'none'}
-        caption={unstaffed.length ? 'Their messages go to another team' : 'Every team has a PIC'}/>
-      <StatTile label="Numbers to check" value={needsCheck.length} accent={needsCheck.length ? 'amber' : 'none'}
-        caption={needsCheck.length ? 'Active, but the number is a placeholder' : 'None'}/>
-    </div>
+  // Product teams nobody is on would fill the list with empty rows; they are offered together below it.
+  const listed = groups.filter(({ desk, total }) => desk.kind !== 'product' || total > 0);
+  const vacant = needle ? [] : groups.filter(({ desk, total }) => desk.kind === 'product' && !total).map(({ desk }) => desk);
+  const addTo = (desk: Destination) => setDialog({ mode: 'create', preset: { category: desk.category, routing_key: desk.routing_key } });
 
-    <Card title="PIC registry" icon={Users} padding={0}
-      subtitle={isLimited(user)
-        ? `Who receives forwarded ${scopeLabel(user)} messages, per team. The main PIC's contact is sent to the customer.`
-        : "Who receives forwarded messages, per category and team. The main PIC's contact is sent to the customer."}
-      actions={canEdit ? <Button variant="outline" size="sm" icon={Plus} onClick={() => setDialog({ mode: 'create' })}>Add PIC</Button> : undefined}>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+  return <div className="flex flex-col gap-6">
+    <Card title="PICs" icon={Users} padding={0} subtitle="The first active PIC of a team gets its messages"
+      actions={canEdit ? <Button variant="outline" size="sm" icon={Plus}
+        onClick={() => setDialog(department ? { mode: 'create', preset: { category: department, routing_key: department } } : { mode: 'create' })}>Add PIC</Button> : undefined}>
+      {!department && <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
         <Input compact icon={Search} className="w-full sm:w-72" value={search} placeholder="Search name, number or email"
           aria-label="Search PICs" onChange={(event) => setSearch(event.target.value)}/>
         <Segmented label="Show" value={filter} onChange={setFilter}
           options={[{ id: 'all', label: 'All' }, { id: 'attention', label: 'Needs attention', count: unstaffed.length + needsCheck.length }]}/>
-      </div>
+      </div>}
 
-      {query.isLoading && <div className="border-t border-hairline px-4 py-6 text-body text-muted">Loading PICs…</div>}
-      {query.isError && <div className="border-t border-hairline"><Empty title="The PIC list could not be loaded" body={message(query.error)}/></div>}
+      {query.isLoading && <div className="px-5 py-6 text-body text-muted">Loading PICs…</div>}
+      {query.isError && <Empty title="The PIC list could not be loaded" body={message(query.error)}/>}
 
-      {!query.isLoading && !query.isError && (groups.length
+      {!query.isLoading && !query.isError && (listed.length
         // `relative` makes this scroller the containing block of the Toggles' visually hidden
         // checkboxes (position: absolute). Without it they resolve against the page, keep their
         // static position past the card's right edge, and widen the whole document.
-        ? <div className="scrollbar relative overflow-x-auto border-t border-hairline">
-            <table className="data-table data-table-44 min-w-[880px]">
+        ? <div className="scrollbar relative mt-4 overflow-x-auto border-t border-hairline">
+            <table className="data-table data-table-48 min-w-[640px]">
               <caption className="sr-only">PICs by team, in the order a message tries them</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Category</th>
-                  <th scope="col">Team</th>
-                  <th scope="col">WhatsApp</th>
-                  <th scope="col">Email</th>
-                  <th scope="col" className="text-right">Priority</th>
-                  <th scope="col">Active</th>
-                  <th scope="col" className="right-0 z-[2] w-[80px]"><span className="sr-only">Actions</span></th>
-                </tr>
+              <thead className="sr-only">
+                <tr><th scope="col">Name</th><th scope="col">WhatsApp</th><th scope="col">Email</th><th scope="col">Active</th><th scope="col">Actions</th></tr>
               </thead>
               <tbody>
-                {groups.map(({ desk, people, staffed, total }) => <Fragment key={desk.routing_key}>
+                {listed.map(({ desk, people, staffed }) => <Fragment key={desk.routing_key}>
                   <tr>
-                    <td colSpan={COLUMNS} className="!h-9 bg-subtle">
-                      <div className="flex items-center gap-2">
+                    <td colSpan={COLUMNS} className="!h-11 bg-subtle">
+                      <div className="flex items-center gap-2.5">
                         <span className="text-body font-semibold text-ink">{desk.label}</span>
-                        <span className="text-small text-muted">{categoryLabel(categories, desk.category)}</span>
-                        {desk.kind === 'general' && <span className="text-small text-muted">· general team</span>}
-                        {desk.kind === 'product' && <span className="text-small text-muted">· product team</span>}
-                        {desk.kind === 'project' && <span className="text-small text-muted">· project enquiries by email</span>}
-                        {desk.kind === 'misconduct' && <span className="text-small text-muted">· misconduct reports, confidential</span>}
                         {desk.kind === 'archived' && <StatusPill tone="amber">Archived</StatusPill>}
-                        {total > 0 && <span className="text-small text-muted tabular-nums">· {total} {total === 1 ? 'PIC' : 'PICs'}</span>}
-                        {/* The teams that matter are named once, at the top of Settings. */}
-                        {!staffed && <span className={cn('text-small', desk.category === 'OTHERS' ? 'text-status-amber-text' : 'text-muted')}>· {fallbackNote(desk, total)}</span>}
-                        {canEdit && <Button variant="ghost" size="sm" icon={Plus} className="ml-auto"
-                          onClick={() => setDialog({ mode: 'create', preset: { category: desk.category, routing_key: desk.routing_key } })}>
-                          Add to this team
-                        </Button>}
+                        {!staffed && <StatusPill tone="amber" title={fallbackRoute(desk)}>No PIC</StatusPill>}
+                        {canEdit && desk.assignable && <IconButton icon={Plus} variant="ghost" size={28} className="ml-auto" label={`Add a PIC to ${desk.label}`} onClick={() => addTo(desk)}/>}
                       </div>
                     </td>
                   </tr>
@@ -186,21 +162,15 @@ export function PicDirectory() {
                           <StatusPill tone={ROLE_TONE[role]}>{ROLE_LABEL[role]}</StatusPill>
                         </div>
                       </td>
-                      <td><StatusPill tone={categoryTone(pic.category)} title={categoryLabel(categories, pic.category)}>{pic.category}</StatusPill></td>
-                      <td className="font-mono text-[12px] font-medium text-muted">{pic.routing_key}</td>
                       <td className={cn(!pic.usable && 'text-status-amber-text')}>{pic.wa_number}</td>
-                      <td className="py-1.5">
-                        {pic.email
-                          ? <span className="block text-ink">{pic.email}</span>
-                          : <span className="block text-status-amber-text">No email: receives no forwards</span>}
-                        <span className="block text-caption text-muted">Customer gets: {sharedWithCustomer(pic)}</span>
+                      <td title={`Customers get: ${sharedWithCustomer(pic)}`}>
+                        {pic.email ?? <span className="text-status-amber-text">No email: gets no forwards</span>}
                       </td>
-                      <td className="text-right">{pic.priority}</td>
-                      <td>
+                      <td className="w-[60px]">
                         <Toggle checked={pic.active} disabled={pending || !canEdit} onChange={(active) => setActive.mutate({ pic, active })}
                           ariaLabel={`${pic.active ? 'Switch off' : 'Switch on'} ${pic.name}`}/>
                       </td>
-                      <td className="sticky right-0 border-l border-hairline bg-card !px-2">
+                      <td className="w-[84px] !px-3">
                         {canEdit && <div className="flex justify-end gap-0.5">
                           <IconButton icon={Pencil} variant="ghost" size={28} label={`Edit ${pic.name}`} disabled={pending}
                             onClick={() => setDialog({ mode: 'edit', pic })}/>
@@ -214,17 +184,16 @@ export function PicDirectory() {
               </tbody>
             </table>
           </div>
-        : <div className="border-t border-hairline"><Empty icon={Users}
-            title={needle ? 'No PIC matches this search' : filter === 'attention' ? 'Every team is in order' : `No PICs yet${scope}`}
-            body={needle ? 'Try another name, number or email.' : filter === 'attention' ? 'Every team has an active PIC with a valid number.' : 'Add a PIC so messages can be forwarded.'}/></div>)}
-
-      {!canEdit && <div className="border-t border-hairline px-4 py-3"><Locked>Only a super admin can change the PIC registry.</Locked></div>}
-
-      <p className="m-0 border-t border-hairline px-4 py-3 text-small leading-relaxed text-muted">
-        A message always goes to <strong className="font-semibold text-ink">one</strong> PIC: the active one with the lowest number. The next PIC
-        is only tried when the first cannot be reached. Sales product teams are set in <strong className="font-semibold text-ink">Category routing</strong>, under product routes.
-      </p>
+        : !vacant.length && <Empty icon={Users} title={needle ? 'No PIC matches this search' : filter === 'attention' ? 'Every team is in order' : 'No PICs yet'}/>)}
+      {!canEdit && <div className="px-5 py-4"><Locked>Only a super admin can change PICs.</Locked></div>}
     </Card>
+
+    {vacant.length > 0 && <Card title="Product teams without a PIC" subtitle="Their messages go to the general Sales team" icon={Boxes}>
+      <div className="flex flex-wrap gap-2">
+        {vacant.map((desk) => <Button key={desk.routing_key} variant="outline" size="sm" icon={canEdit ? Plus : undefined} disabled={!canEdit}
+          title={`Add a PIC to ${desk.label}`} onClick={() => addTo(desk)}>{desk.label}</Button>)}
+      </div>
+    </Card>}
 
     {dialog && <PicFormDialog state={dialog} pics={pics} destinations={destinations}
       onClose={() => setDialog(null)}
@@ -238,9 +207,7 @@ export function PicDirectory() {
     {deleting && <ConfirmDialog
       title={`Delete ${deleting.name}?`}
       body={<div className="flex flex-col gap-2">
-        <span className="text-ink">
-          {deleting.name} ({deleting.routing_key}, {deleting.wa_number}) will no longer receive {deskLabel(destinations, deleting.routing_key)} messages.
-          This cannot be undone; if it is only for a while (leave, for example), switch the PIC off instead.
+        <span className="text-ink">This cannot be undone. For leave, switch the PIC off instead.
         </span>
         <span className="text-small">
           {deletingNext
@@ -262,11 +229,6 @@ function fallbackRoute(desk: Destination) {
   if (desk.kind === 'misconduct') return 'Misconduct reports go to the general HR team.';
   if (desk.category === 'OTHERS') return 'Messages no other team handles cannot be forwarded to anyone.';
   return 'Its messages go to the general OTHERS team.';
-}
-
-function fallbackNote(desk: Destination, total: number) {
-  const lead = total ? 'No active PIC with a valid number.' : 'No PIC yet.';
-  return `${lead} ${fallbackRoute(desk)}`;
 }
 
 /** What the customer actually receives, which is not always what was chosen: no email, no email. */

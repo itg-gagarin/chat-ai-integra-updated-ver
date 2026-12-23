@@ -1,6 +1,6 @@
 import { Alert, CountBadge, Tabs } from '../../components';
 import type { Category } from '../rules-policy.types';
-import { EDITOR_SECTIONS, RULES_VIEWS, issuesByView, sectionForIssue, viewForSection, type RulesView } from './rules-state';
+import { RULES_VIEWS, issuePlace, issuesByView, plainMessage, sectionForIssue, viewForSection, type RulesView } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
 
 /**
@@ -36,15 +36,13 @@ export function RulesIssues({ policy, onView, onCategory }: {
   };
 
   return <Alert tone="critical"
-    title={`${issues.length} ${issues.length === 1 ? 'issue has' : 'issues have'} to be fixed before the draft can be published`}>
+    title={`${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to fix before publishing`}>
     <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
       {issues.slice(0, 6).map((issue, index) => {
-        const section = sectionForIssue(issue);
         return <li key={index}>
           <button type="button" onClick={() => open(index)}
             className="rounded-xs text-left underline decoration-hairline-strong underline-offset-2 hover:decoration-current focus-visible:shadow-focus focus-visible:outline-none">
-            <span className="font-medium text-ink">{EDITOR_SECTIONS.find((entry) => entry.id === section)?.label}</span>
-            {issue.path ? <span className="font-mono text-[11px]"> · {issue.path}</span> : null}: {issue.message}
+            <span className="font-medium text-ink">{issuePlace(issue, Object.keys(policy.policy?.categories.definitions ?? {}))}</span>: {plainMessage(issue.message)}
           </button>
         </li>;
       })}

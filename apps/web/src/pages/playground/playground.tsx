@@ -288,7 +288,7 @@ export function Playground() {
           </>
         : <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
             <Empty icon={Users} title="Simulate a WhatsApp customer"
-              body="Add a contact and type as them. Each message is processed exactly as a WhatsApp message would be: merged, classified, answered, forwarded and handed over. Nothing is sent or stored on the server."
+              body="Add a contact and type as them, to see how the assistant answers."
               action={<Button variant="outline" onClick={() => setDialog({ kind: 'contact', editing: null })}>Add contact</Button>}/>
           </div>}
     </div>
@@ -320,8 +320,8 @@ export function Playground() {
     {dialog?.kind === 'takeover' && <ConfirmDialog title="Take over this conversation?" confirmLabel="Take over" tone="primary"
       body={<div className="flex flex-col gap-2">
         <p className="m-0">You will answer <span className="font-semibold text-ink">{dialog.name}</span> yourself. In this simulation your replies are recorded, not sent.</p>
-        <p className="m-0">From now on the bot stops replying and nothing is forwarded to a PIC until the session closes. Their messages are still classified.</p>
-        <p className="m-0">This cannot be handed back to the bot. Close the session when you are done. {config.data?.takeover_hours ?? 24} hours after the last staff message it closes by itself, and unanswered messages are forwarded to the PIC.</p>
+        <p className="m-0">The assistant stops replying and forwarding here until the session closes.</p>
+        <p className="m-0">It cannot be handed back: close the session when you are done.</p>
       </div>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { action('takeover', dialog.contactId, dialog.conversationId); setDialog(null); }}/>}

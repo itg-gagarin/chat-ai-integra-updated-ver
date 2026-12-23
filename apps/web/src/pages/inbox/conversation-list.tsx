@@ -23,7 +23,7 @@ export function ConversationList({ list, selectedId, linkTo, className }: {
   return <div className={cn('w-full flex-none flex-col border-hairline bg-card lg:w-[260px] lg:border-r xl:w-[320px]', className)}>
     <div className="flex-none p-3">
       <Input compact icon={Search} value={list.typed} onChange={(event) => list.setTyped(event.target.value)}
-        placeholder="Search name, number, email, PIC or status" aria-label="Search conversations"/>
+        placeholder="Search" aria-label="Search conversations"/>
     </div>
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto border-t border-hairline">
       {query.isPending ? <div className="p-4 text-small text-muted" role="status">Loading conversations…</div>
@@ -54,13 +54,11 @@ export function EmptyList({ list }: { list: ListState }) {
   }
   if (list.channel === 'email' && !list.filtered) {
     return <Empty icon={MessagesSquare} title={`No email conversations yet${scope}`}
-      body="Customers' mail appears here once a super admin switches on the email channel in Settings."/>;
+      body="A super admin switches email on in Settings."/>;
   }
   return list.filtered
-    ? <Empty icon={MessagesSquare} title="No conversations match" body="Nothing matches this search or filter. Clear it to see the whole list."/>
-    : <Empty icon={MessagesSquare} title={`No conversations yet${scope}`} body={scope
-      ? 'Conversations appear here once a customer message is filed under one of your departments.'
-      : 'Messages from WhatsApp and the customer mailbox appear here with their category and delivery state.'}/>;
+    ? <Empty icon={MessagesSquare} title="No conversations match"/>
+    : <Empty icon={MessagesSquare} title={`No conversations yet${scope}`} body="They appear here as soon as a customer writes."/>;
 }
 
 function Row({ conversation, selected, to }: { conversation: ConversationSummary; selected: boolean; to: string }) {
@@ -68,11 +66,11 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
   const preview = conversation.mail ? `${mailSubject(conversation.mail.subject)} – ${mailSnippet(conversation)}` : lastMessagePreview(conversation.last_message);
   const name = conversation.display_name ?? 'Unknown contact';
   return <Link to={to} aria-current={selected ? 'true' : undefined}
-    className={cn('flex gap-2.5 border-b border-hairline p-3 text-ink no-underline transition-colors duration-fast ease-standard',
+    className={cn('flex gap-3 border-b border-hairline px-4 py-3.5 text-ink no-underline transition-colors duration-fast ease-standard',
       'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none',
       selected && 'bg-hover shadow-[inset_3px_0_0_var(--brand-advance)]')}>
     <Avatar name={conversation.display_name}/>
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-body font-medium">{name}</span>
         <span className="shrink-0 text-caption text-muted tabular-nums" title={formatTime(conversation.last_message_at)}>{shortTime(conversation.last_message_at)}</span>

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Archive, Boxes, Plus, Search, Settings, Users } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, Empty, Field, Input, Locked, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
-import { MasterDetail, MasterItem, PaneCaption, PhraseList, Problem, matcher } from './rules-shared';
+import { Alert, Button, Card, Collapsible, Empty, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
+import { MasterDetail, MasterItem, PhraseList, Problem, matcher } from './rules-shared';
 import { PRODUCT_FILTERS, filterProductGroups, productDestinationState, toProductCode, type ProductFilter } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
 
@@ -61,21 +61,8 @@ export function RulesProductEditor({ policy: state }: { policy: RulesPolicy }) {
     unstaffed: products.groups.filter((group) => group.active && (staffing[group.routing_key] ?? 0) === 0).length,
   };
 
-  return <div className="flex flex-col gap-4">
-    <PaneCaption>
-      Sales messages can go to a different team depending on the product asked about. Other categories are not affected.
-    </PaneCaption>
-
-    {!products.enabled && <Alert tone="warning" title="Product routing is off">
-      Every Sales message goes to General sales. Switch it on under General product routing settings to start using
-      product groups.
-    </Alert>}
-
-    {counts.unstaffed > 0 && products.enabled && <Alert tone="warning"
-      title={`${counts.unstaffed} active product ${counts.unstaffed === 1 ? 'group has' : 'groups have'} no PIC`}>
-      Messages that match these groups go to <strong className="font-medium text-ink">General sales</strong> until a PIC
-      is added in Settings.
-    </Alert>}
+  return <div className="flex flex-col gap-6">
+    {!products.enabled && <Alert tone="warning" title="Product routing is off: every Sales message goes to General sales" />}
 
     <MasterDetail
       listLabel="Product groups"
@@ -95,7 +82,7 @@ export function RulesProductEditor({ policy: state }: { policy: RulesPolicy }) {
                 : undefined} />;
           })}
           {!visible.length && <div className="rounded-md border border-dashed border-hairline-strong p-4 text-center text-small text-muted">
-            No group matches. Clear the search or the filter to see all {counts.all} groups.
+            No group matches.
           </div>}
         </div>
         {!readOnly && <div className="flex flex-col gap-2 rounded-md border border-hairline bg-card p-3">
@@ -114,13 +101,11 @@ export function RulesProductEditor({ policy: state }: { policy: RulesPolicy }) {
     />
 
     <Collapsible id="rules-product-global"
-      title="General product routing settings"
-      summary="Switch routing by product on or off, and set how sure the AI must be before a message goes to a product team.">
+      title="Product routing settings">
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <Toggle checked={products.enabled} disabled={readOnly}
             label="Route Sales messages by product"
-            hint="When off, every Sales message goes to General sales."
             onChange={(next) => update((draftPolicy) => { draftPolicy.product_routing.enabled = next; })} />
         </div>
         <Field label="Minimum confidence" hint="Below this, the message goes to General sales.">
@@ -134,10 +119,6 @@ export function RulesProductEditor({ policy: state }: { policy: RulesPolicy }) {
       </div>
     </Collapsible>
 
-    <Locked>
-      Product routing applies only to Sales and can only point to a Sales team. An unknown product, an unsure AI, an
-      archived group or a team without a PIC sends the message to General sales.
-    </Locked>
   </div>;
 }
 
@@ -151,33 +132,32 @@ function ProductDetail({ state, group, index, readOnly, problem, onPatch, onArch
 }) {
   const navigate = useNavigate();
   const staffed = productDestinationState({ active: group.active, routingKey: group.routing_key, staffing: state.staffing });
-  const picCount = state.staffing[group.routing_key] ?? 0;
 
   return <div className="flex flex-col gap-4">
-    <Card title={group.label || group.code} icon={Boxes} subtitle={<>Permanent code: <span className="font-mono">{group.code}</span></>}
+    <Card title={group.label || group.code} icon={Boxes}
       actions={<Toggle checked={group.active} disabled={readOnly} label="Active"
         onChange={(next) => onPatch(group.code, { active: next })} />}>
       <div className="flex flex-col gap-4">
-        <Field label="Group name" hint="The name people read. It can change at any time; the code stays.">
+        <Field label="Group name">
           <Input value={group.label} disabled={readOnly}
             onChange={(event) => onPatch(group.code, { label: event.target.value })} />
           <Problem messages={problem(`groups.${index}.label`)} />
         </Field>
 
-        <Field label="Product description" hint="Which goods belong to this group. The AI reads it to recognise messages.">
+        <Field label="Product description">
           <Textarea rows={3} value={group.description} disabled={readOnly}
             onChange={(event) => onPatch(group.code, { description: event.target.value })} />
           <Problem messages={problem(`groups.${index}.description`)} />
         </Field>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <Field label="Customer message examples" hint="Real examples help the AI recognise this group the most.">
+          <Field label="Example messages" hint="One per line">
             <PhraseList items={group.examples} readOnly={readOnly} label="Example"
               placeholder="For example: need 50 hotel room doors"
               onChange={(next) => onPatch(group.code, { examples: next })} />
             <Problem messages={problem(`groups.${index}.examples`)} />
           </Field>
-          <Field label="Catalogue search terms" hint="Terms used to find the relevant catalogue pages.">
+          <Field label="Catalogue search terms" hint="One per line">
             <PhraseList items={group.retrieval_terms} readOnly={readOnly} label="Search term"
               placeholder="For example: door frame"
               onChange={(next) => onPatch(group.code, { retrieval_terms: next })} />
@@ -186,51 +166,30 @@ function ProductDetail({ state, group, index, readOnly, problem, onPatch, onArch
         </div>
 
         {group.active && !group.examples.length && !group.retrieval_terms.length &&
-          <Alert tone="warning" title="Add an example or a search term">
-            An active group needs at least one example or one search term, so the AI has something to recognise it by.
-          </Alert>}
+          <Alert tone="warning" title="Add an example or a search term" />}
       </div>
     </Card>
 
     <Card title="Receiving team" icon={Users} subtitle={staffed.detail}
       actions={<StatusPill tone={STATE_TONE[staffed.tone]} dot>{staffed.label}</StatusPill>}>
       <div className="flex flex-col gap-3">
-        <dl className="m-0 grid gap-2 sm:grid-cols-3">
-          <div className="rounded-md border border-hairline p-3">
-            <dt className="text-label text-muted">Main PIC</dt>
-            <dd className="m-0 mt-1 text-body font-medium text-ink">{picCount > 0 ? 'Assigned' : 'None yet'}</dd>
-          </div>
-          <div className="rounded-md border border-hairline p-3">
-            <dt className="text-label text-muted">Backup PICs</dt>
-            <dd className="m-0 mt-1 text-body font-medium tabular-nums text-ink">{Math.max(0, picCount - 1)}</dd>
-          </div>
-          <div className="rounded-md border border-hairline p-3">
-            <dt className="text-label text-muted">If no PIC is available</dt>
-            <dd className="m-0 mt-1 text-body font-medium text-ink">General sales</dd>
-          </div>
-        </dl>
         <div>
-          <Button variant="ghost" size="sm" icon={Settings} onClick={() => navigate('/settings')}>Manage PICs for this team in Settings</Button>
+          <Button variant="ghost" size="sm" icon={Settings} onClick={() => navigate('/settings?tab=pic')}>Manage PICs</Button>
         </div>
       </div>
     </Card>
 
     <Collapsible id={`rules-product-advanced-${group.code}`}
-      title="Technical details of this group"
-      summary="The permanent code and the destination team key. Change the key only when the team really differs from the default.">
+      title="Codes">
       <div className="flex flex-col gap-4">
-        <Input label="Group code (permanent)" hint="History and reports use it, so it cannot change." mono
+        <Input label="Group code (permanent)" mono
           value={group.code} disabled readOnly />
         <div>
-          <Input label="Destination team key" hint="Made from the group name. It must start with SALES_ and match a PIC key in Settings." mono
+          <Input label="Destination team key" hint="Starts with SALES_" mono
             value={group.routing_key} disabled={readOnly}
             onChange={(event) => onPatch(group.code, { routing_key: event.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '') })} />
           <Problem messages={problem(`groups.${index}.routing_key`)} />
         </div>
-        <p className="m-0 text-small leading-[1.5] text-muted">
-          The product catalogue in the Knowledge base only helps the AI <em>recognise</em> the product. Which team the
-          message goes to is decided entirely by the groups on this page; a document can never choose a team or a number.
-        </p>
       </div>
     </Collapsible>
 
@@ -239,9 +198,6 @@ function ProductDetail({ state, group, index, readOnly, problem, onPatch, onArch
         onClick={() => { onPatch(group.code, { active: false }); onArchived(); }}>
         Archive this group
       </Button>
-      <span className="text-small text-muted">
-        Archiving does not delete the group. The code is kept for history, and matching messages go to General sales.
-      </span>
     </div>}
   </div>;
 }

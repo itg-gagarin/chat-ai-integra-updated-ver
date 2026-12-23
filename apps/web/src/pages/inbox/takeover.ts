@@ -5,7 +5,7 @@
 import { latestDelivery, type ThreadDelivery, type ThreadMessage } from '../conversation-thread.ts';
 
 /** Every signed-in role but VIEWER. Mirrors CONVERSATION_ACTION_ROLES in the API. */
-export const CONVERSATION_ACTION_ROLES = ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST'] as const;
+export const CONVERSATION_ACTION_ROLES = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST'] as const;
 
 /** Whether this role may take over, reply to and close conversations. */
 export function canActOnConversations(role: string | null | undefined): boolean {

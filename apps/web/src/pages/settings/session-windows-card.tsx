@@ -43,7 +43,7 @@ export function SessionWindowsCard() {
   const { values, problems } = parseWindows(text);
   const isDefault = saved && sameWindows(saved, saved.defaults);
 
-  return <Card title="Conversation windows" subtitle="When an open conversation closes by itself" icon={Hourglass}
+  return <Card title="Conversation windows" subtitle="Hours before an open conversation closes by itself" icon={Hourglass}
     actions={saved ? (isDefault ? <StatusPill>System default</StatusPill> : <StatusPill tone="commit">Custom</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
       {query.isError && <Alert tone="critical" title="Could not load the windows">{query.error.message}</Alert>}

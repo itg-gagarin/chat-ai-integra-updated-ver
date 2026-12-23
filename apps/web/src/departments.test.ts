@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  canSeeModelUsage, canWriteKnowledgeDocument, departmentPhrase, inScope, isLimited, limitOf, scopeLabel, writableKnowledgeDepartments,
+  canManagePics, canOpen, canSeeModelUsage, canWriteKnowledgeDocument, departmentPhrase, inScope, isLimited, limitOf, pageOf, scopeLabel, writableKnowledgeDepartments,
 } from './departments.ts';
 
 const sales = { role: 'ANALYST' as const, departments: ['SALES'] };
@@ -40,5 +40,42 @@ describe('department scope of the signed-in user', () => {
     assert.equal(canWriteKnowledgeDocument(two, 'GENERAL'), false);
     assert.equal(canWriteKnowledgeDocument(two, null), false);
     assert.equal(canWriteKnowledgeDocument(unlimited, null), true);
+  });
+});
+
+describe('what each role may open', () => {
+  const as = (role: Parameters<typeof isLimited>[0] extends infer U ? NonNullable<U>['role'] : never, departments: string[] = []) => ({ role, departments });
+  const opened = (user: Parameters<typeof canOpen>[0]) =>
+    (['playground', 'rules', 'labels', 'settings', 'department'] as const).filter((page) => canOpen(user, page));
+
+  it('gives a department admin its own page and none of the shared ones', () => {
+    assert.deepEqual(opened(as('DEPARTMENT_ADMIN', ['HR'])), ['department']);
+  });
+
+  it('gives staff and viewers no settings at all', () => {
+    assert.deepEqual(opened(as('ANALYST', ['HR'])), []);
+    assert.deepEqual(opened(as('VIEWER')), []);
+    assert.deepEqual(opened(null), []);
+  });
+
+  it('gives a super admin everything but the department page, and a limited editor nothing', () => {
+    assert.deepEqual(opened(as('SUPER_ADMIN')), ['playground', 'rules', 'labels', 'settings']);
+    assert.deepEqual(opened(as('RULE_EDITOR')), ['playground', 'rules', 'settings']);
+    assert.deepEqual(opened(as('RULE_EDITOR', ['HR'])), []);
+  });
+
+  it('knows which addresses belong to those pages', () => {
+    assert.equal(pageOf('/rules'), 'rules');
+    assert.equal(pageOf('/department'), 'department');
+    assert.equal(pageOf('/conversations'), null);
+    // Settings holds everybody's own account, so the page itself decides what it shows.
+    assert.equal(pageOf('/settings'), null);
+  });
+
+  it('lets a department admin change the PICs of its own department only', () => {
+    assert.equal(canManagePics(as('DEPARTMENT_ADMIN', ['HR']), 'HR'), true);
+    assert.equal(canManagePics(as('DEPARTMENT_ADMIN', ['HR']), 'SALES'), false);
+    assert.equal(canManagePics(as('ANALYST', ['HR']), 'HR'), false);
+    assert.equal(canManagePics(as('SUPER_ADMIN')), true);
   });
 });

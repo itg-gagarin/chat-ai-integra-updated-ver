@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Alert, StatusPill } from '../../components';
 import type { RulesPolicy } from './use-rules-policy';
 
@@ -16,19 +17,14 @@ export function RulesNotices({ policy }: { policy: RulesPolicy }) {
   if (!stats.degradedReason && !unstaffed.length && !stats.replyWithoutForward.length) return null;
 
   return <div className="flex flex-col gap-3">
-    {stats.degradedReason && <Alert tone="critical" title="The live version cannot run">
-      The system is using the built-in rules for now. {stats.degradedReason}
-    </Alert>}
+    {stats.degradedReason && <Alert tone="critical" title="The live version cannot run, so the built-in rules are used">{stats.degradedReason}</Alert>}
     {unstaffed.length > 0 && <Alert tone="warning"
-      title={`${unstaffed.length} ${unstaffed.length === 1 ? 'destination has' : 'destinations have'} no active PIC`}>
-      {unstaffed.map((destination) => destination.label).join(', ')}. Messages meant for them go to the general team
-      instead. Add a PIC in Settings.
-    </Alert>}
+      action={<Link to="/settings?tab=pic" className="font-medium text-ink underline">Add PICs</Link>}
+      title={<span title={unstaffed.map((destination) => destination.label).join(', ')}>
+        {unstaffed.length === 1 ? `${unstaffed[0]!.label} has no PIC` : `${unstaffed.length} teams have no PIC`}
+      </span>} />}
     {stats.replyWithoutForward.length > 0 && <Alert tone="warning"
-      title={`${stats.replyWithoutForward.join(', ')} ${stats.replyWithoutForward.length === 1 ? 'replies' : 'reply'} without forwarding`}>
-      Nobody is told about these messages, and each new message gets the reply again. Check that the reply does not
-      promise a follow-up.
-    </Alert>}
+      title={`${stats.replyWithoutForward.join(', ')}: answered, but no PIC is told`} />}
   </div>;
 }
 
@@ -37,10 +33,6 @@ export function TechnicalSources({ policy }: { policy: RulesPolicy }) {
   const { sources, overview } = policy;
   if (!overview) return null;
   return <div className="flex flex-col gap-3">
-    <p className="m-0 text-small leading-[1.5] text-muted">
-      The rule files the system has loaded, with a fingerprint of their contents. Useful to confirm the server runs
-      the version you expect.
-    </p>
     <div className="grid gap-2 sm:grid-cols-2">
       {sources.map((source) => <div key={source.source_file} className="rounded-md border border-hairline p-3">
         <div className="flex items-center justify-between gap-2">

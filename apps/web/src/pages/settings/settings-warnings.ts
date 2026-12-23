@@ -18,27 +18,27 @@ export function settingsWarnings(state: {
 
   if (testing?.enabled) {
     add('testing', 'general', testing.numbers.length
-      ? 'Testing mode is on: only the numbers on its list are answered.'
-      : 'Testing mode is on with an empty list: every incoming message is ignored.');
+      ? 'Testing mode is on: only listed numbers are answered'
+      : 'Testing mode is on with an empty list: every message is ignored');
   }
-  if (gmail && (!gmail.configured || !gmail.connected)) add('gmail', 'email', 'No Gmail account is connected: forwards to PICs fail.');
-  else if (gmail?.last_error) add('gmail', 'email', 'Gmail refused the last sign-in: forwards to PICs may fail.');
-  if (alerts && !alerts.alerts_enabled) add('alerts', 'email', 'Alert emails are off on this server: alarms are only written to its log.');
-  else if (alerts && !alerts.recipients.length) add('alerts', 'email', 'Nobody receives alert emails.');
+  if (gmail && (!gmail.configured || !gmail.connected)) add('gmail', 'email', 'No Gmail account connected: forwards to PICs fail');
+  else if (gmail?.last_error) add('gmail', 'email', 'Gmail refused the last sign-in: reconnect the account');
+  if (alerts && !alerts.alerts_enabled) add('alerts', 'email', 'Alert emails are off on this server');
+  else if (alerts && !alerts.recipients.length) add('alerts', 'email', 'Nobody receives alert emails');
   if (inbox && inbox.mode !== 'off') {
-    if (!inbox.mailbox.connected) add('inbox', 'inbox', 'The email channel is on without a connected mailbox: customer mail is not read.');
-    else if (inbox.mailbox.last_error || inbox.reading.error) add('inbox', 'inbox', 'The customer mailbox could not be read: new mail is waiting there.');
-    if (testing?.enabled) add('inbox-testing', 'general', 'Testing mode also stops email: nothing is forwarded or answered there.');
+    if (!inbox.mailbox.connected) add('inbox', 'inbox', 'No customer mailbox connected: mail is not read');
+    else if (inbox.mailbox.last_error || inbox.reading.error) add('inbox', 'inbox', 'The customer mailbox could not be read');
+    if (testing?.enabled) add('inbox-testing', 'general', 'Testing mode also stops email');
   }
   if (pics) {
     const reached = (key: string) => pics.data.some((pic) => pic.routing_key === key && pic.active && pic.usable && pic.email);
     // A product team without a PIC falls back to its general team, which is how most of them work.
     const empty = pics.destinations.filter((desk) => desk.kind === 'general' && desk.assignable && !reached(desk.routing_key));
     if (empty.length) {
-      add('pic', 'pic', `${empty.length === 1 ? '1 general team has' : `${empty.length} general teams have`} no active PIC with an email: ${empty.map((desk) => desk.label).join(', ')}.`);
+      add('pic', 'pic', `No PIC with an email: ${empty.map((desk) => desk.label).join(', ')}`);
     }
     const check = pics.data.filter((pic) => pic.active && !pic.usable).length;
-    if (check) add('numbers', 'pic', `${check} active ${check === 1 ? 'PIC has' : 'PICs have'} a number that is not valid.`);
+    if (check) add('numbers', 'pic', `${check} active ${check === 1 ? 'PIC has' : 'PICs have'} a number that is not valid`);
   }
   return warnings;
 }

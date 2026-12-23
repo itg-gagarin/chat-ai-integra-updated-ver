@@ -31,17 +31,14 @@ export function SuggestionsPanel() {
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-3">
       <p className="m-0 min-w-0 flex-1 text-body text-muted">
-        Corrections that keep repeating the same change, from {data?.threshold ?? 3} approved corrections of the same pair. Add them to a draft of Category routing; publish from there.
+        The same correction made {data?.threshold ?? 3} times or more. Adding one goes into a Category routing draft.
       </p>
       <Toggle checked={showHidden} onChange={setShowHidden} label={`Show dismissed${data?.hidden ? ` (${data.hidden})` : ''}`}/>
     </div>
-    <Alert tone="warning" title="This text becomes part of the classifier's policy prompt">
-      Every message is classified against what you add here. Phone numbers, emails and links are already masked, names are not: remove names and anything private before adding.
-    </Alert>
+    <Alert tone="warning" title="Remove names and anything private before adding"/>
     {list.isPending ? <Card className="p-6 text-small text-muted" role="status">Loading suggestions…</Card>
       : list.isError ? <Card><Empty title="Suggestions unavailable" body={list.error.message}/></Card>
-      : !data?.groups.length ? <Card><Empty icon={Lightbulb} title="No suggestions yet"
-          body={`A suggestion appears when ${data?.threshold ?? 3} approved corrections change the AI's label in the same way.`}/></Card>
+      : !data?.groups.length ? <Card><Empty icon={Lightbulb} title="No suggestions yet"/></Card>
       : data.groups.map((suggestion) => <SuggestionCard key={`${suggestion.id}-${suggestion.status}-${suggestion.count}`} suggestion={suggestion}/>)}
   </div>;
 }

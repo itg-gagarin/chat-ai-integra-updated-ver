@@ -7,6 +7,7 @@ import {
   FlaskConical,
   Gauge,
   GitFork,
+  Lock,
   LogOut,
   Mail,
   Menu,
@@ -15,20 +16,21 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  SlidersHorizontal,
   Tags,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { IconButton, StatusPill, formatDateTime, type PillTone } from "./components";
+import { ButtonLink, Empty, IconButton, StatusPill } from "./components";
 import { CHANNEL_LABEL, channelOf, type Channel } from "./channels";
 import { api, cn } from "./lib";
-import { useAuth, type AdminUser } from "./auth";
-import { isLimited, scopeLabel } from "./departments";
+import { useAuth } from "./auth";
+import { ROLE_LABEL, canOpen, isLimited, pageOf, scopeLabel, type RestrictedPage } from "./departments";
 import { ThemeToggle } from "./theme";
-import type { ActivePolicy, PolicyOverview } from "./pages/rules-policy.types";
+import type { PolicyOverview } from "./pages/rules-policy.types";
 
-/** `roles`: only these roles see the item (the API enforces the same). Absent: every role. `channels`: sub-items, the same page for one channel. */
-type NavItem = { label: string; to: string; icon: LucideIcon; roles?: ReadonlyArray<AdminUser["role"]>; channels?: ReadonlyArray<{ channel: Channel; icon: LucideIcon }> };
+/** `page`: only for accounts that may open it (the API enforces the same). Absent: every account. `channels`: sub-items, the same page for one channel. */
+type NavItem = { label: string; to: string; icon: LucideIcon; page?: RestrictedPage; channels?: ReadonlyArray<{ channel: Channel; icon: LucideIcon }> };
 
 const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavItem> }> = [
   {
@@ -45,13 +47,14 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavItem> }
   {
     label: "Assistant",
     items: [
-      { label: "Playground", to: "/playground", icon: FlaskConical },
-      { label: "Category routing", to: "/rules", icon: GitFork },
+      { label: "Playground", to: "/playground", icon: FlaskConical, page: "playground" },
+      { label: "Category routing", to: "/rules", icon: GitFork, page: "rules" },
+      { label: "Department settings", to: "/department", icon: SlidersHorizontal, page: "department" },
       { label: "Knowledge base", to: "/knowledge", icon: BookOpen },
-      { label: "Label corrections", to: "/label-corrections", icon: Tags, roles: ["SUPER_ADMIN"] },
+      { label: "Label corrections", to: "/label-corrections", icon: Tags, page: "labels" },
     ],
   },
-  { label: "Workspace", items: [{ label: "Settings", to: "/settings", icon: Settings }] },
+  { label: "Workspace", items: [{ label: "Settings", to: "/settings", icon: Settings, page: "settings" }] },
 ];
 
 /** Routes outside the nav (reserved placeholders) still get a title in the top bar. */
@@ -75,14 +78,6 @@ export function pageTitle(pathname: string, search = "") {
   }
   return EXTRA_TITLES[pathname] ?? "WA Assistant";
 }
-
-const ROLE_LABEL: Record<AdminUser["role"], string> = {
-  SUPER_ADMIN: "Super admin",
-  RULE_EDITOR: "Rule editor",
-  KNOWLEDGE_EDITOR: "Knowledge editor",
-  ANALYST: "Analyst",
-  VIEWER: "Viewer",
-};
 
 // --- page layout ------------------------------------------------------------------------
 
@@ -118,22 +113,23 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
   const channel = channelOf(new URLSearchParams(search));
   const itemClass = (active: boolean) =>
     cn(
-      "flex h-8 items-center gap-2.5 rounded-sm px-2 text-body leading-none no-underline transition-colors duration-fast ease-standard",
+      "flex h-9 items-center gap-2.5 rounded-sm px-2.5 text-body leading-none no-underline transition-colors duration-fast ease-standard",
       "hover:bg-subtle hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
       active ? "bg-subtle font-semibold text-ink" : "font-medium text-muted",
       collapsed && "justify-center px-0",
     );
-  const visible = (item: NavItem) => !item.roles || (user ? item.roles.includes(user.role) : false);
+  const visible = (item: NavItem) => !item.page || canOpen(user, item.page);
+  const groups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) })).filter((group) => group.items.length);
   return (
     <>
-      {NAV_GROUPS.map((group, index) => (
+      {groups.map((group, index) => (
         <div key={group.label} className="flex flex-col gap-0.5">
           {collapsed ? (
             index > 0 && <div aria-hidden="true" className="mx-2 my-2 border-t border-hairline" />
           ) : (
-            <div className="px-2 pb-1.5 pt-3 text-[11px] font-medium leading-none text-muted">{group.label}</div>
+            <div className="px-2.5 pb-1.5 pt-4 text-[11px] font-medium leading-none text-muted">{group.label}</div>
           )}
-          {group.items.filter(visible).map(({ label, to, icon: Icon, channels }) => {
+          {group.items.map(({ label, to, icon: Icon, channels }) => {
             // On a sub-item only that one is marked, so the menu says which list is on screen.
             const shown = channels && (pathname === to || pathname.startsWith(`${to}/`)) ? channel : null;
             return (
@@ -188,7 +184,7 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
   const { user, logout } = useAuth();
   const initials = initialsOf(user?.display_name);
   // A limited account sees its departments under its role, so the narrower lists make sense.
-  const role = user ? `${ROLE_LABEL[user.role] ?? user.role}${isLimited(user) ? ` · ${scopeLabel(user)}` : ""}` : "";
+  const role = user ? `${isLimited(user) ? `${scopeLabel(user)} · ` : ""}${ROLE_LABEL[user.role] ?? user.role}` : "";
   const avatar = (
     <span
       aria-hidden="true"
@@ -208,11 +204,14 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
   }
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-4 py-3">
-      {avatar}
-      <div className="min-w-0 flex-1" title={user?.email}>
-        <div className="truncate text-[12px] font-medium leading-[1.3] text-ink">{user?.display_name}</div>
-        <div className="truncate text-[11px] leading-[1.3] text-muted" title={role}>{role}</div>
-      </div>
+      <Link to="/settings?tab=account" title={`${user?.email ?? ""}\nYour account`}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-ink no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">
+        {avatar}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[12px] font-medium leading-[1.3] text-ink">{user?.display_name}</span>
+          <span className="block truncate text-[11px] leading-[1.3] text-muted" title={role}>{role}</span>
+        </span>
+      </Link>
       <ThemeToggle />
       <IconButton icon={LogOut} label="Sign out" variant="ghost" size={28} onClick={logout} />
     </div>
@@ -221,40 +220,23 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
 
 // --- top bar ----------------------------------------------------------------------------
 
-function policyPill(active: ActivePolicy | undefined): { tone: PillTone; text: string; title?: string } | null {
-  if (!active) return null;
-  if (active.degraded_reason) return { tone: "amber", text: "Policy degraded", title: `Running the rule files: ${active.degraded_reason}` };
-  if (active.source === "DATABASE" && active.version != null) {
-    return {
-      tone: "emerald",
-      text: `Policy v${active.version} live`,
-      title: active.published_at ? `Published ${formatDateTime(active.published_at)}${active.published_by_email ? ` by ${active.published_by_email}` : ""}` : undefined,
-    };
-  }
-  return { tone: "neutral", text: "Rule files live", title: "No policy version is published; the assistant runs the rule files from the repository" };
-}
-
-/** Live policy version and testing mode, from the same queries the Rules and Settings pages use. */
+/** Only what changes how messages are handled right now: testing mode, or a policy that cannot run. */
 function TopbarPills() {
   // Same keys and fetchers as the pages, so a publish or a testing-mode change updates these too.
   const policy = useQuery({ queryKey: ["rule-policy"], queryFn: () => api<PolicyOverview>("/rules/policy") });
   const testing = useQuery({ queryKey: ["testing-mode"], queryFn: () => api<{ data: { enabled: boolean } }>("/settings/testing-mode") });
-  const pill = policyPill(policy.data?.active);
-  const enabled = testing.data?.data.enabled;
+  const degraded = policy.data?.active.degraded_reason;
   return (
-    <div className="hidden shrink-0 items-center gap-2 sm:flex">
-      {pill && (
-        <StatusPill tone={pill.tone} dot title={pill.title}>
-          {pill.text}
-        </StatusPill>
-      )}
-      {enabled !== undefined && (
-        <StatusPill tone={enabled ? "amber" : "neutral"} dot={enabled} title={enabled ? "Only allowlisted numbers are processed" : undefined}>
-          {enabled ? "Testing mode on" : "Testing mode off"}
-        </StatusPill>
-      )}
+    <div className="flex shrink-0 items-center gap-2">
+      {degraded && <StatusPill tone="amber" dot title={`Running the rule files: ${degraded}`}>Policy degraded</StatusPill>}
+      {testing.data?.data.enabled && <StatusPill tone="amber" dot title="Only listed numbers are answered">Testing mode on</StatusPill>}
     </div>
   );
+}
+
+/** A link to a page this account's role does not have. */
+function NoAccess() {
+  return <Empty icon={Lock} title="Your role does not include this page" action={<ButtonLink to="/" variant="outline">Go to Overview</ButtonLink>} />;
 }
 
 /**
@@ -340,7 +322,9 @@ export function Shell() {
     }
   }, [drawerOpen]);
 
-  const title = pageTitle(location.pathname, location.search);
+  const { user } = useAuth();
+  const page = pageOf(location.pathname);
+  const title = location.pathname === "/settings" && !canOpen(user, "settings") ? "Your account" : pageTitle(location.pathname, location.search);
 
   return (
     <FullBleedContext.Provider value={setFullBleed}>
@@ -409,10 +393,10 @@ export function Shell() {
               className="lg:hidden"
             />
             <h1 className="m-0 min-w-0 flex-1 truncate text-h3 tracking-[-0.01em] text-ink">{title}</h1>
-            <TopbarPills />
+            {canOpen(user, "settings") && <TopbarPills />}
           </header>
           <div className={cn("min-w-0 flex-1", !fullBleed && "w-full max-w-[1400px] p-4 sm:p-6")}>
-            <Outlet />
+            {page && !canOpen(user, page) ? <NoAccess /> : <Outlet />}
           </div>
         </main>
       </div>

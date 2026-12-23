@@ -12,6 +12,7 @@ import { Knowledge } from './pages/knowledge';
 import { Conversations } from './pages/conversations';
 import { ConversationDetail } from './pages/conversation-detail';
 import { Reporting } from './pages/reporting';
+import { DepartmentPage } from './pages/department/department-page';
 import { SettingsPage } from './pages/settings';
 import { Placeholder } from './pages/placeholder';
 import { Login } from './pages/login';
@@ -23,7 +24,7 @@ import './index.css';
 const router = createBrowserRouter([
   { path: '/login', element: <Login/> },
   { element: <ProtectedRoute><Shell/></ProtectedRoute>, children: [
-  { path: '/', element: <Overview/> }, { path: '/playground', element: <Playground/> }, { path: '/conversations', element: <Conversations/> }, { path: '/conversations/:id', element: <ConversationDetail/> },{ path: '/reporting', element: <Reporting/> }, { path: '/knowledge', element: <Knowledge/> }, { path: '/rules', element: <Rules/> }, { path: '/label-corrections', element: <LabelCorrections/> },
+  { path: '/', element: <Overview/> }, { path: '/playground', element: <Playground/> }, { path: '/conversations', element: <Conversations/> }, { path: '/conversations/:id', element: <ConversationDetail/> },{ path: '/reporting', element: <Reporting/> }, { path: '/knowledge', element: <Knowledge/> }, { path: '/rules', element: <Rules/> }, { path: '/department', element: <DepartmentPage/> }, { path: '/label-corrections', element: <LabelCorrections/> },
   { path: '/prompts', element: <Placeholder title="Prompt policies" description="Versioned, hierarchical response policy management." icon={FileCode2}/> },
   { path: '/tools', element: <Placeholder title="Tool registry" description="Schema-validated adapters for dynamic business data." icon={Wrench}/> },
   { path: '/models', element: <Placeholder title="AI models" description="Anthropic chat/classifier models and the OpenRouter embedding model." icon={Bot}/> },

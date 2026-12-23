@@ -47,17 +47,12 @@ export function CareerLinkCard() {
   const invalid = value.length > 0 && !HTTPS_URL.test(value);
   const changed = Boolean(saved) && value !== saved?.url;
 
-  return <Card title="Career link" subtitle="Sent with every reply to a job enquiry" icon={Link2}
+  return <Card title="Career link" subtitle="Sent to job applicants" icon={Link2}
     actions={saved ? (saved.is_default ? <StatusPill>System default</StatusPill> : <StatusPill tone="commit">Custom</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
-      <p className="m-0 text-body leading-relaxed text-muted">
-        Sent in every reply to a job enquiry, in all three languages. The reply text is set in Category routing,
-        where this link is written as <code className="font-mono text-[12px] text-ink">{'{career_link}'}</code>.
-      </p>
       <Input label="Career page address" wrapperClassName="max-w-xl" value={url}
         disabled={!canEdit || save.isPending || query.isLoading} placeholder="https://..." onChange={(event) => setUrl(event.target.value)}
         error={invalid ? 'Use a full https:// address, without spaces.' : undefined}
-        hint={saved ? `System default: ${saved.default_url}` : undefined}
         suffix={value && HTTPS_URL.test(value) ? <a href={value} target="_blank" rel="noreferrer"
           className="inline-flex items-center gap-1 rounded-xs font-medium text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
           Open <ExternalLink size={13} aria-hidden="true"/>
