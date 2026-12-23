@@ -1,5 +1,6 @@
 import { Plus, X } from 'lucide-react';
 import { Button, IconButton, Input } from '../../components';
+import { t } from '../../i18n/t.ts';
 
 /**
  * One editable list of email addresses on the Email sender tab: the addresses as removable chips
@@ -28,16 +29,16 @@ export function AddressList({ id, name, hint, empty, max, addresses, draft, prob
   const headingId = `${id}-heading`;
   return <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2.5">
     <span id={headingId} className="text-label text-ink">{name}
-      {addresses.length >= max && <span className="font-normal text-muted"> · full, at most {max}</span>}
+      {addresses.length >= max && <span className="font-normal text-muted">{' · '}{t('full, at most')}{' '}{max}</span>}
     </span>
     {hint && <p className="m-0 text-small text-muted">{hint}</p>}
 
     {addresses.length
-      ? <ul aria-label={`${name} addresses`} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+      ? <ul aria-label={t('{0} addresses', name)} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {addresses.map((address) => <li key={address}
             className={`inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md border border-hairline pl-2.5 ${canEdit ? 'pr-0.5' : 'pr-2.5'}`}>
             <span className="truncate font-mono text-[12px] text-ink" title={address}>{address}</span>
-            {canEdit && <IconButton icon={X} variant="ghost" size={24} label={`Remove ${address} from ${name}`}
+            {canEdit && <IconButton icon={X} variant="ghost" size={24} label={t('Remove {0} from {1}', address, name)}
               disabled={busy} onClick={() => onRemove(address)}/>}
           </li>)}
         </ul>
@@ -45,7 +46,7 @@ export function AddressList({ id, name, hint, empty, max, addresses, draft, prob
 
     {canEdit
       ? <div className="flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-1 sm:max-w-sm"><Input type="email" aria-label={`Add a ${name} address`} placeholder="name@integragroup.co.id" value={draft}
+          <div className="min-w-0 flex-1 sm:max-w-sm"><Input type="email" aria-label={t('Add a {0} address', name)} placeholder="name@integragroup.co.id" value={draft}
             disabled={busy} error={problem}
             onChange={(event) => onDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -53,7 +54,7 @@ export function AddressList({ id, name, hint, empty, max, addresses, draft, prob
               event.preventDefault();
               onAdd();
             }}/></div>
-          <Button variant="outline" size="lg" icon={Plus} disabled={busy || !draft.trim()} onClick={onAdd}>Add</Button>
+          <Button variant="outline" size="lg" icon={Plus} disabled={busy || !draft.trim()} onClick={onAdd}>{t('Add')}</Button>
         </div>
       : problem && <span role="alert" className="text-small text-status-red">{problem}</span>}
   </section>;

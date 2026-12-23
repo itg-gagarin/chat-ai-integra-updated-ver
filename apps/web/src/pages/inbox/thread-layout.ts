@@ -1,11 +1,12 @@
 import { formatDate } from '../../ui/format.ts';
+import { t } from '../../i18n/t.ts';
 
 /** "Today", "Yesterday" or the ISO date: the line between two days of a conversation. */
 export function dayLabel(value: string, now: Date = new Date()): string {
   const day = formatDate(value);
-  if (day === formatDate(now)) return 'Today';
+  if (day === formatDate(now)) return t('Today');
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  return day === formatDate(yesterday) ? 'Yesterday' : day;
+  return day === formatDate(yesterday) ? t('Yesterday') : day;
 }
 
 export type MessagePlace = {

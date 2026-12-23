@@ -1,4 +1,5 @@
 import { ROLE_LABEL, type AdminRole } from '../../departments.ts';
+import { t } from '../../i18n/t.ts';
 
 /**
  * Settings → Users (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 6): the rules of the account forms,
@@ -22,12 +23,12 @@ export interface AdminAccount {
 }
 
 export const ROLE_OPTIONS: ReadonlyArray<{ value: AdminRole; label: string; hint: string }> = [
-  { value: 'SUPER_ADMIN', label: ROLE_LABEL.SUPER_ADMIN, hint: 'Everything, in every department.' },
-  { value: 'DEPARTMENT_ADMIN', label: ROLE_LABEL.DEPARTMENT_ADMIN, hint: 'Edits the settings, PICs and knowledge of its own departments.' },
-  { value: 'ANALYST', label: ROLE_LABEL.ANALYST, hint: 'Answers customers. Changes no settings.' },
-  { value: 'VIEWER', label: ROLE_LABEL.VIEWER, hint: 'Reads only.' },
-  { value: 'RULE_EDITOR', label: ROLE_LABEL.RULE_EDITOR, hint: 'Drafts the rules of every category; a super admin publishes.' },
-  { value: 'KNOWLEDGE_EDITOR', label: ROLE_LABEL.KNOWLEDGE_EDITOR, hint: 'Manages knowledge documents.' },
+  { value: 'SUPER_ADMIN', label: ROLE_LABEL.SUPER_ADMIN, hint: t('Everything, in every department.') },
+  { value: 'DEPARTMENT_ADMIN', label: ROLE_LABEL.DEPARTMENT_ADMIN, hint: t('Edits the settings, PICs and knowledge of its own departments.') },
+  { value: 'ANALYST', label: ROLE_LABEL.ANALYST, hint: t('Answers customers. Changes no settings.') },
+  { value: 'VIEWER', label: ROLE_LABEL.VIEWER, hint: t('Reads only.') },
+  { value: 'RULE_EDITOR', label: ROLE_LABEL.RULE_EDITOR, hint: t('Drafts the rules of every category; a super admin publishes.') },
+  { value: 'KNOWLEDGE_EDITOR', label: ROLE_LABEL.KNOWLEDGE_EDITOR, hint: t('Manages knowledge documents.') },
 ];
 
 /** From before the department admin. Offered only on accounts that already have them. */
@@ -55,8 +56,8 @@ export const formFromAccount = (account: AdminAccount): AccountForm => ({
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function passwordProblem(password: string): string | undefined {
-  if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  if (password.length > 256) return 'Use at most 256 characters.';
+  if (password.length < MIN_PASSWORD_LENGTH) return t('Use at least {0} characters.', MIN_PASSWORD_LENGTH);
+  if (password.length > 256) return t('Use at most 256 characters.');
   return undefined;
 }
 
@@ -64,16 +65,16 @@ export function passwordProblem(password: string): string | undefined {
 export function accountFormProblems(form: AccountForm, editing: boolean): Partial<Record<AccountField, string>> {
   const problems: Partial<Record<AccountField, string>> = {};
   if (!editing) {
-    if (!form.email.trim()) problems.email = 'Enter the email this person signs in with.';
-    else if (!EMAIL.test(form.email.trim())) problems.email = 'This email does not look right, for example name@integragroup.co.id';
+    if (!form.email.trim()) problems.email = t('Enter the email this person signs in with.');
+    else if (!EMAIL.test(form.email.trim())) problems.email = t('This email does not look right, for example name@integragroup.co.id');
     const password = passwordProblem(form.password);
     if (password) problems.password = password;
   }
-  if (!form.display_name.trim()) problems.display_name = 'Enter a name.';
+  if (!form.display_name.trim()) problems.display_name = t('Enter a name.');
   if (form.role === 'SUPER_ADMIN' && form.departments.length) {
-    problems.departments = 'A super admin always sees every department.';
+    problems.departments = t('A super admin always sees every department.');
   }
-  if (form.role === 'DEPARTMENT_ADMIN' && !form.departments.length) problems.departments = 'Choose at least one department.';
+  if (form.role === 'DEPARTMENT_ADMIN' && !form.departments.length) problems.departments = t('Choose at least one department.');
   return problems;
 }
 
@@ -110,10 +111,10 @@ export function updatePatch(before: AdminAccount, form: AccountForm): Record<str
  * same things; saying so on the row saves a round trip that can only fail.
  */
 export function disableBlocked(account: AdminAccount, me: string | undefined, accounts: readonly AdminAccount[]): string | null {
-  if (account.id === me) return 'You cannot disable your own account.';
+  if (account.id === me) return t('You cannot disable your own account.');
   if (account.role === 'SUPER_ADMIN' && account.status === 'ACTIVE'
     && !accounts.some((other) => other.id !== account.id && other.role === 'SUPER_ADMIN' && other.status === 'ACTIVE')) {
-    return 'At least one active super admin must remain.';
+    return t('At least one active super admin must remain.');
   }
   return null;
 }

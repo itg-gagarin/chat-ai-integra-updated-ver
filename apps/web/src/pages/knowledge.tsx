@@ -14,6 +14,7 @@ import {
   CATEGORY_OPTIONS, LANGUAGE_OPTIONS, LabelEditor, useDepartmentOptions,
   categoryName, isArchived, isProductEvidence, labelOf, type KnowledgeDoc as Doc,
 } from './knowledge-labels';
+import { t } from '../i18n/t.ts';
 
 /**
  * The two ways to stop using a document, and why both exist.
@@ -32,15 +33,15 @@ type Pending = { doc: Doc; action: 'archive' | 'delete' };
 const IN_PROGRESS = new Set(['UPLOADED', 'QUEUED', 'PROCESSING']);
 
 const STATUS: Record<string, { label: string; tone: PillTone }> = {
-  READY: { label: 'Ready', tone: 'emerald' },
-  FAILED: { label: 'Failed', tone: 'red' },
-  PROCESSING: { label: 'Processing', tone: 'amber' },
-  QUEUED: { label: 'Queued', tone: 'amber' },
-  UPLOADED: { label: 'Uploaded', tone: 'amber' },
+  READY: { label: t('Ready'), tone: 'emerald' },
+  FAILED: { label: t('Failed'), tone: 'red' },
+  PROCESSING: { label: t('Processing'), tone: 'amber' },
+  QUEUED: { label: t('Queued'), tone: 'amber' },
+  UPLOADED: { label: t('Uploaded'), tone: 'amber' },
 };
 
 const statusOf = (doc: Doc): { label: string; tone: PillTone } => isArchived(doc)
-  ? { label: 'Archived', tone: 'neutral' }
+  ? { label: t('Archived'), tone: 'neutral' }
   : STATUS[doc.processing_status] ?? { label: doc.processing_status.charAt(0) + doc.processing_status.slice(1).toLowerCase(), tone: 'amber' };
 
 
@@ -73,7 +74,7 @@ export function Knowledge() {
       await api('/knowledge/upload', { method: 'POST', body: form });
       setMeta((current) => ({ ...current, title: '' }));
       setUploadOpen(false);
-      setNotice('Document uploaded. It is processed in the background and used once its status is Ready.');
+      setNotice(t('Document uploaded. It is processed in the background and used once its status is Ready.'));
       await query.refetch();
     }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -91,8 +92,8 @@ export function Knowledge() {
     onSuccess: (result) => {
       setError(''); setEditing(null);
       setNotice(result.reindex_queued
-        ? 'Labels saved. The document is queued for reprocessing so every chunk carries the new labels.'
-        : 'Title saved. No reprocessing is needed because the title is not used to filter search.');
+        ? t('Labels saved. The document is queued for reprocessing so every chunk carries the new labels.')
+        : t('Title saved. No reprocessing is needed because the title is not used to filter search.'));
       query.refetch();
     },
     onError: fail,
@@ -100,7 +101,7 @@ export function Knowledge() {
 
   const reindex = useMutation({
     mutationFn: (id: string) => api(`/knowledge/${id}/reindex`, { method: 'POST', body: '{}' }),
-    onSuccess: () => { setError(''); setNotice('The document is queued for reprocessing.'); query.refetch(); },
+    onSuccess: () => { setError(''); setNotice(t('The document is queued for reprocessing.')); query.refetch(); },
     onError: fail,
   });
 
@@ -121,13 +122,13 @@ export function Knowledge() {
 
   const archive = useMutation({
     mutationFn: (id: string) => api<{ chunks_removed: number }>(`/knowledge/${id}/archive`, { method: 'POST', body: '{}' }),
-    onSuccess: (result) => settle(`Document archived. The file is kept.`),
+    onSuccess: (result) => settle(t('Document archived. The file is kept.')),
     onError: fail,
   });
 
   const restore = useMutation({
     mutationFn: (id: string) => api(`/knowledge/${id}/restore`, { method: 'POST', body: '{}' }),
-    onSuccess: () => settle('Document restored and queued to be indexed again. It is not used until its status is Ready.'),
+    onSuccess: () => settle(t('Document restored and queued to be indexed again. It is not used until its status is Ready.')),
     onError: fail,
   });
 
@@ -136,8 +137,8 @@ export function Knowledge() {
     // A stored file that refused to go is worth saying out loud rather than hiding behind a tick:
     // the document is already unreachable, but somebody has to know an orphan was left behind.
     onSuccess: (result) => settle(result.file_removed
-      ? `Document deleted permanently.`
-      : 'Document removed from the index and the database, but its file could not be deleted from storage. Check the API log.'),
+      ? t('Document deleted permanently.')
+      : t('Document removed from the index and the database, but its file could not be deleted from storage. Check the API log.')),
     onError: fail,
   });
 
@@ -172,22 +173,22 @@ export function Knowledge() {
   const actionsFor = (doc: Doc): MenuItem[] => {
     const archived = isArchived(doc);
     const actions: MenuItem[] = [];
-    if (canChange(doc)) actions.push({ label: 'Edit labels', icon: Tags, onSelect: () => { setNotice(''); setEditing(doc); } });
+    if (canChange(doc)) actions.push({ label: t('Edit labels'), icon: Tags, onSelect: () => { setNotice(''); setEditing(doc); } });
     if (canChange(doc) && !archived && doc.processing_status === 'READY') actions.push({
-      label: 'Reprocess', icon: RefreshCw, disabled: reindex.isPending,
+      label: t('Reprocess'), icon: RefreshCw, disabled: reindex.isPending,
       onSelect: () => reindex.mutate(doc.id),
     });
     if (canChange(doc) && !archived && doc.processing_status === 'FAILED') actions.push({
-      label: retry.isPending ? 'Queueing…' : 'Retry', icon: RotateCcw, disabled: retry.isPending, onSelect: () => retry.mutate(doc.id),
+      label: retry.isPending ? t('Queueing…') : t('Retry'), icon: RotateCcw, disabled: retry.isPending, onSelect: () => retry.mutate(doc.id),
     });
     // Archiving can be undone, so whoever changes a document may do it; deleting stays with a super admin.
     if (user?.role !== 'KNOWLEDGE_EDITOR' && canChange(doc)) actions.push(archived
-      ? { label: 'Restore', icon: ArchiveRestore, disabled: busy,
+      ? { label: t('Restore'), icon: ArchiveRestore, disabled: busy,
           onSelect: () => { setNotice(''); restore.mutate(doc.id); } }
-      : { label: 'Archive', icon: Archive, disabled: busy, hint: 'Can be undone',
+      : { label: t('Archive'), icon: Archive, disabled: busy, hint: t('Can be undone'),
           onSelect: () => { setNotice(''); setPending({ doc, action: 'archive' }); } });
     if (canRemove) actions.push({
-      label: 'Delete permanently', icon: Trash2, disabled: busy, destructive: true,
+      label: t('Delete permanently'), icon: Trash2, disabled: busy, destructive: true,
       onSelect: () => { setNotice(''); setPending({ doc, action: 'delete' }); },
     });
     return actions;
@@ -195,7 +196,7 @@ export function Knowledge() {
 
   const columns: ReadonlyArray<DataTableColumn<Doc>> = [
     {
-      key: 'document', label: 'Document', wrap: true, render: (doc) => <div className="flex min-w-0 items-center gap-2.5">
+      key: 'document', label: t('Document'), wrap: true, render: (doc) => <div className="flex min-w-0 items-center gap-2.5">
         <FileText size={16} aria-hidden="true" className="shrink-0 text-muted"/>
         <div className="min-w-0 py-1">
           <div className="max-w-[280px] truncate text-body font-medium text-ink" title={doc.title}>{doc.title}</div>
@@ -205,25 +206,24 @@ export function Knowledge() {
       </div>,
     },
     {
-      key: 'label', label: 'Label', wrap: true, render: (doc) => <div className="flex items-center gap-2">
-        <span className={doc.category ? 'text-ink' : 'text-muted'}>{categoryName(doc.category) ?? 'Unlabelled'}</span>
-        {isProductEvidence(doc) && <StatusPill tone="advance" title="Read when the product group of a Sales message is guessed">Product routing</StatusPill>}
+      key: 'label', label: t('Label'), wrap: true, render: (doc) => <div className="flex items-center gap-2">
+        <span className={doc.category ? 'text-ink' : 'text-muted'}>{categoryName(doc.category) ?? t('Unlabelled')}</span>
+        {isProductEvidence(doc) && <StatusPill tone="advance" title={t('Read when the product group of a Sales message is guessed')}>{t('Product routing')}</StatusPill>}
       </div>,
     },
     {
-      key: 'department', label: 'Department', wrap: true,
+      key: 'department', label: t('Department'), wrap: true,
       render: (doc) => <span className={doc.department ? undefined : 'text-muted'}>{labelOf(departmentOptions, doc.department) ?? doc.department ?? '—'}</span>,
     },
-    { key: 'language', label: 'Language', muted: true, wrap: true, render: (doc) => labelOf(LANGUAGE_OPTIONS, doc.language) ?? doc.language ?? '—' },
-    { key: 'size', label: 'Size', align: 'right', muted: true, render: (doc) => formatBytes(doc.file_size) },
+    { key: 'language', label: t('Language'), muted: true, wrap: true, render: (doc) => labelOf(LANGUAGE_OPTIONS, doc.language) ?? doc.language ?? '—' },
+    { key: 'size', label: t('Size'), align: 'right', muted: true, render: (doc) => formatBytes(doc.file_size) },
     {
-      key: 'status', label: 'Status', wrap: true, render: (doc) => {
+      key: 'status', label: t('Status'), wrap: true, render: (doc) => {
         const archived = isArchived(doc);
         const status = statusOf(doc);
         return <div className="flex flex-col items-start gap-1 py-1.5">
           <StatusPill plain tone={status.tone} dot>{status.label}</StatusPill>
-          {archived && <div className="text-caption text-muted">
-            Not used for answers{doc.archived_at ? ` · ${formatDate(doc.archived_at)}` : ''}
+          {archived && <div className="text-caption text-muted">{t('Not used for answers')}{doc.archived_at ? ` · ${formatDate(doc.archived_at)}` : ''}
             {doc.archived_by ? ` · ${doc.archived_by}` : ''}
           </div>}
           {/* The reason was already recorded on the row and simply never shown, so a
@@ -234,121 +234,117 @@ export function Knowledge() {
         </div>;
       },
     },
-    { key: 'updated', label: 'Updated', align: 'right', muted: true, render: (doc) => formatDate(doc.updated_at ?? doc.created_at) },
+    { key: 'updated', label: t('Updated'), align: 'right', muted: true, render: (doc) => formatDate(doc.updated_at ?? doc.created_at) },
     {
-      key: 'actions', label: <span className="sr-only">Actions</span>, width: 64, align: 'right', sticky: 'right', className: '!px-3',
+      key: 'actions', label: <span className="sr-only">{t('Actions')}</span>, width: 64, align: 'right', sticky: 'right', className: '!px-3',
       render: (doc) => {
         const items = actionsFor(doc);
-        return items.length ? <DropdownMenu label={`Actions for ${doc.title}`} items={items}/> : null;
+        return items.length ? <DropdownMenu label={t('Actions for {0}', doc.title)} items={items}/> : null;
       },
     },
   ];
 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center gap-3">
-      <p className="m-0 min-w-60 flex-1 text-body text-muted">Documents the assistant reads before it answers</p>
-      <IconButton icon={RefreshCw} label="Refresh" loading={query.isFetching} onClick={() => query.refetch()} disabled={query.isFetching}/>
-      {canWrite && <Button variant="advance" icon={Upload} onClick={openUpload}>Upload file</Button>}
+      <p className="m-0 min-w-60 flex-1 text-body text-muted">{t('Documents the assistant reads before it answers')}</p>
+      <IconButton icon={RefreshCw} label={t('Refresh')} loading={query.isFetching} onClick={() => query.refetch()} disabled={query.isFetching}/>
+      {canWrite && <Button variant="advance" icon={Upload} onClick={openUpload}>{t('Upload file')}</Button>}
     </div>
 
     {query.data && <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
-      <StatTile label="Documents in use" value={counts.active.toLocaleString()} accent="advance"
-        caption={counts.archived ? `${counts.archived.toLocaleString()} archived` : undefined}/>
-      <StatTile label="Product routing evidence" value={counts.evidence.toLocaleString()} accent="commit" />
-      <StatTile label="Processing" value={counts.processing.length.toLocaleString()} accent="amber"
+      <StatTile label={t('Documents in use')} value={counts.active.toLocaleString()} accent="advance"
+        caption={counts.archived ? t('{0} archived', counts.archived.toLocaleString()) : undefined}/>
+      <StatTile label={t('Product routing evidence')} value={counts.evidence.toLocaleString()} accent="commit" />
+      <StatTile label={t('Processing')} value={counts.processing.length.toLocaleString()} accent="amber"
         caption={counts.processing.length === 1 ? counts.processing[0]!.title : undefined}/>
-      <StatTile label="Failed" value={counts.failed.toLocaleString()} accent="red" caption={counts.failed ? 'Retry or relabel' : undefined}/>
+      <StatTile label={t('Failed')} value={counts.failed.toLocaleString()} accent="red" caption={counts.failed ? t('Retry or relabel') : undefined}/>
     </div>}
 
     {notice && !uploadOpen && <Alert tone="success" title={notice}/>}
-    {error && !uploadOpen && <Alert tone="critical" title="Something went wrong">{error}</Alert>}
-    {query.error && <Alert tone="critical" title="The documents could not be loaded">
+    {error && !uploadOpen && <Alert tone="critical" title={t('Something went wrong')}>{error}</Alert>}
+    {query.error && <Alert tone="critical" title={t('The documents could not be loaded')}>
       {query.error instanceof Error ? query.error.message : String(query.error)}
     </Alert>}
 
     <Card padding={0}>
       {query.isLoading
-        ? <div className="px-4 py-10 text-center text-body text-muted">Loading documents…</div>
+        ? <div className="px-4 py-10 text-center text-body text-muted">{t('Loading documents…')}</div>
         : docs.length === 0
-          ? <Empty icon={FileText} title={limited ? `No ${ownDepartments} or GENERAL documents yet` : 'No documents yet'}
+          ? <Empty icon={FileText} title={limited ? t('No {0} or GENERAL documents yet', ownDepartments) : t('No documents yet')}
               body={canWrite
-                ? 'Upload the first one.'
+                ? t('Upload the first one.')
                 : undefined}
-              action={canWrite ? <Button variant="outline" icon={Upload} onClick={openUpload}>Upload file</Button> : undefined}/>
-          : <><TableToolbar><div className="w-full sm:w-72"><Input compact icon={Search} type="search" value={search} placeholder="Search" aria-label="Search documents"
+              action={canWrite ? <Button variant="outline" icon={Upload} onClick={openUpload}>{t('Upload file')}</Button> : undefined}/>
+          : <><TableToolbar><div className="w-full sm:w-72"><Input compact icon={Search} type="search" value={search} placeholder={t('Search')} aria-label={t('Search documents')}
               onChange={(event) => setSearch(event.target.value)}/></div></TableToolbar>
             <DataTable rows={visible} rowKey={(doc) => doc.id} columns={columns} rowHeight={56} paginate minWidth={880}
-              caption="Knowledge documents" rowClassName={(doc) => isArchived(doc) ? DIMMED : undefined}
-              empty={`No documents match “${search.trim()}”. Clear the search to see all ${docs.length.toLocaleString()} documents.`}/></>}
-      {!canWrite && docs.length > 0 && <div className="border-t border-hairline px-5 py-4"><Locked>Only a department admin or super admin can change documents.</Locked></div>}
+              caption={t('Knowledge documents')} rowClassName={(doc) => isArchived(doc) ? DIMMED : undefined}
+              empty={t('No documents match “{0}”. Clear the search to see all {1} documents.', search.trim(), docs.length.toLocaleString())}/></>}
+      {!canWrite && docs.length > 0 && <div className="border-t border-hairline px-5 py-4"><Locked>{t('Only a department admin or super admin can change documents.')}</Locked></div>}
     </Card>
 
-    {uploadOpen && <Dialog title="Upload document" width={640} busy={uploading}
+    {uploadOpen && <Dialog title={t('Upload document')} width={640} busy={uploading}
       onClose={() => { setUploadOpen(false); setError(''); }}
-      footer={<Button variant="outline" onClick={() => { setUploadOpen(false); setError(''); }} disabled={uploading}>Cancel</Button>}>
+      footer={<Button variant="outline" onClick={() => { setUploadOpen(false); setError(''); }} disabled={uploading}>{t('Cancel')}</Button>}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Title" hint="Leave empty to use the file name." className="sm:col-span-2">
-          <Input value={meta.title} placeholder="e.g. Door catalog 2026"
+        <Field label={t('Title')} hint={t('Leave empty to use the file name.')} className="sm:col-span-2">
+          <Input value={meta.title} placeholder={t('e.g. Door catalog 2026')}
             onChange={(event) => setMeta({ ...meta, title: event.target.value })}/>
         </Field>
-        <Field label="Document category" className="sm:col-span-2">
+        <Field label={t('Document category')} className="sm:col-span-2">
           <Select value={meta.category} onChange={(event) => setMeta({ ...meta, category: event.target.value })}>
             {CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </Field>
-        <Field label="Department">
+        <Field label={t('Department')}>
           <Select value={meta.department} onChange={(event) => setMeta({ ...meta, department: event.target.value })}>
             {departmentOptions.filter(([value]) => uploadDepartments.includes(value))
               .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </Field>
-        <Field label="Document language">
+        <Field label={t('Document language')}>
           <Select value={meta.language} onChange={(event) => setMeta({ ...meta, language: event.target.value })}>
             {LANGUAGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </Field>
       </div>
       <p className="mb-0 mt-3 text-small text-muted">
-        <span className="font-semibold text-ink">Product catalog + Sales</span> also helps to find the product team.
-      </p>
+        <span className="font-semibold text-ink">{t('Product catalog + Sales')}</span>{' '}{t('also helps to find the product team.')}</p>
       <div className="mt-4 flex flex-col items-center rounded-md border border-dashed border-hairline-strong px-4 py-6 text-center"
         onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!uploading) upload(e.dataTransfer.files[0]); }}>
         <div className="grid h-9 w-9 place-items-center rounded-md bg-subtle text-muted"><CloudUpload size={17} aria-hidden="true"/></div>
-        <div className="mt-3 text-h4 text-ink">Drop a file here</div>
-        <div className="mt-1 text-small text-muted">PDF, DOCX, TXT or Markdown · up to 20 MB</div>
+        <div className="mt-3 text-h4 text-ink">{t('Drop a file here')}</div>
+        <div className="mt-1 text-small text-muted">{t('PDF, DOCX, TXT or Markdown · up to 20 MB')}</div>
         <Button variant="commit" icon={Upload} className="mt-4" onClick={() => input.current?.click()} disabled={uploading}>
-          {uploading ? 'Uploading…' : 'Choose file'}
+          {uploading ? t('Uploading…') : t('Choose file')}
         </Button>
         <input ref={input} hidden type="file" accept=".pdf,.docx,.txt,.md"
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; upload(file); }}/>
       </div>
-      {error && <Alert tone="critical" title="The file could not be uploaded" className="mt-4">{error}</Alert>}
+      {error && <Alert tone="critical" title={t('The file could not be uploaded')} className="mt-4">{error}</Alert>}
     </Dialog>}
 
     {editing && <LabelEditor doc={editing} saving={saveLabels.isPending} departments={limited ? uploadDepartments : undefined}
       onCancel={() => setEditing(null)} onSave={(labels) => saveLabels.mutate({ id: editing.id, labels })}/>}
 
     {pending?.action === 'archive' && <ConfirmDialog
-      title="Stop using this document?"
+      title={t('Stop using this document?')}
       tone="primary"
-      confirmLabel={archive.isPending ? 'Archiving…' : 'Archive'}
+      confirmLabel={archive.isPending ? t('Archiving…') : t('Archive')}
       busy={archive.isPending}
       onCancel={() => setPending(null)}
       onConfirm={() => archive.mutate(pending.doc.id)}
       body={<>
-        <strong className="text-ink">{pending.doc.title}</strong> is no longer read by the assistant. The file stays
-        and can be used again at any time.
-      </>} />}
+        <strong className="text-ink">{pending.doc.title}</strong>{' '}{t('is no longer read by the assistant. The file stays and can be used again at any time.')}</>} />}
 
     {pending?.action === 'delete' && <ConfirmDialog
-      title="Delete this document permanently?"
-      confirmLabel={remove.isPending ? 'Deleting…' : 'Delete permanently'}
+      title={t('Delete this document permanently?')}
+      confirmLabel={remove.isPending ? t('Deleting…') : t('Delete permanently')}
       busy={remove.isPending}
       onCancel={() => setPending(null)}
       onConfirm={() => remove.mutate(pending.doc.id)}
       body={<>
-        <strong className="text-ink">{pending.doc.title}</strong> and its file are deleted. This cannot be undone. To
-        only stop using it, choose <strong className="text-ink">Archive</strong>.
+        <strong className="text-ink">{pending.doc.title}</strong>{' '}{t('and its file are deleted. This cannot be undone. To only stop using it, choose')}{' '}<strong className="text-ink">{t('Archive')}</strong>.
       </>} />}
   </div>;
 }

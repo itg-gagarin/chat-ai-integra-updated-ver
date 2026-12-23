@@ -13,6 +13,7 @@ import { api, cn } from '../lib';
 import { useAuth } from '../auth';
 import { canOpen } from '../departments';
 import { alertReasonLabel, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from './conversation-thread';
+import { t } from '../i18n/t.ts';
 
 type Overview = {
   generated_at: string;
@@ -51,9 +52,9 @@ const REFRESH_MS = 60_000;
 const RECENT_CONVERSATIONS = 6;
 
 const SERIES = [
-  { key: 'inbound', label: 'Inbound' },
-  { key: 'replied', label: 'Auto-replied' },
-  { key: 'forwarded', label: 'Forwarded' },
+  { key: 'inbound', label: t('Inbound') },
+  { key: 'replied', label: t('Auto-replied') },
+  { key: 'forwarded', label: t('Forwarded') },
 ];
 
 function duration(seconds: number | null) {
@@ -100,44 +101,42 @@ export function Overview() {
       <span className="flex-1"/>
       <span className="flex items-center gap-2 text-small text-muted" role="status">
         <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', overview.isError ? 'bg-status-red' : 'bg-status-emerald')}/>
-        {overview.isError ? 'Not updating' : `Updated ${formatClock(data?.generated_at)}`}
+        {overview.isError ? t('Not updating') : t('Updated {0}', formatClock(data?.generated_at))}
       </span>
-      <Button variant="outline" icon={RefreshCw} loading={overview.isFetching} onClick={() => void refresh()} disabled={overview.isFetching} aria-label="Refresh overview">
-        Refresh
-      </Button>
+      <Button variant="outline" icon={RefreshCw} loading={overview.isFetching} onClick={() => void refresh()} disabled={overview.isFetching} aria-label={t('Refresh overview')}>{t('Refresh')}</Button>
     </div>
 
     <Notices testing={testing.data?.data} policy={policy}/>
 
     {overview.isError
-      ? <Card><Empty title="Overview unavailable" body={overview.error.message}/></Card>
+      ? <Card><Empty title={t('Overview unavailable')} body={overview.error.message}/></Card>
       : !data
-        ? <Card className="p-6 text-body text-muted" role="status">Loading today&rsquo;s figures…</Card>
+        ? <Card className="p-6 text-body text-muted" role="status">{t('Loading today’s figures…')}</Card>
         : <>
           <section className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
-            <StatTile label="New conversations" value={count(data.today.new_conversations)} accent="advance" caption={`${count(data.today.inbound_messages)} messages`}/>
-            <StatTile label="Auto-replied" value={count(data.today.auto_replied)} accent="commit" caption={data.today.reply_seconds_avg == null ? undefined : `in ${duration(data.today.reply_seconds_avg)}`}/>
-            <StatTile label="Reached a PIC" value={count(data.today.forwarded)} accent="emerald" caption={data.today.forward_seconds_avg == null ? undefined : `in ${duration(data.today.forward_seconds_avg)}`}/>
-            <StatTile label="Needs review" value={count(data.today.needs_manual_review)} accent={data.today.needs_manual_review > 0 ? 'amber' : 'none'}/>
+            <StatTile label={t('New conversations')} value={count(data.today.new_conversations)} accent="advance" caption={t('{0} messages', count(data.today.inbound_messages))}/>
+            <StatTile label={t('Auto-replied')} value={count(data.today.auto_replied)} accent="commit" caption={data.today.reply_seconds_avg == null ? undefined : t('in {0}', duration(data.today.reply_seconds_avg))}/>
+            <StatTile label={t('Reached a PIC')} value={count(data.today.forwarded)} accent="emerald" caption={data.today.forward_seconds_avg == null ? undefined : t('in {0}', duration(data.today.forward_seconds_avg))}/>
+            <StatTile label={t('Needs review')} value={count(data.today.needs_manual_review)} accent={data.today.needs_manual_review > 0 ? 'amber' : 'none'}/>
           </section>
 
           <section className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <Card title="Messages by hour" subtitle="WIB" icon={Activity}>
+            <Card title={t('Messages by hour')} subtitle="WIB" icon={Activity}>
               {data.today.inbound_messages === 0 && data.today.forwarded === 0
-                ? <Empty title="No messages yet today"/>
+                ? <Empty title={t('No messages yet today')}/>
                 : <LineChart height={220} series={SERIES}
                   data={data.hourly.map((row) => ({ ...row, label: `${String(row.hour).padStart(2, '0')}:00` }))}
-                  ariaLabel={`Messages by hour today: ${count(data.today.inbound_messages)} inbound`}/>}
+                  ariaLabel={t('Messages by hour today: {0} inbound', count(data.today.inbound_messages))}/>}
             </Card>
 
-            <Card title="Categories today" icon={PieChart}
-              actions={<ButtonLink to="/reporting" variant="ghost" size="sm" iconRight={ArrowRight}>Reporting</ButtonLink>}>
+            <Card title={t('Categories today')} icon={PieChart}
+              actions={<ButtonLink to="/reporting" variant="ghost" size="sm" iconRight={ArrowRight}>{t('Reporting')}</ButtonLink>}>
               {data.today.new_conversations === 0
-                ? <Empty title="No conversations yet today"/>
+                ? <Empty title={t('No conversations yet today')}/>
                 : <div className="flex h-full items-center">
-                  <DonutChart size={132} centerLabel="Total"
+                  <DonutChart size={132} centerLabel={t('Total')}
                     data={data.categories_today.filter((entry) => entry.total > 0).map((entry) => ({ label: entry.category, value: entry.total, color: categoryColor(entry.category) }))}
-                    ariaLabel="Conversations started today by category"/>
+                    ariaLabel={t('Conversations started today by category')}/>
                 </div>}
             </Card>
           </section>
@@ -148,13 +147,13 @@ export function Overview() {
           </section>
 
           <section className="grid gap-6 lg:grid-cols-2">
-            <Card title="Open conversations" icon={Hourglass}>
+            <Card title={t('Open conversations')} icon={Hourglass}>
               <div className="-my-1 divide-y divide-hairline">
-                <Row label="Collecting details" value={data.sessions.collecting} tone="commit"/>
-                <Row label="With the PIC" value={data.sessions.with_pic} tone="emerald"/>
-                <Row label="Quiet after contact" title={`The customer has the PIC contact and wrote in the last ${data.sessions.quiet_window_hours} hours`} value={data.sessions.quiet_after_contact} tone="neutral"/>
-                <Row label="Taken over by staff" value={data.sessions.taken_over ?? 0} tone={(data.sessions.taken_over ?? 0) > 0 ? 'advance' : 'neutral'}/>
-                <Row label="Waiting" title="Open and not handed over yet" value={data.sessions.active} tone={data.sessions.active > 0 ? 'amber' : 'neutral'}/>
+                <Row label={t('Collecting details')} value={data.sessions.collecting} tone="commit"/>
+                <Row label={t('With the PIC')} value={data.sessions.with_pic} tone="emerald"/>
+                <Row label={t('Quiet after contact')} title={t('The customer has the PIC contact and wrote in the last {0} hours', data.sessions.quiet_window_hours)} value={data.sessions.quiet_after_contact} tone="neutral"/>
+                <Row label={t('Taken over by staff')} value={data.sessions.taken_over ?? 0} tone={(data.sessions.taken_over ?? 0) > 0 ? 'advance' : 'neutral'}/>
+                <Row label={t('Waiting')} title={t('Open and not handed over yet')} value={data.sessions.active} tone={data.sessions.active > 0 ? 'amber' : 'neutral'}/>
               </div>
             </Card>
 
@@ -172,12 +171,11 @@ export function Overview() {
 function Notices({ testing, policy }: { testing?: TestingMode; policy?: ActivePolicy }) {
   const notices: ReactNode[] = [];
   if (testing?.enabled) {
-    notices.push(<Alert key="testing" tone="warning" title="Testing mode is on: only listed numbers are answered"
-      action={<Link to="/settings" className="font-medium text-ink underline">Settings</Link>}/>);
+    notices.push(<Alert key="testing" tone="warning" title={t('Testing mode is on: only listed numbers are answered')}
+      action={<Link to="/settings" className="font-medium text-ink underline">{t('Settings')}</Link>}/>);
   }
   if (policy?.degraded_reason) {
-    notices.push(<Alert key="policy" tone="critical" title="The published routing policy could not be loaded">
-      The assistant is running on the rule files instead: {policy.degraded_reason} <Link to="/rules" className="font-medium text-ink underline">Category routing</Link>
+    notices.push(<Alert key="policy" tone="critical" title={t('The published routing policy could not be loaded')}>{t('The assistant is running on the rule files instead:')}{' '}{policy.degraded_reason} <Link to="/rules" className="font-medium text-ink underline">{t('Category routing')}</Link>
     </Alert>);
   }
   return notices.length ? <div className="flex flex-col gap-2">{notices}</div> : null;
@@ -187,24 +185,24 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
   const alerts = attention.alerts ?? [];
   const alerted = attention.customer_alerts ?? 0;
   const items: Array<{ label: string; hint?: string; value: number; tone: PillTone }> = [
-    { label: 'Customer needs a person', hint: 'A complaint, a warning, or a message after the PIC contact', value: alerted, tone: 'red' },
-    { label: 'Auto-reply failed', value: attention.reply_failed, tone: 'red' },
-    { label: 'Forward failed', value: attention.forward_failed, tone: 'red' },
-    { label: 'No PIC to forward to', value: attention.unrouted, tone: 'red' },
-    { label: 'Not processed yet', hint: 'Older than 2 minutes', value: attention.unprocessed, tone: 'amber' },
-    { label: 'Needs review', hint: 'The AI was not sure', value: attention.needs_manual_review, tone: 'amber' },
+    { label: t('Customer needs a person'), hint: t('A complaint, a warning, or a message after the PIC contact'), value: alerted, tone: 'red' },
+    { label: t('Auto-reply failed'), value: attention.reply_failed, tone: 'red' },
+    { label: t('Forward failed'), value: attention.forward_failed, tone: 'red' },
+    { label: t('No PIC to forward to'), value: attention.unrouted, tone: 'red' },
+    { label: t('Not processed yet'), hint: t('Older than 2 minutes'), value: attention.unprocessed, tone: 'amber' },
+    { label: t('Needs review'), hint: t('The AI was not sure'), value: attention.needs_manual_review, tone: 'amber' },
   ];
   const open = items.filter((item) => item.value > 0);
   const total = items.reduce((sum, item) => sum + item.value, 0);
-  return <Card title="Needs attention" subtitle="Last 24 hours" icon={AlertTriangle}
-    actions={total === 0 ? <StatusPill tone="emerald" dot>All clear</StatusPill> : <StatusPill tone="amber" dot>{count(total)} open</StatusPill>}>
+  return <Card title={t('Needs attention')} subtitle={t('Last 24 hours')} icon={AlertTriangle}
+    actions={total === 0 ? <StatusPill tone="emerald" dot>{t('All clear')}</StatusPill> : <StatusPill tone="amber" dot>{count(total)}{' '}{t('open')}</StatusPill>}>
     {open.length === 0
-      ? <p className="m-0 text-body text-muted">Nothing needs a person right now.</p>
+      ? <p className="m-0 text-body text-muted">{t('Nothing needs a person right now.')}</p>
       : <div className="-my-1 divide-y divide-hairline">{open.map((item) =>
           <Row key={item.label} label={item.label} title={item.hint} value={item.value} tone={item.tone}/>)}
         </div>}
     {alerts.length > 0 && <div className="mt-3">
-      <div className="text-label text-muted">{alerted > alerts.length ? `Newest ${alerts.length} of ${alerted} that need a person` : 'Conversations that need a person'}</div>
+      <div className="text-label text-muted">{alerted > alerts.length ? t('Newest {0} of {1} that need a person', alerts.length, alerted) : t('Conversations that need a person')}</div>
       <ul className="m-0 mt-1 list-none p-0">{alerts.map((alert) => <li key={alert.conversation_id}>
         <Link to={`/conversations/${alert.conversation_id}`}
           className="-mx-2 flex min-h-9 items-center gap-2 rounded-md px-2 text-small text-ink transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none">
@@ -220,12 +218,12 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
 function LatestConversations({ query }: {
   query: { data?: { data: ConversationSummary[] }; isError: boolean; error: Error | null };
 }) {
-  return <Card title="Latest conversations" icon={MessagesSquare} padding={0}
-    actions={<ButtonLink to="/conversations" variant="ghost" size="sm" iconRight={ArrowRight}>All conversations</ButtonLink>}>
+  return <Card title={t('Latest conversations')} icon={MessagesSquare} padding={0}
+    actions={<ButtonLink to="/conversations" variant="ghost" size="sm" iconRight={ArrowRight}>{t('All conversations')}</ButtonLink>}>
     <div className="mt-4 border-t border-hairline">
-      {query.isError ? <Empty title="Conversations unavailable" body={query.error?.message}/>
-        : !query.data ? <div className="p-4 text-body text-muted" role="status">Loading conversations…</div>
-        : query.data.data.length === 0 ? <Empty title="No conversations yet"/>
+      {query.isError ? <Empty title={t('Conversations unavailable')} body={query.error?.message}/>
+        : !query.data ? <div className="p-4 text-body text-muted" role="status">{t('Loading conversations…')}</div>
+        : query.data.data.length === 0 ? <Empty title={t('No conversations yet')}/>
         : <ul className="m-0 list-none p-0">{query.data.data.slice(0, RECENT_CONVERSATIONS).map((conversation) => {
           const session = sessionPresentation(conversation.status);
           const preview = lastMessagePreview(conversation.last_message);
@@ -238,14 +236,14 @@ function LatestConversations({ query }: {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate text-body font-medium">{conversation.display_name ?? 'Unknown contact'}</span>
+                  <span className="truncate text-body font-medium">{conversation.display_name ?? t('Unknown contact')}</span>
                   
                 </span>
                 <span className="block truncate text-small text-muted">{preview ?? '—'}</span>
               </span>
               <span className="hidden shrink-0 items-center gap-2 sm:flex">
                 {conversation.category && <StatusPill tone={categoryTone(conversation.category)}>{conversation.category}</StatusPill>}
-                {conversation.needs_manual_review && <StatusPill tone="amber">Review</StatusPill>}
+                {conversation.needs_manual_review && <StatusPill tone="amber">{t('Review')}</StatusPill>}
                 <Badge tone={session.tone} dot>{session.label}</Badge>
               </span>
               <span className="w-[80px] shrink-0 whitespace-nowrap text-right text-small text-muted tabular-nums" title={formatTime(conversation.last_message_at)}>
@@ -268,21 +266,21 @@ function SystemStatus({ data, policy, rulesError, pics, picsError, knowledge, kn
   const ready = documents.filter((doc) => doc.processing_status === 'READY').length;
   const queueBacklog = data.queue.waiting + data.queue.delayed + data.queue.active;
 
-  return <Card title="System" icon={Server}>
+  return <Card title={t('System')} icon={Server}>
     <div className="-my-1 divide-y divide-hairline">
-      <Status icon={Clock3} name="Message queue"
-        value={data.queue.reachable ? (queueBacklog ? `${queueBacklog} in progress` : 'Idle') : 'Unreachable'} tone={data.queue.reachable ? 'emerald' : 'red'}/>
-      <Status icon={Network} name="Routing policy" to="/rules"
-        value={rulesError ? 'Unavailable' : !policy ? '…' : policy.source === 'DATABASE' ? `v${policy.version}` : 'Rule files'}
+      <Status icon={Clock3} name={t('Message queue')}
+        value={data.queue.reachable ? (queueBacklog ? t('{0} in progress', queueBacklog) : t('Idle')) : t('Unreachable')} tone={data.queue.reachable ? 'emerald' : 'red'}/>
+      <Status icon={Network} name={t('Routing policy')} to="/rules"
+        value={rulesError ? t('Unavailable') : !policy ? '…' : policy.source === 'DATABASE' ? `v${policy.version}` : t('Rule files')}
         tone={rulesError || policy?.degraded_reason ? 'red' : 'emerald'}/>
-      <Status icon={Users} name="PICs" to="/settings?tab=pic"
-        value={picsError ? 'Unavailable' : !pics ? '…' : unstaffed.length ? `None for ${unstaffed.length === 1 ? unstaffed[0] : `${unstaffed.length} teams`}` : `${activePics} active`}
+      <Status icon={Users} name={t('PICs')} to="/settings?tab=pic"
+        value={picsError ? t('Unavailable') : !pics ? '…' : unstaffed.length ? t('None for {0}', unstaffed.length === 1 ? unstaffed[0] : t('{0} teams', unstaffed.length)) : t('{0} active', activePics)}
         tone={picsError ? 'red' : unstaffed.length ? 'amber' : 'emerald'} hint={unstaffed.join(', ')}/>
-      <Status icon={BookCheck} name="Knowledge base" to="/knowledge"
-        value={knowledgeError ? 'Unavailable' : !knowledge ? '…' : `${ready} of ${documents.length} ready`}
+      <Status icon={BookCheck} name={t('Knowledge base')} to="/knowledge"
+        value={knowledgeError ? t('Unavailable') : !knowledge ? '…' : t('{0} of {1} ready', ready, documents.length)}
         tone={knowledgeError ? 'red' : documents.length > ready ? 'amber' : 'emerald'}/>
-      <Status icon={ShieldAlert} name="Testing mode" to="/settings"
-        value={!testing ? '…' : testing.enabled ? 'On' : 'Off'} tone={testing?.enabled ? 'amber' : 'neutral'}/>
+      <Status icon={ShieldAlert} name={t('Testing mode')} to="/settings"
+        value={!testing ? '…' : testing.enabled ? t('On') : t('Off')} tone={testing?.enabled ? 'amber' : 'neutral'}/>
     </div>
   </Card>;
 }

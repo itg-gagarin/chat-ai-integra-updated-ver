@@ -8,6 +8,7 @@ import {
   type ConversationModelCalls, type ModelCall, type ModelCallGroup,
 } from '../model-usage';
 import { PanelSection } from './parts';
+import { t } from '../../i18n/t.ts';
 
 export type ModelCallsQuery = UseQueryResult<{ data: ConversationModelCalls }, Error>;
 
@@ -52,7 +53,7 @@ export function ModelUsageToggle({ groups, open, panelId, onToggle }: {
   const summary = callSummary(totals);
   const failed = totals.failed > 0;
   return <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle}
-    aria-label={`${open ? 'Hide' : 'Show'} model usage for this message: ${summary}${failed ? `, ${totals.failed} failed` : ''}`}
+    aria-label={t('{0} model usage for this message: {1}{2}', open ? t('Hide') : t('Show'), summary, failed ? t(', {0} failed', totals.failed) : '')}
     className={cn('inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium tabular-nums transition-[color,background-color,opacity] duration-fast',
       'hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none',
       failed ? 'text-status-red' : 'text-muted',
@@ -73,11 +74,11 @@ function Figure({ label, value, title }: { label: string; value: string; title?:
 
 function CallFigures({ call }: { call: Pick<ModelCall, 'input_tokens' | 'output_tokens' | 'cache_read_input_tokens' | 'cache_creation_input_tokens' | 'latency_ms'> }) {
   return <>
-    <Figure label="In" value={formatTokens(call.input_tokens)}/>
-    <Figure label="Out" value={formatTokens(call.output_tokens)}/>
-    <Figure label="Cache read" value={formatTokens(call.cache_read_input_tokens ?? 0)}/>
-    {Boolean(call.cache_creation_input_tokens) && <Figure label="Cache write" value={formatTokens(call.cache_creation_input_tokens)}/>}
-    <Figure label="Latency" value={formatLatency(call.latency_ms)}/>
+    <Figure label={t('In')} value={formatTokens(call.input_tokens)}/>
+    <Figure label={t('Out')} value={formatTokens(call.output_tokens)}/>
+    <Figure label={t('Cache read')} value={formatTokens(call.cache_read_input_tokens ?? 0)}/>
+    {Boolean(call.cache_creation_input_tokens) && <Figure label={t('Cache write')} value={formatTokens(call.cache_creation_input_tokens)}/>}
+    <Figure label={t('Latency')} value={formatLatency(call.latency_ms)}/>
   </>;
 }
 
@@ -88,25 +89,25 @@ function CallFigures({ call }: { call: Pick<ModelCall, 'input_tokens' | 'output_
 export function ModelUsagePanel({ id, groups }: { id: string; groups: ReadonlyArray<ModelCallGroup> }) {
   const calls = groups.flatMap((group) => group.calls);
   const totals = callTotals(groups);
-  return <div id={id} role="region" aria-label="Model usage for this message" className="w-full rounded-md border border-hairline bg-card text-small">
+  return <div id={id} role="region" aria-label={t('Model usage for this message')} className="w-full rounded-md border border-hairline bg-card text-small">
     <ol className="m-0 flex list-none flex-col p-0">
       {calls.map((call) => <li key={call.id} className="flex flex-col gap-1 border-b border-hairline px-3 py-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium text-ink" title={call.purpose}>{purposeLabel(call.purpose)}</span>
-          {call.status === 'error' && <StatusPill tone="red">Failed</StatusPill>}
+          {call.status === 'error' && <StatusPill tone="red">{t('Failed')}</StatusPill>}
           <span className="ml-auto text-caption text-muted tabular-nums">{formatClock(call.created_at)}</span>
         </div>
         <dl className="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-caption">
-          <Figure label="Model" value={shortModelName(call.model)} title={call.model ?? undefined}/>
+          <Figure label={t('Model')} value={shortModelName(call.model)} title={call.model ?? undefined}/>
           <CallFigures call={call}/>
         </dl>
         {call.status === 'error' && <p className="m-0 line-clamp-2 break-words text-caption leading-[1.3] text-muted" title={call.error ?? undefined}>
-          {call.error ?? 'No detail recorded'}
+          {call.error ?? t('No detail recorded')}
         </p>}
       </li>)}
     </ol>
     <div className="flex flex-col gap-1 rounded-b-md bg-subtle px-3 py-2">
-      <span className="font-medium text-ink">Total · {totals.calls} {totals.calls === 1 ? 'call' : 'calls'}{totals.failed ? ` · ${totals.failed} failed` : ''}</span>
+      <span className="font-medium text-ink">{t('Total')}{' · '}{totals.calls} {totals.calls === 1 ? t('call') : t('calls')}{totals.failed ? t(' · {0} failed', totals.failed) : ''}</span>
       <dl className="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-caption">
         <CallFigures call={totals}/>
       </dl>
@@ -121,17 +122,17 @@ export function ModelUsagePanel({ id, groups }: { id: string; groups: ReadonlyAr
 export function ModelUsageSummary({ query }: { query: ModelCallsQuery }) {
   const data = query.data?.data;
   let line: string;
-  if (query.isError) line = `Unavailable: ${query.error.message}`;
-  else if (!data) line = 'Loading…';
-  else if (data.totals.calls === 0) line = 'No model calls recorded for this session.';
+  if (query.isError) line = t('Unavailable: {0}', query.error.message);
+  else if (!data) line = t('Loading…');
+  else if (data.totals.calls === 0) line = t('No model calls recorded for this session.');
   else {
-    line = `${formatTokens(data.totals.calls)} ${data.totals.calls === 1 ? 'call' : 'calls'} · ${formatTokens(data.totals.input_tokens)} in · ${formatTokens(data.totals.output_tokens)} out`;
-    if (data.truncated) line += ' (first calls only)';
+    line = t('{0} {1} · {2} in · {3} out', formatTokens(data.totals.calls), data.totals.calls === 1 ? t('call') : t('calls'), formatTokens(data.totals.input_tokens), formatTokens(data.totals.output_tokens));
+    if (data.truncated) line += t(' (first calls only)');
   }
-  return <PanelSection icon={Cpu} title="Model usage">
+  return <PanelSection icon={Cpu} title={t('Model usage')}>
     <p className="m-0 text-body text-muted tabular-nums" role={data ? undefined : 'status'}>
       {line}
-      {data && data.totals.failed > 0 && <> · <span className="text-status-red">{formatTokens(data.totals.failed)} failed</span></>}
+      {data && data.totals.failed > 0 && <> · <span className="text-status-red">{formatTokens(data.totals.failed)}{' '}{t('failed')}</span></>}
     </p>
   </PanelSection>;
 }

@@ -18,21 +18,22 @@ import { useConversationModelCalls } from './model-calls';
 import { useTakeOver } from './take-over';
 import { canActOnConversations } from './takeover';
 import { ThreadPane } from './thread-pane';
+import { t } from '../../i18n/t.ts';
 
 type Layout = 'list' | 'table';
 
 const FILTERS: ReadonlyArray<{ id: InboxFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'review', label: 'Needs review' },
+  { id: 'all', label: t('All') },
+  { id: 'review', label: t('Needs review') },
 ];
 
 /** Used less often, so they sit in one menu instead of six more buttons. */
 const MORE_FILTERS: ReadonlyArray<{ value: InboxFilter; label: string }> = [
-  { value: 'manual', label: 'Manually labelled' },
+  { value: 'manual', label: t('Manually labelled') },
   ...SESSION_STATUSES.map((status) => ({ value: status, label: sessionPresentation(status).label })),
 ];
 
-const LAYOUTS: ReadonlyArray<{ id: Layout; label: string }> = [{ id: 'list', label: 'List' }, { id: 'table', label: 'Table' }];
+const LAYOUTS: ReadonlyArray<{ id: Layout; label: string }> = [{ id: 'list', label: t('List') }, { id: 'table', label: t('Table') }];
 
 /**
  * The Conversations inbox, for both /conversations and /conversations/:id.
@@ -93,7 +94,7 @@ export function Inbox() {
 
   const current = thread.data?.data;
   const targetOf = (conversation: ConversationThread) => ({
-    id: conversation.id, name: conversation.contact.display_name ?? conversation.contact.external_id ?? 'this customer',
+    id: conversation.id, name: conversation.contact.display_name ?? conversation.contact.external_id ?? t('this customer'),
   });
   const position = mailbox && id ? list.rows.findIndex((row) => row.id === id) : -1;
   const neighbours = position < 0 ? {} : { newer: list.rows[position - 1]?.id, older: list.rows[position + 1]?.id };
@@ -101,7 +102,7 @@ export function Inbox() {
     conversationId: id, query: thread, modelCalls: modelCalls.data?.data, backTo: listPath, linkTo, detailsOpen,
     onToggleDetails: () => setDetailsOpen(!detailsOpen),
     closeError: closeSession.error?.id === id ? closeSession.error.message : null,
-    canAct, actorName: user?.display_name || user?.email || 'you',
+    canAct, actorName: user?.display_name || user?.email || t('you'),
     onRequestTakeOver: () => requestTakeOver(), takingOver: takeOver.pendingId === id,
     takeOverError: takeOver.error?.id === id ? takeOver.error.message : null,
     className: detailsOpen && !thread.isError ? 'hidden lg:flex' : 'flex',
@@ -111,12 +112,12 @@ export function Inbox() {
 
   return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
     <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', !id ? 'flex' : mailbox ? 'hidden' : 'hidden lg:flex')}>
-      <Segmented label="Filter conversations" value={list.filter} onChange={list.setFilter} options={FILTERS}/>
-      <Select compact aria-label="Filter by status" className="w-44" value={MORE_FILTERS.some((entry) => entry.value === list.filter) ? list.filter : ''}
-        onChange={(event) => list.setFilter((event.target.value || 'all') as InboxFilter)} options={[{ value: '', label: 'Any status' }, ...MORE_FILTERS]}/>
+      <Segmented label={t('Filter conversations')} value={list.filter} onChange={list.setFilter} options={FILTERS}/>
+      <Select compact aria-label={t('Filter by status')} className="w-44" value={MORE_FILTERS.some((entry) => entry.value === list.filter) ? list.filter : ''}
+        onChange={(event) => list.setFilter((event.target.value || 'all') as InboxFilter)} options={[{ value: '', label: t('Any status') }, ...MORE_FILTERS]}/>
       <div className="flex-1"/>
       {!mailbox && <div className="flex items-center gap-2">
-        <Segmented label="Layout" value={layout} onChange={setLayout} options={LAYOUTS}/>
+        <Segmented label={t('Layout')} value={layout} onChange={setLayout} options={LAYOUTS}/>
       </div>}
     </div>
 
@@ -136,7 +137,7 @@ export function Inbox() {
                   className={detailsOpen ? 'flex' : 'hidden xl:flex'}/>}
               </>
             : !mailbox && <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
-                <Empty icon={MessagesSquare} title="Select a conversation"/>
+                <Empty icon={MessagesSquare} title={t('Select a conversation')}/>
               </div>}
         </div>}
 

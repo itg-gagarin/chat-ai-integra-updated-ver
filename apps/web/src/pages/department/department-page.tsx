@@ -20,12 +20,13 @@ import { UnsavedChangesDialog, useUnsavedChangesBlocker } from '../rules/use-uns
 import { DepartmentEmailCard } from '../settings/email-rules-card';
 import { PicDirectory } from '../settings/pic-directory';
 import { departmentProblem, departmentSlice, type DepartmentSettings } from './department-state';
+import { t } from '../../i18n/t.ts';
 
 const TABS = [
-  { id: 'messages', label: 'Messages' },
-  { id: 'reply', label: 'Reply' },
-  { id: 'questions', label: 'Questions' },
-  { id: 'pics', label: 'PICs' },
+  { id: 'messages', label: t('Messages') },
+  { id: 'reply', label: t('Reply') },
+  { id: 'questions', label: t('Questions') },
+  { id: 'pics', label: t('PICs') },
   { id: 'email', label: 'Email' },
 ] as const;
 type TabId = typeof TABS[number]['id'];
@@ -43,11 +44,11 @@ export function DepartmentPage() {
   const [dirty, setDirty] = useState(false);
   const leaving = useUnsavedChangesBlocker({ dirty, reasons: ['policy'] });
 
-  if (!code) return <Empty icon={SlidersHorizontal} title="No department yet" body="A super admin adds one to your account in Settings, Users."/>;
+  if (!code) return <Empty icon={SlidersHorizontal} title={t('No department yet')} body={t('A super admin adds one to your account in Settings, Users.')}/>;
   return <div className="flex max-w-[1040px] flex-col gap-6">
-    {own.length > 1 && <Segmented label="Department" value={code} className="self-start"
+    {own.length > 1 && <Segmented label={t('Department')} value={code} className="self-start"
       // Two departments' edits would be saved apart, so one is finished before the next is opened.
-      onChange={(next) => dirty ? toast({ tone: 'info', title: 'Save or discard your changes first' }) : setParams((current) => { const updated = new URLSearchParams(current); updated.set('department', next); return updated; })}
+      onChange={(next) => dirty ? toast({ tone: 'info', title: t('Save or discard your changes first') }) : setParams((current) => { const updated = new URLSearchParams(current); updated.set('department', next); return updated; })}
       options={own.map((entry) => ({ id: entry, label: categoryLabel(categories, entry) }))}/>}
     <Department key={code} code={code} onDirty={setDirty}/>
     <UnsavedChangesDialog blocked={leaving.blocked} reasons={leaving.reasons} stay={leaving.stay} leave={leaving.leave}/>
@@ -78,16 +79,16 @@ function Department({ code, onDirty }: { code: string; onDirty(dirty: boolean): 
     onSuccess: (result) => {
       client.setQueryData(key, result);
       setLocal(null); setIssues([]);
-      toast({ title: 'Saved', body: 'New messages follow these settings.' });
+      toast({ title: t('Saved'), body: t('New messages follow these settings.') });
     },
     onError: (cause) => {
       setIssues((cause instanceof ApiError ? (cause.body as { issues?: ValidationIssue[] })?.issues : undefined) ?? []);
-      toast({ tone: 'error', title: 'Not saved', body: cause instanceof Error ? cause.message : String(cause) });
+      toast({ tone: 'error', title: t('Not saved'), body: cause instanceof Error ? cause.message : String(cause) });
     },
   });
 
-  if (query.isPending) return <div className="py-10 text-center text-body text-muted" role="status">Loading…</div>;
-  if (!saved || !policy) return <Alert tone="critical" title="These settings could not be loaded">{query.error?.message}</Alert>;
+  if (query.isPending) return <div className="py-10 text-center text-body text-muted" role="status">{t('Loading…')}</div>;
+  if (!saved || !policy) return <Alert tone="critical" title={t('These settings could not be loaded')}>{query.error?.message}</Alert>;
 
   const update = (recipe: (next: EditablePolicy) => void) => {
     setLocal((previous) => { const next = structuredClone(previous ?? saved.policy); recipe(next); return next; });
@@ -101,7 +102,7 @@ function Department({ code, onDirty }: { code: string; onDirty(dirty: boolean): 
     <Tabs value={tab} onChange={(next) => setParams((current) => { const updated = new URLSearchParams(current); updated.set('tab', next); return updated; })}
       tabs={TABS.map((entry) => ({ ...entry }))}/>
 
-    {issues.length > 0 && <Alert tone="critical" title={`${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to fix`}>
+    {issues.length > 0 && <Alert tone="critical" title={t('{0} {1} to fix', issues.length, issues.length === 1 ? t('thing') : t('things'))}>
       <ul className="m-0 list-none p-0">{issues.slice(0, 6).map((issue, index) => <li key={index}>
         <span className="font-medium text-ink">{issuePlace(issue, [code])}</span>: {plainMessage(issue.message)}
       </li>)}</ul>
@@ -111,8 +112,8 @@ function Department({ code, onDirty }: { code: string; onDirty(dirty: boolean): 
     {tab === 'reply' && <>
       <AutoReplyCard state={state} category={code} language={language} onLanguage={setLanguage}/>
       {saved.owns_misconduct && <MisconductReplyCard state={state} language={language} onLanguage={setLanguage}/>}
-      <Card title="Follow-up">
-        <Toggle checked={behaviour.resolvable} label="Resolved button" hint="Lets staff mark a conversation resolved."
+      <Card title={t('Follow-up')}>
+        <Toggle checked={behaviour.resolvable} label={t('Resolved button')} hint={t('Lets staff mark a conversation resolved.')}
           onChange={(on) => update((next) => { next.routing.behaviour[code]!.resolvable = on; })}/>
       </Card>
     </>}
@@ -123,9 +124,9 @@ function Department({ code, onDirty }: { code: string; onDirty(dirty: boolean): 
     <div hidden={tab !== 'email'}><DepartmentEmailCard code={code} onDirty={setEmailDirty}/></div>
 
     {local && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-hairline-strong bg-card px-5 py-3 shadow-menu">
-      <span className="min-w-0 flex-1 text-body text-ink" role="status">{problem ?? 'Unsaved changes'}</span>
-      <Button variant="outline" disabled={save.isPending} onClick={() => { setLocal(null); setIssues([]); }}>Discard</Button>
-      <Button variant="advance" disabled={save.isPending || Boolean(problem)} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save and apply'}</Button>
+      <span className="min-w-0 flex-1 text-body text-ink" role="status">{problem ?? t('Unsaved changes')}</span>
+      <Button variant="outline" disabled={save.isPending} onClick={() => { setLocal(null); setIssues([]); }}>{t('Discard')}</Button>
+      <Button variant="advance" disabled={save.isPending || Boolean(problem)} onClick={() => save.mutate()}>{save.isPending ? t('Saving…') : t('Save and apply')}</Button>
     </div>}
   </>;
 }

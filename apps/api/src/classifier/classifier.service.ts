@@ -284,7 +284,7 @@ export class ClassifierService {
     } catch (error) {
       logEvent(this.logger, 'error', 'classification_unavailable', { error: errorText(error) });
       if (input.strict) throw error;
-      return this.fallback(hasCv, 'provider_unavailable', input.message);
+      return this.fallback(hasCv, 'layanan AI tidak tersedia', input.message);
     }
 
     // The product pass is a separate, SALES-only step. Keeping it out of the call above means the
@@ -455,7 +455,7 @@ export class ClassifierService {
         // The policy texts call a report HR, so the model saying HR is no correction worth a note.
         summary: this.clamp(classification.category === desk.category || classification.category === 'HR'
           ? classification.summary
-          : `${classification.summary} (Misconduct report: filed as ${desk.category} instead of ${classification.category}.)`.trim()),
+          : `${classification.summary} (Laporan pelanggaran: dimasukkan ke ${desk.category}, bukan ${classification.category}.)`.trim()),
         low_confidence_guess: null,
       };
     }
@@ -467,7 +467,7 @@ export class ClassifierService {
         has_cv: hasCv,
         needs_manual_review: true,
         flags,
-        summary: this.clamp(classification.summary || 'Low-confidence classification.'),
+        summary: this.clamp(classification.summary || 'AI tidak yakin dengan maksud pesan ini.'),
         // Kept so the router can tell an unsure Sales enquiry from a message nobody could read:
         // the first must reach a person even when unclear messages are kept from the PIC.
         low_confidence_guess: classification.category === 'OTHERS' ? null : classification.category,
@@ -523,7 +523,7 @@ export class ClassifierService {
       needs_manual_review: true,
       flags: [],
       is_complaint: false,
-      summary: this.clamp('Attachment received with no caption; the sender was asked what it is about.'),
+      summary: this.clamp('Lampiran diterima tanpa keterangan; pengirim sudah ditanya maksudnya.'),
       ...UNKNOWN_PRODUCT,
     };
   }
@@ -542,7 +542,7 @@ export class ClassifierService {
       needs_manual_review: false,
       flags: [],
       is_complaint: false,
-      summary: this.clamp('Sticker with nothing else; filed as a greeting.'),
+      summary: this.clamp('Hanya stiker; dicatat sebagai sapaan.'),
       ...UNKNOWN_PRODUCT,
     };
   }
@@ -559,7 +559,7 @@ export class ClassifierService {
       needs_manual_review: true,
       flags: [],
       is_complaint: false,
-      summary: this.clamp(`Automatic classification failed (${reason}); routed for manual review. Message: ${message}`),
+      summary: this.clamp(`Klasifikasi otomatis gagal (${reason}); perlu ditinjau manual. Pesan: ${message}`),
       ...UNKNOWN_PRODUCT,
     };
   }
@@ -636,7 +636,7 @@ export class ClassifierService {
       `Categories: ${codes.join(', ')}.`,
       'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, is_complaint.',
       'language is the language of the incoming message: id, en, or zh. confidence is high, medium, or low.',
-      'summary is an internal note for the person who will handle the message: at most 500 characters, written in English, stating what the sender wants and anything the handler must know. Never write a reply to the sender.',
+      'summary is an internal note for the person who will handle the message: at most 500 characters, always written in plain Bahasa Indonesia whatever the language of the message, stating what the sender wants and anything the handler must know. Never write a reply to the sender.',
       'has_cv is decided by the system from attachment metadata and is given to you below; copy that value and never infer it from the text.',
       'needs_manual_review is true when you are not confident enough for the message to be acted on automatically.',
       `others_reason is required when category is OTHERS and must be null otherwise. One of: ${OTHERS_REASONS.join(', ')}.`,

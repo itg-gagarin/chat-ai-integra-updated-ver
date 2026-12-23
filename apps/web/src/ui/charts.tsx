@@ -4,6 +4,7 @@ import {
   Tooltip as RechartsTooltip, XAxis, YAxis, type TooltipProps,
 } from 'recharts';
 import { cn } from '../lib';
+import { t } from '../i18n/t.ts';
 
 /**
  * Categorical palette, at most five series: green, indigo, amber, rose, emerald. A single series
@@ -70,7 +71,7 @@ export interface LineChartProps {
 }
 
 /** Smooth line (with soft area) over time. Horizontal gridlines only, no axis lines, ink tooltip, cursor line. */
-export function LineChart({ data, xKey = 'label', series = [{ key: 'value', label: 'Value' }], height = 200, area, format = defaultFormat, labelFormat, legend = true, ariaLabel, curve = 'smooth' }: LineChartProps) {
+export function LineChart({ data, xKey = 'label', series = [{ key: 'value', label: t('Value') }], height = 200, area, format = defaultFormat, labelFormat, legend = true, ariaLabel, curve = 'smooth' }: LineChartProps) {
   const lines = series.map((entry, index) => ({ ...entry, color: entry.color ?? CATEGORICAL[index % CATEGORICAL.length] }));
   const filled = area ?? lines.length === 1;
   return <div role="img" aria-label={ariaLabel} className="w-full min-w-0">
@@ -130,7 +131,7 @@ export function BarChart({ data, height = 200, categorical, horizontal, format =
         {!horizontal && <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} interval={0}/>}
         {!horizontal && <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={36} allowDecimals={false} tickFormatter={(value: number) => format(value)}/>}
         <RechartsTooltip cursor={false} isAnimationActive={false} content={<ChartTooltip format={format} named={valueLabel !== undefined}/>}/>
-        <Bar dataKey="value" name={valueLabel ?? 'Value'} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} isAnimationActive={false}>
+        <Bar dataKey="value" name={valueLabel ?? t('Value')} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} isAnimationActive={false}>
           {data.map((datum, index) => <Cell key={datum.label} fill={colorOf(datum, index)} fillOpacity={active === null || active === index ? 1 : 0.6}/>)}
         </Bar>
       </RechartsBarChart>
@@ -155,7 +156,7 @@ export interface DonutChartProps {
 }
 
 /** A ring with 2px gaps between segments, the total in the middle, and a legend with values. */
-export function DonutChart({ data, size = 160, thickness = 22, centerLabel = 'Total', centerValue, legend = true, format = defaultFormat, ariaLabel }: DonutChartProps) {
+export function DonutChart({ data, size = 160, thickness = 22, centerLabel = t('Total'), centerValue, legend = true, format = defaultFormat, ariaLabel }: DonutChartProps) {
   const [active, setActive] = useState<number | null>(null);
   const total = data.reduce((sum, datum) => sum + datum.value, 0);
   const segments = data.map((datum, index) => ({ ...datum, color: datum.color ?? CATEGORICAL[index % CATEGORICAL.length] }));

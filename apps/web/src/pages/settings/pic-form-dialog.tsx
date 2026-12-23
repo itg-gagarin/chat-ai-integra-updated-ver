@@ -9,6 +9,7 @@ import {
   CONTACT_SHARE_LABEL, contactPreview, deskOrder, digitsOf, looksLikeEmail, looksUsable, roleOf, ROLE_LABEL,
   type ContactShare, type Destination, type Pic, type PicRole,
 } from './pic-types';
+import { t } from '../../i18n/t.ts';
 
 type Values = { category: string; routing_key: string; name: string; wa_number: string; email: string; contact_share: ContactShare; priority: number; active: boolean };
 type FieldKey = 'name' | 'wa_number' | 'email' | 'contact_share' | 'routing_key' | 'priority';
@@ -19,7 +20,7 @@ export type PicDialogState =
 
 /** How the order sentence names the role this PIC would take. */
 const ROLE_PHRASE: Record<PicRole, string> = {
-  primary: 'the main PIC', backup: 'a backup', inactive: 'inactive', invalid: 'not reachable until the number is valid',
+  primary: t('the main PIC'), backup: t('a backup'), inactive: t('inactive'), invalid: t('not reachable until the number is valid'),
 };
 
 /**
@@ -66,16 +67,16 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
 
   const errors = useMemo(() => {
     const found: Partial<Record<FieldKey, string>> = {};
-    if (!values.name.trim()) found.name = "Enter the PIC's name.";
-    if (!values.wa_number.trim()) found.wa_number = 'Enter a WhatsApp number.';
+    if (!values.name.trim()) found.name = t('Enter the PIC\'s name.');
+    if (!values.wa_number.trim()) found.wa_number = t('Enter a WhatsApp number.');
     else {
       const twin = colleagues.find((pic) => digitsOf(pic.wa_number) === digitsOf(values.wa_number));
-      if (twin) found.wa_number = `${twin.name} on this team already uses this number.`;
+      if (twin) found.wa_number = t('{0} on this team already uses this number.', twin.name);
     }
-    if (!values.email.trim()) found.email = "Enter the PIC's email: customer messages are forwarded by email.";
-    else if (!looksLikeEmail(values.email)) found.email = 'This email does not look right, for example name@integragroup.co.id';
-    if (values.contact_share === 'email' && !values.email.trim()) found.contact_share = '"Email only" needs an email. Fill in the email above, or choose another option.';
-    if (!Number.isFinite(values.priority) || values.priority < 0) found.priority = 'The order must be a number, 0 or more.';
+    if (!values.email.trim()) found.email = t('Enter the PIC\'s email: customer messages are forwarded by email.');
+    else if (!looksLikeEmail(values.email)) found.email = t('This email does not look right, for example name@integragroup.co.id');
+    if (values.contact_share === 'email' && !values.email.trim()) found.contact_share = t('"Email only" needs an email. Fill in the email above, or choose another option.');
+    if (!Number.isFinite(values.priority) || values.priority < 0) found.priority = t('The order must be a number, 0 or more.');
     return found;
   }, [values, colleagues]);
 
@@ -110,7 +111,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
             wa_number: values.wa_number.trim(), email, contact_share: values.contact_share, priority: values.priority, active: values.active,
           }),
         });
-        onSaved({ id: created.data.id, title: 'PIC added', body: `${values.name.trim()} now receives ${deskLabel(values.routing_key)} messages.` });
+        onSaved({ id: created.data.id, title: t('PIC added'), body: t('{0} now receives {1} messages.', values.name.trim(), deskLabel(values.routing_key)) });
         return;
       }
       // Only what changed travels, so an untouched field can never overwrite a newer value.
@@ -123,11 +124,11 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
       if (values.priority !== editing.priority) patch.priority = values.priority;
       if (values.active !== editing.active) patch.active = values.active;
       if (!Object.keys(patch).length) {
-        onSaved({ id: editing.id, title: 'No changes', body: 'This PIC already matches what is saved.', unchanged: true });
+        onSaved({ id: editing.id, title: t('No changes'), body: t('This PIC already matches what is saved.'), unchanged: true });
         return;
       }
       await api(`/pic/${editing.id}/update`, { method: 'POST', body: JSON.stringify(patch) });
-      onSaved({ id: editing.id, title: 'Changes saved', body: `${values.name.trim()} is up to date.` });
+      onSaved({ id: editing.id, title: t('Changes saved'), body: t('{0} is up to date.', values.name.trim()) });
     } catch (cause) {
       const issues = cause instanceof ApiError ? (cause.body as { issues?: Array<{ path: string; message: string }> })?.issues : undefined;
       const byField: Partial<Record<FieldKey, string>> = {};
@@ -135,7 +136,7 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
         if (['name', 'wa_number', 'email', 'contact_share', 'routing_key', 'priority'].includes(issue.path)) byField[issue.path as FieldKey] = issue.message;
       }
       setServerFieldErrors(byField);
-      setServerError(Object.keys(byField).length ? 'Check the fields marked below.' : cause instanceof Error ? cause.message : String(cause));
+      setServerError(Object.keys(byField).length ? t('Check the fields marked below.') : cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
     }
@@ -143,32 +144,32 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
 
   return <Dialog
     width={520}
-    title={editing ? `Edit ${editing.name}` : 'Add PIC'}
-    description={editing ? undefined : 'Gets the messages of one team by email. Customers get their contact.'}
+    title={editing ? t('Edit {0}', editing.name) : t('Add PIC')}
+    description={editing ? undefined : t('Gets the messages of one team by email. Customers get their contact.')}
     busy={busy}
     onClose={onClose}
     footer={<>
-      <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-      <Button type="submit" form="pic-form" variant="commit" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Add PIC'}</Button>
+      <Button variant="outline" onClick={onClose} disabled={busy}>{t('Cancel')}</Button>
+      <Button type="submit" form="pic-form" variant="commit" disabled={busy}>{busy ? t('Saving…') : editing ? t('Save changes') : t('Add PIC')}</Button>
     </>}
   >
     <form id="pic-form" onSubmit={submit} noValidate className="flex flex-col gap-5">
-      {serverError && <Alert tone="critical" title="Not saved">{serverError}</Alert>}
+      {serverError && <Alert tone="critical" title={t('Not saved')}>{serverError}</Alert>}
 
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <Input label="Name" value={values.name} disabled={busy} placeholder="Budi Santoso" error={shown('name')}
+        <Input label={t('Name')} value={values.name} disabled={busy} placeholder="Budi Santoso" error={shown('name')}
           onChange={(event) => set('name', event.target.value)}/>
-        <Input label="WhatsApp number" mono value={values.wa_number} disabled={busy} placeholder="628xxxxxxxxxx" inputMode="tel"
+        <Input label={t('WhatsApp number')} mono value={values.wa_number} disabled={busy} placeholder="628xxxxxxxxxx" inputMode="tel"
           error={shown('wa_number')} onChange={(event) => set('wa_number', event.target.value)}/>
-        <Select label="Category" value={values.category} disabled={Boolean(editing) || busy}
+        <Select label={t('Category')} value={values.category} disabled={Boolean(editing) || busy}
           options={(isLimited(user) ? limitOf(user) : selectableCodes(categories, [values.category])).map((code) => ({ value: code, label: `${code} · ${categoryLabel(categories, code)}` }))}
           onChange={(event) => setValues((current) => ({ ...current, category: event.target.value, routing_key: event.target.value }))}/>
-        <Select label="Team" value={values.routing_key} disabled={busy} error={shown('routing_key')}
+        <Select label={t('Team')} value={values.routing_key} disabled={busy} error={shown('routing_key')}
           hint={destinations.find((entry) => entry.routing_key === values.routing_key)?.kind === 'misconduct'
-            ? 'Misconduct reports only. Never shown to customers.' : undefined}
+            ? t('Misconduct reports only. Never shown to customers.') : undefined}
           options={desks.map((desk) => ({
             value: desk.routing_key,
-            label: `${desk.kind === 'general' ? `${desk.label} (general)` : desk.label}${desk.kind === 'archived' ? ' (archived)' : ''}`,
+            label: `${desk.kind === 'general' ? t('{0} (general)', desk.label) : desk.label}${desk.kind === 'archived' ? t(' (archived)') : ''}`,
           }))}
           onChange={(event) => set('routing_key', event.target.value)}/>
       </div>
@@ -177,8 +178,8 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
         error={shown('email')} onChange={(event) => set('email', event.target.value)}/>
 
       <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-label text-ink">Shown to the customer</span>
-        <Segmented label="Contact shared with the customer" value={values.contact_share} className="self-start"
+        <span className="text-label text-ink">{t('Shown to the customer')}</span>
+        <Segmented label={t('Contact shared with the customer')} value={values.contact_share} className="self-start"
           onChange={(next) => set('contact_share', next)}
           options={(['both', 'whatsapp', 'email'] as const).map((id) => ({ id, label: CONTACT_SHARE_LABEL[id] }))}/>
         {shown('contact_share') && <span role="alert" className="text-small text-status-red">{shown('contact_share')}</span>}
@@ -188,33 +189,30 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
         </div>
       </div>
 
-      {placeholderNumber && <Alert tone="warning" title="This looks like a placeholder number">
-        This PIC gets no messages until it is a real number.
-      </Alert>}
+      {placeholderNumber && <Alert tone="warning" title={t('This looks like a placeholder number')}>{t('This PIC gets no messages until it is a real number.')}</Alert>}
 
       <div className="rounded-md border border-hairline p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <Input label="Priority" type="number" min={0} value={values.priority} disabled={busy} wrapperClassName="w-28"
+          <Input label={t('Priority')} type="number" min={0} value={values.priority} disabled={busy} wrapperClassName="w-28"
             error={shown('priority')} onChange={(event) => set('priority', Number(event.target.value))}/>
           <div className={shown('priority') ? 'flex gap-2 pb-[22px]' : 'flex gap-2 pb-0.5'}>
             <Button variant="outline" size="sm" disabled={busy}
-              onClick={() => set('priority', Number.isFinite(lowest) ? Math.max(0, lowest - 1) : 10)}>Make main</Button>
+              onClick={() => set('priority', Number.isFinite(lowest) ? Math.max(0, lowest - 1) : 10)}>{t('Make main')}</Button>
             <Button variant="outline" size="sm" disabled={busy}
-              onClick={() => set('priority', Math.max(20, highest + 10))}>Make backup</Button>
+              onClick={() => set('priority', Math.max(20, highest + 10))}>{t('Make backup')}</Button>
           </div>
         </div>
-        <p className="mb-0 mt-3 text-small text-muted">
-          The lowest number goes first: {values.name.trim() || 'this PIC'} is <strong className="font-semibold text-ink">{ROLE_PHRASE[previewRole]}</strong>.
+        <p className="mb-0 mt-3 text-small text-muted">{t('The lowest number goes first:')}{' '}{values.name.trim() || t('this PIC')}{' '}{t('is')}{' '}<strong className="font-semibold text-ink">{ROLE_PHRASE[previewRole]}</strong>.
         </p>
         {colleagues.length > 0 && <ul className="mb-0 mt-2 flex list-none flex-col gap-1 p-0 text-small text-muted">
           {colleagues.map((pic) => <li key={pic.id} className="tabular-nums">
-            {pic.name}, priority {pic.priority} ({ROLE_LABEL[roleOf(pic, [...colleagues, preview])].toLowerCase()})
+            {pic.name}{t(', priority')}{' '}{pic.priority} ({ROLE_LABEL[roleOf(pic, [...colleagues, preview])].toLowerCase()})
           </li>)}
         </ul>}
       </div>
 
       <Toggle checked={values.active} disabled={busy} onChange={(next) => set('active', next)}
-        label="Active" hint="Off during leave: the next PIC gets the messages"/>
+        label={t('Active')} hint={t('Off during leave: the next PIC gets the messages')}/>
     </form>
   </Dialog>;
 }

@@ -2,6 +2,7 @@ import { Alert, CountBadge, Tabs } from '../../components';
 import type { Category } from '../rules-policy.types';
 import { RULES_VIEWS, issuePlace, issuesByView, plainMessage, sectionForIssue, viewForSection, type RulesView } from './rules-state';
 import type { RulesPolicy } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 /**
  * The tab strip under the draft bar, and the list of validation issues above it.
@@ -15,7 +16,7 @@ export function RulesTabs({ policy, view, onView }: { policy: RulesPolicy; view:
   return <Tabs value={view} onChange={onView} tabs={RULES_VIEWS.map((entry) => ({
     id: entry.id,
     label: entry.label,
-    badge: counts[entry.id] ? <CountBadge count={counts[entry.id] ?? 0} label={`${counts[entry.id]} to fix`} /> : undefined,
+    badge: counts[entry.id] ? <CountBadge count={counts[entry.id] ?? 0} label={t('{0} to fix', counts[entry.id])} /> : undefined,
   }))} />;
 }
 
@@ -36,7 +37,7 @@ export function RulesIssues({ policy, onView, onCategory }: {
   };
 
   return <Alert tone="critical"
-    title={`${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to fix before publishing`}>
+    title={t('{0} {1} to fix before publishing', issues.length, issues.length === 1 ? t('thing') : t('things'))}>
     <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
       {issues.slice(0, 6).map((issue, index) => {
         return <li key={index}>
@@ -46,7 +47,7 @@ export function RulesIssues({ policy, onView, onCategory }: {
           </button>
         </li>;
       })}
-      {issues.length > 6 && <li>and {issues.length - 6} more.</li>}
+      {issues.length > 6 && <li>{t('and')}{' '}{issues.length - 6}{' '}{t('more.')}</li>}
     </ul>
   </Alert>;
 }

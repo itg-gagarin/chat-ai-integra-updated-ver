@@ -8,6 +8,7 @@ import { useToast } from '../../toast';
 import { AddressList } from './address-list';
 import { normalizeAddress } from './forward-recipients';
 import { MAX_ALERT_RECIPIENTS, alertAddressProblem, alertServerProblem, sameAddresses, type AlertRecipientsSetting } from './alert-recipients';
+import { t } from '../../i18n/t.ts';
 
 /**
  * Who is emailed when an alarm fires or recovers (docs/OBSERVABILITY-PLAN.md §3.3a). Changed by
@@ -41,11 +42,11 @@ export function AlertRecipientsCard() {
     onSuccess: (result) => {
       client.setQueryData(['alert-recipients'], result);
       setServerProblem(null);
-      toast({ title: 'Alert recipients saved', body: 'The next alarm email goes to these addresses.' });
+      toast({ title: t('Alert recipients saved'), body: t('The next alarm email goes to these addresses.') });
     },
     onError: (cause) => {
       setServerProblem(cause instanceof ApiError ? alertServerProblem(cause.body) : null);
-      toast({ tone: 'error', title: 'Alert recipients not saved', body: cause instanceof Error ? cause.message : String(cause) });
+      toast({ tone: 'error', title: t('Alert recipients not saved'), body: cause instanceof Error ? cause.message : String(cause) });
     },
   });
 
@@ -59,35 +60,34 @@ export function AlertRecipientsCard() {
 
   const changed = Boolean(saved) && !sameAddresses(list, saved?.recipients ?? []);
 
-  return <Card title="Alert recipients" subtitle="Emailed when the system has a problem" icon={BellRing}
+  return <Card title={t('Alert recipients')} subtitle={t('Emailed when the system has a problem')} icon={BellRing}
     actions={saved ? (saved.alerts_enabled
-      ? <StatusPill tone="emerald" dot>Alert emails on</StatusPill>
-      : <StatusPill dot>Alert emails off</StatusPill>) : undefined}>
+      ? <StatusPill tone="emerald" dot>{t('Alert emails on')}</StatusPill>
+      : <StatusPill dot>{t('Alert emails off')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
-      {query.isLoading ? <div className="text-body text-muted">Loading…</div>
-        : query.isError ? <Alert tone="critical" title="The alert recipients could not be loaded">
+      {query.isLoading ? <div className="text-body text-muted">{t('Loading…')}</div>
+        : query.isError ? <Alert tone="critical" title={t('The alert recipients could not be loaded')}>
             {query.error instanceof Error ? query.error.message : String(query.error)}
           </Alert>
         : <>
-            {saved && !saved.alerts_enabled && <p className="m-0 text-small text-muted">Switched on with <span className="font-mono text-ink">ALERTS_ENABLED=true</span> in the server environment.</p>}
+            {saved && !saved.alerts_enabled && <p className="m-0 text-small text-muted">{t('Switched on with')}{' '}<span className="font-mono text-ink">ALERTS_ENABLED=true</span>{' '}{t('in the server environment.')}</p>}
 
-            <AddressList id="alert-recipients" name="Recipients" max={MAX_ALERT_RECIPIENTS}
-              empty="Nobody"
+            <AddressList id="alert-recipients" name={t('Recipients')} max={MAX_ALERT_RECIPIENTS}
+              empty={t('Nobody')}
               addresses={list} draft={draft} problem={problem} canEdit={canEdit} busy={save.isPending}
               onDraft={(value) => { setDraft(value); if (problem) setProblem(undefined); }}
               onAdd={add}
               onRemove={(address) => { setList((current) => current.filter((entry) => entry !== address)); setServerProblem(null); }}/>
 
-            {serverProblem && <Alert tone="critical" title="The server refused the list">{serverProblem}</Alert>}
+            {serverProblem && <Alert tone="critical" title={t('The server refused the list')}>{serverProblem}</Alert>}
 
             <div className="flex flex-wrap items-center gap-3">
               {canEdit
                 ? <Button variant="commit" disabled={!changed || save.isPending} onClick={() => save.mutate(list)}>
-                    {save.isPending ? 'Saving…' : 'Save recipients'}
+                    {save.isPending ? t('Saving…') : t('Save recipients')}
                   </Button>
-                : <Locked>Only a super admin can change the alert recipients.</Locked>}
-              {saved?.updated_at && <span className="text-caption text-muted tabular-nums">
-                Last changed {formatDateTime(saved.updated_at)}{saved.updated_by_email ? ` by ${saved.updated_by_email}` : ''}
+                : <Locked>{t('Only a super admin can change the alert recipients.')}</Locked>}
+              {saved?.updated_at && <span className="text-caption text-muted tabular-nums">{t('Last changed')}{' '}{formatDateTime(saved.updated_at)}{saved.updated_by_email ? t(' by {0}', saved.updated_by_email) : ''}
               </span>}
             </div>
           </>}

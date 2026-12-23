@@ -17,16 +17,17 @@ import { PicDirectory } from './settings/pic-directory';
 import { SettingsWarnings, useSettingsWarnings } from './settings/settings-warnings-summary';
 import { UsersCard } from './settings/users-card';
 import { TestingModeCard } from './testing-mode-card';
+import { t } from '../i18n/t.ts';
 
 /** `superAdmin`: shown only to a super admin (the API refuses everyone else as well). */
 const TABS = [
-  { id: 'general', label: 'General' },
-  { id: 'pic', label: 'PICs' },
-  { id: 'email', label: 'Email sender' },
-  { id: 'inbox', label: 'Email channel' },
-  { id: 'users', label: 'Users', superAdmin: true },
-  { id: 'exports', label: 'Exports', superAdmin: true },
-  { id: 'account', label: 'Account' },
+  { id: 'general', label: t('General') },
+  { id: 'pic', label: t('PICs') },
+  { id: 'email', label: t('Email sender') },
+  { id: 'inbox', label: t('Email channel') },
+  { id: 'users', label: t('Users'), superAdmin: true },
+  { id: 'exports', label: t('Exports'), superAdmin: true },
+  { id: 'account', label: t('Account') },
 ] as const;
 type TabId = typeof TABS[number]['id'];
 
@@ -67,7 +68,7 @@ export function SettingsPage() {
   if (tabs.length === 1) return <div className="max-w-[720px]"><AccountCard/></div>;
 
   return <div className="grid max-w-[1200px] grid-cols-1 gap-6 md:grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)] xl:gap-8">
-    <div role="tablist" aria-label="Settings sections" aria-orientation="vertical"
+    <div role="tablist" aria-label={t('Settings sections')} aria-orientation="vertical"
       className="scrollbar flex gap-0.5 overflow-x-auto md:flex-col md:overflow-visible">
       {tabs.map((entry, index) => {
         const on = entry.id === tab;
@@ -79,7 +80,7 @@ export function SettingsPage() {
             'focus-visible:shadow-focus focus-visible:outline-none',
             on ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted')}>
           <span className="flex-1">{entry.label}</span>
-          {attention && <span role="img" aria-label="Needs attention" title="Needs attention" className="h-1.5 w-1.5 rounded-full bg-status-amber"/>}
+          {attention && <span role="img" aria-label={t('Needs attention')} title={t('Needs attention')} className="h-1.5 w-1.5 rounded-full bg-status-amber"/>}
         </button>;
       })}
     </div>
@@ -111,16 +112,16 @@ function AccountCard() {
   if (!user) return null;
   return <Card title={user.display_name} subtitle={user.email} icon={ShieldCheck}>
     <dl className="m-0 grid gap-x-6 gap-y-4 text-body sm:grid-cols-[120px_minmax(0,1fr)]">
-      <dt className="text-muted">Role</dt>
+      <dt className="text-muted">{t('Role')}</dt>
       <dd className="m-0 flex flex-col items-start gap-1.5">
         <StatusPill tone={ROLE_TONE[user.role] ?? 'neutral'}>{roleLabel(user.role)}</StatusPill>
         <span className="text-ink">{ROLE_OPTIONS.find((option) => option.value === user.role)?.hint}</span>
       </dd>
-      <dt className="text-muted">Departments</dt>
+      <dt className="text-muted">{t('Departments')}</dt>
       <dd className="m-0 flex flex-wrap gap-1.5">
         {departments.length
           ? departments.map((department) => <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)
-          : <span className="text-ink">All</span>}
+          : <span className="text-ink">{t('All')}</span>}
       </dd>
     </dl>
   </Card>;

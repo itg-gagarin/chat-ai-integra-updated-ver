@@ -10,6 +10,7 @@ import {
   capabilitiesFor, issuesBySection, overviewStats, unsavedChangesFor, withoutBlankLines, workflowStateFor,
   type DestinationSummary, type EditorSection,
 } from './rules-state';
+import { t } from '../../i18n/t.ts';
 
 export type Source = { source_file: string; source_hash: string; kind: string; rule_count: number; valid: boolean };
 export type Pic = {
@@ -129,8 +130,8 @@ export function useRulesPolicy() {
       setOk(options?.fromYaml
         // Worth spelling out: seeding from the files REPLACES whatever was typed in the dashboard,
         // and that is the whole point of the button.
-        ? 'Draft created from the rule files.'
-        : 'Draft created. Nothing changes for customers until you publish.');
+        ? t('Draft created from the rule files.')
+        : t('Draft created. Nothing changes for customers until you publish.'));
       await refresh();
     },
     onError: settle,
@@ -145,7 +146,7 @@ export function useRulesPolicy() {
       // to the pre-save copy while the refetch is still in flight.
       client.setQueryData(['rule-policy-version', result.data.version], result);
       setLocal(null); setIssues(result.data.validation.issues); setValid(result.data.validation.valid); setError(''); setSentNote(note);
-      setOk(`Draft v${result.data.version} saved.`);
+      setOk(t('Draft v{0} saved.', result.data.version));
       await refresh();
     },
     onError: settle,
@@ -155,7 +156,7 @@ export function useRulesPolicy() {
     mutationFn: () => api<{ data: { valid: boolean; issues: ValidationIssue[] } }>(`/rules/policy/versions/${draft!.version}/validate`, { method: 'POST', body: '{}' }),
     onSuccess: (result) => {
       setIssues(result.data.issues); setValid(result.data.valid); setError('');
-      setOk(result.data.valid ? 'Check passed. Ready to publish.' : '');
+      setOk(result.data.valid ? t('Check passed. Ready to publish.') : '');
     },
     onError: settle,
   });
@@ -164,7 +165,7 @@ export function useRulesPolicy() {
     mutationFn: () => api(`/rules/policy/versions/${draft!.version}/publish`, { method: 'POST', body: JSON.stringify({ note: note || undefined }) }),
     onSuccess: async () => {
       setLocal(null); setNote(''); setSentNote(''); setIssues([]); setValid(null); setError('');
-      setOk('Published. New messages use this version.');
+      setOk(t('Published. New messages use this version.'));
       await refresh();
     },
     onError: settle,
@@ -174,7 +175,7 @@ export function useRulesPolicy() {
     mutationFn: () => api(`/rules/policy/versions/${draft!.version}/discard`, { method: 'POST', body: '{}' }),
     onSuccess: async () => {
       setLocal(null); setIssues([]); setValid(null); setNote(''); setSentNote(''); setError('');
-      setOk('Draft discarded. The live version is unchanged.');
+      setOk(t('Draft discarded. The live version is unchanged.'));
       await refresh();
     },
     onError: settle,

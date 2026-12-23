@@ -4,6 +4,7 @@ import { Alert, Button, Locked } from '../../components';
 import { api } from '../../lib';
 import { formatTime, type ConversationResolution, type ConversationThread } from '../conversation-thread';
 import { Fact, Facts, PanelSection } from './parts';
+import { t } from '../../i18n/t.ts';
 
 /**
  * Whether a person has marked this matter settled (Phase 2, item 14). Apart from the session: an
@@ -23,20 +24,20 @@ export function Resolution({ thread, canAct }: { thread: ConversationThread; can
   const { resolved } = thread;
   if (!thread.resolvable && !resolved) return null;
 
-  return <PanelSection icon={CircleCheck} title="Resolution">
+  return <PanelSection icon={CircleCheck} title={t('Resolution')}>
     {resolved
       ? <Facts>
-          <Fact label="Resolved by">{resolved.by_name ?? '—'}</Fact>
-          <Fact label="Resolved"><span className="tabular-nums">{formatTime(resolved.at)}</span></Fact>
+          <Fact label={t('Resolved by')}>{resolved.by_name ?? '—'}</Fact>
+          <Fact label={t('Resolved')}><span className="tabular-nums">{formatTime(resolved.at)}</span></Fact>
         </Facts>
-      : <p className="m-0 text-body text-muted" title="Marking it does not close the session or message the customer.">Not marked resolved.</p>}
-    {change.isError && <Alert tone="critical" title="Could not save this">{change.error.message}</Alert>}
+      : <p className="m-0 text-body text-muted" title={t('Marking it does not close the session or message the customer.')}>{t('Not marked resolved.')}</p>}
+    {change.isError && <Alert tone="critical" title={t('Could not save this')}>{change.error.message}</Alert>}
     {canAct
       ? <div className="mt-1 flex gap-2">
           {resolved
-            ? <Button variant="outline" size="sm" icon={Undo2} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('unresolve')}>Undo resolved</Button>
-            : <Button variant="commit" size="sm" icon={CircleCheck} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('resolve')}>Mark resolved</Button>}
+            ? <Button variant="outline" size="sm" icon={Undo2} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('unresolve')}>{t('Undo resolved')}</Button>
+            : <Button variant="commit" size="sm" icon={CircleCheck} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('resolve')}>{t('Mark resolved')}</Button>}
         </div>
-      : <Locked>Your role can view conversations only.</Locked>}
+      : <Locked>{t('Your role can view conversations only.')}</Locked>}
   </PanelSection>;
 }

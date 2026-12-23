@@ -4,6 +4,7 @@ import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rule
 import { PhraseList, Placeholder, Problem, ReplyBubble, SubHeading, matcher } from './rules-shared';
 import { reportsGoToAudit } from './rules-state';
 import type { CategoryState, RulesPolicy } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 /** Made-up PIC details for the preview only. The real line is filled in by the system after the AI writes. */
 const SAMPLE_PIC = { name: 'Budi Santoso', number: '+62 812-3456-7890' };
@@ -42,58 +43,58 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
   const preview = [entry.messages[language], behaviour.include_pic_contact ? contactLine : null].filter(Boolean).join('\n\n');
 
   const status = !isOthers && (asks || isSales)
-    ? asks ? 'Used when the questions are skipped, such as for a complaint' : 'Used when the Sales questions are skipped, such as for a complaint'
-    : isOthers ? undefined : 'Sent once, before forwarding';
+    ? asks ? t('Used when the questions are skipped, such as for a complaint') : t('Used when the Sales questions are skipped, such as for a complaint')
+    : isOthers ? undefined : t('Sent once, before forwarding');
 
-  return <Card title="Auto-reply" subtitle={status} icon={MessageSquareReply}
+  return <Card title={t('Auto-reply')} subtitle={status} icon={MessageSquareReply}
     actions={isOthers
-      ? <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly} ariaLabel="Send a short reply to Others messages"
+      ? <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly} ariaLabel={t('Send a short reply to Others messages')}
         onChange={(next) => update((draftPolicy) => { draftPolicy.fallback.others_auto_ack = next; })} />
       : asks || isSales
-        ? <StatusPill tone="emerald" title="The questions are sent through this reply">Always on</StatusPill>
-        : <Toggle checked={behaviour.auto_reply} disabled={readOnly} ariaLabel={`Send an auto-reply to ${category} messages`}
+        ? <StatusPill tone="emerald" title={t('The questions are sent through this reply')}>{t('Always on')}</StatusPill>
+        : <Toggle checked={behaviour.auto_reply} disabled={readOnly} ariaLabel={t('Send an auto-reply to {0} messages', category)}
           onChange={(next) => setBehaviour({ auto_reply: next, ...(next ? {} : { include_pic_contact: false }) })} />}>
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-5">
         {isOthers && <Problem messages={fallbackProblem('others_auto_ack')} />}
-        <Segmented size="sm" label="Reply language" value={language} onChange={onLanguage} options={languageOptions} className="self-start" />
-        <Field label="Reply text" hint={<span className="tabular-nums">{entry.messages[language].length} / {response.limits.max_characters}</span>}>
+        <Segmented size="sm" label={t('Reply language')} value={language} onChange={onLanguage} options={languageOptions} className="self-start" />
+        <Field label={t('Reply text')} hint={<span className="tabular-nums">{entry.messages[language].length} / {response.limits.max_characters}</span>}>
           <Textarea rows={6} value={entry.messages[language]} disabled={readOnly}
             data-testid={`rules-response-text-${category}-${language}`}
             onChange={(event) => update((next) => { next.response_policy.categories[category]!.messages[language] = event.target.value; })} />
           <Problem messages={problem(`categories.${category}.messages.${language}`)} />
         </Field>
-        <Field label="Tone, for the AI">
+        <Field label={t('Tone, for the AI')}>
           <Input value={entry.tone} disabled={readOnly}
             onChange={(event) => update((next) => { next.response_policy.categories[category]!.tone = event.target.value; })} />
           <Problem messages={problem(`categories.${category}.tone`)} />
         </Field>
         {!isOthers && <>
-          <Select label="Wording" wrapperClassName="max-w-sm" value={behaviour.reply_mode} disabled={readOnly || !behaviour.auto_reply}
-            options={[{ value: 'ai', label: 'The AI rewords the text' }, { value: 'exact', label: 'Sent exactly as written' }]}
+          <Select label={t('Wording')} wrapperClassName="max-w-sm" value={behaviour.reply_mode} disabled={readOnly || !behaviour.auto_reply}
+            options={[{ value: 'ai', label: t('The AI rewords the text') }, { value: 'exact', label: t('Sent exactly as written') }]}
             onChange={(event) => setBehaviour({ reply_mode: event.target.value as 'ai' | 'exact' })} />
-          <Toggle checked={behaviour.include_pic_contact} label="Add the PIC's name and number"
+          <Toggle checked={behaviour.include_pic_contact} label={t('Add the PIC\'s name and number')}
             disabled={readOnly || !behaviour.auto_reply || !behaviour.forward}
             onChange={(next) => setBehaviour({ include_pic_contact: next })} />
           <Problem messages={routingProblem(`rules.${Object.keys(policy.routing.behaviour).indexOf(category)}.`)} />
         </>}
       </div>
       <div className="flex min-w-0 flex-col gap-2">
-        <SubHeading>Preview</SubHeading>
+        <SubHeading>{t('Preview')}</SubHeading>
         {!isOthers && !behaviour.auto_reply
-          ? <div className="text-small text-muted">Off: customers get no reply.</div>
-          : preview.trim() ? <ReplyBubble>{preview}</ReplyBubble> : <div className="text-small text-muted">No text in this language.</div>}
+          ? <div className="text-small text-muted">{t('Off: customers get no reply.')}</div>
+          : preview.trim() ? <ReplyBubble>{preview}</ReplyBubble> : <div className="text-small text-muted">{t('No text in this language.')}</div>}
       </div>
     </div>
   </Card>;
 }
 
 const OTHERS_MESSAGES = [
-  ['out_of_scope', 'Request outside the product line', ''],
-  ['media_no_caption', 'File without a caption', ''],
-  ['unclear', 'Message that cannot be placed', 'One question per paragraph, with a blank line between'],
-  ['unclear_handover', 'Handed to the General PIC', 'One version per paragraph, with a blank line between'],
-  ['salutation', 'Greeting with nothing else', ''],
+  ['out_of_scope', t('Request outside the product line'), ''],
+  ['media_no_caption', t('File without a caption'), ''],
+  ['unclear', t('Message that cannot be placed'), t('One question per paragraph, with a blank line between')],
+  ['unclear_handover', t('Handed to the General PIC'), t('One version per paragraph, with a blank line between')],
+  ['salutation', t('Greeting with nothing else'), ''],
 ] as const;
 
 /** Replies that hold several variants, one per paragraph. */
@@ -109,8 +110,8 @@ export function OthersRepliesCard({ state, language, onLanguage }: {
   if (!policy) return null;
   const response = policy.response_policy;
 
-  return <Card title="Replies for Others messages" icon={MessageSquareText}
-    actions={<Segmented size="sm" label="Language of the Others replies" value={language} onChange={onLanguage} options={languageOptions} />}>
+  return <Card title={t('Replies for Others messages')} icon={MessageSquareText}
+    actions={<Segmented size="sm" label={t('Language of the Others replies')} value={language} onChange={onLanguage} options={languageOptions} />}>
     <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-2">
         {OTHERS_MESSAGES.map(([reason, title, hint]) => <Field key={reason} label={title} hint={hint || undefined}>
@@ -141,12 +142,12 @@ export function MisconductReplyCard({ state, language, onLanguage }: {
   const audit = reportsGoToAudit(policy.categories.definitions);
   const confidential = policy.routing.behaviour.INTERNAL_AUDIT?.confidential === true;
 
-  return <Card title="Reply to a misconduct report" subtitle={audit ? 'Reports always go to Internal audit' : 'Reports go to the HR misconduct team'} icon={ShieldAlert}
-    actions={<Segmented size="sm" label="Language of the misconduct report reply" value={language} onChange={onLanguage} options={languageOptions} />}>
+  return <Card title={t('Reply to a misconduct report')} subtitle={audit ? t('Reports always go to Internal audit') : t('Reports go to the HR misconduct team')} icon={ShieldAlert}
+    actions={<Segmented size="sm" label={t('Language of the misconduct report reply')} value={language} onChange={onLanguage} options={languageOptions} />}>
     <div className="space-y-4">
-      {audit && !confidential && <Alert tone="warning" title="Internal audit is not confidential: other accounts can read these reports" />}
-      <Field label="Reply text"
-        hint={`${text.length} / ${policy.response_policy.limits.max_characters} · No contact details and no questions`}>
+      {audit && !confidential && <Alert tone="warning" title={t('Internal audit is not confidential: other accounts can read these reports')} />}
+      <Field label={t('Reply text')}
+        hint={t('{0} / {1} · No contact details and no questions', text.length, policy.response_policy.limits.max_characters)}>
         <Textarea rows={4} value={text} disabled={readOnly} data-testid={`rules-misconduct-report-${language}`}
           onChange={(event) => update((next) => { next.response_policy.misconduct_report[language] = event.target.value; })} />
         <Problem messages={problem(`misconduct_report.${language}`)} />
@@ -156,9 +157,9 @@ export function MisconductReplyCard({ state, language, onLanguage }: {
 }
 
 const CONTENT_RULES = [
-  ['must_not_promise', 'Must not be promised', 'price', 'One per line'],
-  ['must_not_contain', 'Must not appear in the text', 'invented product specifications', 'One per line'],
-  ['must_convey', 'Must come across', 'the message has been received', 'One per line'],
+  ['must_not_promise', t('Must not be promised'), 'price', t('One per line')],
+  ['must_not_contain', t('Must not appear in the text'), t('invented product specifications'), t('One per line')],
+  ['must_convey', t('Must come across'), t('the message has been received'), t('One per line')],
 ] as const;
 
 /** Limits, emoji, complaint tone, content rules and the PIC contact line: one set for every category. */
@@ -171,21 +172,21 @@ export function GeneralReplySettings({ state }: { state: RulesPolicy }) {
 
   return <div className="space-y-5">
     <div className="grid gap-4 sm:grid-cols-3">
-      <Field label="Maximum sentences" hint="1 to 10">
+      <Field label={t('Maximum sentences')} hint={t('1 to 10')}>
         <Input type="number" min={1} max={10} value={response.limits.max_sentences} disabled={readOnly}
           onChange={(event) => update((next) => { next.response_policy.limits.max_sentences = Number(event.target.value); })} />
       </Field>
-      <Field label="Maximum characters" hint="80 to 2,000">
+      <Field label={t('Maximum characters')} hint={t('80 to 2,000')}>
         <Input type="number" min={80} max={2000} value={response.limits.max_characters} disabled={readOnly}
           onChange={(event) => update((next) => { next.response_policy.limits.max_characters = Number(event.target.value); })} />
       </Field>
       <div className="flex items-end pb-1">
-        <Toggle checked={response.limits.emoji} disabled={readOnly} label="Allow emoji"
+        <Toggle checked={response.limits.emoji} disabled={readOnly} label={t('Allow emoji')}
           onChange={(next) => update((draftPolicy) => { draftPolicy.response_policy.limits.emoji = next; })} />
       </div>
     </div>
 
-    <Field label="Tone for complaints"
+    <Field label={t('Tone for complaints')}
 >
       <Textarea rows={3} value={response.complaint_tone} disabled={readOnly}
         data-testid="rules-response-complaint-tone"
@@ -194,7 +195,7 @@ export function GeneralReplySettings({ state }: { state: RulesPolicy }) {
     </Field>
 
     <div className="space-y-4 rounded-md border border-hairline p-4">
-      <SubHeading>Content rules</SubHeading>
+      <SubHeading>{t('Content rules')}</SubHeading>
       {CONTENT_RULES.map(([key, title, placeholder, hint]) => <Field key={key} label={title} hint={hint}>
         <PhraseList items={response[key]} readOnly={readOnly} label={title} placeholder={placeholder}
           onChange={(items) => update((next) => { next.response_policy[key] = items; })} />
@@ -203,7 +204,7 @@ export function GeneralReplySettings({ state }: { state: RulesPolicy }) {
     </div>
 
     <div className="space-y-4 rounded-md border border-hairline p-4">
-      <SubHeading hint={<>Keep <Placeholder>{'{name}'}</Placeholder> and <Placeholder>{'{number}'}</Placeholder>.</>}>PIC contact line</SubHeading>
+      <SubHeading hint={<>{t('Keep')}{' '}<Placeholder>{'{name}'}</Placeholder>{' '}{t('and')}{' '}<Placeholder>{'{number}'}</Placeholder>.</>}>{t('PIC contact line')}</SubHeading>
       <div className="grid gap-4 lg:grid-cols-3">
         {LANGUAGES.map((code) => <Field key={code} label={LANGUAGE_LABEL[code]}>
           <Input value={response.pic_contact_line[code]} disabled={readOnly}

@@ -3,6 +3,7 @@
  * behind each row, kept free of React so they are tested under Node (label-corrections.test.ts).
  */
 import type { Tone } from './conversation-thread.ts';
+import { t } from '../i18n/t.ts';
 
 export const CORRECTION_STATUSES = ['pending', 'approved', 'rejected', 'disabled'] as const;
 export type CorrectionStatus = (typeof CORRECTION_STATUSES)[number];
@@ -46,7 +47,7 @@ export function isCorrectionStatus(value: string | null | undefined): value is C
 }
 
 export const STATUS_LABEL: Record<CorrectionStatus, string> = {
-  pending: 'Pending', approved: 'Approved', rejected: 'Rejected', disabled: 'Disabled',
+  pending: t('Pending'), approved: t('Approved'), rejected: t('Rejected'), disabled: t('Disabled'),
 };
 
 export function statusTone(status: CorrectionStatus): Tone {
@@ -77,40 +78,40 @@ export function reviewActions(correction: Pick<LabelCorrection, 'status' | 'acti
 }
 
 export const ACTION_LABEL: Record<ReviewAction, { label: string; busy: string; done: string }> = {
-  approve: { label: 'Approve', busy: 'Approving…', done: 'Correction approved' },
-  reject: { label: 'Reject', busy: 'Rejecting…', done: 'Correction rejected' },
-  disable: { label: 'Disable', busy: 'Disabling…', done: 'Correction disabled' },
-  enable: { label: 'Re-enable', busy: 'Re-enabling…', done: 'Correction re-enabled' },
+  approve: { label: t('Approve'), busy: t('Approving…'), done: t('Correction approved') },
+  reject: { label: t('Reject'), busy: t('Rejecting…'), done: t('Correction rejected') },
+  disable: { label: t('Disable'), busy: t('Disabling…'), done: t('Correction disabled') },
+  enable: { label: t('Re-enable'), busy: t('Re-enabling…'), done: t('Correction re-enabled') },
 };
 
 /** What the toast adds after an action: whether the classifier will now use the correction. */
 export function actionOutcome(action: ReviewAction): string {
-  if (action === 'approve' || action === 'enable') return 'The classifier can now show it as an example for similar messages.';
-  if (action === 'disable') return 'The classifier no longer shows it as an example.';
-  return 'It will not be used as an example.';
+  if (action === 'approve' || action === 'enable') return t('The classifier can now show it as an example for similar messages.');
+  if (action === 'disable') return t('The classifier no longer shows it as an example.');
+  return t('It will not be used as an example.');
 }
 
 /** Why an inactive correction is greyed out. */
 export function inactiveLabel(reason: LabelCorrection['inactive_reason']): string | null {
-  if (reason === 'superseded') return 'Replaced by a newer correction';
-  if (reason === 'undone') return 'Undone';
+  if (reason === 'superseded') return t('Replaced by a newer correction');
+  if (reason === 'undone') return t('Undone');
   return null;
 }
 
 /** An approved correction the classifier will not show, and why. Null when it is used. */
 export function notUsedReason(correction: Pick<LabelCorrection, 'status' | 'active' | 'usable' | 'embedding_model'>, model: string | null): string | null {
   if (correction.status !== 'approved' || correction.usable) return null;
-  if (!correction.active) return 'Not used: no longer in force.';
-  if (!model) return 'Not used: no embedding model is configured.';
+  if (!correction.active) return t('Not used: no longer in force.');
+  if (!model) return t('Not used: no embedding model is configured.');
   if (correction.embedding_model && correction.embedding_model !== model) {
-    return `Not used: embedded with ${correction.embedding_model}, not ${model}. Disable and re-enable it to embed it again.`;
+    return t('Not used: embedded with {0}, not {1}. Disable and re-enable it to embed it again.', correction.embedding_model, model);
   }
-  return 'Not used.';
+  return t('Not used.');
 }
 
 /** "Sari", else the email, else "an admin". */
 export function personName(person: { name: string | null; email: string | null } | null | undefined): string {
-  return person?.name || person?.email || 'an admin';
+  return person?.name || person?.email || t('an admin');
 }
 
 /** The link to one correction on the page, from the thread's "Used 2 labelled examples". */

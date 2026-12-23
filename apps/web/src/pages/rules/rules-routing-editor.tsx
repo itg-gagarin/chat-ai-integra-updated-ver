@@ -4,6 +4,7 @@ import { Alert, Button, Card, Select, StatusPill, Toggle } from '../../component
 import { CORE_CATEGORIES, type Category } from '../rules-policy.types';
 import { Problem, matcher } from './rules-shared';
 import type { PicChainEntry, RulesPolicy } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 /** The live delivery chain of the desk a category is sent to, from the PIC registry. */
 export function chainFor(state: RulesPolicy, category: Category): PicChainEntry[] | null {
@@ -23,20 +24,20 @@ export function AccessCard({ state, category }: { state: RulesPolicy; category: 
   const behaviour = policy.routing.behaviour[category]!;
   const problem = matcher(issues, 'routing');
 
-  return <Card title="Access and follow-up" icon={ShieldCheck}
+  return <Card title={t('Access and follow-up')} icon={ShieldCheck}
     data-testid={`rules-access-${category}`}>
     <div className="flex flex-col gap-4">
       {category === 'OTHERS'
         ? null
-        : <Toggle checked={behaviour.confidential} disabled={readOnly} label="Confidential"
-          hint="Only this department's PICs and accounts see these conversations."
+        : <Toggle checked={behaviour.confidential} disabled={readOnly} label={t('Confidential')}
+          hint={t('Only this department\'s PICs and accounts see these conversations.')}
           onChange={(next) => update((draftPolicy) => {
             draftPolicy.routing.behaviour[category]!.confidential = next;
             // Another team's PICs would receive what only this one may read.
             if (next) draftPolicy.routing.pic_category[category] = category;
           })} />}
-      <Toggle checked={behaviour.resolvable} disabled={readOnly} label="Resolved button"
-        hint="Lets staff mark a conversation resolved."
+      <Toggle checked={behaviour.resolvable} disabled={readOnly} label={t('Resolved button')}
+        hint={t('Lets staff mark a conversation resolved.')}
         onChange={(next) => update((draftPolicy) => { draftPolicy.routing.behaviour[category]!.resolvable = next; })} />
       <Problem messages={problem(`rules.${Object.keys(policy.routing.behaviour).indexOf(category)}.confidential`)} />
     </div>
@@ -70,10 +71,10 @@ export function ForwardToCard({ state, category, onProductRouting }: {
     destinations.find((destination) => destination.routing_key === routingKey)?.label ?? routingKey;
   const chain = chainFor(state, category);
 
-  return <Card title="Forward to" subtitle="One PIC per message, first available" icon={Forward} data-testid={`rules-routing-${category}`}
+  return <Card title={t('Forward to')} subtitle={t('One PIC per message, first available')} icon={Forward} data-testid={`rules-routing-${category}`}
     actions={locked
-      ? <StatusPill tone="emerald" title="The system depends on this category, so its messages are always forwarded.">Always on</StatusPill>
-      : <Toggle checked={behaviour.forward} disabled={readOnly} ariaLabel={`Forward ${category} messages to a PIC`}
+      ? <StatusPill tone="emerald" title={t('The system depends on this category, so its messages are always forwarded.')}>{t('Always on')}</StatusPill>
+      : <Toggle checked={behaviour.forward} disabled={readOnly} ariaLabel={t('Forward {0} messages to a PIC', category)}
         onChange={(next) => update((draftPolicy) => {
           const row = draftPolicy.routing.behaviour[category]!;
           row.forward = next;
@@ -81,19 +82,19 @@ export function ForwardToCard({ state, category, onProductRouting }: {
           if (!next) row.include_pic_contact = false;
         })} />}>
     <div className="flex flex-col gap-4">
-      {!behaviour.forward && <Alert tone="info" title="Off: no PIC is told">Complaints, warnings and attachments are still forwarded.</Alert>}
-      <Select label="Team" value={target} disabled={readOnly || behaviour.confidential}
-        aria-label={`Team for ${policy.categories.definitions[category]?.label ?? category} messages`}
+      {!behaviour.forward && <Alert tone="info" title={t('Off: no PIC is told')}>{t('Complaints, warnings and attachments are still forwarded.')}</Alert>}
+      <Select label={t('Team')} value={target} disabled={readOnly || behaviour.confidential}
+        aria-label={t('Team for {0} messages', policy.categories.definitions[category]?.label ?? category)}
         onChange={(event) => update((next) => { next.routing.pic_category[category] = event.target.value; })}>
         {!options.some((destination) => destination.routing_key === target) && <option value={target}>{labelFor(target)}</option>}
         {options.map((destination) => <option key={destination.routing_key} value={destination.routing_key}>{destination.label}</option>)}
       </Select>
       <Problem messages={problem(`pic_category.${category}`)} />
 
-      {chain === null && <div className="text-small text-muted">PIC details are not available right now.</div>}
+      {chain === null && <div className="text-small text-muted">{t('PIC details are not available right now.')}</div>}
       {chain !== null && !chain.length && <div className="flex items-start gap-2 rounded-md border border-hairline px-3 py-2 text-small text-ink">
         <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />
-        <span>No active PIC on {labelFor(target)}.</span>
+        <span>{t('No active PIC on')}{' '}{labelFor(target)}.</span>
       </div>}
       {chain !== null && chain.length > 0 && <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {chain.map((pic, index) => <li key={pic.id ?? `${pic.name}-${index}`}
@@ -103,21 +104,19 @@ export function ForwardToCard({ state, category, onProductRouting }: {
             <div className="truncate text-body font-medium text-ink">{pic.name}</div>
             <div className="truncate text-caption tabular-nums text-muted">{[pic.email, pic.wa_number].filter(Boolean).join(' · ')}</div>
           </div>
-          <StatusPill tone={index === 0 ? 'emerald' : 'neutral'}>{index === 0 ? 'Main' : 'Backup'}</StatusPill>
+          <StatusPill tone={index === 0 ? 'emerald' : 'neutral'}>{index === 0 ? t('Main') : t('Backup')}</StatusPill>
         </li>)}
       </ol>}
 
       {category === 'SALES' && <div className="flex items-start gap-2 text-small leading-[1.5] text-muted">
         <Boxes size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-        <span>Known products go to their own team first.{' '}
+        <span>{t('Known products go to their own team first.')}{' '}
           <button type="button" onClick={onProductRouting}
-            className="rounded-xs font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-current focus-visible:shadow-focus focus-visible:outline-none">
-            Product routing
-          </button></span>
+            className="rounded-xs font-medium text-ink underline decoration-hairline-strong underline-offset-2 hover:decoration-current focus-visible:shadow-focus focus-visible:outline-none">{t('Product routing')}</button></span>
       </div>}
 
       <div>
-        <Button variant="ghost" size="sm" icon={Settings} onClick={() => navigate('/settings?tab=pic')}>Manage PICs</Button>
+        <Button variant="ghost" size="sm" icon={Settings} onClick={() => navigate('/settings?tab=pic')}>{t('Manage PICs')}</Button>
       </div>
 
     </div>

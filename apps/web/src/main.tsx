@@ -20,17 +20,18 @@ import { AuthProvider, ProtectedRoute } from './auth';
 import { ToastProvider } from './toast';
 import { ThemeProvider } from './theme';
 import './index.css';
+import { t } from './i18n/t.ts';
 
 const router = createBrowserRouter([
   { path: '/login', element: <Login/> },
   { element: <ProtectedRoute><Shell/></ProtectedRoute>, children: [
   { path: '/', element: <Overview/> }, { path: '/playground', element: <Playground/> }, { path: '/conversations', element: <Conversations/> }, { path: '/conversations/:id', element: <ConversationDetail/> },{ path: '/reporting', element: <Reporting/> }, { path: '/knowledge', element: <Knowledge/> }, { path: '/rules', element: <Rules/> }, { path: '/department', element: <DepartmentPage/> }, { path: '/label-corrections', element: <LabelCorrections/> },
-  { path: '/prompts', element: <Placeholder title="Prompt policies" description="Versioned, hierarchical response policy management." icon={FileCode2}/> },
-  { path: '/tools', element: <Placeholder title="Tool registry" description="Schema-validated adapters for dynamic business data." icon={Wrench}/> },
-  { path: '/models', element: <Placeholder title="AI models" description="Anthropic chat/classifier models and the OpenRouter embedding model." icon={Bot}/> },
-  { path: '/handoff', element: <Placeholder title="Human handoff" description="Triage queue and controlled human takeover workspace." icon={Users}/> },
-  { path: '/usage', element: <Placeholder title="Usage & costs" description="Token, latency, retrieval, and estimated cost telemetry." icon={CircleDollarSign}/> },
-  { path: '/logs', element: <Placeholder title="Logs" description="PII-aware orchestration and queue execution logs." icon={ScrollText}/> },
+  { path: '/prompts', element: <Placeholder title={t('Prompt policies')} description={t('Versioned, hierarchical response policy management.')} icon={FileCode2}/> },
+  { path: '/tools', element: <Placeholder title={t('Tool registry')} description={t('Schema-validated adapters for dynamic business data.')} icon={Wrench}/> },
+  { path: '/models', element: <Placeholder title={t('AI models')} description={t('Anthropic chat/classifier models and the OpenRouter embedding model.')} icon={Bot}/> },
+  { path: '/handoff', element: <Placeholder title={t('Human handoff')} description={t('Triage queue and controlled human takeover workspace.')} icon={Users}/> },
+  { path: '/usage', element: <Placeholder title={t('Usage & costs')} description={t('Token, latency, retrieval, and estimated cost telemetry.')} icon={CircleDollarSign}/> },
+  { path: '/logs', element: <Placeholder title={t('Logs')} description={t('PII-aware orchestration and queue execution logs.')} icon={ScrollText}/> },
   { path: '/settings', element: <SettingsPage/> },
 ] },
 ]);

@@ -14,6 +14,7 @@ import { RulesProductEditor } from './rules-product-editor';
 import { RulesSimulator } from './rules-simulator';
 import { UnsavedChangesDialog, useUnsavedChangesBlocker } from './use-unsaved-changes-blocker';
 import { useRulesPolicy } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 /**
  * Category routing: a draft bar that stays under the top bar, then tabs — Categories (the
@@ -46,22 +47,20 @@ export function RulesPage() {
     {policy.overview && <RulesDraftBar policy={policy} />}
 
     <div className="flex w-full max-w-[1400px] flex-col gap-6 p-4 sm:p-6">
-      {policy.loading && <div className="py-10 text-center text-body text-muted">Loading the rules…</div>}
-      {policy.loadError && <Alert tone="critical" title="Could not load the rules">{policy.loadError}</Alert>}
+      {policy.loading && <div className="py-10 text-center text-body text-muted">{t('Loading the rules…')}</div>}
+      {policy.loadError && <Alert tone="critical" title={t('Could not load the rules')}>{policy.loadError}</Alert>}
 
       {policy.overview && <>
         <RulesNotices policy={policy} />
 
-        {!policy.capabilities.edit && <Locked>Only a super admin or rule editor can change the rules.</Locked>}
+        {!policy.capabilities.edit && <Locked>{t('Only a super admin or rule editor can change the rules.')}</Locked>}
 
         <RulesIssues policy={policy} onView={show} onCategory={setCategory} />
 
         {/* Simulate and History run against what the server has, so unsaved edits are easy to
             walk away from — and easy to forget they are not part of the test. */}
-        {policy.dirty && outsideEditor && <Alert tone="warning" title="You have unsaved changes"
-          action={<Button variant="outline" size="sm" onClick={() => show(editorView)}>Back to the editor</Button>}>
-          Simulate uses the last saved draft.
-        </Alert>}
+        {policy.dirty && outsideEditor && <Alert tone="warning" title={t('You have unsaved changes')}
+          action={<Button variant="outline" size="sm" onClick={() => show(editorView)}>{t('Back to the editor')}</Button>}>{t('Simulate uses the last saved draft.')}</Alert>}
 
         <RulesTabs policy={policy} view={view} onView={show} />
 

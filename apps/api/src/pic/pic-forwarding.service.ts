@@ -408,11 +408,11 @@ export class PicForwardingService {
     ];
     // Only a narrowed desk is worth a line; the category header already names the general one.
     const key = forwardDesks(message)[0]!;
-    if (key !== message.category) rows.push(['Desk', message.routing_label ? `${message.routing_label} (${key})` : key]);
+    if (key !== message.category) rows.push(['Tim', message.routing_label ? `${message.routing_label} (${key})` : key]);
     // A PIC from a wider desk must know the message was meant for someone else, or it is ignored.
     // Internal Audit's reports are read by Internal Audit's PIC, so that one is no diversion.
     if (pic.routing_key && pic.routing_key !== key && !(key === AUDIT_MISCONDUCT_DESK.routing_key && pic.routing_key === message.category)) {
-      rows.push(['Catatan', `dialihkan dari desk ${key} karena tidak ada PIC yang bisa dihubungi di sana`]);
+      rows.push(['Catatan', `dialihkan dari tim ${key} karena tidak ada PIC yang bisa dihubungi di sana`]);
     }
     if (message.summary) rows.push(['Ringkasan', message.summary]);
     if (message.needs_manual_review) rows.push(['Perlu tinjauan manual', 'ya']);

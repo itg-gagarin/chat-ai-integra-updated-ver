@@ -6,6 +6,7 @@ import { cn } from '../../lib';
 import { type ManualLabel } from '../conversation-thread';
 import { correctionLink } from '../label-corrections';
 import { aiSaid, correctionStatusLabel, examplesUsedLabel, labelledBy } from './manual-label';
+import { t } from '../../i18n/t.ts';
 
 /** One block of the context panel: muted 16px icon, 14px / 600 title, content 14px below. */
 export function PanelSection({ icon: Icon, title, caption, children }: { icon: LucideIcon; title: string; caption?: ReactNode; children: ReactNode }) {
@@ -39,8 +40,7 @@ export function Fact({ label, children, title }: { label: string; children: Reac
  */
 export function ClarifiedMarker({ from, to }: { from: string; to: string }) {
   return <span className="inline-flex items-center gap-1"
-    title={`This message said what the conversation was about. It was ${from} until then and is ${to} now, in the same conversation.`}>
-    Clarified: {from}<ArrowRight size={12} aria-hidden="true" className="shrink-0"/><span className="sr-only">to</span>{to}
+    title={t('This message said what the conversation was about. It was {0} until then and is {1} now, in the same conversation.', from, to)}>{t('Clarified:')}{' '}{from}<ArrowRight size={12} aria-hidden="true" className="shrink-0"/><span className="sr-only">{t('to')}</span>{to}
   </span>;
 }
 
@@ -50,7 +50,7 @@ export function ClarifiedMarker({ from, to }: { from: string; to: string }) {
  */
 export function EscalatedMarker({ label }: { label: string }) {
   return <span className="inline-flex items-center gap-1"
-    title="Nobody could tell what this customer needed after the questions the assistant asked, so the conversation went to the General PIC with the earlier messages.">
+    title={t('Nobody could tell what this customer needed after the questions the assistant asked, so the conversation went to the General PIC with the earlier messages.')}>
     <Forward size={12} aria-hidden="true" className="shrink-0"/>{label}
   </span>;
 }
@@ -61,7 +61,7 @@ export function EscalatedMarker({ label }: { label: string }) {
  */
 export function ManualLabelMarker({ manual }: { manual: ManualLabel }) {
   return <span className="inline-flex items-center gap-1"
-    title={`Corrected by hand on ${formatDateTime(manual.labelled_at)}. ${correctionStatusLabel(manual.status)}. The label is all that changed: nothing was sent or forwarded again.`}>
+    title={t('Corrected by hand on {0}. {1}. The label is all that changed: nothing was sent or forwarded again.', formatDateTime(manual.labelled_at), correctionStatusLabel(manual.status))}>
     <UserPen size={12} aria-hidden="true" className="shrink-0"/>{labelledBy(manual)} · {aiSaid(manual)}
   </span>;
 }
@@ -76,7 +76,7 @@ export function LabelledExamplesUsed({ examples, linked }: { examples: Array<{ i
     <span>{examplesUsedLabel(examples.length)}</span>
     {examples.map((example) => {
       const label = `${example.id.slice(0, 8)} ${example.similarity.toFixed(2)}`;
-      return <span key={example.id} className="text-muted" title={`Correction ${example.id}, similarity ${example.similarity.toFixed(3)}`}>
+      return <span key={example.id} className="text-muted" title={t('Correction {0}, similarity {1}', example.id, example.similarity.toFixed(3))}>
         · {linked
           ? <Link to={correctionLink(example.id)} className="rounded-xs font-mono text-[12px] font-medium text-ink hover:underline focus-visible:shadow-focus focus-visible:outline-none">{label}</Link>
           : <span className="font-mono text-[12px]">{label}</span>}

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-r
 import { cn } from '../lib';
 import { IconButton } from './button';
 import { pageWindow } from './pages';
+import { t } from '../i18n/t.ts';
 
 export interface DataTableColumn<T> {
   /** Unique per column; also the row field shown when there is no `render`. */
@@ -65,7 +66,7 @@ export interface DataTableProps<T> {
  * row hover fill, tabular figures. Put it inside `<Card padding={0}>` for the standard frame.
  * The same look is available as plain CSS: `<table className="data-table">`.
  */
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, empty = 'Nothing to show yet.', rowHeight = 40, maxHeight, paginate, revealKey, footer, rowClassName, caption, minWidth, className }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, empty = t('Nothing to show yet.'), rowHeight = 40, maxHeight, paginate, revealKey, footer, rowClassName, caption, minWidth, className }: DataTableProps<T>) {
   const options = typeof paginate === 'object' ? paginate : {};
   const pageSizes = options.pageSizes ?? [10, 20, 50];
   const [pageSize, setPageSize] = useState(options.defaultPageSize ?? pageSizes[0]);
@@ -153,21 +154,21 @@ export function Pager({ page, pageSize, total, onPageChange, onPageSizeChange, p
     <IconButton icon={icon} label={label} variant="ghost" size={28} disabled={busy || to < 1 || to > pages || to === page} onClick={() => onPageChange(to)}/>;
   return <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-small text-muted', className)}>
     {onPageSizeChange && <label className="flex items-center gap-2">
-      <span>Rows per page</span>
+      <span>{t('Rows per page')}</span>
       <select className="field min-h-7 w-16 py-[4px] pl-2 text-small" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
         {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
       </select>
     </label>}
-    <span className="flex-1 tabular-nums">{from}–{to} of {total.toLocaleString()}</span>
-    <nav aria-label="Pages" className="flex items-center gap-0.5">
-      {step(ChevronsLeft, 'First page', 1)}
-      {step(ChevronLeft, 'Previous page', page - 1)}
-      {pageWindow(page, pages).map((number) => <button key={number} type="button" aria-label={`Page ${number}`} aria-current={number === page ? 'page' : undefined}
+    <span className="flex-1 tabular-nums">{from}–{to}{' '}{t('of')}{' '}{total.toLocaleString()}</span>
+    <nav aria-label={t('Pages')} className="flex items-center gap-0.5">
+      {step(ChevronsLeft, t('First page'), 1)}
+      {step(ChevronLeft, t('Previous page'), page - 1)}
+      {pageWindow(page, pages).map((number) => <button key={number} type="button" aria-label={t('Page {0}', number)} aria-current={number === page ? 'page' : undefined}
         disabled={busy} onClick={() => number !== page && onPageChange(number)}
         className={cn('h-7 min-w-7 rounded-sm px-1.5 text-small font-medium tabular-nums transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none',
           number === page ? 'bg-subtle text-ink' : 'text-muted hover:bg-subtle hover:text-ink')}>{number}</button>)}
-      {step(ChevronRight, 'Next page', page + 1)}
-      {step(ChevronsRight, 'Last page', pages)}
+      {step(ChevronRight, t('Next page'), page + 1)}
+      {step(ChevronsRight, t('Last page'), pages)}
     </nav>
   </div>;
 }

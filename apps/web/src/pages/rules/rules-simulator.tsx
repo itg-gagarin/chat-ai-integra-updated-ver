@@ -14,6 +14,7 @@ import {
 } from '../rules-policy.types';
 import { ReplyBubble } from './rules-shared';
 import type { RulesPolicy } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 const asMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
@@ -66,45 +67,43 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
   });
 
   if (!capabilities.simulate) {
-    return <Alert tone="info" title="Only a super admin or rule editor can simulate" />;
+    return <Alert tone="info" title={t('Only a super admin or rule editor can simulate')} />;
   }
   if (!draft) {
-    return <Alert tone="info" title="Start a draft first">
-      A simulation runs on a draft.
-    </Alert>;
+    return <Alert tone="info" title={t('Start a draft first')}>{t('A simulation runs on a draft.')}</Alert>;
   }
 
   return <div className="flex flex-col gap-4">
     <Card padding={0}>
-      <Step number={1} title="Write a message">
-        <Textarea label="Message" rows={3} value={message} data-testid="rules-sim-message"
+      <Step number={1} title={t('Write a message')}>
+        <Textarea label={t('Message')} rows={3} value={message} data-testid="rules-sim-message"
           onChange={(event) => setMessage(event.target.value)} />
       </Step>
 
-      <Step number={2} title="Choose who sorts it">
-        <Segmented label="How to test" value={mode} onChange={setMode} options={[
-          { id: 'ai', label: 'The AI' },
-          { id: 'preview', label: 'I pick the category' },
+      <Step number={2} title={t('Choose who sorts it')}>
+        <Segmented label={t('How to test')} value={mode} onChange={setMode} options={[
+          { id: 'ai', label: t('The AI') },
+          { id: 'preview', label: t('I pick the category') },
         ]} />
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Field label="Category" hint={mode === 'ai' ? 'Chosen by the AI' : undefined}>
+          <Field label={t('Category')} hint={mode === 'ai' ? t('Chosen by the AI') : undefined}>
             <Select value={category} disabled={mode === 'ai'} onChange={(event) => setCategory(event.target.value as Category)}>
-              {definitions.map(([code, definition]) => <option key={code} value={code}>{code} · {definition.label}{definition.active ? '' : ' (archived)'}</option>)}
+              {definitions.map(([code, definition]) => <option key={code} value={code}>{code} · {definition.label}{definition.active ? '' : t(' (archived)')}</option>)}
             </Select>
           </Field>
-          <Field label="Reply language" >
+          <Field label={t('Reply language')} >
             <Select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
               {LANGUAGES.map((entry) => <option key={entry} value={entry}>{LANGUAGE_LABEL[entry]}</option>)}
             </Select>
           </Field>
           {mode === 'preview' && category === 'SALES' && <>
-            <Field label="Product group (optional)">
+            <Field label={t('Product group (optional)')}>
               <Select value={productCode} onChange={(event) => setProductCode(event.target.value)}>
-                <option value="">No product detected</option>
+                <option value="">{t('No product detected')}</option>
                 {groups.map((group) => <option key={group.code} value={group.code}>{group.label}</option>)}
               </Select>
             </Field>
-            <Field label="AI confidence">
+            <Field label={t('AI confidence')}>
               <Select value={confidence} disabled={!productCode}
                 onChange={(event) => setConfidence(event.target.value as ProductConfidence)}>
                 {PRODUCT_CONFIDENCES.map((entry) => <option key={entry} value={entry}>{PRODUCT_CONFIDENCE_LABEL[entry]}</option>)}
@@ -112,30 +111,30 @@ export function RulesSimulator({ policy: state }: { policy: RulesPolicy }) {
             </Field>
           </>}
           {mode === 'preview' && category === 'OTHERS' &&
-            <Field label="Others reason">
+            <Field label={t('Others reason')}>
               <Select value={othersReason} onChange={(event) => setOthersReason(event.target.value as OthersReason)}>
                 {OTHERS_REASONS.map((entry) => <option key={entry} value={entry}>{OTHERS_REASON_LABEL[entry]}</option>)}
               </Select>
             </Field>}
           {mode === 'preview' && <div className="flex items-end pb-1">
             <Toggle checked={askingAboutEmployee} onChange={setAskingAboutEmployee}
-              label="Asks about a specific employee" />
+              label={t('Asks about a specific employee')} />
           </div>}
           {mode === 'preview' && <div className="flex items-end pb-1">
             <Toggle checked={reportsMisconduct} onChange={setReportsMisconduct}
-              label="Reports misconduct by an employee" />
+              label={t('Reports misconduct by an employee')} />
           </div>}
         </div>
       </Step>
 
-      <Step number={3} title="Run it, nothing is sent" last>
+      <Step number={3} title={t('Run it, nothing is sent')} last>
         <Button variant="secondary" icon={PlayCircle} disabled={run.isPending || !message.trim()} onClick={() => run.mutate()} data-testid="rules-sim-run">
-          {run.isPending ? 'Running…' : 'Run simulation'}
+          {run.isPending ? t('Running…') : t('Run simulation')}
         </Button>
       </Step>
     </Card>
 
-    {error && <Alert tone="critical" title="The simulation failed">{error}</Alert>}
+    {error && <Alert tone="critical" title={t('The simulation failed')}>{error}</Alert>}
     {result && <SimulationReport result={result} staffing={state.staffing} label={policy?.categories.definitions[result.outcome.category]?.label ?? ''} />}
   </div>;
 }
@@ -162,90 +161,86 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
 
   return <div className="flex flex-col gap-4" data-testid="rules-sim-result">
     <Alert tone={ai ? 'success' : 'warning'}
-      title={ai ? 'AI classification result' : 'Rule preview, not an AI classification'}>
+      title={ai ? t('AI classification result') : t('Rule preview, not an AI classification')}>
       {result.mode_reason_en || result.mode_reason_id}
     </Alert>
 
     {/* Shown above the result, not inside it: for a SALES enquiry none of the rows below happen
         yet, and an editor reading them alone would expect a reply that is three messages away. */}
-    {result.intake?.enabled && <Alert tone="info" title="Requirements are collected before forwarding">
+    {result.intake?.enabled && <Alert tone="info" title={t('Requirements are collected before forwarding')}>
       <p className="m-0">{result.intake.note_en || result.intake.note_id}</p>
       {result.intake.first_message && <div className="mt-3"><ReplyBubble>{result.intake.first_message}</ReplyBubble></div>}
     </Alert>}
 
-    <Card title={result.intake?.enabled ? 'Result at handover to the PIC' : 'Result'} icon={ListChecks} padding={0}>
+    <Card title={result.intake?.enabled ? t('Result at handover to the PIC') : t('Result')} icon={ListChecks} padding={0}>
       <dl className="m-0 mt-3 divide-y divide-hairline border-t border-hairline">
-        <Row label="Detected category">
+        <Row label={t('Detected category')}>
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill tone={categoryTone(result.outcome.category)}>{result.outcome.category}</StatusPill>
             <span className="text-body text-ink">{label}</span>
-            {result.classification && <span className="text-small text-muted">confidence: {result.classification.confidence}</span>}
+            {result.classification && <span className="text-small text-muted">{t('confidence:')}{' '}{t(result.classification.confidence)}</span>}
           </div>
         </Row>
 
-        {product && <Row label="Detected product">
+        {product && <Row label={t('Detected product')}>
           {product.detected_label
             ? <div className="flex flex-wrap items-center gap-2">
               <StatusPill tone={product.fallback_to_general ? 'amber' : 'emerald'}>{product.detected_label}</StatusPill>
-              <span className="text-small text-muted">confidence: {PRODUCT_CONFIDENCE_LABEL[product.confidence]} · minimum: {product.minimum_confidence === 'high' ? 'Sure' : 'Fairly sure'}</span>
+              <span className="text-small text-muted">{t('confidence:')}{' '}{PRODUCT_CONFIDENCE_LABEL[product.confidence]}{' · '}{t('minimum:')}{' '}{product.minimum_confidence === 'high' ? t('Sure') : t('Fairly sure')}</span>
             </div>
-            : <span className="text-body text-muted">No product group matched</span>}
+            : <span className="text-body text-muted">{t('No product group matched')}</span>}
         </Row>}
 
-        <Row label="Destination team">
-          {!result.outcome.forward && <div className="mb-2 text-body text-ink">Not forwarded. The message stays on the dashboard, where it can be forwarded by hand.</div>}
+        <Row label={t('Destination team')}>
+          {!result.outcome.forward && <div className="mb-2 text-body text-ink">{t('Not forwarded. The message stays on the dashboard, where it can be forwarded by hand.')}</div>}
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill tone={staffed ? 'emerald' : 'amber'}><span className="font-mono">{destinationKey}</span></StatusPill>
             {staffed > 0
-              ? <span className="text-small text-muted">{staffed === 1 ? '1 active PIC, no backup' : `${staffed} active PICs, the first one receives it`}</span>
-              : <span className="flex items-center gap-1.5 text-small text-ink"><AlertTriangle size={14} aria-hidden="true" className="text-status-amber" /> No active PIC yet</span>}
+              ? <span className="text-small text-muted">{staffed === 1 ? t('1 active PIC, no backup') : t('{0} active PICs, the first one receives it', staffed)}</span>
+              : <span className="flex items-center gap-1.5 text-small text-ink"><AlertTriangle size={14} aria-hidden="true" className="text-status-amber" />{' '}{t('No active PIC yet')}</span>}
           </div>
           {product?.fallback_to_general && <div className="mt-2 flex items-start gap-2 text-small text-ink">
             <CornerDownRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />
-            <span>Sent to General sales instead. {product.fallback_explanation_id}</span>
+            <span>{t('Sent to General sales instead.')}{' '}{product.fallback_explanation_id}</span>
           </div>}
           {misconduct && !staffed && <div className="mt-2 flex items-start gap-2 text-small text-ink">
             <CornerDownRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />
-            <span>{audit ? 'Sent to nobody, and an alert is raised, until a PIC is added to Internal audit in Settings.'
-              : 'Sent to the HR team instead until a PIC is added to the misconduct team in Settings.'}</span>
+            <span>{audit ? t('Sent to nobody, and an alert is raised, until a PIC is added to Internal audit in Settings.')
+              : t('Sent to the HR team instead until a PIC is added to the misconduct team in Settings.')}</span>
           </div>}
         </Row>
 
-        <Row label="Reply to the customer">
+        <Row label={t('Reply to the customer')}>
           {result.outcome.preview_text
             ? <ReplyBubble>{result.outcome.preview_text}</ReplyBubble>
-            : <span className="text-body text-muted">No auto-reply: {result.outcome.auto_reply_reason}</span>}
-          {!misconduct && result.outcome.reply_mode === 'exact' && result.outcome.preview_text && <p className="m-0 mt-2 text-small leading-[1.5] text-muted">
-            Sent as written. The AI does not reword it.
-          </p>}
-          {misconduct && result.outcome.preview_text && <p className="m-0 mt-2 text-small leading-[1.5] text-muted">
-            The AI follows this approved text and may add one short line of concern. This text is sent as written when its reply does not pass the checks.
-          </p>}
+            : <span className="text-body text-muted">{t('No auto-reply:')}{' '}{result.outcome.auto_reply_reason}</span>}
+          {!misconduct && result.outcome.reply_mode === 'exact' && result.outcome.preview_text && <p className="m-0 mt-2 text-small leading-[1.5] text-muted">{t('Sent as written. The AI does not reword it.')}</p>}
+          {misconduct && result.outcome.preview_text && <p className="m-0 mt-2 text-small leading-[1.5] text-muted">{t('The AI follows this approved text and may add one short line of concern. This text is sent as written when its reply does not pass the checks.')}</p>}
         </Row>
       </dl>
     </Card>
 
-    <Collapsible id="rules-sim-details" title="Explanation and sources used"
+    <Collapsible id="rules-sim-details" title={t('Explanation and sources used')}
 >
       <div className="flex flex-col gap-4">
         {result.classification && <div>
-          <div className="text-label text-muted">Summary for the PIC</div>
+          <div className="text-label text-muted">{t('Summary for the PIC')}</div>
           <p className="m-0 mt-1 text-body leading-[1.5] text-ink">{result.classification.summary}</p>
         </div>}
         {(result.classification?.labelled_examples?.length ?? 0) > 0 && <div>
-          <div className="text-label text-muted">Labelled examples</div>
+          <div className="text-label text-muted">{t('Labelled examples')}</div>
           <p className="m-0 mt-1 text-body text-ink">
             <LabelledExamplesUsed examples={result.classification!.labelled_examples!} linked={canLabelMessages(user?.role)}/>
           </p>
         </div>}
         {product?.reason && <div>
-          <div className="text-label text-muted">Why the AI chose this product group</div>
+          <div className="text-label text-muted">{t('Why the AI chose this product group')}</div>
           <p className="m-0 mt-1 text-body leading-[1.5] text-ink">{product.reason}</p>
         </div>}
         {product && <div>
           <div className="flex flex-wrap items-center gap-2">
             <BookOpenCheck size={15} aria-hidden="true" className="text-muted" />
-            <span className="text-label text-muted">Catalogue sources</span>
+            <span className="text-label text-muted">{t('Catalogue sources')}</span>
             <code className="rounded-xs bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-muted">
               {Object.entries(product.evidence_filter).map(([key, value]) => `${key}=${value}`).join(' · ')}
             </code>
@@ -253,13 +248,11 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
           {product.evidence.length ? <div className="mt-2 flex flex-col gap-2">
             {product.evidence.map((item, index) => <div key={index} className="rounded-md border border-hairline p-3">
               <div className="flex items-center justify-between gap-2 text-small text-muted">
-                <span>{item.source ?? 'Catalogue document'}</span><span className="tabular-nums">Similarity {Math.round(item.score * 100)}%</span>
+                <span>{item.source ?? t('Catalogue document')}</span><span className="tabular-nums">{t('Similarity')}{' '}{Math.round(item.score * 100)}%</span>
               </div>
               <div className="mt-1.5 whitespace-pre-wrap text-small leading-[1.5] text-ink">{item.excerpt}</div>
             </div>)}
-          </div> : <p className="m-0 mt-2 text-small text-muted">
-            No catalogue excerpt was used.
-          </p>}
+          </div> : <p className="m-0 mt-2 text-small text-muted">{t('No catalogue excerpt was used.')}</p>}
         </div>}
         {result.outcome.warnings.map((warning, index) => <div key={index} className="flex items-start gap-2 text-small text-ink">
           <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-status-amber" />{warning}

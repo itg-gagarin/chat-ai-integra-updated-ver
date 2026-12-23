@@ -5,6 +5,7 @@
  */
 import type { Tone } from './conversation-thread.ts';
 import { labelText } from './inbox/manual-label.ts';
+import { t } from '../i18n/t.ts';
 
 export type Label = { category: string; others_reason: string | null };
 export type Wording = { why: string; test: string; source: 'model' | 'template'; generated_at: string };
@@ -69,12 +70,12 @@ export function initialForm(suggestion: Pick<Suggestion, 'representatives' | 'wo
 export function formProblems(form: SuggestionForm): string[] {
   const problems: string[] = [];
   const included = form.examples.filter((example) => example.include);
-  if (!included.length) problems.push('Tick at least one example.');
-  if (included.some((example) => !example.text.trim())) problems.push('An example you ticked is empty.');
-  if (included.some((example) => example.text.trim().length > EXAMPLE_MAX_LENGTH)) problems.push(`Keep each example to ${EXAMPLE_MAX_LENGTH} characters.`);
-  if (!form.why.trim()) problems.push('Write why these messages belong where staff put them, or draft the wording.');
-  if (form.why.trim().length > WHY_MAX_LENGTH) problems.push(`Keep the reason to ${WHY_MAX_LENGTH} characters.`);
-  if (form.test.trim().length > TEST_MAX_LENGTH) problems.push(`Keep the test question to ${TEST_MAX_LENGTH} characters.`);
+  if (!included.length) problems.push(t('Tick at least one example.'));
+  if (included.some((example) => !example.text.trim())) problems.push(t('An example you ticked is empty.'));
+  if (included.some((example) => example.text.trim().length > EXAMPLE_MAX_LENGTH)) problems.push(t('Keep each example to {0} characters.', EXAMPLE_MAX_LENGTH));
+  if (!form.why.trim()) problems.push(t('Write why these messages belong where staff put them, or draft the wording.'));
+  if (form.why.trim().length > WHY_MAX_LENGTH) problems.push(t('Keep the reason to {0} characters.', WHY_MAX_LENGTH));
+  if (form.test.trim().length > TEST_MAX_LENGTH) problems.push(t('Keep the test question to {0} characters.', TEST_MAX_LENGTH));
   return problems;
 }
 
@@ -90,23 +91,23 @@ export function formPayload(form: SuggestionForm, suggestion: Pick<Suggestion, '
 
 /** The status line of a card. Null for an open suggestion nobody has acted on. */
 export function suggestionState(suggestion: Pick<Suggestion, 'status' | 'draft_version' | 'new_since_action'>): { label: string; tone: Tone } | null {
-  const since = suggestion.new_since_action ? ` · ${suggestion.new_since_action} new since` : '';
-  if (suggestion.status === 'added') return { label: `Added to draft v${suggestion.draft_version ?? '?'}${since}`, tone: 'emerald' };
-  if (suggestion.status === 'dismissed') return { label: `Dismissed${since}`, tone: 'neutral' };
+  const since = suggestion.new_since_action ? t(' · {0} new since', suggestion.new_since_action) : '';
+  if (suggestion.status === 'added') return { label: t('Added to draft v{0}{1}', suggestion.draft_version ?? '?', since), tone: 'emerald' };
+  if (suggestion.status === 'dismissed') return { label: t('Dismissed{0}', since), tone: 'neutral' };
   return null;
 }
 
 /** Which draft an addition goes to, in words. */
 export function targetLabel(target: SuggestionPreview['target']): string {
-  if (target.kind === 'draft') return `Adds to the open draft v${target.version}.`;
-  return `Creates a new draft from the live policy${target.from_version ? ` v${target.from_version}` : ''}. Nothing is published.`;
+  if (target.kind === 'draft') return t('Adds to the open draft v{0}.', target.version);
+  return t('Creates a new draft from the live policy{0}. Nothing is published.', target.from_version ? ` v${target.from_version}` : '');
 }
 
 /** "SALES vs OTHERS discriminator: 2 examples added to the existing one". */
 export function discriminatorLine(preview: Pick<SuggestionPreview, 'discriminator' | 'discriminator_note'>): string | null {
   if (preview.discriminator) {
     const count = preview.discriminator.examples.length;
-    return `${preview.discriminator.pair.join(' vs ')} discriminator: ${count} example${count === 1 ? '' : 's'} ${preview.discriminator.mode === 'create' ? 'in a new discriminator' : 'added to the existing one'}.`;
+    return t('{0} discriminator: {1} example{2} {3}.', preview.discriminator.pair.join(' vs '), count, count === 1 ? '' : 's', preview.discriminator.mode === 'create' ? t('in a new discriminator') : t('added to the existing one'));
   }
   return preview.discriminator_note;
 }

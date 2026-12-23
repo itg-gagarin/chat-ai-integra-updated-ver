@@ -8,6 +8,7 @@ import { useAuth } from '../auth';
 import { canSeeModelUsage, inScope } from '../departments';
 import { api } from '../lib';
 import { ModelUsageCard } from './reporting-model-usage';
+import { t } from '../i18n/t.ts';
 
 /** Every figure here counts conversations, one category each; messages are context only. */
 type Summary = {
@@ -28,8 +29,8 @@ const WINDOWS = ['7', '30', '90'] as const;
 type Window = typeof WINDOWS[number];
 
 const OTHERS_REASON_LABEL: Record<string, string> = {
-  out_of_scope: 'Outside our product lines', spam: 'Spam and promotions', greeting: 'Greetings and thanks',
-  media_no_caption: 'File without a caption', admin: 'Automated (OTP, notices)', unclear: 'Could not be placed',
+  out_of_scope: t('Outside our product lines'), spam: t('Spam and promotions'), greeting: t('Greetings and thanks'),
+  media_no_caption: t('File without a caption'), admin: t('Automated (OTP, notices)'), unclear: t('Could not be placed'),
 };
 
 function duration(seconds: number | null) {
@@ -46,29 +47,29 @@ const explained = (label: string, title: string) => <span title={title}>{label}<
 
 type CategoryRow = Summary['categories'][number];
 const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
-  { key: 'category', label: 'Category', render: (row) => <StatusPill tone={categoryTone(row.category)}>{row.category}</StatusPill> },
-  { key: 'conversations', label: 'Conversations', align: 'right', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
-  { key: 'share', label: 'Share', align: 'right', muted: true, render: (row) => `${row.share}%` },
-  { key: 'auto_replied', label: explained('Replied', 'Conversations that received at least one reply'), align: 'right', muted: true, render: (row) => count(row.auto_replied) },
-  { key: 'forwarded', label: explained('To PIC', 'Conversations at least one message of which reached a PIC'), align: 'right', muted: true, render: (row) => count(row.forwarded) },
+  { key: 'category', label: t('Category'), render: (row) => <StatusPill tone={categoryTone(row.category)}>{row.category}</StatusPill> },
+  { key: 'conversations', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
+  { key: 'share', label: t('Share'), align: 'right', muted: true, render: (row) => `${row.share}%` },
+  { key: 'auto_replied', label: explained(t('Replied'), t('Conversations that received at least one reply')), align: 'right', muted: true, render: (row) => count(row.auto_replied) },
+  { key: 'forwarded', label: explained(t('To PIC'), t('Conversations at least one message of which reached a PIC')), align: 'right', muted: true, render: (row) => count(row.forwarded) },
   {
-    key: 'needs_manual_review', label: explained('Review', 'Conversations whose opening message, after any greeting, needs manual review'), align: 'right',
+    key: 'needs_manual_review', label: explained(t('Review'), t('Conversations whose opening message, after any greeting, needs manual review')), align: 'right',
     render: (row) => row.needs_manual_review > 0 ? <StatusPill tone="amber">{count(row.needs_manual_review)}</StatusPill> : <span className="text-muted">0</span>,
   },
-  { key: 'closed', label: explained('Closed', 'Sessions that ended in this window, whenever they started. Counted since this was added, not before'), align: 'right', muted: true, render: (row) => count(row.closed) },
+  { key: 'closed', label: explained(t('Closed'), t('Sessions that ended in this window, whenever they started. Counted since this was added, not before')), align: 'right', muted: true, render: (row) => count(row.closed) },
   {
-    key: 'resolved', label: explained('Resolved', 'Conversations staff marked resolved in this window, whenever they started. A dash means the category has no Resolved button'), align: 'right', muted: true,
+    key: 'resolved', label: explained(t('Resolved'), t('Conversations staff marked resolved in this window, whenever they started. A dash means the category has no Resolved button')), align: 'right', muted: true,
     render: (row) => row.resolved === null ? '—' : count(row.resolved),
   },
-  { key: 'messages', label: explained('Messages', 'Classified messages in these conversations'), align: 'right', muted: true, render: (row) => count(row.messages) },
+  { key: 'messages', label: explained(t('Messages'), t('Classified messages in these conversations')), align: 'right', muted: true, render: (row) => count(row.messages) },
 ];
 
 type ReasonRow = Summary['others_reasons'][number];
 const REASON_COLUMNS: ReadonlyArray<DataTableColumn<ReasonRow>> = [
-  { key: 'reason', label: 'Reason', render: (row) => OTHERS_REASON_LABEL[row.reason] ?? row.reason },
-  { key: 'total', label: 'Conversations', align: 'right', render: (row) => <span className="font-semibold">{count(row.total)}</span> },
-  { key: 'share_of_others', label: 'Share of OTHERS', align: 'right', muted: true, render: (row) => `${row.share_of_others}%` },
-  { key: 'auto_replied', label: 'Replied', align: 'right', muted: true, render: (row) => count(row.auto_replied) },
+  { key: 'reason', label: t('Reason'), render: (row) => OTHERS_REASON_LABEL[row.reason] ?? row.reason },
+  { key: 'total', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.total)}</span> },
+  { key: 'share_of_others', label: t('Share of OTHERS'), align: 'right', muted: true, render: (row) => `${row.share_of_others}%` },
+  { key: 'auto_replied', label: t('Replied'), align: 'right', muted: true, render: (row) => count(row.auto_replied) },
 ];
 
 export function Reporting() {
@@ -84,54 +85,52 @@ export function Reporting() {
 
   return <div className="flex flex-col gap-6">
     <div className="flex flex-wrap items-center gap-3">
-      <Segmented<Window> label="Date range" value={String(days) as Window} onChange={(next) => setDays(Number(next))}
-        options={WINDOWS.map((window) => ({ id: window, label: `${window} days` }))}/>
+      <Segmented<Window> label={t('Date range')} value={String(days) as Window} onChange={(next) => setDays(Number(next))}
+        options={WINDOWS.map((window) => ({ id: window, label: t('{0} days', window) }))}/>
     </div>
 
-    {query.isError && <Card><Empty title="Reporting unavailable" body={query.error.message}/></Card>}
-    {!summary && !query.isError && <Card className="p-6 text-body text-muted" role="status">Loading reporting…</Card>}
+    {query.isError && <Card><Empty title={t('Reporting unavailable')} body={query.error.message}/></Card>}
+    {!summary && !query.isError && <Card className="p-6 text-body text-muted" role="status">{t('Loading reporting…')}</Card>}
 
     {summary && totals && <>
       <section className="grid gap-6 [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))]">
-        <StatTile label="Conversations" value={count(totals.conversations)} accent="advance"
-          caption={`${count(totals.messages)} messages`}/>
-        <StatTile label="Time to first reply" value={duration(summary.latency_seconds.inbound_to_auto_reply.average)} accent="commit"
-          caption={summary.latency_seconds.inbound_to_auto_reply.measured ? `90% within ${duration(summary.latency_seconds.inbound_to_auto_reply.p90)}` : undefined}/>
-        <StatTile label="Time to a PIC" value={duration(summary.latency_seconds.inbound_to_pic.average)} accent="commit"
-          caption={summary.latency_seconds.inbound_to_pic.measured ? `90% within ${duration(summary.latency_seconds.inbound_to_pic.p90)}` : undefined}/>
-        <StatTile label="Reached a PIC" value={totals.forward_rate} unit="%" accent="emerald"
-          caption={`${count(totals.forwarded)} of ${count(totals.conversations - totals.held_back)}`}/>
-        <StatTile label="Needs review" value={totals.manual_review_rate} unit="%" accent={totals.manual_review_rate > 20 ? 'amber' : 'none'}
+        <StatTile label={t('Conversations')} value={count(totals.conversations)} accent="advance"
+          caption={t('{0} messages', count(totals.messages))}/>
+        <StatTile label={t('Time to first reply')} value={duration(summary.latency_seconds.inbound_to_auto_reply.average)} accent="commit"
+          caption={summary.latency_seconds.inbound_to_auto_reply.measured ? t('90% within {0}', duration(summary.latency_seconds.inbound_to_auto_reply.p90)) : undefined}/>
+        <StatTile label={t('Time to a PIC')} value={duration(summary.latency_seconds.inbound_to_pic.average)} accent="commit"
+          caption={summary.latency_seconds.inbound_to_pic.measured ? t('90% within {0}', duration(summary.latency_seconds.inbound_to_pic.p90)) : undefined}/>
+        <StatTile label={t('Reached a PIC')} value={totals.forward_rate} unit="%" accent="emerald"
+          caption={t('{0} of {1}', count(totals.forwarded), count(totals.conversations - totals.held_back))}/>
+        <StatTile label={t('Needs review')} value={totals.manual_review_rate} unit="%" accent={totals.manual_review_rate > 20 ? 'amber' : 'none'}
           caption={count(totals.needs_manual_review)}/>
       </section>
 
       {totals.conversations === 0 && !summary.categories.some((row) => row.closed || row.resolved)
-        ? <Card><Empty title={`No conversations${scope} in this window`}/></Card>
+        ? <Card><Empty title={t('No conversations{0} in this window', scope)}/></Card>
         : <>
           <section className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-            <Card title="Conversations by category" icon={BarChart3}>
+            <Card title={t('Conversations by category')} icon={BarChart3}>
               <BarChart horizontal height={240} data={summary.categories.map((entry) => ({ label: entry.category, value: entry.conversations, color: categoryColor(entry.category) }))}
-                valueLabel="Conversations" ariaLabel={`Conversations by category, last ${summary.window_days} days`}/>
+                valueLabel={t('Conversations')} ariaLabel={t('Conversations by category, last {0} days', summary.window_days)}/>
             </Card>
 
-            <Card title="Details" icon={Table2} padding={0}>
+            <Card title={t('Details')} icon={Table2} padding={0}>
               <div className="mt-4 border-t border-hairline">
-                <DataTable columns={CATEGORY_COLUMNS} rows={summary.categories} rowKey={(row) => row.category} caption="Conversations per category"/>
+                <DataTable columns={CATEGORY_COLUMNS} rows={summary.categories} rowKey={(row) => row.category} caption={t('Conversations per category')}/>
               </div>
             </Card>
           </section>
 
-          {othersTotal > 0 && <Card title="Why conversations landed in OTHERS" icon={ListTree} padding={0}>
+          {othersTotal > 0 && <Card title={t('Why conversations landed in OTHERS')} icon={ListTree} padding={0}>
             <div className="mt-4 border-t border-hairline">
-              <DataTable columns={REASON_COLUMNS} rows={summary.others_reasons.filter((row) => row.total > 0)} rowKey={(row) => row.reason} caption="OTHERS conversations by reason"/>
+              <DataTable columns={REASON_COLUMNS} rows={summary.others_reasons.filter((row) => row.total > 0)} rowKey={(row) => row.reason} caption={t('OTHERS conversations by reason')}/>
             </div>
           </Card>}
         </>}
 
       {totals.conversations > 0 && totals.forward_rate < 100 &&
-        <Alert tone="warning" title={`${count(totals.conversations - totals.held_back - totals.forwarded)} conversations never reached a PIC`}>
-          Details are still being collected, the PIC is missing, or the email failed.
-        </Alert>}
+        <Alert tone="warning" title={t('{0} conversations never reached a PIC', count(totals.conversations - totals.held_back - totals.forwarded))}>{t('Details are still being collected, the PIC is missing, or the email failed.')}</Alert>}
     </>}
 
     {/* Its own query: model calls are worth seeing even while the summary is loading or failed. */}

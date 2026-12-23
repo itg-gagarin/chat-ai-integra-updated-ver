@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../lib';
+import { t } from '../i18n/t.ts';
 
 /** State colours for pills. `advance` is the green ink-on-tint pill, `sales` is rose (ownership). */
 export type PillTone = 'neutral' | 'advance' | 'commit' | 'sales' | 'amber' | 'emerald' | 'red';
@@ -87,7 +88,7 @@ export function CountBadge({ count, max = 9, tone = 'red', label, className }: {
 }) {
   if (!count || count <= 0) return null;
   const [bg, fg] = COUNT_COLOR[tone];
-  return <span aria-label={label ?? `${count} items`} style={{ background: bg, color: fg }}
+  return <span aria-label={label ?? t('{0} items', count)} style={{ background: bg, color: fg }}
     className={cn('inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-pill px-1 text-[10px] font-semibold leading-none tabular-nums', className)}>
     {count > max ? `${max}+` : count}
   </span>;

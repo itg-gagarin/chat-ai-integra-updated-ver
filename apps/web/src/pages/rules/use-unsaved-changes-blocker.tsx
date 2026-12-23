@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { ConfirmDialog } from '../../components';
 import { shouldBlockNavigation, unsavedChangesMessage, type UnsavedChanges } from './rules-state';
+import { t } from '../../i18n/t.ts';
 
 /**
  * Stops an in-app navigation from throwing away unsaved rule edits.
@@ -47,14 +48,11 @@ export function UnsavedChangesDialog({ blocked, reasons, stay, leave }: {
 }) {
   if (!blocked) return null;
   return <ConfirmDialog
-    title="Leave without saving?"
+    title={t('Leave without saving?')}
     body={<>
-      {unsavedChangesMessage(reasons)}{' '}
-      If you leave this page now, those changes are <strong>lost</strong> and the live version stays as it
-      was. Choose <strong>Stay on this page</strong> to go back and save the draft.
-    </>}
-    confirmLabel="Discard changes and leave"
-    cancelLabel="Stay on this page"
+      {unsavedChangesMessage(reasons)}{' '}{t('If you leave this page now, those changes are')}{' '}<strong>{t('lost')}</strong>{' '}{t('and the live version stays as it was. Choose')}{' '}<strong>{t('Stay on this page')}</strong>{' '}{t('to go back and save the draft.')}</>}
+    confirmLabel={t('Discard changes and leave')}
+    cancelLabel={t('Stay on this page')}
     tone="danger"
     onConfirm={leave}
     onCancel={stay}

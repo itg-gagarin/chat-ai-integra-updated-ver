@@ -10,6 +10,7 @@
  */
 
 import { formatClock, formatDate, formatDateTime } from '../../ui/format.ts';
+import { t } from '../../i18n/t.ts';
 
 /** Bumped whenever the stored shape changes; an older or newer store is set aside, not misread. */
 export const STORAGE_KEY = 'integra_playground_v1';
@@ -123,9 +124,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => Boolean(v
 export function parseStore(raw: string | null): { store: PlaygroundStore; problem: string | null } {
   if (!raw) return { store: emptyStore(), problem: null };
   let value: unknown;
-  try { value = JSON.parse(raw); } catch { return { store: emptyStore(), problem: 'The saved playground could not be read, so it starts empty.' }; }
+  try { value = JSON.parse(raw); } catch { return { store: emptyStore(), problem: t('The saved playground could not be read, so it starts empty.') }; }
   if (!isObject(value) || value.version !== SCHEMA_VERSION) {
-    return { store: emptyStore(), problem: 'The saved playground is from another version, so it starts empty.' };
+    return { store: emptyStore(), problem: t('The saved playground is from another version, so it starts empty.') };
   }
   const contacts = Array.isArray(value.contacts) ? value.contacts.filter((entry): entry is ContactEntry =>
     isObject(entry) && isObject(entry.contact) && typeof entry.contact.id === 'string' && Array.isArray(entry.contact.conversations)
@@ -152,7 +153,7 @@ export function loadStore(storage: StorageLike | null | undefined): { store: Pla
   try {
     return parseStore(storage?.getItem(STORAGE_KEY) ?? null);
   } catch {
-    return { store: emptyStore(), problem: 'Browser storage is not available, so the playground is not kept after a reload.' };
+    return { store: emptyStore(), problem: t('Browser storage is not available, so the playground is not kept after a reload.') };
   }
 }
 
@@ -203,11 +204,11 @@ export function suggestNumber(entries: readonly ContactEntry[]): string {
 /** What is wrong with a contact's name or number, or null. The same limits the API applies. */
 export function contactProblem(input: { name: string; number: string }, entries: readonly ContactEntry[], editingId?: string): { field: 'name' | 'number'; message: string } | null {
   const name = input.name.trim();
-  if (!name) return { field: 'name', message: 'Enter a name.' };
-  if (name.length > 80) return { field: 'name', message: 'Use at most 80 characters.' };
-  if (!/^\d{6,20}$/.test(input.number.trim())) return { field: 'number', message: 'Use digits only, 6 to 20 of them.' };
+  if (!name) return { field: 'name', message: t('Enter a name.') };
+  if (name.length > 80) return { field: 'name', message: t('Use at most 80 characters.') };
+  if (!/^\d{6,20}$/.test(input.number.trim())) return { field: 'number', message: t('Use digits only, 6 to 20 of them.') };
   if (entries.some((entry) => entry.contact.number === input.number.trim() && entry.contact.id !== editingId)) {
-    return { field: 'number', message: 'Another simulated contact already uses this number.' };
+    return { field: 'number', message: t('Another simulated contact already uses this number.') };
   }
   return null;
 }
@@ -289,10 +290,10 @@ const MAX_ADVANCE_MS = 30 * DAY;
 /** A free advance ("90 minutes", "1.5 hours"): milliseconds, or a problem to show. */
 export function parseAdvance(amount: string, unit: DurationUnit): { ms: number } | { problem: string } {
   const value = Number(amount.trim().replace(',', '.'));
-  if (!amount.trim() || !Number.isFinite(value) || value <= 0) return { problem: 'Enter a number above 0.' };
+  if (!amount.trim() || !Number.isFinite(value) || value <= 0) return { problem: t('Enter a number above 0.') };
   const ms = Math.round(value * UNIT_MS[unit]);
-  if (ms < MINUTE) return { problem: 'Advance by at least one minute.' };
-  if (ms > MAX_ADVANCE_MS) return { problem: 'Advance by at most 30 days at a time.' };
+  if (ms < MINUTE) return { problem: t('Advance by at least one minute.') };
+  if (ms > MAX_ADVANCE_MS) return { problem: t('Advance by at most 30 days at a time.') };
   return { ms };
 }
 

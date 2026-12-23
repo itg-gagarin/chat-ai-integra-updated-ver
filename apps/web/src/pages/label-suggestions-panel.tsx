@@ -12,8 +12,9 @@ import {
   discriminatorLine, formPayload, formProblems, initialForm, needsTest, suggestionState, targetLabel,
   type Label, type Suggestion, type SuggestionForm, type SuggestionList, type SuggestionPreview, type Wording,
 } from './label-suggestions';
+import { t } from '../i18n/t.ts';
 
-const LANGUAGES = [{ value: 'id', label: 'Indonesian' }, { value: 'en', label: 'English' }, { value: 'zh', label: 'Chinese' }];
+const LANGUAGES = [{ value: 'id', label: t('Indonesian') }, { value: 'en', label: t('English') }, { value: 'zh', label: t('Chinese') }];
 
 /**
  * The Suggestions tab (docs/MANUAL-LABELING-PLAN.md, Tahap D): AI -> human pairs that keep coming
@@ -30,15 +31,13 @@ export function SuggestionsPanel() {
 
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-3">
-      <p className="m-0 min-w-0 flex-1 text-body text-muted">
-        The same correction made {data?.threshold ?? 3} times or more. Adding one goes into a Category routing draft.
-      </p>
-      <Toggle checked={showHidden} onChange={setShowHidden} label={`Show dismissed${data?.hidden ? ` (${data.hidden})` : ''}`}/>
+      <p className="m-0 min-w-0 flex-1 text-body text-muted">{t('The same correction made')}{' '}{data?.threshold ?? 3}{' '}{t('times or more. Adding one goes into a Category routing draft.')}</p>
+      <Toggle checked={showHidden} onChange={setShowHidden} label={t('Show dismissed{0}', data?.hidden ? ` (${data.hidden})` : '')}/>
     </div>
-    <Alert tone="warning" title="Remove names and anything private before adding"/>
-    {list.isPending ? <Card className="p-6 text-small text-muted" role="status">Loading suggestions…</Card>
-      : list.isError ? <Card><Empty title="Suggestions unavailable" body={list.error.message}/></Card>
-      : !data?.groups.length ? <Card><Empty icon={Lightbulb} title="No suggestions yet"/></Card>
+    <Alert tone="warning" title={t('Remove names and anything private before adding')}/>
+    {list.isPending ? <Card className="p-6 text-small text-muted" role="status">{t('Loading suggestions…')}</Card>
+      : list.isError ? <Card><Empty title={t('Suggestions unavailable')} body={list.error.message}/></Card>
+      : !data?.groups.length ? <Card><Empty icon={Lightbulb} title={t('No suggestions yet')}/></Card>
       : data.groups.map((suggestion) => <SuggestionCard key={`${suggestion.id}-${suggestion.status}-${suggestion.count}`} suggestion={suggestion}/>)}
   </div>;
 }
@@ -72,9 +71,9 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
     try {
       const wording = (await api<{ data: Wording }>(`${base}/wording`, { method: 'POST' })).data;
       edit((current) => ({ ...current, why: wording.why, test: wording.test }));
-      toast({ title: 'Wording drafted', body: wording.source === 'model' ? 'Check and edit it before adding.' : 'The model was unavailable, so it was built from the staff notes. Check and edit it.' });
+      toast({ title: t('Wording drafted'), body: wording.source === 'model' ? t('Check and edit it before adding.') : t('The model was unavailable, so it was built from the staff notes. Check and edit it.') });
       await refresh();
-    } catch (cause) { fail('Could not draft the wording', cause); } finally { setBusy(null); }
+    } catch (cause) { fail(t('Could not draft the wording'), cause); } finally { setBusy(null); }
   };
 
   const check = () => {
@@ -87,7 +86,7 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
     if (!check()) return;
     setBusy('preview');
     try { setPreview((await api<{ data: SuggestionPreview }>(`${base}/preview`, { method: 'POST', body: JSON.stringify(formPayload(form, suggestion)) })).data); }
-    catch (cause) { fail('Could not preview the addition', cause); } finally { setBusy(null); }
+    catch (cause) { fail(t('Could not preview the addition'), cause); } finally { setBusy(null); }
   };
 
   const add = async () => {
@@ -95,87 +94,85 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
     setBusy('add');
     try {
       const result = (await api<{ data: { draft_version: number; created_draft: boolean } }>(`${base}/add`, { method: 'POST', body: JSON.stringify(formPayload(form, suggestion)) })).data;
-      toast({ title: `Added to draft v${result.draft_version}`, body: 'Review and publish it in Category routing. Nothing is live yet.', action: { label: 'Open Category routing', run: () => navigate('/rules') } });
+      toast({ title: t('Added to draft v{0}', result.draft_version), body: t('Review and publish it in Category routing. Nothing is live yet.'), action: { label: t('Open Category routing'), run: () => navigate('/rules') } });
       setPreview(null);
       await refresh();
-    } catch (cause) { fail('Could not add to the draft policy', cause); } finally { setBusy(null); }
+    } catch (cause) { fail(t('Could not add to the draft policy'), cause); } finally { setBusy(null); }
   };
 
   const dismiss = async () => {
     setBusy('dismiss');
     try {
       await api(`${base}/dismiss`, { method: 'POST' });
-      toast({ title: 'Suggestion dismissed', body: 'It comes back if more corrections of this pair are approved.' });
+      toast({ title: t('Suggestion dismissed'), body: t('It comes back if more corrections of this pair are approved.') });
       await refresh();
-    } catch (cause) { fail('Could not dismiss the suggestion', cause); } finally { setBusy(null); }
+    } catch (cause) { fail(t('Could not dismiss the suggestion'), cause); } finally { setBusy(null); }
   };
 
   return <Card padding={16} title={<span className="inline-flex flex-wrap items-center gap-1.5">
       <span className="text-small font-normal text-muted">AI</span><LabelPills label={suggestion.ai}/>
-      <ArrowRight size={14} aria-hidden="true" className="text-muted"/><span className="sr-only">corrected to</span>
+      <ArrowRight size={14} aria-hidden="true" className="text-muted"/><span className="sr-only">{t('corrected to')}</span>
       <LabelPills label={suggestion.human}/>
     </span>}
-    subtitle={`${suggestion.count.toLocaleString()} approved corrections${suggestion.evaluation ? ` · the latest evaluation still got ${suggestion.evaluation.still_wrong} of ${suggestion.evaluation.evaluated} wrong` : ''}`}
+    subtitle={t('{0} approved corrections{1}', suggestion.count.toLocaleString(), suggestion.evaluation ? t(' · the latest evaluation still got {0} of {1} wrong', suggestion.evaluation.still_wrong, suggestion.evaluation.evaluated) : '')}
     actions={<div className="flex items-center gap-2">
       {state && <StatusPill tone={state.tone}>{state.label}</StatusPill>}
-      {suggestion.status !== 'dismissed' && <Button variant="ghost" size="sm" icon={X} disabled={Boolean(busy)} onClick={() => void dismiss()}>{busy === 'dismiss' ? 'Dismissing…' : 'Dismiss'}</Button>}
+      {suggestion.status !== 'dismissed' && <Button variant="ghost" size="sm" icon={X} disabled={Boolean(busy)} onClick={() => void dismiss()}>{busy === 'dismiss' ? t('Dismissing…') : t('Dismiss')}</Button>}
     </div>}>
     <div className="flex flex-col gap-4">
-      {suggestion.notes.length > 0 && <div className="text-small text-muted"><span className="font-medium text-ink">Staff notes:</span> {suggestion.notes.join(' · ')}</div>}
+      {suggestion.notes.length > 0 && <div className="text-small text-muted"><span className="font-medium text-ink">{t('Staff notes:')}</span> {suggestion.notes.join(' · ')}</div>}
 
       <div className="flex flex-col gap-1">
-        <div className="text-label text-muted">Proposed addition</div>
-        <p className="m-0 text-body text-ink">
-          Examples under the {suggestion.proposes.definition} definition
-          {discriminator ? `, and on the ${discriminator.pair.join(' vs ')} discriminator${discriminator.exists ? '' : ' (a new one)'}` : ''}.
+        <div className="text-label text-muted">{t('Proposed addition')}</div>
+        <p className="m-0 text-body text-ink">{t('Examples under the')}{' '}{suggestion.proposes.definition}{' '}{t('definition')}{discriminator ? t(', and on the {0} discriminator{1}', discriminator.pair.join(' vs '), discriminator.exists ? '' : t(' (a new one)')) : ''}.
         </p>
       </div>
 
       <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-        <legend className="mb-1 text-label text-muted">Example texts (masked; edit or untick before adding)</legend>
+        <legend className="mb-1 text-label text-muted">{t('Example texts (masked; edit or untick before adding)')}</legend>
         {form.examples.map((example, index) => <div key={example.correction_id ?? index} className="grid gap-2 rounded-md border border-hairline p-3 sm:grid-cols-[auto_minmax(0,1fr)_140px] sm:items-start">
-          <Toggle checked={example.include} ariaLabel={`Include example ${index + 1}`}
+          <Toggle checked={example.include} ariaLabel={t('Include example {0}', index + 1)}
             onChange={(next) => edit((current) => ({ ...current, examples: current.examples.map((entry, at) => (at === index ? { ...entry, include: next } : entry)) }))}/>
-          <Textarea rows={2} aria-label={`Example ${index + 1}`} value={example.text} disabled={!example.include}
+          <Textarea rows={2} aria-label={t('Example {0}', index + 1)} value={example.text} disabled={!example.include}
             onChange={(event) => { const text = event.target.value; edit((current) => ({ ...current, examples: current.examples.map((entry, at) => (at === index ? { ...entry, text } : entry)) })); }}/>
-          <Select compact aria-label={`Language of example ${index + 1}`} value={example.language} options={LANGUAGES} disabled={!example.include}
+          <Select compact aria-label={t('Language of example {0}', index + 1)} value={example.language} options={LANGUAGES} disabled={!example.include}
             onChange={(event) => { const language = event.target.value; edit((current) => ({ ...current, examples: current.examples.map((entry, at) => (at === index ? { ...entry, language } : entry)) })); }}/>
         </div>)}
       </fieldset>
 
-      <Textarea label="Why (shown to the classifier with each example)" rows={2} value={form.why}
-        hint="One plain sentence. Draft wording fills it from the examples and staff notes."
+      <Textarea label={t('Why (shown to the classifier with each example)')} rows={2} value={form.why}
+        hint={t('One plain sentence. Draft wording fills it from the examples and staff notes.')}
         onChange={(event) => { const why = event.target.value; edit((current) => ({ ...current, why })); }}/>
-      {needsTest(suggestion) && <Textarea label={`Test question for ${discriminator!.pair.join(' vs ')}`} rows={2} value={form.test}
-        hint="Needed for a new discriminator: the question that tells the two categories apart."
+      {needsTest(suggestion) && <Textarea label={t('Test question for {0}', discriminator!.pair.join(' vs '))} rows={2} value={form.test}
+        hint={t('Needed for a new discriminator: the question that tells the two categories apart.')}
         onChange={(event) => { const test = event.target.value; edit((current) => ({ ...current, test })); }}/>}
 
-      {problems.length > 0 && <Alert tone="critical" title="Not ready">{problems.join(' ')}</Alert>}
+      {problems.length > 0 && <Alert tone="critical" title={t('Not ready')}>{problems.join(' ')}</Alert>}
 
       {preview && <div className="flex flex-col gap-2 rounded-md border border-hairline p-3 text-small" aria-live="polite">
         <div className="font-medium text-ink">{targetLabel(preview.target)}</div>
-        <div className="text-ink">{preview.definition.category} definition: {preview.definition.examples.length} example{preview.definition.examples.length === 1 ? '' : 's'}.</div>
+        <div className="text-ink">{preview.definition.category}{' '}{t('definition:')}{' '}{preview.definition.examples.length}{' '}{t(preview.definition.examples.length === 1 ? 'example' : 'examples')}.</div>
         <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-muted">
           {preview.definition.examples.map((example) => <li key={example.text}>[{example.language}] “{example.text}” — {example.why}</li>)}
         </ul>
         {discriminatorLine(preview) && <div className="text-ink">{discriminatorLine(preview)}</div>}
-        {preview.skipped.length > 0 && <div className="text-muted">Already in the policy, not added again: {preview.skipped.map((text) => `“${text}”`).join(', ')}</div>}
-        {!preview.valid && <Alert tone="critical" title="The draft policy would not be valid">{preview.issues.map((issue) => `${issue.path || issue.document}: ${issue.message}`).join('; ')}</Alert>}
+        {preview.skipped.length > 0 && <div className="text-muted">{t('Already in the policy, not added again:')}{' '}{preview.skipped.map((text) => `“${text}”`).join(', ')}</div>}
+        {!preview.valid && <Alert tone="critical" title={t('The draft policy would not be valid')}>{preview.issues.map((issue) => `${issue.path || issue.document}: ${issue.message}`).join('; ')}</Alert>}
       </div>}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" icon={PenLine} loading={busy === 'wording'} disabled={Boolean(busy)} onClick={() => void draftWording()}>
-          {busy === 'wording' ? 'Drafting…' : suggestion.wording ? 'Draft wording again' : 'Draft wording'}
+          {busy === 'wording' ? t('Drafting…') : suggestion.wording ? t('Draft wording again') : t('Draft wording')}
         </Button>
         <Button variant="outline" size="sm" icon={Eye} loading={busy === 'preview'} disabled={Boolean(busy)} onClick={() => void showPreview()}>
-          {busy === 'preview' ? 'Previewing…' : 'Preview'}
+          {busy === 'preview' ? t('Previewing…') : t('Preview')}
         </Button>
         <Button variant="commit" size="sm" icon={FilePlus2} loading={busy === 'add'} disabled={Boolean(busy) || !preview?.valid}
-          title={preview ? undefined : 'Preview first'} onClick={() => void add()}>
-          {busy === 'add' ? 'Adding…' : 'Add to draft policy'}
+          title={preview ? undefined : t('Preview first')} onClick={() => void add()}>
+          {busy === 'add' ? t('Adding…') : t('Add to draft policy')}
         </Button>
-        {suggestion.status === 'added' && <ButtonLink to="/rules" variant="ghost" size="sm" iconRight={ArrowRight}>Open Category routing</ButtonLink>}
-        {suggestion.wording && <span className="text-caption text-muted">{suggestion.wording.source === 'model' ? 'Wording drafted by the model' : 'Wording from the staff notes'}</span>}
+        {suggestion.status === 'added' && <ButtonLink to="/rules" variant="ghost" size="sm" iconRight={ArrowRight}>{t('Open Category routing')}</ButtonLink>}
+        {suggestion.wording && <span className="text-caption text-muted">{suggestion.wording.source === 'model' ? t('Wording drafted by the model') : t('Wording from the staff notes')}</span>}
       </div>
     </div>
   </Card>;

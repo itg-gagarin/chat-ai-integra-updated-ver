@@ -4,6 +4,7 @@ import { Button, Dialog, IconButton, Input, Select, Textarea } from '../../compo
 import { cn } from '../../lib';
 import { plainMessage } from './rules-state';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language, type PolicyExample, type ValidationIssue } from '../rules-policy.types';
+import { t } from '../../i18n/t.ts';
 
 export type PolicyDocument = 'categories' | 'routing' | 'response_policy' | 'fallback' | 'product_routing' | 'sales_intake';
 
@@ -58,7 +59,7 @@ export function PhraseList({ items, onChange, readOnly, placeholder, label }: {
   const text = items.map((item) => item.replace(/\s*\n\s*/g, ' ')).join('\n');
   const rows = items.reduce((total, item) => total + Math.max(1, Math.ceil(item.length / 60)), 0);
   return <Textarea value={text} rows={Math.min(14, Math.max(3, rows + (readOnly ? 0 : 1)))} disabled={readOnly} placeholder={placeholder}
-    className="[field-sizing:content] min-h-24" aria-label={`${label}, one per line`} onChange={(event) => onChange(event.target.value ? event.target.value.split('\n') : [])} />;
+    className="[field-sizing:content] min-h-24" aria-label={t('{0}, one per line', label)} onChange={(event) => onChange(event.target.value ? event.target.value.split('\n') : [])} />;
 }
 
 /** Worked examples with a language and a reason each, edited inline (used for similar-category pairs). */
@@ -74,30 +75,28 @@ export function ExampleRows({ examples, onChange, readOnly, categories }: {
     {examples.map((example, index) => <div key={index} className="space-y-2 rounded-md border border-hairline p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Select compact className="w-auto" value={example.language} disabled={readOnly}
-          aria-label={`Language of example ${index + 1}`}
+          aria-label={t('Language of example {0}', index + 1)}
           onChange={(event) => patch(index, { language: event.target.value as Language })}>
           {LANGUAGES.map((language) => <option key={language} value={language}>{LANGUAGE_LABEL[language]}</option>)}
         </Select>
         <Select compact className="w-auto" value={example.category ?? categories[0]?.code} disabled={readOnly}
-          aria-label={`Category of example ${index + 1}`}
+          aria-label={t('Category of example {0}', index + 1)}
           onChange={(event) => patch(index, { category: event.target.value as Category })}>
           {categories.map((category) => <option key={category.code} value={category.code}>{category.code} · {category.label}</option>)}
         </Select>
         <div className="flex-1" />
-        {!readOnly && <IconButton icon={Trash2} variant="ghost" size={28} label={`Remove example ${index + 1}`}
+        {!readOnly && <IconButton icon={Trash2} variant="ghost" size={28} label={t('Remove example {0}', index + 1)}
           onClick={() => onChange(examples.filter((_, position) => position !== index))} />}
       </div>
       <Textarea rows={2} value={example.text} disabled={readOnly}
-        aria-label={`Text of example ${index + 1}`}
-        placeholder="A message that really came in" onChange={(event) => patch(index, { text: event.target.value })} />
+        aria-label={t('Text of example {0}', index + 1)}
+        placeholder={t('A message that really came in')} onChange={(event) => patch(index, { text: event.target.value })} />
       <Input compact value={example.why} disabled={readOnly}
-        aria-label={`Reason for example ${index + 1}`}
-        placeholder="Why this example belongs to that category" onChange={(event) => patch(index, { why: event.target.value })} />
+        aria-label={t('Reason for example {0}', index + 1)}
+        placeholder={t('Why this example belongs to that category')} onChange={(event) => patch(index, { why: event.target.value })} />
     </div>)}
     {!readOnly && <Button variant="ghost" size="sm" icon={Plus}
-      onClick={() => onChange([...examples, { text: '', language: 'id', why: '', category: categories[0]?.code }])}>
-      Add example
-    </Button>}
+      onClick={() => onChange([...examples, { text: '', language: 'id', why: '', category: categories[0]?.code }])}>{t('Add example')}</Button>}
   </div>;
 }
 
@@ -131,32 +130,32 @@ export function ExampleChips({ examples, onChange, readOnly }: {
       const tip = [LANGUAGE_LABEL[example.language] ?? example.language, example.why].filter(Boolean).join(' · ');
       return readOnly
         ? <span key={index} className={chip} title={tip}><span className="truncate">{example.text || '(empty)'}</span></span>
-        : <button key={index} type="button" title={tip} aria-label={`Edit example ${index + 1}: ${example.text}`}
+        : <button key={index} type="button" title={tip} aria-label={t('Edit example {0}: {1}', index + 1, example.text)}
           data-testid={`rules-example-${index}`}
           className={cn(chip, 'transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none')}
           onClick={() => setEditing({ index, value: { ...example } })}>
           <span className="truncate">{example.text || '(empty)'}</span>
         </button>;
     })}
-    {!examples.length && readOnly && <span className="text-small text-muted">No examples yet.</span>}
+    {!examples.length && readOnly && <span className="text-small text-muted">{t('No examples yet.')}</span>}
     {!readOnly && <Button variant="ghost" size="sm" icon={Plus}
-      onClick={() => setEditing({ index: null, value: { text: '', language: 'id', why: '' } })}>Add example</Button>}
+      onClick={() => setEditing({ index: null, value: { text: '', language: 'id', why: '' } })}>{t('Add example')}</Button>}
 
-    {editing && <Dialog title={editing.index === null ? 'Add example' : 'Edit example'}
+    {editing && <Dialog title={editing.index === null ? t('Add example') : t('Edit example')}
       onClose={close}
       footer={<>
-        {editing.index !== null && <Button variant="ghost" icon={Trash2} className="mr-auto text-status-red" onClick={remove}>Remove</Button>}
-        <Button variant="outline" onClick={close}>Cancel</Button>
+        {editing.index !== null && <Button variant="ghost" icon={Trash2} className="mr-auto text-status-red" onClick={remove}>{t('Remove')}</Button>}
+        <Button variant="outline" onClick={close}>{t('Cancel')}</Button>
         <Button variant="commit" disabled={!editing.value.text.trim()} onClick={commit}>
-          {editing.index === null ? 'Add example' : 'Save example'}
+          {editing.index === null ? t('Add example') : t('Save example')}
         </Button>
       </>}>
       <div className="space-y-4">
-        <Textarea label="Message" rows={3} value={editing.value.text} onChange={(event) => set({ text: event.target.value })} />
-        <Select label="Language" value={editing.value.language} onChange={(event) => set({ language: event.target.value as Language })}>
+        <Textarea label={t('Message')} rows={3} value={editing.value.text} onChange={(event) => set({ text: event.target.value })} />
+        <Select label={t('Language')} value={editing.value.language} onChange={(event) => set({ language: event.target.value as Language })}>
           {LANGUAGES.map((language) => <option key={language} value={language}>{LANGUAGE_LABEL[language]}</option>)}
         </Select>
-        <Input label="Why it belongs here" value={editing.value.why} onChange={(event) => set({ why: event.target.value })} />
+        <Input label={t('Why it belongs here')} value={editing.value.why} onChange={(event) => set({ why: event.target.value })} />
       </div>
     </Dialog>}
   </div>;

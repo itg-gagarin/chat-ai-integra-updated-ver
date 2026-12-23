@@ -7,13 +7,14 @@ import { roleLabel } from '../settings/admin-users';
 import { ACTION_LABEL, formatMoment, type AuditEntry, type VersionSummary } from '../rules-policy.types';
 import { PaneCaption } from './rules-shared';
 import type { RulesPolicy } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 const asMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 const STATUS = {
-  PUBLISHED: { label: 'Published', tone: 'emerald' },
-  DRAFT: { label: 'Draft', tone: 'amber' },
-  ARCHIVED: { label: 'Archived', tone: 'neutral' },
+  PUBLISHED: { label: t('Published'), tone: 'emerald' },
+  DRAFT: { label: t('Draft'), tone: 'amber' },
+  ARCHIVED: { label: t('Archived'), tone: 'neutral' },
 } as const;
 
 /**
@@ -41,7 +42,7 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
       method: 'POST', body: JSON.stringify({ note: `Kembalikan ke v${version}` }),
     }),
     onSuccess: async (_result, version) => {
-      setError(''); setOk(`The contents of v${version} are published as a new version.`);
+      setError(''); setOk(t('The contents of v{0} are published as a new version.', version));
       await refresh();
     },
     onError: (cause) => { setOk(''); setError(asMessage(cause)); },
@@ -52,84 +53,84 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
 
   const versionColumns: DataTableColumn<VersionSummary>[] = [
     {
-      key: 'version', label: 'Version', width: 120, render: (version) => <div>
+      key: 'version', label: t('Version'), width: 120, render: (version) => <div>
         <div className="font-medium text-ink">v{version.version}</div>
-        {version.rolled_back_from !== null && <div className="text-caption text-muted">copy of v{version.rolled_back_from}</div>}
+        {version.rolled_back_from !== null && <div className="text-caption text-muted">{t('copy of v')}{version.rolled_back_from}</div>}
       </div>,
     },
     {
-      key: 'status', label: 'Status', width: 150, render: (version) => <div className="flex flex-wrap items-center gap-1.5">
+      key: 'status', label: t('Status'), width: 150, render: (version) => <div className="flex flex-wrap items-center gap-1.5">
         <StatusPill tone={STATUS[version.status].tone}>{STATUS[version.status].label}</StatusPill>
-        {version.is_active && <StatusPill tone="emerald" dot>Live</StatusPill>}
+        {version.is_active && <StatusPill tone="emerald" dot>{t('Live')}</StatusPill>}
       </div>,
     },
     {
-      key: 'note', label: 'Note', wrap: true, render: (version) => version.note
+      key: 'note', label: t('Note'), wrap: true, render: (version) => version.note
         ? <span className="line-clamp-2 max-w-[320px]" title={version.note}>{version.note}</span>
         : <span className="text-muted">—</span>,
     },
     {
-      key: 'created', label: 'Created', render: (version) => <div className="text-small text-muted">
+      key: 'created', label: t('Created'), render: (version) => <div className="text-small text-muted">
         <div className="tabular-nums">{formatMoment(version.created_at)}</div><div>{version.created_by_email}</div>
       </div>,
     },
     {
-      key: 'published', label: 'Published', render: (version) => version.published_at
+      key: 'published', label: t('Published'), render: (version) => version.published_at
         ? <div className="text-small text-muted"><div className="tabular-nums">{formatMoment(version.published_at)}</div><div>{version.published_by_email}</div></div>
         : <span className="text-muted">—</span>,
     },
     {
-      key: 'actions', label: <span className="sr-only">Actions</span>, align: 'right', sticky: 'right', render: (version) =>
+      key: 'actions', label: <span className="sr-only">{t('Actions')}</span>, align: 'right', sticky: 'right', render: (version) =>
         capabilities.publish && version.status !== 'DRAFT' && !version.is_active
-          ? <Button variant="outline" size="sm" icon={Undo2} disabled={rollback.isPending} onClick={() => setConfirm(version)}>Restore</Button>
+          ? <Button variant="outline" size="sm" icon={Undo2} disabled={rollback.isPending} onClick={() => setConfirm(version)}>{t('Restore')}</Button>
           : null,
     },
   ];
 
   const activityColumns: DataTableColumn<AuditEntry>[] = [
-    { key: 'time', label: 'Time', muted: true, render: (entry) => formatMoment(entry.created_at) },
-    { key: 'action', label: 'Action', render: (entry) => <span className="font-medium text-ink">{ACTION_LABEL[entry.action] ?? entry.action}</span> },
-    { key: 'version', label: 'Version', muted: true, render: (entry) => (entry.policy_version === null ? '—' : `v${entry.policy_version}`) },
+    { key: 'time', label: t('Time'), muted: true, render: (entry) => formatMoment(entry.created_at) },
+    { key: 'action', label: t('Action'), render: (entry) => <span className="font-medium text-ink">{ACTION_LABEL[entry.action] ?? entry.action}</span> },
+    { key: 'version', label: t('Version'), muted: true, render: (entry) => (entry.policy_version === null ? '—' : `v${entry.policy_version}`) },
     {
-      key: 'actor', label: 'By', render: (entry) => <div className="text-small">
+      key: 'actor', label: t('By'), render: (entry) => <div className="text-small">
         <div className="text-ink">{entry.actor_email}</div><div className="text-muted">{roleLabel(entry.actor_role)}</div>
       </div>,
     },
     {
-      key: 'detail', label: 'Detail', wrap: true, render: (entry) =>
+      key: 'detail', label: t('Detail'), wrap: true, render: (entry) =>
         <code className="break-words font-mono text-[11px] text-muted">{summariseMetadata(entry.metadata)}</code>,
     },
   ];
 
   return <div className="flex flex-col gap-4">
-    <PaneCaption actions={<Segmented label="History view" value={view} onChange={setView} options={[
-      { id: 'versions', label: 'Rule versions', count: versions.length },
-      { id: 'activity', label: 'User activity', count: audit.data?.data.length },
+    <PaneCaption actions={<Segmented label={t('History view')} value={view} onChange={setView} options={[
+      { id: 'versions', label: t('Rule versions'), count: versions.length },
+      { id: 'activity', label: t('User activity'), count: audit.data?.data.length },
     ]} />}>
     </PaneCaption>
 
-    {error && <Alert tone="critical" title="Could not restore the version">{error}</Alert>}
+    {error && <Alert tone="critical" title={t('Could not restore the version')}>{error}</Alert>}
     {ok && <Alert tone="success" title={ok} />}
 
     {view === 'versions' && <Card padding={0}>
       {versions.length
-        ? <DataTable columns={versionColumns} rows={versions} rowKey={(version) => version.id} rowHeight={56} caption="Rule version history" />
-        : <Empty icon={GitBranch} title="No versions yet"
-          body="The first one appears with the first draft." />}
+        ? <DataTable columns={versionColumns} rows={versions} rowKey={(version) => version.id} rowHeight={56} caption={t('Rule version history')} />
+        : <Empty icon={GitBranch} title={t('No versions yet')}
+          body={t('The first one appears with the first draft.')} />}
     </Card>}
 
     {view === 'activity' && <Card padding={0}>
       {audit.data?.data.length
         ? <DataTable columns={activityColumns} rows={audit.data.data} rowKey={(entry) => entry.id} rowHeight={56}
-          maxHeight={560} caption="User activity trail" />
-        : <Empty icon={History} title="No activity yet"
-          body="Drafts, publishing and restores are recorded here." />}
+          maxHeight={560} caption={t('User activity trail')} />
+        : <Empty icon={History} title={t('No activity yet')}
+          body={t('Drafts, publishing and restores are recorded here.')} />}
     </Card>}
 
     {confirm && <ConfirmDialog
-      title={`Restore the contents of v${confirm.version}?`}
-      body="They are published as a new version and apply to the next message."
-      confirmLabel="Restore" tone="primary" busy={rollback.isPending}
+      title={t('Restore the contents of v{0}?', confirm.version)}
+      body={t('They are published as a new version and apply to the next message.')}
+      confirmLabel={t('Restore')} tone="primary" busy={rollback.isPending}
       onCancel={() => setConfirm(null)}
       onConfirm={() => { const target = confirm.version; setConfirm(null); rollback.mutate(target); }}
     />}
@@ -139,23 +140,23 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
 
 function summariseMetadata(metadata: Record<string, unknown>): string {
   const labels: Record<string, string> = {
-    note: 'note',
-    previous_version: 'previous version',
-    rolled_back_from: 'restored from version',
-    valid: 'valid',
-    issue_count: 'issues',
-    seeded_from: 'created from',
-    from_version: 'from version',
-    unchanged: 'unchanged',
-    document_hash: 'document fingerprint',
-    changed_documents: 'changed documents',
-    mode: 'test mode',
-    category: 'category',
-    message_length: 'message length',
+    note: t('note'),
+    previous_version: t('previous version'),
+    rolled_back_from: t('restored from version'),
+    valid: t('valid'),
+    issue_count: t('issues'),
+    seeded_from: t('created from'),
+    from_version: t('from version'),
+    unchanged: t('unchanged'),
+    document_hash: t('document fingerprint'),
+    changed_documents: t('changed documents'),
+    mode: t('test mode'),
+    category: t('category'),
+    message_length: t('message length'),
   };
   const displayValue = (value: unknown) => {
-    if (value === true) return 'yes';
-    if (value === false) return 'no';
+    if (value === true) return t('yes');
+    if (value === false) return t('no');
     return Array.isArray(value) ? value.join('/') : String(value);
   };
   const parts = Object.entries(metadata)

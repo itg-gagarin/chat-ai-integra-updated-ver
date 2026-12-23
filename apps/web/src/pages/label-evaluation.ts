@@ -3,6 +3,7 @@
  * wording of its figures, kept free of React so they are tested under Node (label-evaluation.test.ts).
  */
 import type { Tone } from './conversation-thread.ts';
+import { t } from '../i18n/t.ts';
 
 export type RunStatus = 'queued' | 'running' | 'done' | 'cancelled' | 'interrupted' | 'failed';
 export type EvaluationMode = 'with_examples' | 'without_examples';
@@ -64,7 +65,7 @@ export function isActiveRun(status: RunStatus | null | undefined): boolean {
 }
 
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
-  queued: 'Queued', running: 'Running', done: 'Done', cancelled: 'Cancelled', interrupted: 'Interrupted', failed: 'Failed',
+  queued: t('Queued'), running: t('Running'), done: t('Done'), cancelled: t('Cancelled'), interrupted: t('Interrupted'), failed: t('Failed'),
 };
 
 export function runStatusTone(status: RunStatus): Tone {
@@ -76,8 +77,8 @@ export function runStatusTone(status: RunStatus): Tone {
 
 /** "Live policy v29", "Live policy (rule files)", "Draft v31". */
 export function policyLabel(policy: PolicyRef): string {
-  if (policy.kind === 'draft') return `Draft v${policy.version ?? '?'}`;
-  return policy.version ? `Live policy v${policy.version}` : 'Live policy (rule files)';
+  if (policy.kind === 'draft') return t('Draft v{0}', policy.version ?? '?');
+  return policy.version ? t('Live policy v{0}', policy.version) : t('Live policy (rule files)');
 }
 
 /** A share as a percentage with one decimal; "—" when there is nothing to measure. */
@@ -89,8 +90,8 @@ export function formatShare(value: number | null | undefined): string {
 export function formatDelta(delta: number | null | undefined): string {
   if (delta == null) return '—';
   const points = Math.round(delta * 1000) / 10;
-  if (points === 0) return 'No change';
-  return `${points > 0 ? '+' : '−'}${Math.abs(points).toFixed(1)} pts`;
+  if (points === 0) return t('No change');
+  return t('{0}{1} pts', points > 0 ? '+' : '−', Math.abs(points).toFixed(1));
 }
 
 export function deltaTone(delta: number | null | undefined): 'emerald' | 'red' | 'neutral' {
@@ -101,21 +102,21 @@ export function deltaTone(delta: number | null | undefined): 'emerald' | 'red' |
 /** "123 of 400" items, and the share for a progress bar (0..100). */
 export function progress(run: Pick<EvaluationRun, 'items_done' | 'items_total'>): { label: string; percent: number } {
   const percent = run.items_total > 0 ? Math.min(100, Math.round((run.items_done / run.items_total) * 100)) : 0;
-  return { label: `${run.items_done.toLocaleString()} of ${run.items_total.toLocaleString()}`, percent };
+  return { label: t('{0} of {1}', run.items_done.toLocaleString(), run.items_total.toLocaleString()), percent };
 }
 
 /** The lines of the confirmation before a run: what it will call, and what that is likely to cost. */
 export function estimateLines(estimate: EvaluationEstimate): string[] {
   const lines = [
-    `${estimate.evaluable.toLocaleString()} of ${estimate.corrections.toLocaleString()} corrections can be classified`
-      + (estimate.not_evaluable ? `; ${estimate.not_evaluable.toLocaleString()} have no text and are skipped.` : '.'),
-    `${estimate.classifier_calls.toLocaleString()} classifier calls${estimate.modes === 2 ? ', half of them without examples' : ''}.`,
-    `${(estimate.lookup_embeddings + estimate.knowledge_searches).toLocaleString()} embedding calls: ${estimate.lookup_embeddings.toLocaleString()} example lookups and up to ${estimate.knowledge_searches.toLocaleString()} knowledge-base searches.`,
+    t('{0} of {1} corrections can be classified', estimate.evaluable.toLocaleString(), estimate.corrections.toLocaleString())
+      + (estimate.not_evaluable ? t('; {0} have no text and are skipped.', estimate.not_evaluable.toLocaleString()) : '.'),
+    t('{0} classifier calls{1}.', estimate.classifier_calls.toLocaleString(), estimate.modes === 2 ? t(', half of them without examples') : ''),
+    t('{0} embedding calls: {1} example lookups and up to {2} knowledge-base searches.', (estimate.lookup_embeddings + estimate.knowledge_searches).toLocaleString(), estimate.lookup_embeddings.toLocaleString(), estimate.knowledge_searches.toLocaleString()),
   ];
-  if (estimate.capped) lines.unshift(`Only the newest ${estimate.corrections.toLocaleString()} of ${estimate.corrections_available.toLocaleString()} approved corrections are evaluated.`);
+  if (estimate.capped) lines.unshift(t('Only the newest {0} of {1} approved corrections are evaluated.', estimate.corrections.toLocaleString(), estimate.corrections_available.toLocaleString()));
   lines.push(estimate.tokens
-    ? `About ${estimate.tokens.input.toLocaleString()} input and ${estimate.tokens.output.toLocaleString()} output tokens, from the average of the last ${estimate.tokens.sample.toLocaleString()} live classifications. Examples make each prompt somewhat longer.`
-    : 'Too few recent classifications record their tokens to estimate them, so only the call counts are shown.');
+    ? t('About {0} input and {1} output tokens, from the average of the last {2} live classifications. Examples make each prompt somewhat longer.', estimate.tokens.input.toLocaleString(), estimate.tokens.output.toLocaleString(), estimate.tokens.sample.toLocaleString())
+    : t('Too few recent classifications record their tokens to estimate them, so only the call counts are shown.'));
   return lines;
 }
 
@@ -125,8 +126,8 @@ export function estimateLines(estimate: EvaluationEstimate): string[] {
  * Null when examples were used: the list itself is shown.
  */
 export function noExamplesNote(item: Pick<EvaluationItem, 'mode' | 'examples'>): string | null {
-  if (item.mode === 'without_examples') return 'Examples switched off for this run';
-  return item.examples.length ? null : 'No labelled examples were close enough';
+  if (item.mode === 'without_examples') return t('Examples switched off for this run');
+  return item.examples.length ? null : t('No labelled examples were close enough');
 }
 
 /** Which tab of the Label corrections page is open, from the URL. */

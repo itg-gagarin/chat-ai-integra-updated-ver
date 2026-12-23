@@ -17,6 +17,7 @@ import { ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { AGENT_REPLY_LABEL, agentReplyState, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
 import { Categorization, DeliveryError, ErrorState, InlineImage, LoadingState, sessionBanner } from './thread-pane';
+import { t } from '../../i18n/t.ts';
 
 /**
  * An email conversation, laid out like Gmail's: the subject on top with its labels, then every mail
@@ -52,29 +53,29 @@ export function MailPane({
   const session = thread && sessionPresentation(thread.status);
   const takeOverAvailable = Boolean(thread && canAct && canTakeOver(thread.status));
 
-  return <section aria-label="Conversation thread" className={cn('min-w-0 flex-1 flex-col bg-card', className)}>
+  return <section aria-label={t('Conversation thread')} className={cn('min-w-0 flex-1 flex-col bg-card', className)}>
     <header className="flex h-12 flex-none items-center gap-1.5 border-b border-hairline px-3 sm:px-4">
-      <Step to={backTo} label="Back to the inbox" className={alwaysBack ? undefined : 'lg:hidden'}><ArrowLeft size={16} aria-hidden="true"/></Step>
+      <Step to={backTo} label={t('Back to the inbox')} className={alwaysBack ? undefined : 'lg:hidden'}><ArrowLeft size={16} aria-hidden="true"/></Step>
       <div className="flex-1"/>
       {thread && <>
         {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} disabled={takingOver} onClick={onRequestTakeOver}>
-          {takingOver ? 'Taking over…' : 'Take over'}
+          {takingOver ? t('Taking over…') : t('Take over')}
         </Button>}
-        <IconButton icon={RefreshCw} label="Refresh" variant="ghost" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
+        <IconButton icon={RefreshCw} label={t('Refresh')} variant="ghost" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
         <ExportConversationButton conversationId={thread.id} compact/>
-        <IconButton icon={PanelRight} label={detailsOpen ? 'Hide details' : 'Show details'} variant="ghost" className="xl:hidden"
+        <IconButton icon={PanelRight} label={detailsOpen ? t('Hide details') : t('Show details')} variant="ghost" className="xl:hidden"
           aria-expanded={detailsOpen} aria-controls="conversation-context" onClick={onToggleDetails}/>
       </>}
       {(neighbours.newer || neighbours.older) && <span className="hidden items-center sm:flex">
-        <Step to={neighbours.newer && linkTo(neighbours.newer)} label="Newer"><ChevronLeft size={16} aria-hidden="true"/></Step>
-        <Step to={neighbours.older && linkTo(neighbours.older)} label="Older"><ChevronRight size={16} aria-hidden="true"/></Step>
+        <Step to={neighbours.newer && linkTo(neighbours.newer)} label={t('Newer')}><ChevronLeft size={16} aria-hidden="true"/></Step>
+        <Step to={neighbours.older && linkTo(neighbours.older)} label={t('Older')}><ChevronRight size={16} aria-hidden="true"/></Step>
       </span>}
     </header>
 
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto">
       {(closeError || takeOverError) && <div className="flex flex-col gap-2 px-4 pt-4 sm:px-6">
-        {closeError && <Alert tone="critical" title="Could not close this session">{closeError}</Alert>}
-        {takeOverError && <Alert tone="critical" title="Could not take over this conversation">{takeOverError}</Alert>}
+        {closeError && <Alert tone="critical" title={t('Could not close this session')}>{closeError}</Alert>}
+        {takeOverError && <Alert tone="critical" title={t('Could not take over this conversation')}>{takeOverError}</Alert>}
       </div>}
       {!thread
         ? <div className="p-4 sm:p-6">{query.isError
@@ -87,7 +88,7 @@ export function MailPane({
             </div>
             {thread.previous && <Link to={linkTo(thread.previous.id)}
               className="mb-2 ml-4 inline-flex items-center gap-1.5 rounded-xs text-small text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none sm:ml-[68px]">
-              <History size={14} aria-hidden="true"/>Earlier thread from this sender · {formatTime(thread.previous.started_at)}
+              <History size={14} aria-hidden="true"/>{t('Earlier thread from this sender')}{' · '}{formatTime(thread.previous.started_at)}
             </Link>}
             <Mails key={thread.id} thread={thread} pending={unsettledReplies(replies.pending, thread.messages)} modelCalls={modelCalls}
               canRetry={canAct && thread.status === 'TAKEN_OVER'} retrying={replies.retrying} onRetry={(id, text) => void replies.retry(id, text)}/>
@@ -95,9 +96,9 @@ export function MailPane({
               <Session thread={thread}/>
               {thread.status === 'TAKEN_OVER' ? canAct
                 ? <ReplyComposer key={thread.id} email replyTo={thread.reply_to} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
-                : <Locked>Your role can read this conversation only. An admin in any other role can reply to the customer or close the session.</Locked>
+                : <Locked>{t('Your role can read this conversation only. An admin in any other role can reply to the customer or close the session.')}</Locked>
                 : takeOverAvailable && <div><Button variant="outline" size="lg" icon={Reply} disabled={takingOver} onClick={onRequestTakeOver}
-                    title="Takes the conversation over from the assistant first, after you confirm">Reply</Button></div>}
+                    title={t('Takes the conversation over from the assistant first, after you confirm')}>{t('Write a reply')}</Button></div>}
             </div>
           </>}
     </div>
@@ -120,9 +121,9 @@ function Step({ to, label, children, className }: { to?: string; label: string; 
 function Session({ thread }: { thread: ConversationThread }) {
   const { icon, title, ...banner } = sessionBanner(thread);
   // A mail thread stays one conversation, and its questions go out together.
-  const body = thread.status === 'HANDED_OVER' ? 'New mail in this thread is forwarded to the PIC without an answer.'
-    : thread.status === 'INTAKE' ? 'Goes to the PIC once the missing details are in, or when the customer stays silent.'
-    : thread.status === 'CLOSED' ? 'A new mail from the customer is handled by the assistant again.' : banner.body;
+  const body = thread.status === 'HANDED_OVER' ? t('New mail in this thread is forwarded to the PIC without an answer.')
+    : thread.status === 'INTAKE' ? t('Goes to the PIC once the missing details are in, or when the customer stays silent.')
+    : thread.status === 'CLOSED' ? t('A new mail from the customer is handled by the assistant again.') : banner.body;
   return <SessionNote icon={icon} title={title} body={body} className="rounded-lg border border-hairline px-4 py-3.5"/>;
 }
 
@@ -143,12 +144,10 @@ function Mails({ thread, pending, modelCalls, canRetry, retrying, onRetry }: {
   const firstOpen = messages.find((message, index) => index > 0 && initially.has(message.id) && !initially.has(messages[0]!.id))?.id;
   useEffect(() => { start.current?.scrollIntoView({ block: 'nearest' }); }, []);
 
-  if (!messages.length && !pending.length) return <Empty title="No mail in this thread" body="Mails stored for this conversation will appear here."/>;
+  if (!messages.length && !pending.length) return <Empty title={t('No mail in this thread')} body={t('Mails stored for this conversation will appear here.')}/>;
   return <>
-    {thread.meta.truncated && <div className="px-4 pb-3 sm:px-6"><Alert tone="info" title="Showing the most recent mails">
-      Only the latest {thread.meta.message_limit} of {thread.meta.total_messages} mails in this thread are shown.
-    </Alert></div>}
-    <ol className="m-0 list-none border-t border-hairline p-0" aria-label="Messages, oldest first">
+    {thread.meta.truncated && <div className="px-4 pb-3 sm:px-6"><Alert tone="info" title={t('Showing the most recent mails')}>{t('Only the latest')}{' '}{thread.meta.message_limit}{' '}{t('of')}{' '}{thread.meta.total_messages}{' '}{t('mails in this thread are shown.')}</Alert></div>}
+    <ol className="m-0 list-none border-t border-hairline p-0" aria-label={t('Messages, oldest first')}>
       {messages.map((message) => {
         const open = clicked.get(message.id) ?? initially.has(message.id);
         return <li key={message.id} ref={message.id === firstOpen ? start : undefined} className="border-b border-hairline">
@@ -158,7 +157,7 @@ function Mails({ thread, pending, modelCalls, canRetry, retrying, onRetry }: {
         </li>;
       })}
       {pending.map((reply) => <li key={reply.client_message_id} className="border-b border-hairline">
-        <Mail name="You" initials="You" address={null} to={thread.reply_to ? [thread.reply_to.to] : []} cc={thread.reply_to?.cc ?? []} at={null} snippet={reply.text} open
+        <Mail name={t('You')} initials={t('You')} address={null} to={thread.reply_to ? [thread.reply_to.to] : []} cc={thread.reply_to?.cc ?? []} at={null} snippet={reply.text} open
           status={{ label: AGENT_REPLY_LABEL[reply.status], tone: reply.status === 'failed' ? 'red' : 'amber' }}>
           <Body text={reply.text}/>
           {reply.error && <DeliveryError>{reply.error}</DeliveryError>}
@@ -179,7 +178,7 @@ function StoredMail({ thread, message, open, onToggle, answered, calls, canRetry
   const base = { at: message.created_at, to: envelope?.to ?? [], cc: envelope?.cc ?? [], snippet: text, open, onToggle, files: mailFiles(message) };
 
   if (kind === 'customer') {
-    const name = envelope?.from_name ?? thread.contact.display_name ?? envelope?.from ?? 'Customer';
+    const name = envelope?.from_name ?? thread.contact.display_name ?? envelope?.from ?? t('Customer');
     const held = message.categorization?.held;
     return <>
       <Mail {...base} name={name} address={envelope?.from ?? thread.contact.external_id}>
@@ -190,18 +189,18 @@ function StoredMail({ thread, message, open, onToggle, answered, calls, canRetry
       {/* While the channel only reads, the answer that would have gone out is what there is to judge. */}
       {open && held?.reply && <div className="px-4 pb-4 sm:pl-[68px] sm:pr-6">
         <div className="rounded-lg border border-dashed border-hairline-strong p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-caption text-muted"><Bot size={12} aria-hidden="true"/>Reply the assistant prepared <StatusPill tone="amber">Not sent</StatusPill></div>
+          <div className="mb-2 flex items-center gap-1.5 text-caption text-muted"><Bot size={12} aria-hidden="true"/>{t('Reply the assistant prepared')}{' '}<StatusPill tone="amber">{t('Not sent')}</StatusPill></div>
           <Body text={held.reply}/>
         </div>
       </div>}
     </>;
   }
-  if (kind === 'system') return <div className="px-4 py-3 sm:px-6"><ThreadDivider><span>{text || 'System message'} · {formatTime(message.created_at)}</span></ThreadDivider></div>;
+  if (kind === 'system') return <div className="px-4 py-3 sm:px-6"><ThreadDivider><span>{text || t('System message')} · {formatTime(message.created_at)}</span></ThreadDivider></div>;
 
   if (kind === 'assistant') {
     const delivery = latestDelivery(message.deliveries, ['AUTO_REPLY']);
-    const state = delivery?.status === 'SENT' ? { label: 'Sent', tone: 'emerald' as Tone } : deliveryPresentation(delivery);
-    return <Mail {...base} name="AI assistant" bot address={envelope?.from ?? null} status={state}>
+    const state = delivery?.status === 'SENT' ? { label: t('Sent'), tone: 'emerald' as Tone } : deliveryPresentation(delivery);
+    return <Mail {...base} name={t('AI assistant')} bot address={envelope?.from ?? null} status={state}>
       <Files message={message}/><Body text={text} quoted={message.content.quoted}/>
       {delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}
     </Mail>;
@@ -211,8 +210,8 @@ function StoredMail({ thread, message, open, onToggle, answered, calls, canRetry
   const fromMailbox = !message.client_message_id && !message.deliveries.length;
   const { state, delivery } = agentReplyState(message.deliveries);
   const failed = !fromMailbox && state === 'failed';
-  return <Mail {...base} name={message.author?.name || message.author?.email || 'Agent'} address={message.author?.email ?? null}
-    status={fromMailbox ? { label: 'Sent from Gmail', tone: 'emerald' } : { label: AGENT_REPLY_LABEL[state], tone: failed ? 'red' : state === 'sending' ? 'amber' : 'emerald' }}>
+  return <Mail {...base} name={message.author?.name || message.author?.email || t('Agent')} address={message.author?.email ?? null}
+    status={fromMailbox ? { label: t('Sent from Gmail'), tone: 'emerald' } : { label: AGENT_REPLY_LABEL[state], tone: failed ? 'red' : state === 'sending' ? 'amber' : 'emerald' }}>
     <Files message={message}/><Body text={text} quoted={message.content.quoted}/>
     {!fromMailbox && delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}
     {failed && canRetry && message.client_message_id && text && <Retry busy={retrying} run={() => onRetry(message.client_message_id!, message.content.text!)}/>}
@@ -233,29 +232,29 @@ function Mail({ name, initials, bot, address, to, cc, at, snippet, open, onToggl
         <span className="shrink-0 truncate text-body font-semibold text-ink max-sm:shrink">{name}</span>
         {open && address && <span className="hidden truncate text-small text-muted sm:inline">&lt;{address}&gt;</span>}
       </span>
-      {!open && <span className="truncate text-small text-muted">{snippet || 'No text'}</span>}
+      {!open && <span className="truncate text-small text-muted">{snippet || t('No text')}</span>}
     </span>
-    {!open && files.length > 0 && <FileText size={14} aria-label="Has files" className="shrink-0 text-muted"/>}
+    {!open && files.length > 0 && <FileText size={14} aria-label={t('Has files')} className="shrink-0 text-muted"/>}
     {status && <StatusPill tone={status.tone} className="max-sm:hidden">{status.label}</StatusPill>}
-    <span className="shrink-0 whitespace-nowrap text-small text-muted tabular-nums" title={at ? formatTime(at) : undefined}>{at ? open ? formatTime(at) : shortTime(at) : 'Now'}</span>
+    <span className="shrink-0 whitespace-nowrap text-small text-muted tabular-nums" title={at ? formatTime(at) : undefined}>{at ? open ? formatTime(at) : shortTime(at) : t('Now')}</span>
   </>;
   const row = 'flex w-full items-center gap-3 px-4 py-3 sm:px-6';
-  return <article aria-label={`Mail from ${name}`}>
+  return <article aria-label={t('Mail from {0}', name)}>
     {onToggle
       ? <button type="button" aria-expanded={open} onClick={onToggle}
           className={cn(row, 'transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none', !open && 'hover:bg-hover')}>{header}</button>
       : <div className={row}>{header}</div>}
     {open && <div className="flex flex-col gap-3 px-4 pb-4 sm:pl-[68px] sm:pr-6">
       {recipients && <div className="-mt-3 flex flex-col items-start gap-2">
-        <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} title="Show details"
+        <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} title={t('Show details')}
           className="inline-flex max-w-full items-center gap-1 rounded-xs text-small text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
           <span className="truncate">{recipients}</span><ChevronDown size={12} aria-hidden="true" className={cn('shrink-0 transition-transform duration-fast', details && 'rotate-180')}/>
         </button>
         {details && <dl className="m-0 grid max-w-full grid-cols-[40px_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md border border-hairline p-3 text-small">
-          {address && <><dt className="text-muted">From</dt><dd className="m-0 break-all text-ink">{address}</dd></>}
-          <dt className="text-muted">To</dt><dd className="m-0 break-all text-ink">{to.join(', ') || '—'}</dd>
-          {cc.length > 0 && <><dt className="text-muted">Cc</dt><dd className="m-0 break-all text-ink">{cc.join(', ')}</dd></>}
-          <dt className="text-muted">Date</dt><dd className="m-0 text-ink tabular-nums">{formatTime(at)}</dd>
+          {address && <><dt className="text-muted">{t('From')}</dt><dd className="m-0 break-all text-ink">{address}</dd></>}
+          <dt className="text-muted">{t('To')}</dt><dd className="m-0 break-all text-ink">{to.join(', ') || '—'}</dd>
+          {cc.length > 0 && <><dt className="text-muted">{t('Cc')}</dt><dd className="m-0 break-all text-ink">{cc.join(', ')}</dd></>}
+          <dt className="text-muted">{t('Date')}</dt><dd className="m-0 text-ink tabular-nums">{formatTime(at)}</dd>
         </dl>}
       </div>}
       {children}
@@ -267,9 +266,9 @@ function Mail({ name, initials, bot, address, to, cc, at, snippet, open, onToggl
 function Body({ text, quoted }: { text: string; quoted?: string }) {
   const [open, setOpen] = useState(false);
   return <div className="flex max-w-[760px] flex-col items-start gap-2">
-    {text ? <p className="m-0 max-w-full whitespace-pre-wrap break-words text-body leading-relaxed text-ink">{text}</p> : <p className="m-0 text-body italic text-muted">No text</p>}
+    {text ? <p className="m-0 max-w-full whitespace-pre-wrap break-words text-body leading-relaxed text-ink">{text}</p> : <p className="m-0 text-body italic text-muted">{t('No text')}</p>}
     {quoted && <>
-      <button type="button" aria-expanded={open} aria-label={open ? 'Hide quoted text' : 'Show quoted text'} title={open ? 'Hide quoted text' : 'Show quoted text'} onClick={() => setOpen(!open)}
+      <button type="button" aria-expanded={open} aria-label={open ? t('Hide quoted text') : t('Show quoted text')} title={open ? t('Hide quoted text') : t('Show quoted text')} onClick={() => setOpen(!open)}
         className="grid h-4 w-7 place-items-center rounded-pill bg-subtle text-muted hover:text-ink focus-visible:shadow-focus focus-visible:outline-none"><Ellipsis size={14} aria-hidden="true"/></button>
       {open && <p className="m-0 max-w-full whitespace-pre-wrap break-words border-l border-hairline pl-3 text-small text-muted">{quoted}</p>}
     </>}
@@ -282,8 +281,8 @@ function Files({ message }: { message: ThreadMessage }) {
   const files = mailFiles(message);
   if (media && !broken) return <InlineImage media={media} onError={() => setBroken(true)}/>;
   if (!files.length) return null;
-  return <ul aria-label="Files" className="m-0 flex list-none flex-wrap gap-2 p-0">
-    {files.map((file, index) => <li key={index} title={`${file}. Open it from the mail in Gmail.`}
+  return <ul aria-label={t('Files')} className="m-0 flex list-none flex-wrap gap-2 p-0">
+    {files.map((file, index) => <li key={index} title={t('{0}. Open it from the mail in Gmail.', file)}
       className="flex max-w-[240px] items-center gap-2 rounded-md border border-hairline px-2.5 py-2 text-small text-ink">
       <FileText size={16} aria-hidden="true" className="shrink-0 text-muted"/><span className="truncate">{file}</span>
     </li>)}
@@ -305,5 +304,5 @@ function Analysis({ thread, message, calls, answered }: { thread: ConversationTh
 }
 
 function Retry({ busy, run }: { busy: boolean; run(): void }) {
-  return <div><Button variant="outline" size="sm" icon={RefreshCw} loading={busy} disabled={busy} onClick={run}>{busy ? 'Retrying…' : 'Retry'}</Button></div>;
+  return <div><Button variant="outline" size="sm" icon={RefreshCw} loading={busy} disabled={busy} onClick={run}>{busy ? t('Retrying…') : t('Retry')}</Button></div>;
 }

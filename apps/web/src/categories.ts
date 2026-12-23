@@ -1,3 +1,4 @@
+import { t } from './i18n/t.ts';
 /**
  * Message categories as the dashboard knows them. The list lives in the rule policy (Category
  * routing), so it is read from the API; the built-in six are only what shows before it answers.
@@ -13,8 +14,8 @@ export interface Category {
 }
 
 export const BUILT_IN_CATEGORIES: readonly Category[] = [
-  ['SALES', 'Sales'], ['HR', 'Human resources'], ['SUPPLIER', 'Supplier offers'],
-  ['JOB', 'Jobs and internships'], ['EXIM', 'Export and import'], ['OTHERS', 'Others'],
+  ['SALES', t('Sales')], ['HR', t('Human resources')], ['SUPPLIER', t('Supplier offers')],
+  ['JOB', t('Jobs and internships')], ['EXIM', t('Export and import')], ['OTHERS', t('Others')],
 ].map(([code, label]) => ({ code: code!, label: label!, active: true, status: 'live' as const }));
 
 /** The name behind a code, or the code itself when no list has it. */

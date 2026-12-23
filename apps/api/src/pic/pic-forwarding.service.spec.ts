@@ -348,7 +348,7 @@ describe('PicForwardingService', () => {
           const mail = sentMail(mailer);
           expect(mail).toMatchObject({ to: 'audit.pic@integra.test', cc: [], bcc: [] });
           expect(mail.subject).toContain('[Laporan pelanggaran – rahasia] [INTERNAL_AUDIT]');
-          expect(mail.text).not.toContain('dialihkan dari desk');
+          expect(mail.text).not.toContain('dialihkan dari tim');
         });
 
         it('reaches nobody else when unstaffed, even with the category not marked confidential, and raises the alert', async () => {
@@ -466,7 +466,7 @@ describe('PicForwardingService', () => {
       expect(registry.resolveChainByKey).toHaveBeenCalledWith('SALES_DOORS');
       expect(mailer.send).toHaveBeenCalledTimes(1);
       expect(sentMail(mailer).to).toBe('doors@integra.test');
-      expect(sentMail(mailer).text).toContain('Desk: Pintu (SALES_DOORS)');
+      expect(sentMail(mailer).text).toContain('Tim: Pintu (SALES_DOORS)');
       expect(result.pic).toMatchObject({ id: 'pic-doors' });
     });
 
@@ -504,7 +504,7 @@ describe('PicForwardingService', () => {
       const registry = registryByKey({ SALES: [generalPic] });
       await service({ mailer, registry }).forwardToCategory(message(), sender);
       expect(registry.resolveChainByKey.mock.calls.map(([key]) => key)).toEqual(['SALES', 'OTHERS']);
-      expect(sentMail(mailer).text).not.toContain('Desk:');
+      expect(sentMail(mailer).text).not.toContain('Tim:');
       expect(sentMail(mailer).text).not.toContain('Catatan:');
     });
 
@@ -553,7 +553,7 @@ describe('PicForwardingService', () => {
       const result = await service({ mailer, registry }).forwardToCategory(message({ category: 'HR', routing_key: 'HR' }), sender);
       expect(result).toMatchObject({ sent: true, pic: { id: 'pic-others' } });
       expect(sentMail(mailer).to).toBe('general@integra.test');
-      expect(sentMail(mailer).text).toContain('Catatan: dialihkan dari desk HR');
+      expect(sentMail(mailer).text).toContain('Catatan: dialihkan dari tim HR');
     });
 
     it('reaches General PIC from a product desk when both Sales desks are empty', async () => {

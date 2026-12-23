@@ -1,6 +1,7 @@
 import type {
   AdminRole, EditablePolicy, PolicyOverview, ValidationIssue,
 } from '../rules-policy.types';
+import { t } from '../../i18n/t.ts';
 
 /**
  * The decisions the Rules page makes, as plain functions.
@@ -19,23 +20,23 @@ import type {
  * also reachable from the draft bar.
  */
 export const RULES_VIEWS = [
-  { id: 'categories', label: 'Categories' },
-  { id: 'product', label: 'Product routing' },
-  { id: 'intake', label: 'Sales questions' },
-  { id: 'advanced', label: 'Advanced' },
-  { id: 'test', label: 'Simulate' },
-  { id: 'history', label: 'History' },
+  { id: 'categories', label: t('Categories') },
+  { id: 'product', label: t('Product routing') },
+  { id: 'intake', label: t('Sales questions') },
+  { id: 'advanced', label: t('Advanced') },
+  { id: 'test', label: t('Simulate') },
+  { id: 'history', label: t('History') },
 ] as const;
 export type RulesView = (typeof RULES_VIEWS)[number]['id'];
 
 export const EDITOR_SECTIONS = [
-  { id: 'overview', label: 'Summary', blurb: 'The rules in use right now.' },
-  { id: 'categories', label: 'Categories', blurb: 'How the AI recognises each kind of message.' },
-  { id: 'response', label: 'Auto-reply', blurb: 'What the sender receives.' },
-  { id: 'routing', label: 'Forward to', blurb: 'Which team receives each kind of message.' },
-  { id: 'product', label: 'Product routing', blurb: 'Sales messages split by product.' },
-  { id: 'intake', label: 'Sales questions', blurb: 'What is asked before a lead goes to a PIC.' },
-  { id: 'advanced', label: 'Advanced', blurb: 'Fallbacks, system protections and technical status.' },
+  { id: 'overview', label: t('Summary'), blurb: t('The rules in use right now.') },
+  { id: 'categories', label: t('Categories'), blurb: t('How the AI recognises each kind of message.') },
+  { id: 'response', label: t('Auto-reply'), blurb: t('What the sender receives.') },
+  { id: 'routing', label: t('Forward to'), blurb: t('Which team receives each kind of message.') },
+  { id: 'product', label: t('Product routing'), blurb: t('Sales messages split by product.') },
+  { id: 'intake', label: t('Sales questions'), blurb: t('What is asked before a lead goes to a PIC.') },
+  { id: 'advanced', label: t('Advanced'), blurb: t('Fallbacks, system protections and technical status.') },
 ] as const;
 export type EditorSection = (typeof EDITOR_SECTIONS)[number]['id'];
 
@@ -80,16 +81,16 @@ export function sectionForIssue(issue: ValidationIssue): EditorSection {
 /** The validator's own words, in plain ones. Anything else is the server's sentence and stays as it is. */
 export function plainMessage(message: string): string {
   const number = (pattern: RegExp) => message.match(pattern)?.[1];
-  if (message === 'Required') return 'Fill this in.';
+  if (message === 'Required') return t('Fill this in.');
   const least = number(/^String must contain at least (\d+) character/);
-  if (least) return least === '1' ? 'Fill this in.' : `Use at least ${least} characters.`;
+  if (least) return least === '1' ? t('Fill this in.') : t('Use at least {0} characters.', least);
   const most = number(/^String must contain at most (\d+) character/);
-  if (most) return `Use at most ${most} characters.`;
-  if (/^Array must contain at least/.test(message)) return 'Add at least one.';
+  if (most) return t('Use at most {0} characters.', most);
+  if (/^Array must contain at least/.test(message)) return t('Add at least one.');
   const low = number(/^Number must be greater than or equal to ([\d.]+)/);
-  if (low) return `Use ${low} or more.`;
+  if (low) return t('Use {0} or more.', low);
   const high = number(/^Number must be less than or equal to ([\d.]+)/);
-  return high ? `Use ${high} or less.` : message;
+  return high ? t('Use {0} or less.', high) : message;
 }
 
 /** Where an issue is, as a person would say it: "INTERNAL_AUDIT, question 1". */
@@ -97,7 +98,7 @@ export function issuePlace(issue: ValidationIssue, codes: readonly string[]): st
   const code = codes.find((entry) => new RegExp(`(^|\\.)${entry}(\\.|$)`).test(issue.path));
   const section = EDITOR_SECTIONS.find((entry) => entry.id === sectionForIssue(issue))!.label;
   const question = issue.path.match(/fields\.(\d+)/);
-  if (question) return `${code ?? section}, question ${Number(question[1]) + 1}`;
+  if (question) return t('{0}, question {1}', code ?? section, Number(question[1]) + 1);
   return code ? `${code}, ${section.toLowerCase()}` : section;
 }
 
@@ -171,24 +172,24 @@ export function workflowStateFor(input: {
   const base = { hasDraft, dirty, valid };
 
   if (!capabilities.edit) {
-    return { ...base, step: 'read-only', canPublish: false, publishBlockedReason: 'Your role can only view the rules.' };
+    return { ...base, step: 'read-only', canPublish: false, publishBlockedReason: t('Your role can only view the rules.') };
   }
   if (!hasDraft) {
-    return { ...base, step: 'start', canPublish: false, publishBlockedReason: 'There is no draft to publish yet.' };
+    return { ...base, step: 'start', canPublish: false, publishBlockedReason: t('There is no draft to publish yet.') };
   }
 
   // Unsaved edits are invisible to the server, so publishing them would publish the previous save.
   if (dirty) {
-    return { ...base, step: 'save', canPublish: false, publishBlockedReason: 'Save the draft before you publish it.' };
+    return { ...base, step: 'save', canPublish: false, publishBlockedReason: t('Save the draft before you publish it.') };
   }
   if (valid === false) {
-    return { ...base, step: 'validate', canPublish: false, publishBlockedReason: 'Some fields still need fixing.' };
+    return { ...base, step: 'validate', canPublish: false, publishBlockedReason: t('Some fields still need fixing.') };
   }
   if (valid === null) {
-    return { ...base, step: 'validate', canPublish: false, publishBlockedReason: 'Check the draft first.' };
+    return { ...base, step: 'validate', canPublish: false, publishBlockedReason: t('Check the draft first.') };
   }
   if (!capabilities.publish) {
-    return { ...base, step: 'awaiting-publisher', canPublish: false, publishBlockedReason: 'Only a super admin can publish.' };
+    return { ...base, step: 'awaiting-publisher', canPublish: false, publishBlockedReason: t('Only a super admin can publish.') };
   }
   return { ...base, step: 'publish', canPublish: true, publishBlockedReason: null };
 }
@@ -231,7 +232,7 @@ export function overviewStats(
   const products = overview.editable.product_routing;
   const enabled = products.enabled;
   return {
-    activeVersionLabel: overview.active.source === 'DATABASE' ? `v${overview.active.version}` : 'Built-in rules',
+    activeVersionLabel: overview.active.source === 'DATABASE' ? `v${overview.active.version}` : t('Built-in rules'),
     publishedAt: overview.active.published_at,
     publishedBy: overview.active.published_by_email,
     hasDraft: Boolean(overview.draft),
@@ -254,10 +255,10 @@ export function overviewStats(
 export type ProductFilter = 'all' | 'active' | 'archived' | 'unstaffed';
 
 export const PRODUCT_FILTERS: ReadonlyArray<{ id: ProductFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'active', label: 'Active' },
-  { id: 'archived', label: 'Archived' },
-  { id: 'unstaffed', label: 'No PIC' },
+  { id: 'all', label: t('All') },
+  { id: 'active', label: t('Active') },
+  { id: 'archived', label: t('Archived') },
+  { id: 'unstaffed', label: t('No PIC') },
 ];
 
 export function filterProductGroups(
@@ -289,12 +290,12 @@ export const toCategoryCode = (label: string): string => toProductCode(label).sl
 
 /** Why this code cannot be used for a new category, or null. The server checks the same things. */
 export function categoryCodeProblem(code: string, existing: readonly string[]): string | null {
-  if (!/^(?=.{2,40}$)[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(code)) return 'Use 2 to 40 capital letters, numbers and single underscores, starting with a letter.';
-  if (existing.includes(code)) return `${code} already exists.`;
-  if (['GENERAL', 'UNKNOWN', 'ALL', 'NONE', 'UNCLASSIFIED'].includes(code)) return `${code} is reserved by the system. Choose another code.`;
+  if (!/^(?=.{2,40}$)[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(code)) return t('Use 2 to 40 capital letters, numbers and single underscores, starting with a letter.');
+  if (existing.includes(code)) return t('{0} already exists.', code);
+  if (['GENERAL', 'UNKNOWN', 'ALL', 'NONE', 'UNCLASSIFIED'].includes(code)) return t('{0} is reserved by the system. Choose another code.', code);
   // A team belongs to a category by its first word: SALES_DOORS is a Sales team.
   const clash = existing.find((other) => code.startsWith(`${other}_`) || other.startsWith(`${code}_`));
-  return clash ? `${code} and ${clash} would share teams. Choose a code that does not start with the other one.` : null;
+  return clash ? t('{0} and {1} would share teams. Choose a code that does not start with the other one.', code, clash) : null;
 }
 
 /**
@@ -307,7 +308,7 @@ export function addCategory(policy: EditablePolicy, entry: { code: string; label
     ...others,
     [entry.code]: {
       label: entry.label.trim(), active: true, summary: entry.summary.trim(), includes: [entry.summary.trim()], excludes: [],
-      examples: [{ text: entry.example.trim(), language: 'id', why: `Belongs to ${entry.label.trim()}.` }],
+      examples: [{ text: entry.example.trim(), language: 'id', why: t('Belongs to {0}.', entry.label.trim()) }],
     },
     ...(OTHERS ? { OTHERS } : {}),
   };
@@ -354,12 +355,12 @@ export function toProductCode(label: string): string {
 /** Where a product group's messages actually land, given who staffs its desk. */
 export function productDestinationState(input: { active: boolean; routingKey: string; staffing: Record<string, number> }) {
   const staffed = input.staffing[input.routingKey] ?? 0;
-  if (!input.active) return { tone: 'neutral' as const, label: 'Archived', detail: 'Matching messages go to General sales.' };
-  if (staffed === 0) return { tone: 'warning' as const, label: 'No PIC', detail: 'Matching messages go to General sales until a PIC is added.' };
+  if (!input.active) return { tone: 'neutral' as const, label: t('Archived'), detail: t('Matching messages go to General sales.') };
+  if (staffed === 0) return { tone: 'warning' as const, label: t('No PIC'), detail: t('Matching messages go to General sales until a PIC is added.') };
   return {
     tone: 'success' as const,
-    label: staffed === 1 ? '1 PIC' : `${staffed} PICs`,
-    detail: staffed === 1 ? 'One main PIC, no backup.' : `One main PIC and ${staffed - 1} ${staffed === 2 ? 'backup' : 'backups'}.`,
+    label: staffed === 1 ? '1 PIC' : t('{0} PICs', staffed),
+    detail: staffed === 1 ? t('One main PIC, no backup.') : t('One main PIC and {0} {1}.', staffed - 1, staffed === 2 ? t('backup') : t('backups')),
   };
 }
 
@@ -411,7 +412,7 @@ export function shouldBlockNavigation(input: {
 export function unsavedChangesMessage(reasons: UnsavedChanges['reasons']): string {
   const hasPolicy = reasons.includes('policy');
   const hasNote = reasons.includes('note');
-  if (hasPolicy && hasNote) return 'Your rule changes and the note you wrote are not saved yet.';
-  if (hasNote) return 'The note you wrote is not saved yet.';
-  return 'Your rule changes are not saved yet.';
+  if (hasPolicy && hasNote) return t('Your rule changes and the note you wrote are not saved yet.');
+  if (hasNote) return t('The note you wrote is not saved yet.');
+  return t('Your rule changes are not saved yet.');
 }

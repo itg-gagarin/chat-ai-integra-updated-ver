@@ -1,5 +1,6 @@
 import type { AdminRole } from '../departments.ts';
 import { formatDateTime } from '../ui/format.ts';
+import { t } from '../i18n/t.ts';
 
 /** A category code. Which codes exist is part of the policy itself: `policy.categories.definitions`. */
 export type Category = string;
@@ -11,9 +12,9 @@ export const LANGUAGES = ['id', 'en', 'zh'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export const LANGUAGE_LABEL: Record<Language, string> = {
-  id: 'Indonesian',
-  en: 'English',
-  zh: 'Mandarin',
+  id: t('Indonesian'),
+  en: t('English'),
+  zh: t('Mandarin'),
 };
 
 export type Localized = Record<Language, string>;
@@ -54,10 +55,10 @@ export const PRODUCT_CONFIDENCES = ['high', 'medium', 'low', 'unknown'] as const
 export type ProductConfidence = (typeof PRODUCT_CONFIDENCES)[number];
 
 export const PRODUCT_CONFIDENCE_LABEL: Record<ProductConfidence, string> = {
-  high: 'Sure',
-  medium: 'Fairly sure',
-  low: 'Not sure',
-  unknown: 'Unknown',
+  high: t('Sure'),
+  medium: t('Fairly sure'),
+  low: t('Not sure'),
+  unknown: t('Unknown'),
 };
 
 /** One Sales product desk, as the form edits it. */
@@ -263,15 +264,15 @@ export const canDraft = (role?: AdminRole) => role === 'SUPER_ADMIN' || role ===
 export const canActivate = (role?: AdminRole) => role === 'SUPER_ADMIN';
 
 export const ACTION_LABEL: Record<string, string> = {
-  CREATE_DRAFT: 'Draft created',
-  SAVE_DRAFT: 'Draft saved',
-  VALIDATE_DRAFT: 'Draft checked',
-  SIMULATE_DRAFT: 'Draft simulated',
-  DISCARD_DRAFT: 'Draft discarded',
-  PUBLISH: 'Published',
-  ROLLBACK: 'Version restored',
-  ARCHIVE: 'Version archived',
-  YAML_RELOAD: 'Built-in rules reloaded',
+  CREATE_DRAFT: t('Draft created'),
+  SAVE_DRAFT: t('Draft saved'),
+  VALIDATE_DRAFT: t('Draft checked'),
+  SIMULATE_DRAFT: t('Draft simulated'),
+  DISCARD_DRAFT: t('Draft discarded'),
+  PUBLISH: t('Published'),
+  ROLLBACK: t('Version restored'),
+  ARCHIVE: t('Version archived'),
+  YAML_RELOAD: t('Built-in rules reloaded'),
 };
 
 /** "2026-10-23 13:15": the shared `formatDateTime`, kept under this name for the Category routing page. */
@@ -282,10 +283,10 @@ export const OTHERS_REASONS = ['out_of_scope', 'media_no_caption', 'spam', 'gree
 export type OthersReason = (typeof OTHERS_REASONS)[number];
 
 export const OTHERS_REASON_LABEL: Record<OthersReason, string> = {
-  out_of_scope: 'Outside the product line: gets a polite refusal',
-  media_no_caption: 'File without a caption: asked to explain',
-  spam: 'Spam or an unrelated offer: no reply',
-  greeting: 'Greeting only: no reply',
-  admin: 'Automated or administrative message: no reply',
-  unclear: 'Cannot be placed: asked what they need, forwarded after the second question',
+  out_of_scope: t('Outside the product line: gets a polite refusal'),
+  media_no_caption: t('File without a caption: asked to explain'),
+  spam: t('Spam or an unrelated offer: no reply'),
+  greeting: t('Greeting only: no reply'),
+  admin: t('Automated or administrative message: no reply'),
+  unclear: t('Cannot be placed: asked what they need, forwarded after the second question'),
 };

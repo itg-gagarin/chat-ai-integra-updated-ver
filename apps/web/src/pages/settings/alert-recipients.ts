@@ -4,6 +4,7 @@
  * forward copies' address rules, so this uses the forward copies' pattern and limit too.
  */
 import { FORWARD_RECIPIENT_PATTERN, MAX_FORWARD_RECIPIENTS, normalizeAddress } from './forward-recipients.ts';
+import { t } from '../../i18n/t.ts';
 
 export const MAX_ALERT_RECIPIENTS = MAX_FORWARD_RECIPIENTS;
 
@@ -18,10 +19,10 @@ export interface AlertRecipientsSetting {
 /** Why `raw` cannot be added to the list, or null when it can. The server's messages, word for word. */
 export function alertAddressProblem(raw: string, list: string[]): string | null {
   const address = normalizeAddress(raw);
-  if (!address) return 'Enter an email address';
-  if (address.length > 254 || !FORWARD_RECIPIENT_PATTERN.test(address)) return `${address} is not a valid email address`;
-  if (list.includes(address)) return 'Already in the list';
-  if (list.length >= MAX_ALERT_RECIPIENTS) return `Add at most ${MAX_ALERT_RECIPIENTS} alert addresses`;
+  if (!address) return t('Enter an email address');
+  if (address.length > 254 || !FORWARD_RECIPIENT_PATTERN.test(address)) return t('{0} is not a valid email address', address);
+  if (list.includes(address)) return t('Already in the list');
+  if (list.length >= MAX_ALERT_RECIPIENTS) return t('Add at most {0} alert addresses', MAX_ALERT_RECIPIENTS);
   return null;
 }
 

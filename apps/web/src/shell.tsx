@@ -26,45 +26,47 @@ import { CHANNEL_LABEL, channelOf, type Channel } from "./channels";
 import { api, cn } from "./lib";
 import { useAuth } from "./auth";
 import { ROLE_LABEL, canOpen, isLimited, pageOf, scopeLabel, type RestrictedPage } from "./departments";
+import { LanguageToggle } from "./language";
 import { ThemeToggle } from "./theme";
 import type { PolicyOverview } from "./pages/rules-policy.types";
+import { t } from './i18n/t.ts';
 
 /** `page`: only for accounts that may open it (the API enforces the same). Absent: every account. `channels`: sub-items, the same page for one channel. */
 type NavItem = { label: string; to: string; icon: LucideIcon; page?: RestrictedPage; channels?: ReadonlyArray<{ channel: Channel; icon: LucideIcon }> };
 
 const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavItem> }> = [
   {
-    label: "Monitor",
+    label: t('Monitor'),
     items: [
-      { label: "Overview", to: "/", icon: Gauge },
+      { label: t('Overview'), to: "/", icon: Gauge },
       {
-        label: "Conversations", to: "/conversations", icon: MessagesSquare,
+        label: t('Conversations'), to: "/conversations", icon: MessagesSquare,
         channels: [{ channel: "email", icon: Mail }, { channel: "whatsapp", icon: MessageCircle }],
       },
-      { label: "Reporting", to: "/reporting", icon: ChartColumn },
+      { label: t('Reporting'), to: "/reporting", icon: ChartColumn },
     ],
   },
   {
-    label: "Assistant",
+    label: t('Assistant'),
     items: [
-      { label: "Playground", to: "/playground", icon: FlaskConical, page: "playground" },
-      { label: "Category routing", to: "/rules", icon: GitFork, page: "rules" },
-      { label: "Department settings", to: "/department", icon: SlidersHorizontal, page: "department" },
-      { label: "Knowledge base", to: "/knowledge", icon: BookOpen },
-      { label: "Label corrections", to: "/label-corrections", icon: Tags, page: "labels" },
+      { label: t('Playground'), to: "/playground", icon: FlaskConical, page: "playground" },
+      { label: t('Category routing'), to: "/rules", icon: GitFork, page: "rules" },
+      { label: t('Department settings'), to: "/department", icon: SlidersHorizontal, page: "department" },
+      { label: t('Knowledge base'), to: "/knowledge", icon: BookOpen },
+      { label: t('Label corrections'), to: "/label-corrections", icon: Tags, page: "labels" },
     ],
   },
-  { label: "Workspace", items: [{ label: "Settings", to: "/settings", icon: Settings, page: "settings" }] },
+  { label: t('Workspace'), items: [{ label: t('Settings'), to: "/settings", icon: Settings, page: "settings" }] },
 ];
 
 /** Routes outside the nav (reserved placeholders) still get a title in the top bar. */
 const EXTRA_TITLES: Record<string, string> = {
-  "/prompts": "Prompt policies",
-  "/tools": "Tool registry",
-  "/models": "AI models",
-  "/handoff": "Human handoff",
-  "/usage": "Usage and costs",
-  "/logs": "Logs",
+  "/prompts": t('Prompt policies'),
+  "/tools": t('Tool registry'),
+  "/models": t('AI models'),
+  "/handoff": t('Human handoff'),
+  "/usage": t('Usage and costs'),
+  "/logs": t('Logs'),
 };
 
 export function pageTitle(pathname: string, search = "") {
@@ -197,14 +199,20 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
     return (
       <div className="flex shrink-0 flex-col items-center gap-2 border-t border-hairline px-2 py-3">
         <span title={user ? `${user.display_name} · ${role}\n${user.email}` : undefined}>{avatar}</span>
+        <LanguageToggle className="flex-col" />
         <ThemeToggle />
-        <IconButton icon={LogOut} label="Sign out" variant="ghost" size={28} onClick={logout} />
+        <IconButton icon={LogOut} label={t('Sign out')} variant="ghost" size={28} onClick={logout} />
       </div>
     );
   }
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-4 py-3">
-      <Link to="/settings?tab=account" title={`${user?.email ?? ""}\nYour account`}
+    <div className="flex shrink-0 flex-col gap-3 border-t border-hairline px-4 py-3">
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-label text-muted">{t('Language')}</span>
+      <LanguageToggle />
+    </div>
+    <div className="flex items-center gap-2">
+      <Link to="/settings?tab=account" title={t('{0}\nYour account', user?.email ?? "")}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-ink no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">
         {avatar}
         <span className="min-w-0 flex-1">
@@ -213,7 +221,8 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
         </span>
       </Link>
       <ThemeToggle />
-      <IconButton icon={LogOut} label="Sign out" variant="ghost" size={28} onClick={logout} />
+      <IconButton icon={LogOut} label={t('Sign out')} variant="ghost" size={28} onClick={logout} />
+    </div>
     </div>
   );
 }
@@ -228,15 +237,15 @@ function TopbarPills() {
   const degraded = policy.data?.active.degraded_reason;
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {degraded && <StatusPill tone="amber" dot title={`Running the rule files: ${degraded}`}>Policy degraded</StatusPill>}
-      {testing.data?.data.enabled && <StatusPill tone="amber" dot title="Only listed numbers are answered">Testing mode on</StatusPill>}
+      {degraded && <StatusPill tone="amber" dot title={t('Running the rule files: {0}', degraded)}>{t('Policy degraded')}</StatusPill>}
+      {testing.data?.data.enabled && <StatusPill tone="amber" dot title={t('Only listed numbers are answered')}>{t('Testing mode on')}</StatusPill>}
     </div>
   );
 }
 
 /** A link to a page this account's role does not have. */
 function NoAccess() {
-  return <Empty icon={Lock} title="Your role does not include this page" action={<ButtonLink to="/" variant="outline">Go to Overview</ButtonLink>} />;
+  return <Empty icon={Lock} title={t('Your role does not include this page')} action={<ButtonLink to="/" variant="outline">{t('Go to Overview')}</ButtonLink>} />;
 }
 
 /**
@@ -324,7 +333,7 @@ export function Shell() {
 
   const { user } = useAuth();
   const page = pageOf(location.pathname);
-  const title = location.pathname === "/settings" && !canOpen(user, "settings") ? "Your account" : pageTitle(location.pathname, location.search);
+  const title = location.pathname === "/settings" && !canOpen(user, "settings") ? t('Your account') : pageTitle(location.pathname, location.search);
 
   return (
     <FullBleedContext.Provider value={setFullBleed}>
@@ -342,7 +351,7 @@ export function Shell() {
             <IconButton
               icon={collapsed ? PanelLeftOpen : PanelLeftClose}
               // The label lives on the button: an icon-only control needs its name spelled out.
-              label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
               variant="ghost"
               size={28}
               className={collapsed ? undefined : "ml-auto"}
@@ -351,7 +360,7 @@ export function Shell() {
               aria-controls="app-sidebar"
             />
           </div>
-          <nav aria-label="Main navigation" className="scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
+          <nav aria-label={t('Main navigation')} className="scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
             <NavItems collapsed={collapsed} />
           </nav>
           <SidebarFooter collapsed={collapsed} />
@@ -364,7 +373,7 @@ export function Shell() {
           ref={drawerRef}
           role="dialog"
           aria-modal={drawerOpen}
-          aria-label="Navigation menu"
+          aria-label={t('Navigation menu')}
           inert={!drawerOpen}
           className={cn(
             "fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-hairline bg-card shadow-floating transition-transform duration-300 ease-standard lg:hidden",
@@ -373,9 +382,9 @@ export function Shell() {
         >
           <div className="flex h-14 shrink-0 items-center gap-2 border-b border-hairline px-4">
             <Wordmark />
-            <IconButton icon={X} label="Close navigation menu" variant="ghost" size={28} className="ml-auto" onClick={closeDrawer} />
+            <IconButton icon={X} label={t('Close navigation menu')} variant="ghost" size={28} className="ml-auto" onClick={closeDrawer} />
           </div>
-          <nav aria-label="Main navigation" className="scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
+          <nav aria-label={t('Main navigation')} className="scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
             <NavItems />
           </nav>
           <SidebarFooter />
@@ -386,7 +395,7 @@ export function Shell() {
             <IconButton
               ref={menuButtonRef}
               icon={Menu}
-              label="Open navigation menu"
+              label={t('Open navigation menu')}
               onClick={() => setDrawerOpen(true)}
               aria-expanded={drawerOpen}
               aria-controls="app-drawer"

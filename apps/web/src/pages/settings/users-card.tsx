@@ -10,6 +10,7 @@ import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { disableBlocked, roleLabel, rolesFor, type AdminAccount } from './admin-users';
 import { ResetPasswordDialog, UserFormDialog, type UserDialogState } from './user-dialogs';
+import { t } from '../../i18n/t.ts';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
@@ -41,77 +42,77 @@ export function UsersCard() {
       setDisabling(null);
       await refresh();
       toast({
-        title: enable ? `${account.display_name} enabled` : `${account.display_name} disabled`,
-        body: enable ? 'They can sign in again.' : 'Signed out now; they cannot sign in until enabled again.',
+        title: enable ? t('{0} enabled', account.display_name) : t('{0} disabled', account.display_name),
+        body: enable ? t('They can sign in again.') : t('Signed out now; they cannot sign in until enabled again.'),
       });
     },
-    onError: (cause, { account }) => toast({ tone: 'error', title: `Could not change ${account.display_name}`, body: message(cause) }),
+    onError: (cause, { account }) => toast({ tone: 'error', title: t('Could not change {0}', account.display_name), body: message(cause) }),
   });
 
   const actionsFor = (account: AdminAccount): MenuItem[] => {
     const blocked = disableBlocked(account, user?.id, accounts);
     return [
-      { label: 'Edit', icon: Pencil, onSelect: () => setDialog({ mode: 'edit', account }) },
-      { label: 'Reset password', icon: KeyRound, onSelect: () => setResetting(account) },
+      { label: t('Edit'), icon: Pencil, onSelect: () => setDialog({ mode: 'edit', account }) },
+      { label: t('Reset password'), icon: KeyRound, onSelect: () => setResetting(account) },
       account.status === 'ACTIVE'
-        ? { label: 'Disable', icon: UserX, destructive: true, disabled: Boolean(blocked) || setStatus.isPending, hint: blocked ?? 'Signs them out and stops sign-in',
+        ? { label: t('Disable'), icon: UserX, destructive: true, disabled: Boolean(blocked) || setStatus.isPending, hint: blocked ?? t('Signs them out and stops sign-in'),
             onSelect: () => setDisabling(account) }
-        : { label: 'Enable', icon: UserCheck, disabled: setStatus.isPending, hint: 'Lets them sign in again',
+        : { label: t('Enable'), icon: UserCheck, disabled: setStatus.isPending, hint: t('Lets them sign in again'),
             onSelect: () => setStatus.mutate({ account, enable: true }) },
     ];
   };
 
   const columns: ReadonlyArray<DataTableColumn<AdminAccount>> = [
     {
-      key: 'name', label: 'Name', render: (account) => <div className="flex items-center gap-3">
+      key: 'name', label: t('Name'), render: (account) => <div className="flex items-center gap-3">
         <Avatar name={account.display_name}/>
         <div className="min-w-0">
-          <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{account.display_name}{account.id === user?.id && <span className="font-normal text-muted"> (you)</span>}</div>
+          <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{account.display_name}{account.id === user?.id && <span className="font-normal text-muted">{' ('}{t('you)')}</span>}</div>
           <div className="max-w-60 truncate text-small text-muted">{account.email}</div>
         </div>
       </div>,
     },
-    { key: 'role', label: 'Role', render: (account) => roleLabel(account.role) },
+    { key: 'role', label: t('Role'), render: (account) => roleLabel(account.role) },
     {
-      key: 'departments', label: <span title="Whose customers this account sees">Departments</span>,
+      key: 'departments', label: <span title={t('Whose customers this account sees')}>{t('Departments')}</span>,
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
-        ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : 'Except confidential categories'}>All departments</span>
+        ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : t('Except confidential categories')}>{t('All departments')}</span>
         : <div className="flex flex-wrap gap-1">{account.departments.map((department) =>
             <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)}</div>,
     },
     {
-      key: 'status', label: 'Status', render: (account) => account.status === 'ACTIVE'
-        ? <StatusPill plain tone="emerald" dot>Active</StatusPill>
-        : <StatusPill plain dot>Disabled</StatusPill>,
+      key: 'status', label: t('Status'), render: (account) => account.status === 'ACTIVE'
+        ? <StatusPill plain tone="emerald" dot>{t('Active')}</StatusPill>
+        : <StatusPill plain dot>{t('Disabled')}</StatusPill>,
     },
     {
-      key: 'last_login_at', label: 'Last sign-in', muted: true,
+      key: 'last_login_at', label: t('Last sign-in'), muted: true,
       render: (account) => <span title={formatDateTime(account.last_login_at)}>{formatRecent(account.last_login_at)}</span>,
     },
     {
-      key: 'actions', label: <span className="sr-only">Actions</span>, align: 'right', sticky: 'right', width: 64, className: '!px-3',
-      render: (account) => <DropdownMenu label={`Actions for ${account.display_name}`} items={actionsFor(account)}/>,
+      key: 'actions', label: <span className="sr-only">{t('Actions')}</span>, align: 'right', sticky: 'right', width: 64, className: '!px-3',
+      render: (account) => <DropdownMenu label={t('Actions for {0}', account.display_name)} items={actionsFor(account)}/>,
     },
   ];
 
   return <>
     <Card padding={0}>
-      <TableToolbar action={<Button variant="advance" icon={Plus} onClick={() => setDialog({ mode: 'create' })}>Add user</Button>}>
-        <div className="w-full sm:w-60"><Input compact icon={Search} value={search} placeholder="Search" aria-label="Search users by name, email, role or department"
+      <TableToolbar action={<Button variant="advance" icon={Plus} onClick={() => setDialog({ mode: 'create' })}>{t('Add user')}</Button>}>
+        <div className="w-full sm:w-60"><Input compact icon={Search} value={search} placeholder={t('Search')} aria-label={t('Search users by name, email, role or department')}
           onChange={(event) => setSearch(event.target.value)}/></div>
       </TableToolbar>
       <div>
         {query.isLoading
-          ? <div className="px-4 py-6 text-body text-muted" role="status">Loading users…</div>
+          ? <div className="px-4 py-6 text-body text-muted" role="status">{t('Loading users…')}</div>
           : query.isError
-            ? <Empty title="Users unavailable" body={message(query.error)}/>
+            ? <Empty title={t('Users unavailable')} body={message(query.error)}/>
             : <DataTable columns={columns} rows={shown} rowKey={(account) => account.id} rowHeight={56} minWidth={760} paginate
-                caption="Dashboard users" rowClassName={(account) => account.status === 'DISABLED' ? '[&>td:not(:last-child)]:opacity-60' : undefined}
-                empty={<Empty icon={UsersRound} title={needle ? 'No user matches' : 'No users yet'}/>}/>}
+                caption={t('Dashboard users')} rowClassName={(account) => account.status === 'DISABLED' ? '[&>td:not(:last-child)]:opacity-60' : undefined}
+                empty={<Empty icon={UsersRound} title={needle ? t('No user matches') : t('No users yet')}/>}/>}
       </div>
     </Card>
 
-    <Card title="What each role can do" icon={ShieldCheck}>
+    <Card title={t('What each role can do')} icon={ShieldCheck}>
       <dl className="m-0 grid gap-x-6 gap-y-3 text-body sm:grid-cols-[160px_minmax(0,1fr)]">
         {rolesFor().map((role) => <Fragment key={role.value}>
           <dt className="font-medium text-ink">{role.label}</dt><dd className="m-0 text-muted">{role.hint}</dd>
@@ -136,11 +137,11 @@ export function UsersCard() {
       }}/>}
 
     {disabling && <ConfirmDialog
-      title={`Disable ${disabling.display_name}?`}
-      confirmLabel={setStatus.isPending ? 'Disabling…' : 'Disable'}
+      title={t('Disable {0}?', disabling.display_name)}
+      confirmLabel={setStatus.isPending ? t('Disabling…') : t('Disable')}
       busy={setStatus.isPending}
       onCancel={() => setDisabling(null)}
       onConfirm={() => setStatus.mutate({ account: disabling, enable: false })}
-      body={<>{disabling.email} is signed out at once and cannot sign in until the account is enabled again. Nothing they did is removed.</>}/>}
+      body={<>{disabling.email}{' '}{t('is signed out at once and cannot sign in until the account is enabled again. Nothing they did is removed.')}</>}/>}
   </>;
 }

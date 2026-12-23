@@ -60,7 +60,10 @@ Reference files (read the one you need):
    muted unless they mark a state. Sizes: 15px in buttons/inputs (Button and Input do it), 16px in
    nav, card headers and rows, 17px in tinted icon squares (Empty), 12–14px inside dense captions.
    No other icon set, no emoji, no unicode glyph icons. *Why:* one icon voice, readable at size.
-8. **Copy:** English, sentence case, plain and operational. Buttons and menu items name the action
+8. **Copy:** written in English in the code and shown in English or Bahasa Indonesia. Every text a person
+   reads goes through `t()` from `src/i18n/t.ts` (`t('Save draft')`, values as `t('{0} messages', n)`), with
+   its Indonesian line in `src/i18n/id.ts`; `i18n.test.ts` fails on a missing or unused line and on
+   bare text in JSX. Indonesian runs longer: check both languages at 390px. Sentence case, plain and operational. Buttons and menu items name the action
    on the object ("Save draft", "Delete permanently", "Add PIC"). No emoji, no exclamation marks,
    no "I"/"we". Statuses are short nouns ("Sent", "Needs review"). Empty states say what the
    screen is for and how it fills. Working labels end in "…" ("Saving…"). *Why:* INTEC voice, and
@@ -127,7 +130,7 @@ When you add or change a primitive:
 - [ ] At most one green button on the screen; saves inside cards/dialogs are `commit`.
 - [ ] No page `<h1>`; title comes from the shell; caption is one muted line.
 - [ ] Loading, empty, error and permission (`Locked`) states all exist and read well.
-- [ ] Copy: English, sentence case, no emoji, no "!", server data untouched.
+- [ ] Copy: through `t()` with an Indonesian line, sentence case, no emoji, no "!", server data untouched.
 - [ ] Dates through the format helpers; numbers `tabular-nums`; categories via `ui/category.ts`.
 - [ ] Every icon-only control has a `label` / `aria-label`; dialogs and menus work by keyboard.
 - [ ] Light and dark checked; no horizontal page scroll at 1280px and 390px.

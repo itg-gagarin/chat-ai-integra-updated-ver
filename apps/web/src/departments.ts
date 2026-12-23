@@ -1,3 +1,4 @@
+import { t } from './i18n/t.ts';
 /**
  * Departments on admin accounts (docs/DEPARTMENT-SCOPING-PLAN.md, Tahap 6). Plain helpers, no
  * React, so the Node tests can import them.
@@ -12,12 +13,12 @@ export type AdminRole = 'SUPER_ADMIN' | 'DEPARTMENT_ADMIN' | 'RULE_EDITOR' | 'KN
 
 /** The name people read for each role. ANALYST is the stored code of what the dashboard calls Staff. */
 export const ROLE_LABEL: Record<AdminRole, string> = {
-  SUPER_ADMIN: 'Super admin',
-  DEPARTMENT_ADMIN: 'Department admin',
-  RULE_EDITOR: 'Rule editor',
-  KNOWLEDGE_EDITOR: 'Knowledge editor',
-  ANALYST: 'Staff',
-  VIEWER: 'Viewer',
+  SUPER_ADMIN: t('Super admin'),
+  DEPARTMENT_ADMIN: t('Department admin'),
+  RULE_EDITOR: t('Rule editor'),
+  KNOWLEDGE_EDITOR: t('Knowledge editor'),
+  ANALYST: t('Staff'),
+  VIEWER: t('Viewer'),
 };
 
 /** The slice of the signed-in user these helpers read. `departments` is absent in an old session. */
@@ -65,13 +66,13 @@ export function canManagePics(user: ScopedUser | null | undefined, department?: 
 /** "SALES", "SALES and EXIM", "SALES, HR and EXIM". Category codes stay as they are. */
 export function departmentPhrase(departments: readonly string[]): string {
   if (departments.length <= 1) return departments[0] ?? '';
-  return `${departments.slice(0, -1).join(', ')} and ${departments[departments.length - 1]}`;
+  return t('{0} and {1}', departments.slice(0, -1).join(', '), departments[departments.length - 1]);
 }
 
 /** What an account sees, for the shell and the Users table: "All departments" or "SALES, EXIM". */
 export function scopeLabel(user: ScopedUser | null | undefined): string {
   const limit = limitOf(user);
-  return limit.length ? limit.join(', ') : 'All departments';
+  return limit.length ? limit.join(', ') : t('All departments');
 }
 
 /**
@@ -80,7 +81,7 @@ export function scopeLabel(user: ScopedUser | null | undefined): string {
  */
 export function inScope(user: ScopedUser | null | undefined): string {
   const limit = limitOf(user);
-  return limit.length ? ` in ${departmentPhrase(limit)}` : '';
+  return limit.length ? t(' in {0}', departmentPhrase(limit)) : '';
 }
 
 /** Model usage (the LLM cost) is not split by department, so it is for unlimited accounts. */

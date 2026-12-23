@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { IconButton } from './ui/button';
+import { t } from './i18n/t.ts';
 
 export type Theme = 'light' | 'dark';
 
@@ -76,7 +77,7 @@ export function ThemeToggle({ size = 28, className }: { size?: number; className
   const dark = theme === 'dark';
   return <IconButton
     icon={dark ? Sun : Moon}
-    label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+    label={dark ? t('Switch to light theme') : t('Switch to dark theme')}
     variant="ghost"
     size={size}
     className={className}

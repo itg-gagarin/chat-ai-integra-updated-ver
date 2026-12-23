@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
+import { t } from './i18n/t.ts';
 
 /**
  * tailwind-merge has to be told about the INTEC theme names in tailwind.config.ts. Without this it
@@ -39,7 +40,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 401 && !path.startsWith('/auth/')) { clearAccessToken(); window.dispatchEvent(new Event('integra:unauthorized')); }
   if (!response.ok) {
     const message = (value as { message?: string | string[] }).message;
-    throw new ApiError(Array.isArray(message) ? message.join(', ') : message ?? `Request failed (${response.status})`, response.status, value);
+    throw new ApiError(Array.isArray(message) ? message.join(', ') : message ?? t('Request failed ({0})', response.status), response.status, value);
   }
   return value as T;
 }
@@ -56,7 +57,7 @@ export async function download(path: string, fallbackName: string): Promise<stri
   if (!response.ok) {
     const value = await response.json().catch(() => ({}));
     const message = (value as { message?: string | string[] }).message;
-    throw new ApiError(Array.isArray(message) ? message.join(', ') : message ?? `Request failed (${response.status})`, response.status, value);
+    throw new ApiError(Array.isArray(message) ? message.join(', ') : message ?? t('Request failed ({0})', response.status), response.status, value);
   }
   const name = /filename="?([^";]+)"?/i.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
   const url = URL.createObjectURL(await response.blob());
@@ -74,6 +75,6 @@ export async function download(path: string, fallbackName: string): Promise<stri
 export async function publicApi<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const value = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error((value as { message?: string | string[] }).message instanceof Array ? (value as { message: string[] }).message.join(', ') : String((value as { message?: string }).message ?? `Request failed (${response.status})`));
+  if (!response.ok) throw new Error((value as { message?: string | string[] }).message instanceof Array ? (value as { message: string[] }).message.join(', ') : String((value as { message?: string }).message ?? t('Request failed ({0})', response.status)));
   return value as T;
 }

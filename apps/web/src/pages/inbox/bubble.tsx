@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../../lib';
+import { t } from '../../i18n/t.ts';
 
 /** Who a bubble belongs to: the customer on the left, the assistant (indigo) and colleagues (green) on the right. */
 export type BubbleTone = 'customer' | 'assistant' | 'agent';
@@ -75,7 +76,7 @@ export function DayDivider({ children }: { children: ReactNode }) {
 
 /** Who has the conversation now, in one line and one sentence above the reply box. */
 export function SessionNote({ icon: Icon, title, body, className }: { icon: LucideIcon; title: ReactNode; body?: ReactNode; className?: string }) {
-  return <div role="note" aria-label="Session status" className={cn('flex flex-none items-start gap-3', className)}>
+  return <div role="note" aria-label={t('Session status')} className={cn('flex flex-none items-start gap-3', className)}>
     <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-muted"/>
     <div className="min-w-0 flex-1">
       <div className="text-body font-medium text-ink">{title}</div>

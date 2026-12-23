@@ -3,6 +3,7 @@
  * kept free of React so they can be tested under Node (takeover.test.ts).
  */
 import { latestDelivery, type ThreadDelivery, type ThreadMessage } from '../conversation-thread.ts';
+import { t } from '../../i18n/t.ts';
 
 /** Every signed-in role but VIEWER. Mirrors CONVERSATION_ACTION_ROLES in the API. */
 export const CONVERSATION_ACTION_ROLES = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST'] as const;
@@ -25,8 +26,8 @@ export const REPLY_MAX_LENGTH = 4096;
 /** What is wrong with a reply before it is sent, or null when it can go. */
 export function replyProblem(text: string): string | null {
   const length = text.trim().length;
-  if (length === 0) return 'Write a reply first.';
-  if (length > REPLY_MAX_LENGTH) return `Replies are limited to ${REPLY_MAX_LENGTH.toLocaleString()} characters. This one has ${length.toLocaleString()}.`;
+  if (length === 0) return t('Write a reply first.');
+  if (length > REPLY_MAX_LENGTH) return t('Replies are limited to {0} characters. This one has {1}.', REPLY_MAX_LENGTH.toLocaleString(), length.toLocaleString());
   return null;
 }
 
@@ -56,7 +57,7 @@ export function outsideReplyWindow(lastCustomerMessageAt: string | null | undefi
 }
 
 /** The API's 409 for a reply from a development server to a number not on the testing-mode list. */
-export const DEVELOPMENT_GUARD_MESSAGE = 'Replies from a development server only go to testing-mode numbers';
+export const DEVELOPMENT_GUARD_MESSAGE = t('Replies from a development server only go to testing-mode numbers');
 
 export function isDevelopmentGuardError(message: string | null | undefined): boolean {
   return Boolean(message && message.includes(DEVELOPMENT_GUARD_MESSAGE));
@@ -79,13 +80,13 @@ export function agentReplyState(deliveries: ThreadDelivery[]): { state: AgentRep
 }
 
 export const AGENT_REPLY_LABEL: Record<AgentReplyState, string> = {
-  sending: 'Sending…', sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Failed',
+  sending: t('Sending…'), sent: t('Sent'), delivered: t('Delivered'), read: t('Read'), failed: t('Failed'),
 };
 
 /** "Sari (agent)". The name comes from the admin account; the email stands in when it has none. */
 export function agentByline(author: ThreadMessage['author']): string {
-  const name = author?.name?.trim() || author?.email?.trim() || 'Admin';
-  return `${name} (agent)`;
+  const name = author?.name?.trim() || author?.email?.trim() || t('Admin');
+  return t('{0} (agent)', name);
 }
 
 /**

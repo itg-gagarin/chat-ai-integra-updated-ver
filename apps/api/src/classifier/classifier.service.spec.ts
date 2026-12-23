@@ -232,7 +232,7 @@ describe('ClassifierService', () => {
         message: 'Sales kalian minta DP ke rekening pribadinya.',
       });
       expect(result).toMatchObject({ category: 'HR', flags: ['misconduct_report'], others_reason: null, product_category: null });
-      expect(result.summary).toContain('filed as HR instead of SALES');
+      expect(result.summary).toContain('dimasukkan ke HR, bukan SALES');
     });
 
     it('keeps a low-confidence report of misconduct in HR, flagged for review, instead of OTHERS', async () => {
@@ -272,7 +272,7 @@ describe('ClassifierService', () => {
     it('falls back deterministically when the provider is down', async () => {
       const result = await classify(llmFailing(), { message: 'Ada meja kantor?' });
       expect(result).toMatchObject({ category: 'OTHERS', confidence: 'low', needs_manual_review: true, has_cv: false });
-      expect(result.summary).toContain('provider_unavailable');
+      expect(result.summary).toContain('layanan AI tidak tersedia');
       // Marked, so routing never keeps an unread message from the PIC.
       expect(result.classification_failed).toBe(true);
       expect(CategoryClassificationSchema.parse(result)).toBeTruthy();
@@ -524,6 +524,8 @@ describe('ClassifierService', () => {
       expect(prompt).toContain('COMPLAINT:');
       // Declining is the one answer that costs a customer, so the bar is stated in the prompt.
       expect(prompt).toContain('Answer out_of_scope only at high confidence');
+      // The note goes into the forward email, which is Indonesian for every customer.
+      expect(prompt).toContain('always written in plain Bahasa Indonesia whatever the language of the message');
     });
 
     it('says a report of misconduct is always HR, with the two reported examples and the complaint that stays SALES', () => {

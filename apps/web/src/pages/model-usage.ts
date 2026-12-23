@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.ts';
 /**
  * Model usage (llm_calls, docs/OBSERVABILITY-PLAN.md): the API's shapes and the plain helpers
  * the Reporting card and the conversation's "Model calls" section share. No React, so it is
@@ -59,19 +60,19 @@ export interface ConversationModelCalls {
 }
 
 const PURPOSE_LABEL: Record<string, string> = {
-  classify_category: 'Category',
-  classify_product: 'Product',
-  intake_extract: 'Intake answers',
-  reply: 'Reply',
-  unclear_reply: 'Clarifying question',
-  rag_contextualize: 'Search rewrite',
-  rag_answer: 'Knowledge answer',
-  label_example_lookup: 'Labelled example lookup',
-  label_example_index: 'Labelled example indexing',
-  label_evaluation: 'Label evaluation',
-  label_evaluation_lookup: 'Label evaluation lookup',
-  label_suggestion: 'Rule suggestion wording',
-  monthly_review: 'Monthly review',
+  classify_category: t('Category'),
+  classify_product: t('Product'),
+  intake_extract: t('Intake answers'),
+  reply: t('Reply'),
+  unclear_reply: t('Clarifying question'),
+  rag_contextualize: t('Search rewrite'),
+  rag_answer: t('Knowledge answer'),
+  label_example_lookup: t('Labelled example lookup'),
+  label_example_index: t('Labelled example indexing'),
+  label_evaluation: t('Label evaluation'),
+  label_evaluation_lookup: t('Label evaluation lookup'),
+  label_suggestion: t('Rule suggestion wording'),
+  monthly_review: t('Monthly review'),
 };
 
 /** What the call was for, in words. An unknown code is shown as it came. */
@@ -112,7 +113,7 @@ export function dailyTokenSeries(usage: Pick<ModelUsage, 'daily' | 'by_purpose'>
   const hasOther = ranked.length > MAX_PURPOSE_SERIES;
   const series = [
     ...named.map((purpose) => ({ key: purpose, label: purposeLabel(purpose) })),
-    ...(hasOther ? [{ key: OTHER_SERIES_KEY, label: 'Other purposes' }] : []),
+    ...(hasOther ? [{ key: OTHER_SERIES_KEY, label: t('Other purposes') }] : []),
   ];
   const rows = usage.daily.map((day) => {
     const row: Record<string, number | string> = { label: day.day.slice(5) };
@@ -130,7 +131,7 @@ export function dailyTokenSeries(usage: Pick<ModelUsage, 'daily' | 'by_purpose'>
 
 /** "claude-haiku-4-5-20251001" → "claude-haiku-4-5". The full name stays in a tooltip. */
 export function shortModelName(model: string | null | undefined): string {
-  if (!model) return 'Unknown model';
+  if (!model) return t('Unknown model');
   return model.replace(/-\d{8}$/, '');
 }
 
@@ -194,5 +195,5 @@ export function callTotals(groups: ReadonlyArray<Pick<ModelCallGroup, 'calls'>>)
 
 /** The toggle's text: "4 calls · 17.5k tokens", "1 call · 950 tokens". */
 export function callSummary(totals: Pick<CallTotals, 'calls' | 'total_tokens'>): string {
-  return `${totals.calls} ${totals.calls === 1 ? 'call' : 'calls'} · ${compactTokens(totals.total_tokens)} tokens`;
+  return t('{0} {1} · {2} tokens', totals.calls, totals.calls === 1 ? t('call') : t('calls'), compactTokens(totals.total_tokens));
 }

@@ -9,6 +9,7 @@ import {
   REPLY_MAX_LENGTH, composerKeyAction, failedReplyHandling, isDevelopmentGuardError, newClientMessageId, outsideReplyWindow, replyProblem,
   type PendingReply,
 } from './takeover';
+import { t } from '../../i18n/t.ts';
 
 type SendOutcome = { ok: true } | { ok: false; restore: boolean; message: string; status: number | null };
 
@@ -117,30 +118,29 @@ export function ReplyComposer({ lastCustomerMessageAt, onSend, author, email = f
     void submit();
   };
 
-  return <form onSubmit={(event) => void submit(event)} aria-label="Reply to the customer"
+  return <form onSubmit={(event) => void submit(event)} aria-label={t('Reply to the customer')}
     className={cn('flex flex-none flex-col gap-2 bg-card px-4 py-3', email ? 'rounded-lg border border-hairline' : 'border-t border-hairline')}>
     {email && <dl className="m-0 grid grid-cols-[24px_minmax(0,1fr)] gap-x-2 gap-y-1 border-b border-hairline pb-2 text-small">
-      <dt className="text-muted">To</dt><dd className="m-0 break-all text-ink">{replyTo?.to ?? 'The customer'}</dd>
-      {replyTo && replyTo.cc.length > 0 && <><dt className="text-muted">Cc</dt><dd className="m-0 break-all text-ink">{replyTo.cc.join(', ')}</dd></>}
+      <dt className="text-muted">{t('To')}</dt><dd className="m-0 break-all text-ink">{replyTo?.to ?? t('The customer')}</dd>
+      {replyTo && replyTo.cc.length > 0 && <><dt className="text-muted">{t('Cc')}</dt><dd className="m-0 break-all text-ink">{replyTo.cc.join(', ')}</dd></>}
     </dl>}
-    {outside && <Alert tone="warning" title="Outside the WhatsApp 24-hour window">
+    {outside && <Alert tone="warning" title={t('Outside the WhatsApp 24-hour window')}>
       {lastCustomerMessageAt
-        ? `The customer last wrote ${formatTime(lastCustomerMessageAt)}. WhatsApp may refuse a free-form reply this late; it is still tried.`
-        : 'The customer has not written in this session. WhatsApp may refuse a free-form reply; it is still tried.'}
+        ? t('The customer last wrote {0}. WhatsApp may refuse a free-form reply this late; it is still tried.', formatTime(lastCustomerMessageAt))
+        : t('The customer has not written in this session. WhatsApp may refuse a free-form reply; it is still tried.')}
     </Alert>}
     {problem && (problem.development
-      ? <Alert tone="warning" title="Not sent from this development server">
-          {problem.message}. Add the number under Testing mode in <Link to="/settings" className="font-medium text-ink underline">Settings</Link> to try a reply.
-        </Alert>
-      : <Alert tone="critical" title="Reply not sent">{problem.message}</Alert>)}
-    <Textarea value={text} rows={email ? 7 : 2} aria-label="Reply" placeholder={email ? 'Write a reply' : 'Write a reply. Enter sends, Shift+Enter adds a line.'}
+      ? <Alert tone="warning" title={t('Not sent from this development server')}>
+          {problem.message}{t('. Add the number under Testing mode in')}{' '}<Link to="/settings" className="font-medium text-ink underline">{t('Settings')}</Link>{' '}{t('to try a reply.')}</Alert>
+      : <Alert tone="critical" title={t('Reply not sent')}>{problem.message}</Alert>)}
+    <Textarea value={text} rows={email ? 7 : 2} aria-label={t('Reply')} placeholder={email ? t('Write a reply') : t('Write a reply. Enter sends, Shift+Enter adds a line.')}
       onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} className={email ? 'max-h-96 min-h-[140px]' : 'max-h-48 min-h-[60px]'}
-      error={length > REPLY_MAX_LENGTH ? `Replies are limited to ${REPLY_MAX_LENGTH.toLocaleString()} characters.` : undefined}/>
+      error={length > REPLY_MAX_LENGTH ? t('Replies are limited to {0} characters.', REPLY_MAX_LENGTH.toLocaleString()) : undefined}/>
     <div className="flex flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 text-caption text-muted">{email ? 'Sign it yourself. Ctrl+Enter sends.' : `Sent as ${author}`}</span>
+      <span className="min-w-0 flex-1 text-caption text-muted">{email ? t('Sign it yourself. Ctrl+Enter sends.') : t('Sent as {0}', author)}</span>
       <span className="text-caption text-muted tabular-nums" aria-live="polite">{length.toLocaleString()} / {REPLY_MAX_LENGTH.toLocaleString()}</span>
       <Button type="submit" variant="advance" size="sm" icon={SendHorizontal} loading={sending}
-        disabled={sending || length === 0 || length > REPLY_MAX_LENGTH}>{sending ? 'Sending…' : 'Send'}</Button>
+        disabled={sending || length === 0 || length > REPLY_MAX_LENGTH}>{sending ? t('Sending…') : t('Send')}</Button>
     </div>
   </form>;
 }

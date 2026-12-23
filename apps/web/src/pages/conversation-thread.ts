@@ -5,6 +5,7 @@
  */
 import { categoryTone as sharedCategoryTone } from '../ui/category.ts';
 import { formatDateTime, formatRecent } from '../ui/format.ts';
+import { t } from '../i18n/t.ts';
 
 /**
  * Pill tones: the same names as the design system's StatusPill (`PillTone` in src/ui/status.tsx),
@@ -199,24 +200,24 @@ export function messageKind(message: Pick<ThreadMessage, 'direction' | 'role'> &
   return 'system';
 }
 
-const TYPE_LABELS: Record<string, string> = { image: 'Image', document: 'Document', audio: 'Audio', video: 'Video', location: 'Location', sticker: 'Sticker' };
+const TYPE_LABELS: Record<string, string> = { image: t('Image'), document: t('Document'), audio: t('Audio'), video: t('Video'), location: t('Location'), sticker: t('Sticker') };
 
 export const isEmail = (channel: string | null | undefined) => channel === 'email';
 
 const HELD_REASON: Record<string, string> = {
-  email_off: 'the email channel is off', email_read_only: 'the email channel only reads', testing_mode: 'testing mode is on',
-  category_off: 'email is not switched on for this category', reply_off: 'email replies are not switched on for this category',
-  reply_limit: 'this sender already had the most automatic replies allowed',
-  already_answered: 'this thread already had the one answer its category gives',
-  staff_in_thread: 'a colleague is already answering in this thread',
+  email_off: t('the email channel is off'), email_read_only: t('the email channel only reads'), testing_mode: t('testing mode is on'),
+  category_off: t('email is not switched on for this category'), reply_off: t('email replies are not switched on for this category'),
+  reply_limit: t('this sender already had the most automatic replies allowed'),
+  already_answered: t('this thread already had the one answer its category gives'),
+  staff_in_thread: t('a colleague is already answering in this thread'),
 };
 
 /** Why an email was held back, in one line, or null when nothing was. */
 export function heldLine(held: ThreadCategorization['held']): string | null {
   if (!held) return null;
   const reason = HELD_REASON[held.reason] ?? held.reason;
-  const what = held.forward_to ? (held.reply ? 'Not forwarded or answered' : 'Not forwarded') : 'Not answered';
-  return `${what}: ${reason}.${held.forward_to ? ` Would have gone to ${held.forward_to}.` : ''}`;
+  const what = held.forward_to ? (held.reply ? t('Not forwarded or answered') : t('Not forwarded')) : t('Not answered');
+  return `${what}: ${reason}.${held.forward_to ? t(' Would have gone to {0}.', held.forward_to) : ''}`;
 }
 
 /**
@@ -228,8 +229,8 @@ export function describeContent(content: MessageContent | null | undefined, mess
   const type = content?.type ?? messageType ?? null;
   const isMedia = Boolean(content?.has_media) || (type !== null && type !== 'text');
   if (!isMedia) return { text, attachment: null };
-  if (content?.files?.length) return { text, attachment: `${content.files.length} files · ${content.files.join(', ')}` };
-  const label = type && type !== 'text' ? TYPE_LABELS[type] ?? `Attachment (${type})` : 'Attachment';
+  if (content?.files?.length) return { text, attachment: t('{0} files · {1}', content.files.length, content.files.join(', ')) };
+  const label = type && type !== 'text' ? TYPE_LABELS[type] ?? t('Attachment ({0})', type) : t('Attachment');
   return { text, attachment: [label, content?.filename, content?.mime_type].filter(Boolean).join(' · ') };
 }
 
@@ -264,11 +265,11 @@ export function inlineMedia(content: MessageContent | null | undefined, messageT
   const src = fileLink(content);
   if (!src) return null;
   const type = content?.type ?? messageType ?? null;
-  if (type === 'sticker') return { kind: 'sticker', src, alt: 'Sticker from the customer' };
+  if (type === 'sticker') return { kind: 'sticker', src, alt: t('Sticker from the customer') };
   const mime = typeof content?.mime_type === 'string' ? content.mime_type.trim().toLowerCase() : '';
   if (type !== 'image' && !mime.startsWith('image/')) return null;
   const caption = typeof content?.text === 'string' ? content.text.replace(/\s+/g, ' ').trim() : '';
-  const alt = !caption ? 'Image from the customer'
+  const alt = !caption ? t('Image from the customer')
     : caption.length > ALT_CAPTION_LIMIT ? `${caption.slice(0, ALT_CAPTION_LIMIT - 1).trimEnd()}…` : caption;
   return { kind: 'image', src, alt };
 }
@@ -285,19 +286,19 @@ export function latestDelivery(deliveries: ThreadDelivery[], kinds: string[]): T
  */
 export function deliveryPresentation(delivery: ThreadDelivery | undefined | null): { label: string; tone: Tone; hint: string | null } {
   if (!delivery) {
-    return { label: 'No delivery record', tone: 'neutral', hint: 'No delivery attempt is stored for this message. It may still be pending, or it predates delivery tracking.' };
+    return { label: t('No delivery record'), tone: 'neutral', hint: t('No delivery attempt is stored for this message. It may still be pending, or it predates delivery tracking.') };
   }
   switch (delivery.status) {
-    case 'READ': return { label: 'Read', tone: 'emerald', hint: null };
-    case 'DELIVERED': return { label: 'Delivered', tone: 'emerald', hint: null };
-    case 'FAILED': return { label: 'Failed', tone: 'red', hint: null };
+    case 'READ': return { label: t('Read'), tone: 'emerald', hint: null };
+    case 'DELIVERED': return { label: t('Delivered'), tone: 'emerald', hint: null };
+    case 'FAILED': return { label: t('Failed'), tone: 'red', hint: null };
     case 'SENT': return {
-      label: 'Sent', tone: 'commit',
+      label: t('Sent'), tone: 'commit',
       hint: delivery.gateway_tracked
-        ? 'Accepted by the WA Gateway. No delivered or read receipt has arrived yet.'
-        : 'Accepted by the WA Gateway, but no gateway message ID was stored, so receipts cannot be matched to it.',
+        ? t('Accepted by the WA Gateway. No delivered or read receipt has arrived yet.')
+        : t('Accepted by the WA Gateway, but no gateway message ID was stored, so receipts cannot be matched to it.'),
     };
-    default: return { label: delivery.status || 'Unknown', tone: 'neutral', hint: null };
+    default: return { label: delivery.status || t('Unknown'), tone: 'neutral', hint: null };
   }
 }
 
@@ -315,8 +316,8 @@ export function pipelineTone(status: string | null | undefined): Tone {
 }
 
 const PIPELINE_LABELS: Record<string, string> = {
-  SENT: 'Sent', PENDING: 'Pending', FAILED: 'Failed', UNROUTED: 'Unrouted', SKIPPED: 'Skipped',
-  WITHHELD: 'Withheld', COLLECTING: 'Collecting',
+  SENT: t('Sent'), PENDING: t('Pending'), FAILED: t('Failed'), UNROUTED: t('Unrouted'), SKIPPED: t('Skipped'),
+  WITHHELD: t('Withheld'), COLLECTING: t('Collecting'),
 };
 
 /** A pipeline status as a short sentence-case pill label; an unknown one is shown as the API sent it. */
@@ -355,42 +356,42 @@ export function isQuietFollowUp(
 
 /** Why a conversation was raised in Overview "Needs attention" (ConversationAlertReason in the API). */
 export function alertReasonLabel(reason: string): string {
-  if (reason === 'quiet_complaint') return 'Complaint or warning after the PIC contact';
-  if (reason === 'quiet_unread') return 'Message the AI could not read';
-  if (reason === 'confidential_unrouted') return 'Confidential message with no PIC to receive it';
-  if (reason === 'takeover_unanswered') return 'Take over ended with messages nobody answered';
+  if (reason === 'quiet_complaint') return t('Complaint or warning after the PIC contact');
+  if (reason === 'quiet_unread') return t('Message the AI could not read');
+  if (reason === 'confidential_unrouted') return t('Confidential message with no PIC to receive it');
+  if (reason === 'takeover_unanswered') return t('Take over ended with messages nobody answered');
   return reason.replace(/_/g, ' ');
 }
 
 /** Why a forward needs attention, in words an admin can act on. Null when it does not. */
 export function forwardAttention(status: string | null | undefined, quiet = false, takenOver = false): string | null {
-  if (status === 'SKIPPED' && takenOver) return 'Not forwarded on purpose: an admin had taken this conversation over. Resend only if the PIC needs to see this.';
-  if (status === 'UNROUTED') return 'Not delivered: no active PIC with an email on any desk this message may go to. Assign a PIC with an email in Settings, then resend.';
-  if (status === 'FAILED') return 'Not delivered: the email to every PIC failed. Check the SMTP settings or the PIC\'s address, then resend.';
-  if (status === 'WITHHELD') return 'Not forwarded on purpose: forwarding is switched off for this kind of message in Category routing. Resend if the PIC does need to see it.';
-  if (status === 'SKIPPED' && quiet) return 'Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.';
-  if (status === 'SKIPPED') return 'Not forwarded. If this message should have reached a PIC, resend it.';
+  if (status === 'SKIPPED' && takenOver) return t('Not forwarded on purpose: an admin had taken this conversation over. Resend only if the PIC needs to see this.');
+  if (status === 'UNROUTED') return t('Not delivered: no active PIC with an email on any desk this message may go to. Assign a PIC with an email in Settings, then resend.');
+  if (status === 'FAILED') return t('Not delivered: the email to every PIC failed. Check the SMTP settings or the PIC\'s address, then resend.');
+  if (status === 'WITHHELD') return t('Not forwarded on purpose: forwarding is switched off for this kind of message in Category routing. Resend if the PIC does need to see it.');
+  if (status === 'SKIPPED' && quiet) return t('Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.');
+  if (status === 'SKIPPED') return t('Not forwarded. If this message should have reached a PIC, resend it.');
   return null;
 }
 
 /** The same outcome in one short line for the thread; `forwardAttention` is the full explanation. */
 export function forwardProblem(status: string | null | undefined, quiet: boolean): string {
-  if (quiet) return 'Not forwarded, on purpose';
-  if (status === 'UNROUTED') return 'Not forwarded: no active PIC with an email. Add one in Settings, then resend.';
-  if (status === 'FAILED') return 'Not forwarded: the email could not be delivered.';
-  return 'Not forwarded';
+  if (quiet) return t('Not forwarded, on purpose');
+  if (status === 'UNROUTED') return t('Not forwarded: no active PIC with an email. Add one in Settings, then resend.');
+  if (status === 'FAILED') return t('Not forwarded: the email could not be delivered.');
+  return t('Not forwarded');
 }
 
 export function sessionPresentation(status: string): { label: string; tone: Tone } {
-  if (status === 'AI_ACTIVE') return { label: 'Active', tone: 'emerald' };
+  if (status === 'AI_ACTIVE') return { label: t('Active'), tone: 'emerald' };
   // Collecting, so nothing has been forwarded yet. That is the expected state, not a stuck one.
-  if (status === 'INTAKE') return { label: 'Collecting details', tone: 'commit' };
-  if (status === 'HANDED_OVER') return { label: 'With the PIC', tone: 'emerald' };
+  if (status === 'INTAKE') return { label: t('Collecting details'), tone: 'commit' };
+  if (status === 'HANDED_OVER') return { label: t('With the PIC'), tone: 'emerald' };
   // The customer has the PIC's contact; ordinary follow-ups are filed in silence until it closes itself.
-  if (status === 'CONTACT_SENT') return { label: 'Contact sent', tone: 'commit' };
+  if (status === 'CONTACT_SENT') return { label: t('Contact sent'), tone: 'commit' };
   // An admin holds it: the assistant neither answers nor forwards until it is closed.
-  if (status === 'TAKEN_OVER') return { label: 'Taken over', tone: 'advance' };
-  if (status === 'CLOSED') return { label: 'Closed', tone: 'neutral' };
+  if (status === 'TAKEN_OVER') return { label: t('Taken over'), tone: 'advance' };
+  if (status === 'CLOSED') return { label: t('Closed'), tone: 'neutral' };
   return { label: status.replace(/_/g, ' ').toLowerCase(), tone: 'amber' };
 }
 
@@ -407,27 +408,27 @@ export function isSessionStatus(value: string | null | undefined): value is Sess
 
 /** Why an intake stopped, in the words someone reading the dashboard needs. */
 const HANDOVER_REASON_LABEL: Record<string, string> = {
-  complete: 'the checklist was complete',
-  buyer_cannot_answer: 'the buyer could not answer yet',
-  human_requested: 'the buyer asked for a person',
-  flagged: 'the message carried a warning label',
-  complaint: 'it is a complaint, so no questions were asked',
-  max_turns: 'the question limit was reached',
-  idle_timeout: 'the buyer stopped replying',
-  max_duration: 'the intake ran out of time',
+  complete: t('the checklist was complete'),
+  buyer_cannot_answer: t('the buyer could not answer yet'),
+  human_requested: t('the buyer asked for a person'),
+  flagged: t('the message carried a warning label'),
+  complaint: t('it is a complaint, so no questions were asked'),
+  max_turns: t('the question limit was reached'),
+  idle_timeout: t('the buyer stopped replying'),
+  max_duration: t('the intake ran out of time'),
   // Raised only by closing the session from this dashboard. It never means anybody messaged the
   // buyer: a PIC answers from their own number, which this system cannot see.
-  staff_replied: 'the session was closed from the dashboard',
-  subject_changed: 'the buyer moved on to something else',
-  buyer_request: 'the buyer asked for something only Sales can send',
-  unanswered: 'the buyer was not answering the questions',
-  forwarded_now: 'this kind of email goes to the PIC at once',
+  staff_replied: t('the session was closed from the dashboard'),
+  subject_changed: t('the buyer moved on to something else'),
+  buyer_request: t('the buyer asked for something only Sales can send'),
+  unanswered: t('the buyer was not answering the questions'),
+  forwarded_now: t('this kind of email goes to the PIC at once'),
 };
 
 /** What a buyer asked Integra for, when that ended the intake. */
 const BUYER_REQUEST_LABEL: Record<string, string> = {
-  catalog: 'catalogue', price: 'price list', quotation: 'quotation', sample: 'samples',
-  company_profile: 'company profile', factory_visit: 'a visit or meeting', other: 'material from Sales',
+  catalog: t('catalogue'), price: t('price list'), quotation: t('quotation'), sample: t('samples'),
+  company_profile: t('company profile'), factory_visit: t('a visit or meeting'), other: t('material from Sales'),
 };
 
 export function buyerRequestLabel(request: string | null | undefined): string | null {
@@ -437,7 +438,7 @@ export function buyerRequestLabel(request: string | null | undefined): string | 
 
 /** The heading over what an intake collected. */
 export function intakeTitle(intake: { category?: string }): string {
-  return !intake.category || intake.category === 'SALES' ? 'Sales intake' : `${intake.category} questions`;
+  return !intake.category || intake.category === 'SALES' ? t('Sales intake') : t('{0} questions', intake.category);
 }
 
 export function handoverReasonLabel(reason: string | null | undefined): string | null {
@@ -447,21 +448,21 @@ export function handoverReasonLabel(reason: string | null | undefined): string |
 
 /** Field keys come from rule/sales-intake.yaml; these are their dashboard labels. */
 const INTAKE_FIELD_LABEL: Record<string, string> = {
-  items: 'Products',
-  quantity: 'Quantity',
-  lead_time: 'Needed by',
-  material: 'Material',
-  volume_containers: 'Volume (containers)',
-  certification: 'Certification',
-  export_market: 'Destination',
-  moq: 'MOQ expectation',
+  items: t('Products'),
+  quantity: t('Quantity'),
+  lead_time: t('Needed by'),
+  material: t('Material'),
+  volume_containers: t('Volume (containers)'),
+  certification: t('Certification'),
+  export_market: t('Destination'),
+  moq: t('MOQ expectation'),
 };
 
 export function intakeFieldLabel(key: string): string {
   return INTAKE_FIELD_LABEL[key] ?? key.replace(/_/g, ' ');
 }
 
-const LANGUAGES: Record<string, string> = { id: 'Indonesian', en: 'English', zh: 'Chinese' };
+const LANGUAGES: Record<string, string> = { id: t('Indonesian'), en: t('English'), zh: t('Chinese') };
 export function languageLabel(code: string | null | undefined): string {
   if (!code) return '—';
   return LANGUAGES[code] ? `${LANGUAGES[code]} (${code})` : code;
@@ -469,9 +470,9 @@ export function languageLabel(code: string | null | undefined): string {
 
 /** The title says how it went, so a forward that failed never reads as "Forwarded". */
 function forwardTitle(status: string | null, name: string | null | undefined): string {
-  const who = name ?? 'the PIC';
-  if (status === 'FAILED' || status === 'UNROUTED') return `Not forwarded to ${who}`;
-  return status === 'PENDING' ? `Forwarding to ${who}` : `Forwarded to ${who}`;
+  const who = name ?? t('the PIC');
+  if (status === 'FAILED' || status === 'UNROUTED') return t('Not forwarded to {0}', who);
+  return status === 'PENDING' ? t('Forwarding to {0}', who) : t('Forwarded to {0}', who);
 }
 
 /**
@@ -483,13 +484,13 @@ export function inboundEvents(message: ThreadMessage, repliedInboundIds: Readonl
   const events: ThreadEvent[] = message.deliveries.map((delivery) => ({
     key: delivery.id,
     title: delivery.kind === 'PIC_FORWARD' ? forwardTitle(delivery.status, delivery.target_name)
-      : delivery.kind === 'PIC_CONTACT' ? `Contact card of ${delivery.target_name ?? 'the PIC'}`
-      : delivery.kind === 'AUTO_REPLY' ? 'Auto-reply attempt'
-      : `Delivery (${delivery.kind})`,
+      : delivery.kind === 'PIC_CONTACT' ? t('Contact card of {0}', delivery.target_name ?? t('the PIC'))
+      : delivery.kind === 'AUTO_REPLY' ? t('Auto-reply attempt')
+      : t('Delivery ({0})', delivery.kind),
     at: delivery.attempted_at,
     delivery,
     status: null,
-    detail: delivery.kind === 'AUTO_REPLY' ? 'The reply text was not stored as a message in this session.' : null,
+    detail: delivery.kind === 'AUTO_REPLY' ? t('The reply text was not stored as a message in this session.') : null,
   }));
 
   const categorization = message.categorization;
@@ -498,15 +499,15 @@ export function inboundEvents(message: ThreadMessage, repliedInboundIds: Readonl
     events.push({
       key: `${message.id}-forward-status`, title: forwardTitle(categorization.forward_status, categorization.pic_name),
       at: categorization.forwarded_at, delivery: null, status: categorization.forward_status,
-      detail: 'Reported by the pipeline; no delivery attempt record was found for it.',
+      detail: t('Reported by the pipeline; no delivery attempt record was found for it.'),
     });
   }
   if (categorization && settled(categorization.auto_reply_status) && !repliedInboundIds.has(message.id)
     && !message.deliveries.some((delivery) => delivery.kind === 'AUTO_REPLY')) {
     events.push({
-      key: `${message.id}-auto-reply-status`, title: 'Auto-reply',
+      key: `${message.id}-auto-reply-status`, title: t('Auto-reply'),
       at: categorization.auto_replied_at, delivery: null, status: categorization.auto_reply_status,
-      detail: 'Reported by the pipeline; the reply message is not stored in this session.',
+      detail: t('Reported by the pipeline; the reply message is not stored in this session.'),
     });
   }
   return events.sort((a, b) => (a.at ? new Date(a.at).getTime() : Infinity) - (b.at ? new Date(b.at).getTime() : Infinity));
@@ -515,17 +516,17 @@ export function inboundEvents(message: ThreadMessage, repliedInboundIds: Readonl
 /** What somebody should look at in a conversation, for its row in the table. Empty when all went as it should. */
 export function attentionNotes(conversation: Pick<ConversationSummary, 'forward_status' | 'auto_reply_status' | 'needs_manual_review' | 'unclassified_newer_inbound'>): Array<{ label: string; tone: Tone; title: string }> {
   const notes: Array<{ label: string; tone: Tone; title: string }> = [];
-  if (conversation.forward_status === 'FAILED' || conversation.forward_status === 'UNROUTED') notes.push({ label: 'Not forwarded', tone: 'red', title: 'A message has not reached a PIC' });
-  if (conversation.auto_reply_status === 'FAILED') notes.push({ label: 'Reply failed', tone: 'red', title: 'An automatic reply did not reach the customer' });
-  if (conversation.needs_manual_review) notes.push({ label: 'Needs review', tone: 'amber', title: 'The AI was not sure about the opening message' });
+  if (conversation.forward_status === 'FAILED' || conversation.forward_status === 'UNROUTED') notes.push({ label: t('Not forwarded'), tone: 'red', title: t('A message has not reached a PIC') });
+  if (conversation.auto_reply_status === 'FAILED') notes.push({ label: t('Reply failed'), tone: 'red', title: t('An automatic reply did not reach the customer') });
+  if (conversation.needs_manual_review) notes.push({ label: t('Needs review'), tone: 'amber', title: t('The AI was not sure about the opening message') });
   const waiting = conversation.unclassified_newer_inbound;
-  if (waiting > 0) notes.push({ label: `${waiting} not sorted`, tone: 'neutral', title: 'Newer messages whose worker job is pending or failed' });
+  if (waiting > 0) notes.push({ label: t('{0} not sorted', waiting), tone: 'neutral', title: t('Newer messages whose worker job is pending or failed') });
   return notes;
 }
 
 export function lastMessagePreview(preview: ConversationSummary['last_message']): string | null {
   if (!preview) return null;
-  const prefix = preview.agent ? 'Agent: ' : preview.role === 'ASSISTANT' ? 'AI: ' : '';
+  const prefix = preview.agent ? t('Agent: ') : preview.role === 'ASSISTANT' ? 'AI: ' : '';
   const body = preview.text?.trim() || (preview.type && preview.type !== 'text' ? `[${preview.type}]` : '');
   return body ? `${prefix}${body}` : null;
 }
@@ -560,12 +561,12 @@ export function newestCategorized(messages: ReadonlyArray<ThreadMessage>): Threa
  * question anybody has to ask.
  */
 const OTHERS_REASON_LABELS: Record<string, string> = {
-  out_of_scope: 'Out of scope, sender was told what we do supply',
-  spam: 'Spam or unrelated pitch, no reply sent',
-  greeting: 'Greeting only, no reply sent',
-  media_no_caption: 'File with no caption, sender was asked what it is for',
-  admin: 'Automated or administrative message, no reply sent',
-  unclear: 'Could not be placed, sender was asked what they need',
+  out_of_scope: t('Out of scope, sender was told what we do supply'),
+  spam: t('Spam or unrelated pitch, no reply sent'),
+  greeting: t('Greeting only, no reply sent'),
+  media_no_caption: t('File with no caption, sender was asked what it is for'),
+  admin: t('Automated or administrative message, no reply sent'),
+  unclear: t('Could not be placed, sender was asked what they need'),
 };
 
 /**
@@ -585,19 +586,19 @@ export function escalatedBy(escalated: ThreadEscalation | null | undefined, mess
 export function forwardReasonLabel(reason: string | null | undefined, asked?: number | null): string | null {
   if (!reason) return null;
   if (reason === 'unclear_escalated') {
-    if (!asked) return 'Forwarded after the clarifying questions went unanswered';
-    return `Forwarded after ${asked} unanswered clarification question${asked === 1 ? '' : 's'}`;
+    if (!asked) return t('Forwarded after the clarifying questions went unanswered');
+    return t('Forwarded after {0} unanswered clarification question{1}', asked, asked === 1 ? '' : 's');
   }
   return reason.replace(/_/g, ' ');
 }
 
 const FLAG_LABELS: Record<string, string> = {
-  legal_threat_or_abuse: 'legal or abusive',
-  repeated_chasing: 'chasing again',
-  money_dispute: 'money dispute',
-  human_requested: 'wants a person',
-  employee_inquiry: 'asking about an employee',
-  misconduct_report: 'misconduct report',
+  legal_threat_or_abuse: t('legal or abusive'),
+  repeated_chasing: t('chasing again'),
+  money_dispute: t('money dispute'),
+  human_requested: t('wants a person'),
+  employee_inquiry: t('asking about an employee'),
+  misconduct_report: t('misconduct report'),
 };
 
 export function othersReasonLabel(reason: string | null | undefined): string | null {

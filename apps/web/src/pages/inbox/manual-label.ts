@@ -4,6 +4,7 @@
  * under Node (manual-label.test.ts).
  */
 import type { ManualLabel, ThreadCategorization, ThreadMessage } from '../conversation-thread.ts';
+import { t } from '../../i18n/t.ts';
 
 /** Only a super admin corrects labels. Mirrors MANUAL_LABEL_ROLES in the API, which enforces it. */
 export const MANUAL_LABEL_ROLES = ['SUPER_ADMIN'] as const;
@@ -25,12 +26,12 @@ export const LABEL_NOTE_MAX_LENGTH = 500;
  * the dialog and Details ("AI said OTHERS / File with no caption"). The codes are what is stored.
  */
 export const OTHERS_REASON_CHOICES: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'out_of_scope', label: 'Out of scope' },
-  { value: 'spam', label: 'Spam or unrelated pitch' },
-  { value: 'greeting', label: 'Greeting only' },
-  { value: 'media_no_caption', label: 'File with no caption' },
-  { value: 'admin', label: 'Automated or administrative' },
-  { value: 'unclear', label: 'Unclear' },
+  { value: 'out_of_scope', label: t('Out of scope') },
+  { value: 'spam', label: t('Spam or unrelated pitch') },
+  { value: 'greeting', label: t('Greeting only') },
+  { value: 'media_no_caption', label: t('File with no caption') },
+  { value: 'admin', label: t('Automated or administrative') },
+  { value: 'unclear', label: t('Unclear') },
 ];
 
 /** What the dialog offers, from GET /channels/label-options. */
@@ -70,10 +71,10 @@ export type LabelFormProblems = Partial<Record<keyof LabelForm, string>>;
 /** The same rules the API applies, so the dialog says what is wrong before it is sent. */
 export function labelFormProblems(form: LabelForm, maxNote = LABEL_NOTE_MAX_LENGTH): LabelFormProblems {
   const problems: LabelFormProblems = {};
-  if (!form.category) problems.category = 'Choose a category.';
-  if (form.category === 'OTHERS' && !form.others_reason) problems.others_reason = 'Choose why this message is OTHERS.';
+  if (!form.category) problems.category = t('Choose a category.');
+  if (form.category === 'OTHERS' && !form.others_reason) problems.others_reason = t('Choose why this message is OTHERS.');
   const note = form.note.trim().length;
-  if (note > maxNote) problems.note = `Keep the note to ${maxNote.toLocaleString()} characters. This one has ${note.toLocaleString()}.`;
+  if (note > maxNote) problems.note = t('Keep the note to {0} characters. This one has {1}.', maxNote.toLocaleString(), note.toLocaleString());
   return problems;
 }
 
@@ -89,12 +90,12 @@ export function labelPayload(form: LabelForm) {
 
 /** "Labelled by Sari", from the name, else the email, of the super admin who did it. */
 export function labelledBy(manual: Pick<ManualLabel, 'labelled_by'>): string {
-  return `Labelled by ${labellerName(manual)}`;
+  return t('Labelled by {0}', labellerName(manual));
 }
 
 /** The name, else the email, of the super admin who labelled the message. */
 export function labellerName(manual: Pick<ManualLabel, 'labelled_by'>): string {
-  return manual.labelled_by.name || manual.labelled_by.email || 'an admin';
+  return manual.labelled_by.name || manual.labelled_by.email || t('an admin');
 }
 
 /**
@@ -102,7 +103,7 @@ export function labellerName(manual: Pick<ManualLabel, 'labelled_by'>): string {
  * codes are server data and shown as they are.
  */
 export function aiSaid(manual: Pick<ManualLabel, 'ai'>): string {
-  return `AI said ${aiLabelText(manual)}`;
+  return t('AI said {0}', aiLabelText(manual));
 }
 
 /**
@@ -121,13 +122,13 @@ export function labelText(label: { category: string; others_reason?: string | nu
 
 /** "Used 2 labelled examples": the Details line of a message the classifier was shown examples for. */
 export function examplesUsedLabel(count: number): string {
-  return `Used ${count} labelled example${count === 1 ? '' : 's'}`;
+  return t('Used {0} labelled example{1}', count, count === 1 ? '' : 's');
 }
 
 /** The review status of a correction, as a short noun. */
 export function correctionStatusLabel(status: ManualLabel['status']): string {
-  if (status === 'approved') return 'Approved';
-  if (status === 'rejected') return 'Rejected';
-  if (status === 'disabled') return 'Disabled';
-  return 'Pending review';
+  if (status === 'approved') return t('Approved');
+  if (status === 'rejected') return t('Rejected');
+  if (status === 'disabled') return t('Disabled');
+  return t('Pending review');
 }

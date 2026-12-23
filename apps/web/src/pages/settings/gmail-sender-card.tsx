@@ -6,6 +6,7 @@ import { Alert, Button, Card, ConfirmDialog, Input, Locked, StatusPill, formatDa
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
+import { t } from '../../i18n/t.ts';
 
 type GmailSender = {
   configured: boolean;
@@ -42,8 +43,8 @@ export function GmailSenderCard() {
     const outcome = params.get('gmail');
     // The customer mailbox uses the same redirect; its own card reads that one.
     if (!outcome || params.get('account') === 'inbox') return;
-    if (outcome === 'connected') toast({ title: 'Gmail connected', body: `PIC forwards are now sent from ${params.get('email') ?? 'this account'}.` });
-    else toast({ tone: 'error', title: 'Gmail could not be connected', body: params.get('message') ?? 'Try again.' });
+    if (outcome === 'connected') toast({ title: t('Gmail connected'), body: t('PIC forwards are now sent from {0}.', params.get('email') ?? t('this account')) });
+    else toast({ tone: 'error', title: t('Gmail could not be connected'), body: params.get('message') ?? t('Try again.') });
     void client.invalidateQueries({ queryKey: ['gmail-sender'] });
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -56,7 +57,7 @@ export function GmailSenderCard() {
   const connect = useMutation({
     mutationFn: () => api<{ data: { url: string } }>('/settings/gmail/connect', { method: 'POST' }),
     onSuccess: (result) => window.location.assign(result.data.url),
-    onError: (cause) => toast({ tone: 'error', title: 'Could not open Google', body: cause instanceof Error ? cause.message : String(cause) }),
+    onError: (cause) => toast({ tone: 'error', title: t('Could not open Google'), body: cause instanceof Error ? cause.message : String(cause) }),
   });
 
   const disconnect = useMutation({
@@ -64,22 +65,22 @@ export function GmailSenderCard() {
     onSuccess: (result) => {
       setConfirming(false);
       client.setQueryData(['gmail-sender'], result);
-      toast({ title: 'Gmail disconnected', body: 'PIC forwards fail until a Gmail account is connected again.' });
+      toast({ title: t('Gmail disconnected'), body: t('PIC forwards fail until a Gmail account is connected again.') });
     },
     onError: (cause) => {
       setConfirming(false);
-      toast({ tone: 'error', title: 'Could not disconnect Gmail', body: cause instanceof Error ? cause.message : String(cause) });
+      toast({ tone: 'error', title: t('Could not disconnect Gmail'), body: cause instanceof Error ? cause.message : String(cause) });
     },
   });
 
   const test = useMutation({
     mutationFn: (address: string) => api<{ data: { to: string } }>('/settings/gmail/test', { method: 'POST', body: JSON.stringify({ to: address }) }),
     onSuccess: (result) => {
-      toast({ title: 'Test email sent', body: `Check the inbox of ${result.data.to}.` });
+      toast({ title: t('Test email sent'), body: t('Check the inbox of {0}.', result.data.to) });
       void client.invalidateQueries({ queryKey: ['gmail-sender'] });
     },
     onError: (cause) => {
-      toast({ tone: 'error', title: 'Test email failed', body: cause instanceof Error ? cause.message : String(cause) });
+      toast({ tone: 'error', title: t('Test email failed'), body: cause instanceof Error ? cause.message : String(cause) });
       void client.invalidateQueries({ queryKey: ['gmail-sender'] });
     },
   });
@@ -87,64 +88,59 @@ export function GmailSenderCard() {
   const address = to.trim();
   const busy = connect.isPending || disconnect.isPending;
 
-  return <Card title="Email sender" subtitle="Sends the forwards to PICs" icon={Mail}
+  return <Card title={t('Email sender')} subtitle={t('Sends the forwards to PICs')} icon={Mail}
     actions={status ? (status.connected
-      ? (status.last_error ? <StatusPill tone="amber" dot>Needs reconnecting</StatusPill> : <StatusPill tone="emerald" dot>Connected</StatusPill>)
-      : <StatusPill dot>Not connected</StatusPill>) : undefined}>
+      ? (status.last_error ? <StatusPill tone="amber" dot>{t('Needs reconnecting')}</StatusPill> : <StatusPill tone="emerald" dot>{t('Connected')}</StatusPill>)
+      : <StatusPill dot>{t('Not connected')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-5">
-      {query.isLoading ? <div className="text-body text-muted">Loading…</div>
-        : query.isError ? <Alert tone="critical" title="The email sender could not be loaded">
+      {query.isLoading ? <div className="text-body text-muted">{t('Loading…')}</div>
+        : query.isError ? <Alert tone="critical" title={t('The email sender could not be loaded')}>
             {query.error instanceof Error ? query.error.message : String(query.error)}
           </Alert>
-        : !status?.configured ? <Alert tone="warning" title="The server has no Google client yet">
-            Set <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_CLIENT_ID</span>,{' '}
-            <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_CLIENT_SECRET</span> and{' '}
-            <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_REDIRECT_URI</span> in the backend environment, then restart the API.
-          </Alert>
+        : !status?.configured ? <Alert tone="warning" title={t('The server has no Google client yet')}>{t('Set')}{' '}<span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_CLIENT_ID</span>,{' '}
+            <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_CLIENT_SECRET</span>{' '}{t('and')}{' '}
+            <span className="font-mono text-[12px] text-ink">GOOGLE_OAUTH_REDIRECT_URI</span>{' '}{t('in the backend environment, then restart the API.')}</Alert>
         : <>
             {status.connected
               ? <div className="rounded-md border border-hairline p-3">
-                  <div className="text-label text-muted">Sent from</div>
+                  <div className="text-label text-muted">{t('Sent from')}</div>
                   <div className="mt-1 font-mono text-[13px] font-medium text-ink">{status.email}</div>
-                  {status.connected_at && <div className="mt-1 text-caption text-muted tabular-nums">
-                    Connected {formatDateTime(status.connected_at)}{status.connected_by_email ? ` by ${status.connected_by_email}` : ''}
+                  {status.connected_at && <div className="mt-1 text-caption text-muted tabular-nums">{t('Connected')}{' '}{formatDateTime(status.connected_at)}{status.connected_by_email ? t(' by {0}', status.connected_by_email) : ''}
                   </div>}
                 </div>
               : null}
 
-            {status.last_error && <Alert tone="warning" title="Gmail refused the sign-in">
-              {status.last_error_at ? `${formatDateTime(status.last_error_at)}: ` : ''}{status.last_error}. Reconnect the account.
-            </Alert>}
+            {status.last_error && <Alert tone="warning" title={t('Gmail refused the sign-in')}>
+              {status.last_error_at ? `${formatDateTime(status.last_error_at)}: ` : ''}{status.last_error}{t('. Reconnect the account.')}</Alert>}
 
             {canEdit
               ? <div className="flex flex-wrap items-center gap-2">
                   <Button variant="commit" disabled={busy} onClick={() => connect.mutate()}>
-                    {connect.isPending ? 'Opening Google…' : status.connected ? 'Reconnect' : 'Connect Gmail'}
+                    {connect.isPending ? t('Opening Google…') : status.connected ? t('Reconnect') : t('Connect Gmail')}
                   </Button>
-                  {status.connected && <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>Disconnect</Button>}
+                  {status.connected && <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>{t('Disconnect')}</Button>}
                 </div>
-              : <Locked>Only a super admin can connect or disconnect the Gmail account.</Locked>}
+              : <Locked>{t('Only a super admin can connect or disconnect the Gmail account.')}</Locked>}
 
             {canEdit && status.connected && <div className="flex flex-col gap-1.5">
               <div className="flex flex-wrap items-end gap-2">
-                <Input label="Send a test email" type="email" value={to} placeholder="name@integragroup.co.id" wrapperClassName="min-w-0 flex-1 sm:max-w-sm"
+                <Input label={t('Send a test email')} type="email" value={to} placeholder="name@integragroup.co.id" wrapperClassName="min-w-0 flex-1 sm:max-w-sm"
                   disabled={test.isPending} onChange={(event) => setTo(event.target.value)}/>
                 <Button variant="outline" size="lg" icon={Send} disabled={!EMAIL.test(address) || test.isPending} onClick={() => test.mutate(address)}>
-                  {test.isPending ? 'Sending…' : 'Send'}
+                  {test.isPending ? t('Sending…') : t('Send')}
                 </Button>
               </div>
             </div>}
 
-            {status.redirect_uri && <p className="m-0 text-caption leading-relaxed text-muted">
-              Redirect address for the Google client: <span className="break-all font-mono text-ink">{status.redirect_uri}</span>
+            {status.redirect_uri && <p className="m-0 text-caption leading-relaxed text-muted">{t('Redirect address for the Google client:')}{' '}<span className="break-all font-mono text-ink">{status.redirect_uri}</span>
             </p>}
           </>}
     </div>
 
     {confirming && <ConfirmDialog
-      title={`Disconnect ${status?.email ?? 'this account'}?`}
-      body="Forwards to PICs fail until a Gmail account is connected again."
-      confirmLabel="Disconnect"
+      title={t('Disconnect {0}?', status?.email ?? t('this account'))}
+      body={t('Forwards to PICs fail until a Gmail account is connected again.')}
+      confirmLabel={t('Disconnect')}
       busy={disconnect.isPending}
       onConfirm={() => disconnect.mutate()}
       onCancel={() => setConfirming(false)}/>}

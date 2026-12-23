@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.ts';
 /** The Monthly review tab of "Label corrections" (Phase 2, items 5 and 9): types and wording, without React. */
 export type ThemeProposal = 'new' | 'existing' | 'none';
 export type ReviewTheme = {
@@ -19,7 +20,7 @@ export type MonthlyReview = {
   reviewed_at: string | null; reviewed_by_email: string | null;
 };
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = [t('January'), t('February'), t('March'), t('April'), t('May'), t('June'), t('July'), t('August'), t('September'), t('October'), t('November'), t('December')];
 
 /** "2026-11" as "November 2026". */
 export function monthName(month: string): string {
@@ -33,19 +34,19 @@ export function shareOf(part: number, whole: number): string {
 }
 
 const SKIPPED: Record<string, string> = {
-  disabled: 'The monthly evaluation is switched off on the server.',
-  no_corrections: 'Not run: there are no approved corrections to check against yet.',
-  unchanged: 'Not run: neither the live policy nor the approved corrections changed since the last evaluation.',
-  busy: 'Not run: another evaluation was in progress.',
-  failed: 'It could not be started.',
+  disabled: t('The monthly evaluation is switched off on the server.'),
+  no_corrections: t('Not run: there are no approved corrections to check against yet.'),
+  unchanged: t('Not run: neither the live policy nor the approved corrections changed since the last evaluation.'),
+  busy: t('Not run: another evaluation was in progress.'),
+  failed: t('It could not be started.'),
 };
 
 export function skippedNote(reason: string | null): string {
-  return (reason && SKIPPED[reason]) || 'No evaluation was made for this month.';
+  return (reason && SKIPPED[reason]) || t('No evaluation was made for this month.');
 }
 
 export function proposalText(theme: Pick<ReviewTheme, 'proposal' | 'category'>): string {
-  if (theme.proposal === 'new') return 'Could be a new category';
-  if (theme.proposal === 'existing' && theme.category) return `Looks like ${theme.category}`;
-  return 'No change proposed';
+  if (theme.proposal === 'new') return t('Could be a new category');
+  if (theme.proposal === 'existing' && theme.category) return t('Looks like {0}', theme.category);
+  return t('No change proposed');
 }

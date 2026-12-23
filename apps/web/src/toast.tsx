@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { IconButton } from './ui/button';
+import { t } from './i18n/t.ts';
 
 type Tone = 'success' | 'error' | 'info';
 
@@ -75,7 +76,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastEntry; onDismiss(): void 
       {toast.action && <button type="button" onClick={() => { toast.action!.run(); onDismiss(); }}
         className="mt-1.5 rounded-xs text-small font-medium text-commit hover:text-commit-hover hover:underline focus-visible:shadow-focus focus-visible:outline-none">{toast.action.label}</button>}
     </div>
-    <IconButton icon={X} label="Dismiss notification" variant="ghost" size={24} className="-mr-1 -mt-1" onClick={onDismiss}/>
+    <IconButton icon={X} label={t('Dismiss notification')} variant="ghost" size={24} className="-mr-1 -mt-1" onClick={onDismiss}/>
   </div>;
 }
 

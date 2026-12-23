@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog } from '../../components';
 import { api } from '../../lib';
 import type { ConversationThread } from '../conversation-thread';
+import { t } from '../../i18n/t.ts';
 
 export type CloseTarget = { id: string; name: string };
 
@@ -36,9 +37,9 @@ export function useCloseSession() {
   };
 
   const dialog = target && <ConfirmDialog
-    title="Close this session?"
-    body={<>Close the session for <span className="font-semibold text-ink">{target.name}</span>. Their next message will start a new conversation. The history is kept.</>}
-    confirmLabel="Close session" cancelLabel="Cancel" busy={busy}
+    title={t('Close this session?')}
+    body={<>{t('Close the session for')}{' '}<span className="font-semibold text-ink">{target.name}</span>{t('. Their next message will start a new conversation. The history is kept.')}</>}
+    confirmLabel={t('Close session')} cancelLabel={t('Cancel')} busy={busy}
     onConfirm={() => void confirm()} onCancel={() => setTarget(null)}
   />;
 

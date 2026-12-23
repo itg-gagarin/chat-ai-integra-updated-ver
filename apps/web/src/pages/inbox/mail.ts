@@ -3,22 +3,23 @@
  * React, so they can be tested under Node (mail.test.ts).
  */
 import { messageKind, type ConversationSummary, type ThreadMessage } from '../conversation-thread.ts';
+import { t } from '../../i18n/t.ts';
 
 /** The first mail is stored with its subject on top, for the classifier. The page shows it as a title. */
 export function mailBody(text: string | null | undefined): string {
   return (text ?? '').replace(/^Subject: [^\n]*\n+/, '').trim();
 }
 
-export function mailSubject(subject: string | null | undefined): string { return subject?.trim() || '(no subject)'; }
+export function mailSubject(subject: string | null | undefined): string { return subject?.trim() || t('(no subject)'); }
 
 /** One line of the newest mail, after "You:"-style prefixes and without the subject repeated. */
 export function mailSnippet(conversation: Pick<ConversationSummary, 'last_message' | 'mail'>): string {
   const last = conversation.last_message;
   if (!last) return '';
   let text = (last.text ?? '').replace(/\s+/g, ' ').trim();
-  const lead = `Subject: ${(conversation.mail?.subject ?? '').replace(/\s+/g, ' ').trim()}`;
+  const lead = t('Subject: {0}', (conversation.mail?.subject ?? '').replace(/\s+/g, ' ').trim());
   if (text.startsWith(lead)) text = text.slice(lead.length).trim();
-  return `${last.agent ? 'Agent: ' : last.role === 'ASSISTANT' ? 'AI: ' : ''}${text}`.trim();
+  return `${last.agent ? t('Agent: ') : last.role === 'ASSISTANT' ? 'AI: ' : ''}${text}`.trim();
 }
 
 /** The customer wrote last: the row is bold, as unread mail is in Gmail. */
@@ -46,7 +47,7 @@ export function recipientsLine(to: readonly string[], cc: readonly string[] = []
   const all = [...to, ...cc];
   if (!all.length) return '';
   const rest = all.length - shown;
-  return `to ${all.slice(0, shown).join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
+  return t('to {0}{1}', all.slice(0, shown).join(', '), rest > 0 ? t(' and {0} more', rest) : '');
 }
 
 /** The files of a mail by name; a single file is stored as the message's own attachment. */

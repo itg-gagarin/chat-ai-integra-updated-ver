@@ -1,3 +1,4 @@
+import { t } from '../../i18n/t.ts';
 export type Pic = {
   id: string; category: string; routing_key: string; name: string;
   wa_number: string; email: string | null; contact_share: ContactShare; priority: number; active: boolean; usable: boolean;
@@ -7,7 +8,7 @@ export type Pic = {
 export type ContactShare = 'both' | 'whatsapp' | 'email';
 
 export const CONTACT_SHARE_LABEL: Record<ContactShare, string> = {
-  both: 'WhatsApp and email', whatsapp: 'WhatsApp only', email: 'Email only',
+  both: t('WhatsApp and email'), whatsapp: t('WhatsApp only'), email: t('Email only'),
 };
 
 /**
@@ -68,5 +69,5 @@ export function roleOf(pic: Pic, desk: Pic[]): PicRole {
 }
 
 export const ROLE_LABEL: Record<PicRole, string> = {
-  primary: 'Main', backup: 'Backup', inactive: 'Inactive', invalid: 'Number not valid',
+  primary: t('Main'), backup: t('Backup'), inactive: t('Inactive'), invalid: t('Number not valid'),
 };

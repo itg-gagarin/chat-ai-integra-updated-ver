@@ -14,6 +14,7 @@ import {
   type ContactEntry, type PlaygroundStore, type SimContact,
 } from './sim-store';
 import { SimThread } from './sim-thread';
+import { t } from '../../i18n/t.ts';
 
 /** What the API answers every simulation call with: the contact, changed, and how far the sweeper ran. */
 type SimResponse<R> = { contact: SimContact; swept_until: string; report: R };
@@ -27,9 +28,9 @@ function browserStorage(): Storage | null {
 }
 
 const SAVE_PROBLEM: Record<'too_large' | 'full' | 'unavailable', string> = {
-  too_large: 'The playground has grown past 4 MB. Delete contacts or reset it; changes are not being kept.',
-  full: 'Browser storage is full. Delete contacts or reset the playground; changes are not being kept.',
-  unavailable: 'Browser storage is not available here, so the playground is lost on reload.',
+  too_large: t('The playground has grown past 4 MB. Delete contacts or reset it; changes are not being kept.'),
+  full: t('Browser storage is full. Delete contacts or reset the playground; changes are not being kept.'),
+  unavailable: t('Browser storage is not available here, so the playground is lost on reload.'),
 };
 
 const omit = (record: Record<string, string>, key: string) => { const next = { ...record }; delete next[key]; return next; };
@@ -98,7 +99,7 @@ export function Playground() {
 
   const call = useCallback(async <R,>(path: string, body: Record<string, unknown>): Promise<SimResponse<R>> => {
     if (requestTooLarge(body)) {
-      throw new Error('This contact has too much history to simulate (the request would be over 95 kB). Delete it or add a new contact.');
+      throw new Error(t('This contact has too much history to simulate (the request would be over 95 kB). Delete it or add a new contact.'));
     }
     return api<SimResponse<R>>(`/playground/simulate/${path}`, { method: 'POST', body: JSON.stringify(body) });
   }, []);
@@ -147,7 +148,7 @@ export function Playground() {
       const [due] = dueBursts(entry.contact, debounce, simNow(entry, realNow));
       if (!due) continue;
       scheduled.current.add(id);
-      void enqueue(id, 'Processing…', () => processBurst(id, due.conversation_id, due.anchor_id, due.due_at))
+      void enqueue(id, t('Processing…'), () => processBurst(id, due.conversation_id, due.anchor_id, due.due_at))
         .finally(() => scheduled.current.delete(id));
     }
   }, [store, realNow, busy, errors, debounce, enqueue, processBurst]);
@@ -156,7 +157,7 @@ export function Playground() {
 
   const send = (contactId: string, text: string) => {
     setOutbox((current) => ({ ...current, [contactId]: [...(current[contactId] ?? []), text] }));
-    void enqueue(contactId, 'Receiving…', async () => {
+    void enqueue(contactId, t('Receiving…'), async () => {
       try {
         const entry = findEntry(storeRef.current, contactId)!;
         const response = await call<{ conversation_id: string }>('inbound', {
@@ -171,7 +172,7 @@ export function Playground() {
   };
 
   const processNow = (contactId: string) => {
-    void enqueue(contactId, 'Processing…', async () => {
+    void enqueue(contactId, t('Processing…'), async () => {
       const entry = findEntry(storeRef.current, contactId)!;
       const at = simNow(entry, Date.now());
       for (const burst of pendingBursts(entry.contact, debounce)) await processBurst(contactId, burst.conversation_id, burst.anchor_id, at);
@@ -183,7 +184,7 @@ export function Playground() {
    * have run out, then the sweeper runs over everything in between.
    */
   const advance = (contactId: string, ms: number) => {
-    void enqueue(contactId, 'Advancing time…', async () => {
+    void enqueue(contactId, t('Advancing time…'), async () => {
       commit((current) => advanceClock(current, contactId, ms));
       const target = simNow(findEntry(storeRef.current, contactId)!, Date.now());
       for (const burst of dueBursts(findEntry(storeRef.current, contactId)!.contact, debounce, target)) {
@@ -195,7 +196,7 @@ export function Playground() {
   };
 
   const action = (kind: 'close' | 'takeover', contactId: string, conversationId: string) => {
-    void enqueue(contactId, kind === 'close' ? 'Closing…' : 'Taking over…', async () => {
+    void enqueue(contactId, kind === 'close' ? t('Closing…') : t('Taking over…'), async () => {
       const entry = findEntry(storeRef.current, contactId)!;
       apply(await call(kind, {
         contact: entry.contact, conversation_id: conversationId, now: new Date(simNow(entry, Date.now())).toISOString(), swept_until: entry.swept_until,
@@ -205,7 +206,7 @@ export function Playground() {
 
   const reply = async (contactId: string, conversationId: string, text: string): Promise<boolean> => {
     let ok = false;
-    await enqueue(contactId, 'Recording…', async () => {
+    await enqueue(contactId, t('Recording…'), async () => {
       const entry = findEntry(storeRef.current, contactId)!;
       apply(await call('agent-reply', {
         contact: entry.contact, conversation_id: conversationId, text, now: new Date(simNow(entry, Date.now())).toISOString(), swept_until: entry.swept_until,
@@ -247,25 +248,25 @@ export function Playground() {
       <StatusPill tone="commit" dot><FlaskConical size={12} aria-hidden="true" className="mr-1 inline"/>{SIMULATION_NOTICE}</StatusPill>
       <div className="flex-1"/>
       <div className="flex items-center gap-2">
-        <span className="text-label text-muted" aria-hidden="true">Merge delay</span>
-        <Segmented label="Merge delay for consecutive messages" size="sm" value={String(debounce)} options={debounceOptions}
+        <span className="text-label text-muted" aria-hidden="true">{t('Merge delay')}</span>
+        <Segmented label={t('Merge delay for consecutive messages')} size="sm" value={String(debounce)} options={debounceOptions}
           onChange={(next) => commit((current) => setDebounce(current, Number(next) === config.data?.debounce_ms ? null : Number(next)))}/>
       </div>
-      <Button variant="ghost" size="sm" icon={Download} disabled={!store.contacts.length} onClick={exportStore}>Export JSON</Button>
-      <Button variant="outline" size="sm" icon={Eraser} disabled={!store.contacts.some((item) => item.contact.conversations.length) || anyBusy} onClick={() => setDialog({ kind: 'clear' })}>Clear chats</Button>
-      <Button variant="outline" size="sm" icon={RotateCcw} disabled={!store.contacts.length || anyBusy} onClick={() => setDialog({ kind: 'reset' })}>Reset playground</Button>
+      <Button variant="ghost" size="sm" icon={Download} disabled={!store.contacts.length} onClick={exportStore}>{t('Export JSON')}</Button>
+      <Button variant="outline" size="sm" icon={Eraser} disabled={!store.contacts.some((item) => item.contact.conversations.length) || anyBusy} onClick={() => setDialog({ kind: 'clear' })}>{t('Clear chats')}</Button>
+      <Button variant="outline" size="sm" icon={RotateCcw} disabled={!store.contacts.length || anyBusy} onClick={() => setDialog({ kind: 'reset' })}>{t('Reset playground')}</Button>
     </div>
 
     {(loadProblem || saveProblem) && <div className="flex-none border-b border-hairline bg-card px-4 py-2.5 sm:px-6">
-      {loadProblem && <Alert tone="warning" title="Saved playground not loaded" action={<Button variant="ghost" size="sm" onClick={() => setLoadProblem(null)}>Dismiss</Button>}>{loadProblem}</Alert>}
-      {saveProblem && <Alert tone="warning" title="Playground not saved">{saveProblem}</Alert>}
+      {loadProblem && <Alert tone="warning" title={t('Saved playground not loaded')} action={<Button variant="ghost" size="sm" onClick={() => setLoadProblem(null)}>{t('Dismiss')}</Button>}>{loadProblem}</Alert>}
+      {saveProblem && <Alert tone="warning" title={t('Playground not saved')}>{saveProblem}</Alert>}
     </div>}
 
     <div className="flex min-h-0 flex-1">
       <ContactList entries={store.contacts} selectedContact={entry?.contact.id ?? null} selectedConversation={conversation?.id ?? null}
         busy={busy} onSelect={choose}
         onAdd={() => store.contacts.length >= MAX_CONTACTS
-          ? toast({ tone: 'error', title: 'Contact limit reached', body: `The playground holds up to ${MAX_CONTACTS} simulated contacts. Delete one first.` })
+          ? toast({ tone: 'error', title: t('Contact limit reached'), body: t('The playground holds up to {0} simulated contacts. Delete one first.', MAX_CONTACTS) })
           : setDialog({ kind: 'contact', editing: null })}
         onEdit={(target) => setDialog({ kind: 'contact', editing: target })}
         onDelete={(target) => setDialog({ kind: 'delete', entry: target })}
@@ -287,9 +288,9 @@ export function Playground() {
               className={detailsOpen ? 'flex' : 'hidden xl:flex'}/>
           </>
         : <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
-            <Empty icon={Users} title="Simulate a WhatsApp customer"
-              body="Add a contact and type as them, to see how the assistant answers."
-              action={<Button variant="outline" onClick={() => setDialog({ kind: 'contact', editing: null })}>Add contact</Button>}/>
+            <Empty icon={Users} title={t('Simulate a WhatsApp customer')}
+              body={t('Add a contact and type as them, to see how the assistant answers.')}
+              action={<Button variant="outline" onClick={() => setDialog({ kind: 'contact', editing: null })}>{t('Add contact')}</Button>}/>
           </div>}
     </div>
 
@@ -301,27 +302,27 @@ export function Playground() {
         setDialog(null);
         setPane('thread');
       }}/>}
-    {dialog?.kind === 'delete' && <ConfirmDialog title={`Delete ${dialog.entry.contact.name}?`} confirmLabel="Delete contact"
-      body={<>The contact and its {dialog.entry.contact.conversations.length === 1 ? 'conversation are' : `${dialog.entry.contact.conversations.length} conversations are`} removed from this browser. This cannot be undone.</>}
+    {dialog?.kind === 'delete' && <ConfirmDialog title={t('Delete {0}?', dialog.entry.contact.name)} confirmLabel={t('Delete contact')}
+      body={<>{t('The contact and its')}{' '}{dialog.entry.contact.conversations.length === 1 ? t('conversation are') : t('{0} conversations are', dialog.entry.contact.conversations.length)}{' '}{t('removed from this browser. This cannot be undone.')}</>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { commit((current) => removeContact(current, dialog.entry.contact.id)); setDialog(null); }}/>}
-    {dialog?.kind === 'clear' && <ConfirmDialog title="Clear every chat?" confirmLabel="Clear chats"
-      body={<>The conversations of every simulated contact are removed from this browser and their clocks return to the present. The contacts stay. This cannot be undone.</>}
+    {dialog?.kind === 'clear' && <ConfirmDialog title={t('Clear every chat?')} confirmLabel={t('Clear chats')}
+      body={<>{t('The conversations of every simulated contact are removed from this browser and their clocks return to the present. The contacts stay. This cannot be undone.')}</>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { commit(clearChats); setErrors({}); setOutbox({}); setDialog(null); }}/>}
-    {dialog?.kind === 'reset' && <ConfirmDialog title="Reset the playground?" confirmLabel="Reset playground"
-      body={<>Every simulated contact and conversation is removed from this browser. Export JSON first to keep the scenario. This cannot be undone.</>}
+    {dialog?.kind === 'reset' && <ConfirmDialog title={t('Reset the playground?')} confirmLabel={t('Reset playground')}
+      body={<>{t('Every simulated contact and conversation is removed from this browser. Export JSON first to keep the scenario. This cannot be undone.')}</>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { clearStore(browserStorage()); commit(() => emptyStore()); setErrors({}); setOutbox({}); setDialog(null); }}/>}
-    {dialog?.kind === 'close' && <ConfirmDialog title="Close this session?" confirmLabel="Close session"
-      body={<>Close the simulated session for <span className="font-semibold text-ink">{dialog.name}</span>. Their next message will start a new conversation. A running intake is handed over first, as in the inbox. Nothing is sent.</>}
+    {dialog?.kind === 'close' && <ConfirmDialog title={t('Close this session?')} confirmLabel={t('Close session')}
+      body={<>{t('Close the simulated session for')}{' '}<span className="font-semibold text-ink">{dialog.name}</span>{t('. Their next message will start a new conversation. A running intake is handed over first, as in the inbox. Nothing is sent.')}</>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { action('close', dialog.contactId, dialog.conversationId); setDialog(null); }}/>}
-    {dialog?.kind === 'takeover' && <ConfirmDialog title="Take over this conversation?" confirmLabel="Take over" tone="primary"
+    {dialog?.kind === 'takeover' && <ConfirmDialog title={t('Take over this conversation?')} confirmLabel={t('Take over')} tone="primary"
       body={<div className="flex flex-col gap-2">
-        <p className="m-0">You will answer <span className="font-semibold text-ink">{dialog.name}</span> yourself. In this simulation your replies are recorded, not sent.</p>
-        <p className="m-0">The assistant stops replying and forwarding here until the session closes.</p>
-        <p className="m-0">It cannot be handed back: close the session when you are done.</p>
+        <p className="m-0">{t('You will answer')}{' '}<span className="font-semibold text-ink">{dialog.name}</span>{' '}{t('yourself. In this simulation your replies are recorded, not sent.')}</p>
+        <p className="m-0">{t('The assistant stops replying and forwarding here until the session closes.')}</p>
+        <p className="m-0">{t('It cannot be handed back: close the session when you are done.')}</p>
       </div>}
       onCancel={() => setDialog(null)}
       onConfirm={() => { action('takeover', dialog.contactId, dialog.conversationId); setDialog(null); }}/>}

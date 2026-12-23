@@ -4,13 +4,14 @@ import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rule
 import { MAX_CHECKLIST_QUESTIONS, plainMessage, questionKey } from './rules-state';
 import { Problem, SubHeading, matcher } from './rules-shared';
 import type { CategoryState } from './use-rules-policy';
+import { t } from '../../i18n/t.ts';
 
 /** The approved lines around the questions, in the order the customer meets them. */
 const LINES: Array<[string, string, string]> = [
-  ['opening', 'Before the first question', ''],
-  ['follow_up', 'Before each next question', ''],
-  ['handover', 'When all questions are answered', ''],
-  ['handover_early', 'When it ends early', 'The customer asked for a person or stopped replying'],
+  ['opening', t('Before the first question'), ''],
+  ['follow_up', t('Before each next question'), ''],
+  ['handover', t('When all questions are answered'), ''],
+  ['handover_early', t('When it ends early'), t('The customer asked for a person or stopped replying')],
 ];
 
 const blank = () => ({ id: '', en: '', zh: '' });
@@ -42,12 +43,12 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
   });
   const add = (own: NonNullable<typeof checklist>) => own.fields.push({ key: questionKey('', own.fields.map((field) => field.key)), label: '', questions: blank() });
 
-  return <Card title="Questions before forwarding" icon={ListChecks} data-testid={`rules-checklist-${category}`}
-    subtitle={checklist?.enabled ? `Forwarded with the answers, or after ${intake.limits.idle_handover_hours} hours without a reply` : 'Asked before the message goes to the PIC'}
-    actions={checklist && <Segmented size="sm" label="Language of the questions" value={language} onChange={onLanguage}
+  return <Card title={t('Questions before forwarding')} icon={ListChecks} data-testid={`rules-checklist-${category}`}
+    subtitle={checklist?.enabled ? t('Forwarded with the answers, or after {0} hours without a reply', intake.limits.idle_handover_hours) : t('Asked before the message goes to the PIC')}
+    actions={checklist && <Segmented size="sm" label={t('Language of the questions')} value={language} onChange={onLanguage}
       options={LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }))} />}>
     <div className="flex flex-col gap-5">
-      <Toggle checked={checklist?.enabled ?? false} disabled={readOnly} label="Ask these questions first"
+      <Toggle checked={checklist?.enabled ?? false} disabled={readOnly} label={t('Ask these questions first')}
         onChange={(next) => update((draftPolicy) => {
           const lists = draftPolicy.sales_intake!.checklists;
           lists[category] ??= { enabled: false, fields: [], messages: structuredClone(draftPolicy.sales_intake!.checklist_messages) };
@@ -66,7 +67,7 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
           {fields.map((field, index) => <div key={index} className="flex flex-col gap-3 rounded-md border border-hairline p-4">
             <div className="flex items-start gap-2">
               <Input compact wrapperClassName="min-w-0 flex-1" value={field.label} maxLength={80} disabled={readOnly}
-                aria-label={`Name of question ${index + 1}`} placeholder="Name, such as Company name"
+                aria-label={t('Name of question {0}', index + 1)} placeholder={t('Name, such as Company name')}
                 onChange={(event) => edit((own) => {
                   const target = own.fields[index]!;
                   target.label = event.target.value;
@@ -75,34 +76,31 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
                   }
                 })} />
               {!readOnly && <div className="flex flex-none gap-1">
-                <IconButton icon={ArrowUp} variant="ghost" label={`Move question ${index + 1} up`} disabled={index === 0}
+                <IconButton icon={ArrowUp} variant="ghost" label={t('Move question {0} up', index + 1)} disabled={index === 0}
                   onClick={() => edit((own) => { own.fields.splice(index - 1, 0, ...own.fields.splice(index, 1)); })} />
-                <IconButton icon={ArrowDown} variant="ghost" label={`Move question ${index + 1} down`} disabled={index === fields.length - 1}
+                <IconButton icon={ArrowDown} variant="ghost" label={t('Move question {0} down', index + 1)} disabled={index === fields.length - 1}
                   onClick={() => edit((own) => { own.fields.splice(index + 1, 0, ...own.fields.splice(index, 1)); })} />
-                <IconButton icon={Trash2} variant="ghost" label={`Remove question ${index + 1}`}
+                <IconButton icon={Trash2} variant="ghost" label={t('Remove question {0}', index + 1)}
                   onClick={() => edit((own) => { own.fields.splice(index, 1); })} />
               </div>}
             </div>
-            <Textarea rows={2} value={field.questions[language]} disabled={readOnly} aria-label={`Question ${index + 1} in ${LANGUAGE_LABEL[language]}`}
-              placeholder={`The question in ${LANGUAGE_LABEL[language]}`}
+            <Textarea rows={2} value={field.questions[language]} disabled={readOnly} aria-label={t('Question {0} in {1}', index + 1, LANGUAGE_LABEL[language])}
+              placeholder={t('The question in {0}', LANGUAGE_LABEL[language])}
               onChange={(event) => edit((own) => { own.fields[index]!.questions[language] = event.target.value; })} />
-            {LANGUAGES.some((code) => !field.questions[code].trim()) && <p className="m-0 text-small text-muted">
-              Missing in {LANGUAGES.filter((code) => !field.questions[code].trim()).map((code) => LANGUAGE_LABEL[code]).join(', ')}
+            {LANGUAGES.some((code) => !field.questions[code].trim()) && <p className="m-0 text-small text-muted">{t('Missing in')}{' '}{LANGUAGES.filter((code) => !field.questions[code].trim()).map((code) => LANGUAGE_LABEL[code]).join(', ')}
             </p>}
-            {!field.label.trim() && <p className="m-0 text-small text-muted">Needs a name</p>}
+            {!field.label.trim() && <p className="m-0 text-small text-muted">{t('Needs a name')}</p>}
             {/* The API's own words for an empty text add nothing to the two lines above. */}
             {field.label.trim() && LANGUAGES.every((code) => field.questions[code].trim()) && <Problem messages={[...new Set(problem(`${at}.fields.${index}.`))]} />}
           </div>)}
-          {!fields.length && <p className="m-0 text-small text-muted">No questions yet.</p>}
+          {!fields.length && <p className="m-0 text-small text-muted">{t('No questions yet.')}</p>}
           {!readOnly && (fields.length < MAX_CHECKLIST_QUESTIONS
-            ? <div><Button variant="outline" size="sm" icon={Plus} onClick={() => edit(add)}>Add question</Button></div>
-            : <p className="m-0 text-small text-muted">A category can ask at most {MAX_CHECKLIST_QUESTIONS} questions.</p>)}
-          {fields.length > intake.limits.max_ask_turns * intake.limits.max_questions_per_message && <p className="m-0 text-small text-status-amber-text">
-            The limit of {intake.limits.max_ask_turns} question turns is reached before the last question is asked.
-          </p>}
+            ? <div><Button variant="outline" size="sm" icon={Plus} onClick={() => edit(add)}>{t('Add question')}</Button></div>
+            : <p className="m-0 text-small text-muted">{t('A category can ask at most')}{' '}{MAX_CHECKLIST_QUESTIONS}{' '}{t('questions.')}</p>)}
+          {fields.length > intake.limits.max_ask_turns * intake.limits.max_questions_per_message && <p className="m-0 text-small text-status-amber-text">{t('The limit of')}{' '}{intake.limits.max_ask_turns}{' '}{t('question turns is reached before the last question is asked.')}</p>}
         </div>
 
-        <Collapsible id={`rules-checklist-lines-${category}`} title="Lines around the questions">
+        <Collapsible id={`rules-checklist-lines-${category}`} title={t('Lines around the questions')}>
           <div className="flex flex-col gap-4">
             <SubHeading>{LANGUAGE_LABEL[language]}</SubHeading>
             {LINES.map(([key, label, hint]) => <Field key={key} label={label} hint={hint || undefined}>

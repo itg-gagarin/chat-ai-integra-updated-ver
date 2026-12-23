@@ -1,3 +1,4 @@
+import { t } from '../../i18n/t.ts';
 /**
  * The form side of Settings → Email sender → Forward copies. Mirrors the server's
  * ForwardRecipientsSchema (apps/api/src/mail/forward-recipients.service.ts): the same pattern,
@@ -27,11 +28,11 @@ export function normalizeAddress(raw: string): string {
 export function addressProblem(raw: string, list: RecipientList, lists: ForwardRecipients): string | null {
   const address = normalizeAddress(raw);
   const other: RecipientList = list === 'cc' ? 'bcc' : 'cc';
-  if (!address) return 'Enter an email address';
-  if (address.length > 254 || !FORWARD_RECIPIENT_PATTERN.test(address)) return `${address} is not a valid email address`;
-  if (lists[list].includes(address)) return `Already in ${LIST_NAME[list]}`;
-  if (lists[other].includes(address)) return `Already in ${LIST_NAME[other]}. An address can be in CC or BCC, not both.`;
-  if (lists[list].length >= MAX_FORWARD_RECIPIENTS) return `Add at most ${MAX_FORWARD_RECIPIENTS} ${LIST_NAME[list]} addresses`;
+  if (!address) return t('Enter an email address');
+  if (address.length > 254 || !FORWARD_RECIPIENT_PATTERN.test(address)) return t('{0} is not a valid email address', address);
+  if (lists[list].includes(address)) return t('Already in {0}', LIST_NAME[list]);
+  if (lists[other].includes(address)) return t('Already in {0}. An address can be in CC or BCC, not both.', LIST_NAME[other]);
+  if (lists[list].length >= MAX_FORWARD_RECIPIENTS) return t('Add at most {0} {1} addresses', MAX_FORWARD_RECIPIENTS, LIST_NAME[list]);
   return null;
 }
 

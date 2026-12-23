@@ -6,6 +6,7 @@ import { useAuth } from '../../auth';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { WINDOW_FIELDS, parseWindows, sameWindows, type SessionWindows, type WindowKey } from './session-windows';
+import { t } from '../../i18n/t.ts';
 
 type Setting = SessionWindows & { defaults: SessionWindows; updated_at: string | null; updated_by_email: string | null };
 
@@ -35,33 +36,32 @@ export function SessionWindowsCard() {
       client.setQueryData(['session-windows'], result);
       // The end of a quiet window is worked out from this setting.
       void client.invalidateQueries({ queryKey: ['conversation'] });
-      toast({ title: 'Conversation windows saved', body: 'Open conversations follow the new windows from the next check.' });
+      toast({ title: t('Conversation windows saved'), body: t('Open conversations follow the new windows from the next check.') });
     },
-    onError: (cause) => toast({ tone: 'error', title: 'Conversation windows not saved', body: cause instanceof Error ? cause.message : String(cause) }),
+    onError: (cause) => toast({ tone: 'error', title: t('Conversation windows not saved'), body: cause instanceof Error ? cause.message : String(cause) }),
   });
 
   const { values, problems } = parseWindows(text);
   const isDefault = saved && sameWindows(saved, saved.defaults);
 
-  return <Card title="Conversation windows" subtitle="Hours before an open conversation closes by itself" icon={Hourglass}
-    actions={saved ? (isDefault ? <StatusPill>System default</StatusPill> : <StatusPill tone="commit">Custom</StatusPill>) : undefined}>
+  return <Card title={t('Conversation windows')} subtitle={t('Hours before an open conversation closes by itself')} icon={Hourglass}
+    actions={saved ? (isDefault ? <StatusPill>{t('System default')}</StatusPill> : <StatusPill tone="commit">{t('Custom')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
-      {query.isError && <Alert tone="critical" title="Could not load the windows">{query.error.message}</Alert>}
+      {query.isError && <Alert tone="critical" title={t('Could not load the windows')}>{query.error.message}</Alert>}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {WINDOW_FIELDS.map((field) => <Input key={field.key} label={field.label} value={text[field.key]} inputMode="numeric"
-          suffix="hours" disabled={!canEdit || save.isPending || !saved}
+          suffix={t('hours')} disabled={!canEdit || save.isPending || !saved}
           onChange={(event) => setText((current) => ({ ...current, [field.key]: event.target.value }))}
           error={saved ? problems[field.key] : undefined}
-          hint={`${field.hint}${saved ? ` Default: ${saved.defaults[field.key]}.` : ''}`}/>)}
+          hint={`${field.hint}${saved ? t(' Default: {0}.', saved.defaults[field.key]) : ''}`}/>)}
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {canEdit
           ? <Button variant="commit" disabled={!saved || !values || sameWindows(values, saved) || save.isPending} onClick={() => values && save.mutate(values)}>
-              {save.isPending ? 'Saving…' : 'Save windows'}
+              {save.isPending ? t('Saving…') : t('Save windows')}
             </Button>
-          : <Locked>Only a super admin can change these windows.</Locked>}
-        {saved?.updated_at && <span className="text-caption text-muted tabular-nums">
-          Last changed {formatDateTime(saved.updated_at)}{saved.updated_by_email ? ` by ${saved.updated_by_email}` : ''}
+          : <Locked>{t('Only a super admin can change these windows.')}</Locked>}
+        {saved?.updated_at && <span className="text-caption text-muted tabular-nums">{t('Last changed')}{' '}{formatDateTime(saved.updated_at)}{saved.updated_by_email ? t(' by {0}', saved.updated_by_email) : ''}
         </span>}
       </div>
     </div>

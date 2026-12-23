@@ -4,6 +4,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Info, Lock, X, 
 import { cn } from '../lib';
 import { Button, IconButton } from './button';
 import { toneStyle } from './status';
+import { t } from '../i18n/t.ts';
 
 /** Accent colours for the 3px card spine and the stat-tile rule. */
 export type Accent = 'advance' | 'commit' | 'sales' | 'amber' | 'emerald' | 'red' | 'none';
@@ -184,7 +185,7 @@ export function Dialog({ open = true, title, description, onClose, footer, width
             <h2 id={titleId} className="m-0 text-h3 text-ink">{title}</h2>
             {description && <p id={descriptionId} className="mb-0 mt-1 text-body text-muted">{description}</p>}
           </div>
-          {!hideClose && <IconButton icon={X} label="Close" variant="ghost" onClick={onClose} disabled={busy} className="-mr-1.5 -mt-1"/>}
+          {!hideClose && <IconButton icon={X} label={t('Close')} variant="ghost" onClick={onClose} disabled={busy} className="-mr-1.5 -mt-1"/>}
         </div>
         <div className="p-5">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 py-3">{footer}</div>}
@@ -209,7 +210,7 @@ export function Modal({ title, description, children, footer, busy, onClose, siz
  * on the confirm button), and the destructive choice is never the one that happens by accident.
  * `tone`: `danger` (default, red) or `primary` (indigo commit).
  */
-export function ConfirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel', tone = 'danger', busy, onConfirm, onCancel }: {
+export function ConfirmDialog({ title, body, confirmLabel, cancelLabel = t('Cancel'), tone = 'danger', busy, onConfirm, onCancel }: {
   title: string; body: ReactNode; confirmLabel: string; cancelLabel?: string;
   tone?: 'danger' | 'primary'; busy?: boolean; onConfirm(): void; onCancel(): void;
 }) {
@@ -217,7 +218,7 @@ export function ConfirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel
     footer={<>
       <Button variant="outline" onClick={onCancel} disabled={busy}>{cancelLabel}</Button>
       <Button variant={tone === 'danger' ? 'destructive' : 'commit'} onClick={onConfirm} disabled={busy}>
-        {busy ? 'Working…' : confirmLabel}
+        {busy ? t('Working…') : confirmLabel}
       </Button>
     </>}>
     <div className="text-body text-muted">{body}</div>
@@ -311,7 +312,7 @@ export function Collapsible({ title, summary, children, defaultOpen = false, id,
         <span className="block text-body font-semibold text-ink">{title}</span>
         {summary && <span className="mt-0.5 block text-small text-muted">{summary}</span>}
       </span>
-      <span className="shrink-0 text-small text-muted">{open ? 'Hide' : 'Show'}</span>
+      <span className="shrink-0 text-small text-muted">{open ? t('Hide') : t('Show')}</span>
     </button>
     <div id={`${id}-panel`} role="region" aria-labelledby={`${id}-trigger`} hidden={!open}
       className="border-t border-hairline p-4">{children}</div>

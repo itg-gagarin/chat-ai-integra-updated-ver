@@ -10,6 +10,7 @@ import {
   LIST_NAME, MAX_FORWARD_RECIPIENTS, addressProblem, normalizeAddress, sameRecipients, serverProblems,
   type ForwardRecipients, type RecipientList,
 } from './forward-recipients';
+import { t } from '../../i18n/t.ts';
 
 type ForwardRecipientsSetting = ForwardRecipients & {
   updated_at: string | null;
@@ -50,11 +51,11 @@ export function ForwardRecipientsCard() {
     onSuccess: (result) => {
       client.setQueryData(['forward-recipients'], result);
       setProblems({});
-      toast({ title: 'Forward copies saved', body: 'The next forward to a PIC is copied to these addresses.' });
+      toast({ title: t('Forward copies saved'), body: t('The next forward to a PIC is copied to these addresses.') });
     },
     onError: (cause) => {
       setProblems(cause instanceof ApiError ? serverProblems(cause.body) : {});
-      toast({ tone: 'error', title: 'Forward copies not saved', body: cause instanceof Error ? cause.message : String(cause) });
+      toast({ tone: 'error', title: t('Forward copies not saved'), body: cause instanceof Error ? cause.message : String(cause) });
     },
   });
 
@@ -77,19 +78,19 @@ export function ForwardRecipientsCard() {
   const changed = Boolean(saved) && !sameRecipients(lists, { cc: saved?.cc ?? [], bcc: saved?.bcc ?? [] });
   const copies = saved ? saved.cc.length + saved.bcc.length : 0;
 
-  return <Card title="Forward copies" subtitle="On every forward to a PIC, except misconduct reports" icon={Users}
+  return <Card title={t('Forward copies')} subtitle={t('On every forward to a PIC, except misconduct reports')} icon={Users}
     actions={saved ? (copies
-      ? <StatusPill tone="commit"><span className="tabular-nums">{copies}</span> {copies === 1 ? 'copy' : 'copies'}</StatusPill>
-      : <StatusPill>No copies</StatusPill>) : undefined}>
+      ? <StatusPill tone="commit"><span className="tabular-nums">{copies}</span> {copies === 1 ? t('copy') : t('copies')}</StatusPill>
+      : <StatusPill>{t('No copies')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-5">
-      {query.isLoading ? <div className="text-body text-muted">Loading…</div>
-        : query.isError ? <Alert tone="critical" title="The forward copies could not be loaded">
+      {query.isLoading ? <div className="text-body text-muted">{t('Loading…')}</div>
+        : query.isError ? <Alert tone="critical" title={t('The forward copies could not be loaded')}>
             {query.error instanceof Error ? query.error.message : String(query.error)}
           </Alert>
         : <>
             {(['cc', 'bcc'] as const).map((list) => <AddressList key={list} id={`forward-copies-${list}`} name={LIST_NAME[list]}
               max={MAX_FORWARD_RECIPIENTS}
-              empty="Nobody"
+              empty={t('Nobody')}
               addresses={lists[list]} draft={drafts[list]} problem={problems[list]}
               canEdit={canEdit} busy={save.isPending}
               onDraft={(value) => {
@@ -98,16 +99,15 @@ export function ForwardRecipientsCard() {
               }}
               onAdd={() => add(list)} onRemove={(address) => remove(list, address)}/>)}
 
-            {problems.other && <Alert tone="critical" title="The server refused the lists">{problems.other}</Alert>}
+            {problems.other && <Alert tone="critical" title={t('The server refused the lists')}>{problems.other}</Alert>}
 
             <div className="flex flex-wrap items-center gap-3">
               {canEdit
                 ? <Button variant="commit" disabled={!changed || save.isPending} onClick={() => save.mutate(lists)}>
-                    {save.isPending ? 'Saving…' : 'Save copies'}
+                    {save.isPending ? t('Saving…') : t('Save copies')}
                   </Button>
-                : <Locked>Only a super admin can change the forward copies.</Locked>}
-              {saved?.updated_at && <span className="text-caption text-muted tabular-nums">
-                Last changed {formatDateTime(saved.updated_at)}{saved.updated_by_email ? ` by ${saved.updated_by_email}` : ''}
+                : <Locked>{t('Only a super admin can change the forward copies.')}</Locked>}
+              {saved?.updated_at && <span className="text-caption text-muted tabular-nums">{t('Last changed')}{' '}{formatDateTime(saved.updated_at)}{saved.updated_by_email ? t(' by {0}', saved.updated_by_email) : ''}
               </span>}
             </div>
           </>}

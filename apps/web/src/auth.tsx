@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AdminRole } from './departments';
 import { api, clearAccessToken, publicApi } from './lib';
+import { t } from './i18n/t.ts';
 
 /**
  * `departments`: the categories this account sees; empty means every department (Tahap 6 of
@@ -53,7 +54,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   if (loading) return <div className="grid min-h-screen place-items-center bg-page" role="status">
     <div className="flex flex-col items-center gap-3">
       <div aria-hidden="true" className="h-7 w-7 animate-spin rounded-full border-2 border-hairline border-t-advance"/>
-      <div className="text-small text-muted">Checking your session…</div>
+      <div className="text-small text-muted">{t('Checking your session…')}</div>
     </div>
   </div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }}/>;

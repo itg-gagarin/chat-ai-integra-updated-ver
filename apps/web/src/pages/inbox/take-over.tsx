@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog } from '../../components';
 import { api } from '../../lib';
 import type { ConversationTakeover, ConversationThread } from '../conversation-thread';
+import { t } from '../../i18n/t.ts';
 
 export type TakeOverTarget = { id: string; name: string; email?: boolean };
 
@@ -41,13 +42,13 @@ export function useTakeOver() {
   };
 
   const dialog = target && <ConfirmDialog
-    title="Take over this conversation?"
+    title={t('Take over this conversation?')}
     body={<div className="flex flex-col gap-2">
-      <p className="m-0">You will answer <span className="font-semibold text-ink">{target.name}</span> yourself, {target.email ? 'by email' : 'on WhatsApp'}.</p>
-      <p className="m-0">The assistant stops replying and forwarding here until the session closes.</p>
-      <p className="m-0">It cannot be handed back: close the session when you are done.</p>
+      <p className="m-0">{t('You will answer')}{' '}<span className="font-semibold text-ink">{target.name}</span>{' '}{t('yourself,')}{' '}{target.email ? t('by email') : t('on WhatsApp')}.</p>
+      <p className="m-0">{t('The assistant stops replying and forwarding here until the session closes.')}</p>
+      <p className="m-0">{t('It cannot be handed back: close the session when you are done.')}</p>
     </div>}
-    confirmLabel="Take over" cancelLabel="Cancel" tone="primary" busy={busy}
+    confirmLabel={t('Take over')} cancelLabel={t('Cancel')} tone="primary" busy={busy}
     onConfirm={() => void confirm()} onCancel={() => setTarget(null)}
   />;
 
