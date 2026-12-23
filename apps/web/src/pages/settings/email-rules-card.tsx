@@ -182,8 +182,8 @@ function Copies({ id, name, list, canEdit, busy, onChange }: {
 }
 
 /** The details to ask for, in the order they are asked. All that are missing go in one mail. */
-/** Switch, name, both wordings and the row buttons, on one line from 1024px. */
-const QUESTION_ROW = 'lg:grid-cols-[36px_minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1fr)_84px]';
+/** Switch, name, what to ask and the row buttons, on one line from 1024px. */
+const QUESTION_ROW = 'lg:grid-cols-[36px_minmax(0,0.6fr)_minmax(0,1fr)_84px]';
 
 function Questions({ list, error, disabled, canEdit, onChange }: {
   list: EmailQuestion[]; error?: string; disabled: boolean; canEdit: boolean; onChange(next: EmailQuestion[]): void;
@@ -198,15 +198,15 @@ function Questions({ list, error, disabled, canEdit, onChange }: {
   return <section aria-label={t('Questions')} className="flex flex-col gap-2">
     <span className="text-label text-ink">{t('Questions')}</span>
     {list.length > 0 && <div aria-hidden="true" className={cn('hidden gap-2 text-small text-muted lg:grid', QUESTION_ROW)}>
-      <span/><span>{t('Detail')}</span><span>{t('Asked in Indonesian')}</span><span>{t('Asked in English')}</span>
+      <span/><span>{t('Detail')}</span><span>{t('What to ask')}</span>
     </div>}
     {list.length > 0 && <ol className="m-0 flex list-none flex-col gap-2 p-0 max-lg:gap-4">
       {list.map((entry, index) => <li key={entry.key} className={cn('grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2', QUESTION_ROW)}>
         <Toggle checked={entry.on} disabled={disabled} ariaLabel={t('Ask for {0}', entry.label || t('this detail'))} onChange={(on) => change(index, { on })}/>
         <Input compact aria-label={t('Name of the detail')} value={entry.label} maxLength={80} disabled={disabled} className="font-medium"
           onChange={(event) => change(index, { label: event.target.value })}/>
-        <Input compact aria-label={t('How {0} is asked in Indonesian', entry.label)} title={t('Indonesian')} placeholder="alamat pengiriman" value={entry.ask.id} maxLength={200} disabled={disabled} className="max-lg:col-start-2" onChange={(event) => change(index, { ask: { ...entry.ask, id: event.target.value } })}/>
-        <Input compact aria-label={t('How {0} is asked in English', entry.label)} title={t('English')} placeholder="the delivery address" value={entry.ask.en} maxLength={200} disabled={disabled} className="max-lg:col-start-2" onChange={(event) => change(index, { ask: { ...entry.ask, en: event.target.value } })}/>
+        {/* The English wording a shipped question came with no longer fits once the note is changed. */}
+        <Input compact aria-label={t('What to ask about {0}', entry.label)} placeholder={t('What to ask. The AI writes the sentence')} value={entry.ask.id} maxLength={200} disabled={disabled} className="max-lg:col-start-2" onChange={(event) => change(index, { ask: { id: event.target.value, en: '' } })}/>
         {canEdit && <span className="flex shrink-0 items-center max-lg:col-start-2">
           <IconButton icon={ArrowUp} variant="ghost" size={28} label={t('Move {0} up', entry.label)} disabled={disabled || index === 0} onClick={() => onChange(moved(list, index, index - 1))}/>
           <IconButton icon={ArrowDown} variant="ghost" size={28} label={t('Move {0} down', entry.label)} disabled={disabled || index === list.length - 1} onClick={() => onChange(moved(list, index, index + 1))}/>
@@ -214,7 +214,7 @@ function Questions({ list, error, disabled, canEdit, onChange }: {
         </span>}
       </li>)}
     </ol>}
-    {!list.length && <p className="m-0 text-small text-muted">{t('None: the mail is acknowledged and forwarded.')}</p>}
+    {!list.length && <p className="m-0 text-small text-muted">{t('None here. The questions for WhatsApp are asked when they are switched on.')}</p>}
     {error && <span role="alert" className="text-small text-status-red">{error}</span>}
     {canEdit && list.length < MAX_QUESTIONS && <div className="flex flex-wrap items-center gap-2">
       <Input aria-label={t('Name of the new detail')} placeholder={t('Delivery address')} value={name} maxLength={80} disabled={disabled} className="min-w-0 flex-1 sm:max-w-sm"

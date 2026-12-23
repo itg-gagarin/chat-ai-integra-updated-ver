@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { CategoryClassification } from '@integra/shared';
-import { emailQuestionLabel, emailQuestions, emailRules } from '../email/email-rules';
+import { emailQuestionLabel, emailQuestions, emailRules, useCategoryQuestions } from '../email/email-rules';
 import { LlmService } from '../llm/llm.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import { RuleRegistryService } from '../rules/rule-registry.service';
@@ -88,6 +88,10 @@ const REPORT_ACKNOWLEDGEMENT: Record<ReplyLanguage, string> = {
 /** What to ask, in this language or else in Indonesian: a category's own list may leave the others empty. */
 export const questionIn = (field: IntakeField, language: ReplyLanguage): string =>
   field.questions[language]?.trim() || field.questions.id?.trim() || field.label;
+
+/** What the model is told to find out. The Indonesian text is the one the team edits; the others are backup. */
+export const contextOf = (field: IntakeField, language: ReplyLanguage, category: string): string =>
+  category === SALES ? questionIn(field, language) : field.questions.id?.trim() || field.label;
 
 /** Whoever is reported works in HR: the model said so, or the answer to "which department" does. */
 const reportIsAboutHr = (state: IntakeState): boolean =>
@@ -215,7 +219,10 @@ export class SalesIntakeService {
   constructor(
     private readonly llm: LlmService,
     @Optional() private readonly rules?: RuleRegistryService,
-  ) {}
+  ) {
+    useCategoryQuestions((category) => category === SALES || category === 'OTHERS' || !this.enabled(category) ? []
+      : this.fields(category).map((field) => ({ key: field.key, label: field.label, ask: { id: field.questions.id?.trim() || field.label, en: field.questions.en ?? '' }, on: true })));
+  }
 
   /**
    * Whether this category's customers are asked its checklist. Outside SALES the questions travel in
@@ -691,7 +698,7 @@ function emailExtractionPrompt(fields: IntakeField[], project: string | null): s
     `Return one JSON object with keys fields, buyer_cannot_answer, buyer_request${project ? ', is_project' : ''}. "The buyer" in those names is whoever wrote the email.`,
     `fields has one key per entry below. Put the sender's own words, shortened, or null when nothing they wrote says it. Read the earlier mail of the thread too: what they gave there counts. Never guess, and never invent a name, a number, a country or a date.\n${
       fields.map((field) => `${field.key}: ${field.label} (${field.questions.en ?? field.questions.id ?? ''})`).join('\n') || '(no entries: return an empty object)'}`,
-    'A plain no is an answer, not silence: when the sender says a detail is not needed or not decided ("no certification needed", "MOQ flexible", "belum ada"), record that.',
+    'A plain no is an answer, not silence: when the sender says a detail is not needed or not decided ("no certification needed", "MOQ flexible", "belum ada"), or that they do not know it ("tidak tahu"), record that.',
     'Files appear as [document: name] or [image: name]; you cannot open them. When the sender says a detail is in an attached file, or a file name plainly shows it holds one (a catalogue or specification sheet for the products, a price list for the prices), record "see attachment" for that entry. A signature or letterhead gives a company name, never a requirement.',
     'buyer_cannot_answer is true when the sender says they cannot or will not give the details, or asks for a person.',
     `buyer_request names what the sender asks Integra to send or arrange, if anything: ${BUYER_REQUESTS.join(', ')}. null when they ask for nothing of the kind.`,

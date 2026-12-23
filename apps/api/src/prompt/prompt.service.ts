@@ -103,8 +103,10 @@ export interface ReportQuestionContext {
   history?: string[];
   /** Labels of what is known already, never the answers: a name is not to be repeated. */
   known: string[];
-  /** The question due, as the team wrote it. Null when the turn only answers the reporter. */
-  ask: string | null;
+  /** The questions due, as the team wrote them: one on WhatsApp. None when the turn only answers the reporter. */
+  ask: string[];
+  /** By email: everything in one mail, and the report is with its team already. */
+  email?: boolean;
   /** The approved text, sent as it is when the model's fails its checks. */
   approved: string;
   firstReply: boolean;
@@ -291,10 +293,12 @@ export class PromptService {
    */
   buildReportQuestion(context: ReportQuestionContext): ChatMessage[] {
     return [
-      { role: 'system', content: this.reportQuestionSystemPrompt(context.language), cache: true },
+      { role: 'system', content: this.reportQuestionSystemPrompt(context.language, context.email), cache: true },
       { role: 'user', content: [
-        context.ask
-          ? `TASK: ask for the detail below and nothing else, as ONE natural question. The text is the team's note of what they need, not a sentence to copy:\n- ${context.ask}`
+        context.ask.length
+          ? `TASK: ${context.email
+            ? 'say that the report was received and is with the relevant team, then ask for the details below, all of them together in one or two natural sentences and nothing else.'
+            : 'ask for the detail below and nothing else, as ONE natural question.'} The text is the team's note of what they need, not a sentence to copy:\n${context.ask.map((question) => `- ${question}`).join('\n')}`
           : 'TASK: the sender asked something of their own. Respond to that in one or two sentences, saying that the relevant team will explain it when they contact them. Ask nothing: no question mark.',
         context.firstReply
           ? 'This is your first message to this sender: thank them for trusting us with the report.'
@@ -420,11 +424,11 @@ export class PromptService {
   }
 
   /** Stable per language, so it caches like the acknowledgement prompt. Nothing about the sender enters it. */
-  private reportQuestionSystemPrompt(language: ReplyLanguage): string {
+  private reportQuestionSystemPrompt(language: ReplyLanguage, email = false): string {
     const policy = this.policy();
     return [
-      'You are the WhatsApp assistant of Integra Group, an Indonesian manufacturer of furniture and wood products. You are talking with someone who reports misconduct by an employee and may be nervous about it. You collect a few details before the relevant team takes over.',
-      `Write entirely in ${LANGUAGE_NAME[language]}. Write as a calm, attentive person would type in a chat: relaxed if they write casually, formal if they write formally, always polite. Never like a form.`,
+      `You are the ${email ? 'email' : 'WhatsApp'} assistant of Integra Group, an Indonesian manufacturer of furniture and wood products. You are talking with someone who reports misconduct by an employee and may be nervous about it. You collect a few details before the relevant team takes over.`,
+      `Write entirely in ${LANGUAGE_NAME[language]}. Write as a calm, attentive person would ${email ? 'in a short email' : 'type in a chat'}: relaxed if they write casually, formal if they write formally, always polite. Never like a form.`,
       `Length: 2 or 3 short sentences, at most 50 words and ${policy?.limits?.max_characters ?? 480} characters.`,
       'Start from what they wrote: show in a few words that you understood what the report is about, as something they report ("dugaan suap", "the theft you are reporting"), never as a fact. You may add at most one short clause of concern when the matter is personal or distressing, and none otherwise.',
       'With your first question, make clear in a few words that they only need to answer what they know.',
@@ -441,9 +445,10 @@ export class PromptService {
       ].join('\n'),
       `Never promise or state any of: ${(policy?.must_not_promise ?? DEFAULT_MUST_NOT_PROMISE).join(', ')}.`,
       `These are forbidden in every reply, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
-      'Plain WhatsApp text only: no markdown, no bullet or numbered list, no line breaks, no emoji, no em dash, no square-bracket placeholders, no sign-off.',
+      email ? 'No greeting line and no closing or signature: the system adds both.' : '',
+      'Plain text only: no markdown, no bullet or numbered list, no line breaks, no emoji, no em dash, no square-bracket placeholders, no sign-off.',
       'Return only the message to send. No preamble, no quotes around it, no explanation.',
-    ].join('\n\n');
+    ].filter(Boolean).join('\n\n');
   }
 
   private misconductSystemPrompt(language: ReplyLanguage, approved = this.misconductReply(language)): string {

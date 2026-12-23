@@ -133,6 +133,8 @@ kode menentukan tujuannya (`REPORT_TYPE` di `misconduct-report.ts`).
   pertanyaannya (keputusan user 2026-12-23). Isian di dashboard hanya konteks. `SALES_INTAKE_REPLY_MODE=template`
   mematikannya. Laporan ke Internal Audit diperiksa `reportQuestionProblems`; bila gagal,
   teks yang disetujui di dashboard yang dikirim.
+- Email (2026-12-23): kategori tanpa pertanyaan email sendiri memakai pertanyaan WhatsApp-nya bila dinyalakan, semua
+  dalam satu email. Laporan ke Internal Audit lewat email langsung diteruskan, dan pertanyaannya ikut di balasan.
 - Laporan tentang orang HR sendiri masuk Internal Audit, apa pun jenisnya (keputusan user 2026-12-23). AI mengisi
   `reports_hr`; jawaban "HRD" pada pertanyaan departemen juga cukup. Selama `INTERNAL_AUDIT` belum aktif tetap ke HR.
   Laporan yang baru belakangan menyebut orang HR sudah terlanjur dibaca HR; pesan berikutnya pindah ke Internal Audit.

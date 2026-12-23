@@ -14,6 +14,9 @@ export type EmailLanguage = 'id' | 'en';
 
 /** The key the complaint questions are kept under in an intake, beside the category codes. */
 export const COMPLAINT_LIST = 'COMPLAINT';
+/** What a report of misconduct to Internal Audit is asked. Its other mail is not: nobody is reported there. */
+export const REPORT_LIST = 'REPORT';
+const REPORT_CATEGORY = 'INTERNAL_AUDIT';
 /** The Sales desk for projects. Without a PIC of its own the general Sales PIC receives them. */
 export const PROJECT_DESK = 'SALES_PROJECT';
 
@@ -24,8 +27,11 @@ const Text = (max: number) => z.string().trim().max(max);
 const QuestionSchema = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
   label: Text(80).min(1),
-  /** The detail as it reads inside a sentence: "could you share {…}". */
-  ask: z.object({ id: Text(200).min(1), en: Text(200).min(1) }),
+  /**
+   * What to ask: a note for the model, which writes the sentence (2026-12-23). The shipped questions
+   * have both languages, worded to fit "could you share {…}"; one written in the dashboard has `id` alone.
+   */
+  ask: z.object({ id: Text(200).min(1), en: Text(200).default('') }),
   on: z.boolean(),
 });
 const QuestionsSchema = z.array(QuestionSchema).max(15)
@@ -127,7 +133,7 @@ export const DEFAULT_EMAIL_RULES: EmailRules = {
       ],
     }),
     JOB: team({ signature: 'Recruitment Team', guidance: 'Point them to the careers link, where vacancies are announced.' }),
-    HR: team({ signature: 'HR Team', guidance: 'Only say that the mail was received and passed on. Confirm nothing about any person and ask nothing.' }),
+    HR: team({ signature: 'HR Team', guidance: 'Only say that the mail was received and passed on. Confirm nothing about any person.' }),
   },
 };
 
@@ -145,15 +151,36 @@ export function useEmailRules(value: unknown): EmailRules { current = parseEmail
 
 export const emailTeam = (category: string, rules = current): EmailTeam => rules.categories[category] ?? DEFAULT_EMAIL_TEAM;
 
-/** The questions switched on for a category, or for a complaint, in their order. */
+/** The questions a category asks on WhatsApp, while they are switched on (SalesIntakeService provides them). */
+let ownQuestions: (category: string) => EmailQuestion[] = () => [];
+export function useCategoryQuestions(read: typeof ownQuestions): void { ownQuestions = read; }
+
+/**
+ * A category as email works it: one without email questions asks those it has switched on for
+ * WhatsApp, so a department sets them once (the user, 2026-12-23), and waits for the answers as it
+ * does there. Questions that are listed here but switched off mean that email asks nothing.
+ */
+export function workingTeam(category: string, rules = current): EmailTeam {
+  const own = emailTeam(category, rules);
+  const shared = own.questions.length || category === REPORT_CATEGORY ? [] : ownQuestions(category);
+  return shared.length ? { ...own, flow: 'collect', questions: shared } : own;
+}
+
+function questionsOf(list: string, rules: EmailRules): EmailQuestion[] {
+  if (list === COMPLAINT_LIST) return rules.complaint.questions;
+  if (list !== REPORT_LIST) return workingTeam(list, rules).questions;
+  const own = emailTeam(REPORT_CATEGORY, rules).questions;
+  return own.length ? own : ownQuestions(REPORT_CATEGORY);
+}
+
+/** The questions switched on for a category, a complaint or a report, in their order. */
 export function emailQuestions(list: string, rules = current): EmailQuestion[] {
-  return (list === COMPLAINT_LIST ? rules.complaint.questions : emailTeam(list, rules).questions).filter((entry) => entry.on);
+  return questionsOf(list, rules).filter((entry) => entry.on);
 }
 
 /** Every question of a list, the ones switched off since included: their answers still have a name. */
 export function emailQuestionLabel(list: string, key: string, rules = current): string | null {
-  const all = list === COMPLAINT_LIST ? rules.complaint.questions : emailTeam(list, rules).questions;
-  return all.find((entry) => entry.key === key)?.label ?? null;
+  return questionsOf(list, rules).find((entry) => entry.key === key)?.label ?? null;
 }
 
 export function emailLanguage(detected: string | null | undefined, rules = current): EmailLanguage {

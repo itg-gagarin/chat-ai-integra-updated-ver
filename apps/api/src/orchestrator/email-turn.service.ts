@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { CategoryClassification } from '@integra/shared';
 import {
-  COMPLAINT_LIST, emailLanguage, emailQuestions, emailRules, emailTeam, type EmailLanguage, type EmailQuestion,
+  COMPLAINT_LIST, emailLanguage, emailQuestions, emailRules, emailTeam, workingTeam, type EmailLanguage, type EmailQuestion,
 } from '../email/email-rules';
 import { EMAIL_REPLY_MAX_CHARACTERS, bareReply, emailReplyProblems, emailReplyPrompt, fixedReply, type EmailTask } from '../email/email-wording';
 import type { SessionSnapshot } from '../intake/conversation-session.service';
@@ -68,7 +68,7 @@ export class EmailTurnService {
     if (classification.category === 'OTHERS') return this.unplaced(turn);
 
     const rules = emailRules();
-    const team = emailTeam(classification.category, rules);
+    const team = workingTeam(classification.category, rules);
     const flagged = (classification.flags ?? []).length > 0;
     // Only Sales sold something that can arrive broken; another desk's complaint gets a person.
     const complaint = classification.is_complaint && classification.category === SALES;

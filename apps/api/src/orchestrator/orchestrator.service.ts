@@ -8,9 +8,11 @@ import { ClassifierService, type MessageAttachment } from '../classifier/classif
 import { isPureSalutation } from '../classifier/salutation';
 import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
-import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, heldReportIsHr, intakeCategory, questionIn, reportNeedsPersonNow, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, heldReportIsHr, contextOf, intakeCategory, reportNeedsPersonNow, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
-import { emailLanguage } from '../email/email-rules';
+import { REPORT_LIST, emailLanguage, emailQuestions, emailRules } from '../email/email-rules';
+import { bareReply } from '../email/email-wording';
+import { writtenQuestion } from '../intake/checklist-defaults';
 import { requestContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
 import { PromptService, UNCLEAR_REPLY_MAX_CHARACTERS, type PicContactDetails, type ReplyLanguage } from '../prompt/prompt.service';
@@ -319,6 +321,11 @@ export class OrchestratorService {
     // Email has rules of its own (Settings, Email rules). A report of misconduct and a question about
     // an employee keep their approved answers there too, in the reply's language and with no contact.
     if (this.email && requestContext()?.channel === 'email') {
+      const asked = route.misconduct_reply ? await this.reportByEmail(input, classification) : null;
+      if (asked) {
+        return this.assemble(input, classification, route, started, knowledge.hits, { auto_reply: asked.reply, forward: this.forwardPlan(route, asked.summary) },
+          { mode: 'single_shot', new_matter: newMatter }, asked.reply.validation, { model: asked.reply.model, usage: asked.reply.usage });
+      }
       if (route.misconduct_reply || route.privacy_reply) {
         const reply = await this.autoReply({ ...classification, language: emailLanguage(classification.language) }, { ...route, include_pic_contact: false }, input.message, knowledge.context);
         return this.assemble(input, classification, route, started, knowledge.hits, { auto_reply: reply, forward: this.forwardPlan(route, null) },
@@ -972,7 +979,7 @@ export class OrchestratorService {
       .map((field) => ({ label: field.label, value: (decision.state.fields[field.key] ?? '').trim() }))
       .filter((field) => field.value);
     const ask = decision.action === 'ask'
-      ? decision.asked.map((field) => ({ label: field.label, question: questionIn(field, language) }))
+      ? decision.asked.map((field) => ({ label: field.label, question: contextOf(field, language, category) }))
       : [];
 
     try {
@@ -1031,7 +1038,7 @@ export class OrchestratorService {
           ? this.prompts.buildMisconductReply({ language, senderMessage: input.message, closing: { approved, complete: decision.reason === 'complete' } })
           : this.prompts.buildReportQuestion({
             language, senderMessage: input.message, history: input.history, known, approved, firstReply,
-            ask: asked[0] ? questionIn(asked[0], language) : null,
+            ask: asked.map((field) => contextOf(field, language, AUDIT_CATEGORY)),
           }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
       );
@@ -1053,6 +1060,58 @@ export class OrchestratorService {
     } catch (error) {
       logEvent(this.logger, 'error', 'report_reply_unavailable', { fallback: 'policy_wording', error: errorText(error) });
       return { ...verbatim, validation: { valid: false, errors: ['generation_failed'], warnings: [] } };
+    }
+  }
+
+  /**
+   * A report to Internal Audit by email (2026-12-23): its questions go out with the answer, all in one
+   * mail, while the report itself goes to the PIC at once. The answers reach the PIC as any later
+   * mail of the thread does. Null when there is nothing to ask, and the approved reply is sent.
+   */
+  private async reportByEmail(input: ProcessInput, classification: CategoryClassification): Promise<{
+    reply: DeliveryPlan['auto_reply'] & { validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }; summary: string | null;
+  } | null> {
+    if (classification.category !== AUDIT_CATEGORY || !this.intake?.enabled(AUDIT_CATEGORY) || reportNeedsPersonNow(classification.flags)) return null;
+    const now = input.now ?? new Date();
+    const opening: IntakeState = { ...this.intake.start(undefined, now, AUDIT_CATEGORY), channel: 'email', list: REPORT_LIST };
+    const state = this.intake.merge(opening, await this.intake.extract({ message: input.message, state: opening, history: input.history }), now);
+    const missing = emailQuestions(REPORT_LIST).filter((entry) => !state.fields[entry.key]?.trim());
+    const known = this.intake.collected(state);
+    const summary = known.length ? this.intake.summary({ ...state, handover_reason: 'forwarded_now' }) : null;
+    if (!missing.length) return null;
+
+    const language = emailLanguage(classification.language);
+    const questions = missing.map((entry) => writtenQuestion({ label: entry.label, questions: entry.ask }, language)).join(' ');
+    const approved = `${this.prompts.misconductReply(language)}\n\n${language === 'id'
+      ? `Bila Anda mengetahuinya, mohon balas email ini dengan jawaban atas pertanyaan berikut. ${questions}`
+      : `If you know them, please reply to this email with the answers to the following. ${questions}`}`;
+    const reply = { send: true, language, includes_pic_contact: false, reason: 'misconduct_report_questions' };
+    const fallback = (validation: ProcessResult['validation']) => ({ summary, reply: { ...reply, text: approved, generated: false, validation } });
+    if (emailRules().wording === 'fixed') return fallback({ valid: true, errors: [], warnings: [] });
+    try {
+      const response = await this.llm.chat(this.prompts.buildReportQuestion({
+        language, senderMessage: input.message, history: input.history, known: known.map((entry) => entry.label), approved, firstReply: true, email: true,
+        ask: missing.map((entry) => entry.ask.id),
+      }), { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' });
+      const validated = this.output.process(bareReply(response.content), { expectedLanguage: language, maxLength: 900 });
+      const errors = [...new Set([
+        ...validated.errors,
+        ...(validated.warnings.includes('response_truncated') ? ['response_too_long'] : []),
+        ...reportQuestionProblems(validated.text, {
+          language, approved, senderMessage: input.message, picNames: await this.router.picNames(), reported: state.fields.reported_person,
+        }, missing.map((entry) => entry.key), true),
+      ])];
+      if (errors.length) {
+        logEvent(this.logger, 'warn', 'report_reply_rejected', { errors, fallback: 'policy_wording' });
+        return fallback({ valid: false, errors, warnings: validated.warnings });
+      }
+      return { summary, reply: {
+        ...reply, text: validated.text, generated: true, validation: { valid: true, errors: [], warnings: validated.warnings },
+        model: response.model, usage: response.usage as Record<string, number | undefined> | undefined,
+      } };
+    } catch (error) {
+      logEvent(this.logger, 'error', 'report_reply_unavailable', { fallback: 'policy_wording', error: errorText(error) });
+      return fallback({ valid: false, errors: ['generation_failed'], warnings: [] });
     }
   }
 

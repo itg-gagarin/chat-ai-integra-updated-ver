@@ -3,7 +3,7 @@ import { ConflictException, Injectable, Logger, type OnModuleInit } from '@nestj
 import { knownAdmin } from '../auth/known-admin.sql';
 import { DatabaseService } from '../database/database.service';
 import { emailPermission, parseEmailSetting, replyStop, type EmailChannelSetting, type EmailPermission, type ThreadReplies } from '../email/email-policy';
-import { emailRules, emailTeam, useEmailRules, type EmailRules, type EmailTeam } from '../email/email-rules';
+import { emailRules, emailTeam, useEmailRules, workingTeam, type EmailRules, type EmailTeam } from '../email/email-rules';
 import { errorText, logEvent } from '../observability/structured-log';
 import { TestingModeService } from './testing-mode.service';
 
@@ -128,7 +128,7 @@ export class EmailChannelService implements OnModuleInit {
     return emailPermission({
       mode: setting.mode, testing: (await this.testing.get()).enabled, level,
       stop: setting.mode === 'live' && level === 'reply'
-        ? replyStop(await this.threadReplies(category, conversationId, inboundId), { flow: emailTeam(category).flow, max_replies, stop_after_staff }) : null,
+        ? replyStop(await this.threadReplies(category, conversationId, inboundId), { flow: workingTeam(category).flow, max_replies, stop_after_staff }) : null,
     });
   }
 

@@ -305,15 +305,15 @@ const PROMISES_SECRECY = [
 
 /**
  * The same net for a turn of Internal Audit's questions (2026-12-23). One that asks must ask the
- * question due, because it is recorded as asked; one that answers the reporter must ask nothing.
+ * question due, because it is recorded as asked (all of them `together` by email); one that answers the reporter must ask nothing.
  */
-export function reportQuestionProblems(text: string, context: ReplyCheckContext, asked: readonly string[]): string[] {
+export function reportQuestionProblems(text: string, context: ReplyCheckContext, asked: readonly string[], together = false): string[] {
   const problems = commonProblems(text, context);
   if (ASKS_TOO_MUCH.some((pattern) => pattern.test(text))) problems.push('asks_for_more_information');
   if (PROMISES_SECRECY.some((pattern) => pattern.test(text))) problems.push('promises_secrecy');
   if (!asked.length && /[?？]/.test(text)) problems.push('unexpected_question');
   if (asked.length && !/[?？]/.test(text)) problems.push('missing_question');
-  if ((text.match(/[?？]/g) ?? []).length > 1) problems.push('several_questions');
+  if (!together && (text.match(/[?？]/g) ?? []).length > 1) problems.push('several_questions');
   if (asked.some((key) => ASKS_FOR[key] && !ASKS_FOR[key]!.test(text))) problems.push('question_left_out');
   return problems;
 }

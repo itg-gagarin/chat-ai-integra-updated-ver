@@ -398,8 +398,8 @@ export class RulePolicySimulatorService {
         return {
           enabled: true,
           first_message,
-          note_id: 'Laporan lewat WhatsApp ditanyai dulu satu per satu dengan kalimat AI, lalu diteruskan ke PIC bersama jawabannya, atau setelah 1 jam tanpa jawaban. Lewat email laporan langsung diteruskan.',
-          note_en: 'A report on WhatsApp is asked its questions one at a time, worded by the AI, then forwarded with the answers, or after 1 hour without one. By email it is forwarded at once.',
+          note_id: 'Laporan lewat WhatsApp ditanyai dulu satu per satu dengan kalimat AI, lalu diteruskan ke PIC bersama jawabannya, atau setelah 1 jam tanpa jawaban. Lewat email laporan langsung diteruskan, dan pertanyaannya ikut di balasannya.',
+          note_en: 'A report on WhatsApp is asked its questions one at a time, worded by the AI, then forwarded with the answers, or after 1 hour without one. By email it is forwarded at once, and the answer asks them all.',
         };
       }
       return {

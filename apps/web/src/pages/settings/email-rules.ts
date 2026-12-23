@@ -53,7 +53,7 @@ const whole = (value: number, min: number, max: number) => Number.isInteger(valu
 
 /** What keeps one list of questions from being saved. */
 export const questionsProblem = (questions: EmailQuestion[]): string | null =>
-  questions.some((entry) => !entry.label.trim() || !entry.ask.id.trim() || !entry.ask.en.trim()) ? t('Every question needs a name and both wordings.') : null;
+  questions.some((entry) => !entry.label.trim() || !entry.ask.id.trim()) ? t('Every question needs a name and what to ask.') : null;
 
 /** What keeps the rules from being saved, by the part of the form it is in. */
 export function rulesProblems(rules: EmailRules): Record<string, string> {
