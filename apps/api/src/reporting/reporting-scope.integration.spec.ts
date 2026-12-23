@@ -79,6 +79,19 @@ describe.skipIf(!DATABASE_URL)('department-scoped reports in Postgres', () => {
     expect(full.totals.conversations).toBeGreaterThan(sales.totals.conversations);
   });
 
+  it('counts a conversation once, under the first topic of its own category', async () => {
+    const reporting = new ReportingService(database as never);
+    const count = async (code: string | null) => (await reporting.summary(1)).categories.find((entry) => entry.category === 'HR')!.topics.find((topic) => topic.code === code)?.conversations ?? 0;
+    const row = (await client.query<{ conversation_id: string; inbound_message_id: string }>(
+      `SELECT conversation_id, inbound_message_id FROM message_categorizations WHERE category = 'HR' ORDER BY classified_at DESC LIMIT 1`)).rows[0]!;
+    const topic = (value: string) => client.query('UPDATE message_categorizations SET topic = $2 WHERE inbound_message_id = $1', [row.inbound_message_id, value]);
+    await topic('HR/wages');
+    expect(await count('wages')).toBe(1);
+    // Relabelled by a person, its old topic stops counting; the row keeps it for an undo.
+    await topic('SALES/price');
+    expect([await count('wages'), await count('price')]).toEqual([0, 0]);
+  });
+
   it('runs every overview query limited to departments, and counts less than the full overview', async () => {
     const operations = new OperationsOverviewService(database as never);
     const full = await operations.overview({ all: true });

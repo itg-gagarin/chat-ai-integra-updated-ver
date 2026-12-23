@@ -314,6 +314,8 @@ export const CategoryClassificationSchema = z.object({
   flags: z.array(MessageFlagSchema).default([]),
   /** Only with the flag `misconduct_report`: which kind it is, which decides HR or Internal Audit. */
   report_type: z.enum(REPORT_TYPES).nullable().default(null),
+  /** What it is about within its category, as `CATEGORY/topic`; the lists are part of the policy. */
+  topic: z.string().max(90).nullable().default(null),
   /** Drives the empathetic tone. Never an admission that anything went wrong. */
   is_complaint: z.boolean().default(false),
   /** SALES only. Null means "no product group applies", which is a routable answer, not a failure. */

@@ -111,6 +111,16 @@ function clearCategory(classification: ReadingView): boolean {
 }
 
 /**
+ * Internal Audit's questions to somebody who reports misconduct are still open (2026-12-23). Every
+ * message is then part of the report, whatever it reads as: "bagian Sales" is an answer, not a sale.
+ * Email has questions of its own and never asks them of a report.
+ */
+export function collectsReport(session: Partial<Pick<SessionSnapshot, 'status' | 'intake'>> | null | undefined): boolean {
+  return session?.status === SESSION_STATUS.intake && Boolean(session.intake) && session.intake!.channel !== 'email'
+    && intakeCategory(session.intake) === AUDIT_CATEGORY;
+}
+
+/**
  * Has the sender changed the subject?
  *
  * Only a different CATEGORY counts. A follow-up about the same matter, an acknowledgement, and
@@ -140,6 +150,7 @@ export function changesMatter(session: MatterView | null | undefined, classifica
   // sends next, the evidence, a question, a name, belongs with the confidential desk; read on its
   // own it could be filed SALES and land with the department the report is about.
   // One exception (2026-12-23): fraud or leaked data reported in a conversation HR holds is Internal Audit's.
+  if (collectsReport(session)) return false;
   if (isMisconductDesk(session.matter?.routing_key)) {
     return session.matter?.routing_key === HR_MISCONDUCT_DESK.routing_key && classification.category === AUDIT_CATEGORY
       && reportsMisconduct(classification.flags) && Boolean(classification.report_type)

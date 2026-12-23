@@ -57,10 +57,11 @@ interface StoredRow extends RulePolicyVersionRow { snapshot: RulePolicySnapshot;
  */
 export class InMemoryPolicyStore implements Pick<RulePolicyStoreService,
   'nextVersion' | 'createDraft' | 'saveDraft' | 'discardDraft' | 'publish' | 'findByVersion'
-  | 'findPublished' | 'findPublishedOrNull' | 'latestDraft' | 'listVersions' | 'listAudit' | 'recordAudit' | 'categories' | 'syncCategories'> {
+  | 'findPublished' | 'findPublishedOrNull' | 'latestDraft' | 'listVersions' | 'listAudit' | 'recordAudit' | 'categories' | 'syncCategories' | 'setupDone' | 'recordSetup'> {
   readonly rows: StoredRow[] = [];
   readonly audit: RulePolicyAuditEntry[] = [];
   readonly catalog = new Map<string, { label: string; published: boolean; confidential?: boolean; resolvable?: boolean }>();
+  readonly setups = new Map<string, number | null>();
   private sequence = 0;
   private clock = 0;
 
@@ -79,6 +80,9 @@ export class InMemoryPolicyStore implements Pick<RulePolicyStoreService,
     }
     for (const [code, row] of this.catalog) if (!row.published && !categories.some((entry) => entry.code === code)) this.catalog.delete(code);
   }
+
+  async setupDone(key: string) { return this.setups.has(key); }
+  async recordSetup(key: string, version: number | null) { this.setups.set(key, version); }
 
   async nextVersion(): Promise<number> { return ++this.sequence; }
 

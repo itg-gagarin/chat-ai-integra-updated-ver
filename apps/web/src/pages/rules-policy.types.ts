@@ -21,6 +21,20 @@ export type Localized = Record<Language, string>;
 
 export interface PolicyExample { text: string; language: Language; category?: Category; why: string }
 
+/** What the reports count a category's conversations under. */
+export interface Topic {
+  /** Permanent once published: it is stored on every message. */
+  code: string;
+  label: string;
+  report_type?: 'employment' | 'safety' | 'conduct' | 'fraud' | 'data_leak' | null;
+}
+
+/** The kinds of misconduct report each category receives; no other one receives any. */
+export const REPORT_TYPE_LABEL: Record<Category, Partial<Record<NonNullable<Topic['report_type']>, string>>> = {
+  HR: { employment: t('Employment report'), safety: t('Work safety report'), conduct: t('Conduct report') },
+  INTERNAL_AUDIT: { fraud: t('Fraud report'), data_leak: t('Data leak report') },
+};
+
 export interface CategoryDefinition {
   /** The name people read. */
   label: string;
@@ -30,6 +44,7 @@ export interface CategoryDefinition {
   includes: string[];
   excludes: string[];
   examples: PolicyExample[];
+  topics?: Topic[];
 }
 
 /** What a category does with a message. */

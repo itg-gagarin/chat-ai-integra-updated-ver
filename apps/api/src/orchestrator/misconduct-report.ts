@@ -21,6 +21,11 @@ import { activeCategoryCodes } from '../rules/category-list';
  *    and is checked by `misconductReplyProblems` before it is sent. Whatever fails falls back to
  *    the approved text in response-policy.yaml (`misconduct_report`).
  *
+ * One exception (2026-12-23, the user's three questions): on WhatsApp, a report for Internal Audit is
+ * first asked who, which department and where, in approved words the model does not write, when that
+ * category's checklist is on (orchestrator runIntake). It is forwarded with the answers, at once to
+ * whoever cannot say or asks for a person, and after an hour of silence. By email nothing is asked.
+ *
  * It beats `employee_inquiry`: a message carrying both is a report, not a question about a person.
  *
  * Every value here is a literal rather than read from @integra/shared at runtime: a constant added

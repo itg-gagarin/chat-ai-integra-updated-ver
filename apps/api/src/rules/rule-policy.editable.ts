@@ -31,8 +31,10 @@ import {
   type ReplyMode,
   type RulePolicySnapshot,
   CategoryChecklistSchema,
+  TopicsSchema,
 } from './rule-policy.schema';
 import { DEFAULT_CHECKLIST_MESSAGES } from '../intake/checklist-defaults';
+import { topicsOf, type Topic } from './topics';
 import { isBuiltInCategory, policyCategories } from './category-list';
 
 type Localized = { id: string; en: string; zh: string };
@@ -100,6 +102,8 @@ export const EditableCategoryDefinitionSchema = z.object({
   includes: TextList(300),
   excludes: z.array(Text(300)).max(40).default([]),
   examples: z.array(ExampleSchema).min(1).max(24),
+  /** What its messages are counted under in the reports. */
+  topics: TopicsSchema.optional(),
 });
 
 export const EditableDiscriminatorSchema = z.object({
@@ -297,7 +301,7 @@ export interface EditablePolicyView {
     history_usage: string;
     confidence_policy: string;
     /** Every category, archived ones included, in the order they are shown. */
-    definitions: Record<string, z.infer<typeof EditableCategoryDefinitionSchema> & { label: string; active: boolean }>;
+    definitions: Record<string, z.infer<typeof EditableCategoryDefinitionSchema> & { label: string; active: boolean; topics: Topic[] }>;
     discriminators: Array<z.infer<typeof EditableDiscriminatorSchema>>;
     others_reasons: Record<string, string>;
     flags: Record<string, string>;
@@ -377,6 +381,7 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
           includes: [...definition.includes],
           excludes: [...definition.excludes],
           examples: definition.examples.map((example) => ({ ...example })),
+          topics: topicsOf(code, definition),
         }];
       })),
       discriminators: categories.discriminators.map((discriminator) => ({
@@ -456,6 +461,9 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
   };
 }
 
+const sameTopics = (left: readonly Topic[], right: readonly Topic[]) => left.length === right.length
+  && left.every((topic, index) => topic.code === right[index]!.code && topic.label === right[index]!.label && (topic.report_type ?? null) === (right[index]!.report_type ?? null));
+
 /**
  * Copies the editable fields of `patch` onto a clone of `snapshot`, field by field. Anything the
  * caller sent that is not named here never reaches the clone.
@@ -480,6 +488,7 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
       const shown = policyCategories(next.categories).find((entry) => entry.code === category);
       const label = definition.label ?? existing?.label;
       const active = definition.active ?? existing?.active;
+      const topics = definition.topics ?? existing?.topics;
       target.definitions[category] = {
         // Written only when they say something: saving a policy that predates them changes nothing.
         ...(label && (existing?.label || !existing || label !== shown?.label) ? { label } : {}),
@@ -488,6 +497,7 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
         includes: [...definition.includes],
         excludes: [...definition.excludes],
         examples: definition.examples.map((example) => ({ ...example })),
+        ...(topics && (existing?.topics || !sameTopics(topics, topicsOf(category, existing))) ? { topics } : {}),
       };
     }
     if (categories.others_reasons) target.others_reasons = { ...target.others_reasons, ...categories.others_reasons };

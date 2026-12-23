@@ -17,8 +17,8 @@ const service = (totals: Record<string, unknown>, categories: unknown[], othersR
   return { service: new ReportingService({ query } as never), query };
 };
 
-/** One summary runs three queries: totals, categories, and the OTHERS breakdown. */
-const QUERIES_PER_SUMMARY = 5;
+/** One summary runs six queries: totals, categories, the OTHERS breakdown, settled, resolvable and topics. */
+const QUERIES_PER_SUMMARY = 6;
 
 describe('ReportingService.summary — per conversation (2026-10-21)', () => {
   const categories = [
@@ -75,6 +75,29 @@ describe('ReportingService.summary — per conversation (2026-10-21)', () => {
     expect(summary.totals).toMatchObject({ conversations: 0, manual_review_rate: 0, forward_rate: 0 });
     expect(summary.latency_seconds.inbound_to_auto_reply).toEqual({ average: null, p90: null, measured: 0 });
     expect(summary.categories.every((entry) => entry.conversations === 0 && entry.share === 0)).toBe(true);
+  });
+
+  it('breaks each category into its topics, the empty ones and the unspecified rest included', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('GROUP BY category, topic')) return { rows: [
+        { category: 'INTERNAL_AUDIT', topic: 'theft', conversations: 3, email: 1 }, { category: 'INTERNAL_AUDIT', topic: 'old_kind', conversations: 1, email: 0 },
+        { category: 'INTERNAL_AUDIT', topic: null, conversations: 2, email: 0 },
+      ] };
+      if (sql.includes('GROUP BY category')) return { rows: [{ category: 'INTERNAL_AUDIT', conversations: 6, email: 1, messages: 6, auto_replied: 6, forwarded: 6, needs_manual_review: 0 }] };
+      return { rows: [totalsRow()] };
+    });
+    const catalog = { activeCodes: () => ['INTERNAL_AUDIT', 'JOB'], topics: () => [
+      { id: '', category: 'INTERNAL_AUDIT', code: 'bribery', label: 'Suap', report_type: 'fraud' }, { id: '', category: 'INTERNAL_AUDIT', code: 'theft', label: 'Pencurian', report_type: 'fraud' },
+    ] };
+    const audit = (await new ReportingService({ query } as never, catalog as never).summary()).categories[0]!;
+    expect(audit).toMatchObject({ category: 'INTERNAL_AUDIT', whatsapp: 5, email: 1 });
+    expect(audit.topics).toEqual([
+      { code: 'theft', label: 'Pencurian', group: 'Fraud, korupsi, kickback', conversations: 3, whatsapp: 2, email: 1 },
+      { code: 'bribery', label: 'Suap', group: 'Fraud, korupsi, kickback', conversations: 0, whatsapp: 0, email: 0 },
+      { code: 'old_kind', label: 'old kind', group: null, conversations: 1, whatsapp: 1, email: 0 },
+      { code: null, label: null, group: null, conversations: 2, whatsapp: 2, email: 0 },
+    ]);
+    expect(audit.topics.reduce((sum, topic) => sum + topic.conversations, 0)).toBe(audit.conversations);
   });
 
   it('clamps a hostile window parameter', async () => {

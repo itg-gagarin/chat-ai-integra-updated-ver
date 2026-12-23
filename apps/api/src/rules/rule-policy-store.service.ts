@@ -160,6 +160,16 @@ export class RulePolicyStoreService {
    * into the documents themselves — the alternative, inserting and then updating to stamp, would
    * leave a row on disk whose documents disagree with its own version.
    */
+  /** Whether a set-up that is applied once has been, in app_settings. */
+  async setupDone(key: string): Promise<boolean> {
+    return (await this.database.query('SELECT 1 FROM app_settings WHERE key = $1', [key])).rows.length > 0;
+  }
+
+  async recordSetup(key: string, version: number | null): Promise<void> {
+    await this.database.query(
+      `INSERT INTO app_settings(key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO NOTHING`, [key, JSON.stringify({ policy_version: version })]);
+  }
+
   async nextVersion(): Promise<number> {
     const result = await this.database.query<{ version: number }>(`SELECT nextval('rule_policy_version_seq')::int AS version`);
     return result.rows[0]!.version;

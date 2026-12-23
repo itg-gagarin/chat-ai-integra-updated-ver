@@ -1,3 +1,4 @@
+import { reportTypesOf } from './topics';
 import { z } from 'zod';
 import {
   GENERAL_SALES_ROUTING_KEY,
@@ -334,6 +335,20 @@ export const CategoryExampleSchema = z.object({
   why: z.string().min(1),
 });
 
+/** One line of what a category's messages are about, for the reports (rules/topics.ts). */
+export const TopicSchema = z.object({
+  /** Stable: it is stored on every message counted under it. */
+  code: z.string().min(2).max(40).regex(/^[a-z][a-z0-9_]*$/, 'topic code must be lower_snake_case'),
+  label: z.string().trim().min(1).max(60),
+  /** The kind of misconduct report it is, or none for an ordinary message. */
+  report_type: z.enum(['employment', 'safety', 'conduct', 'fraud', 'data_leak']).nullish(),
+});
+export const TopicsSchema = z.array(TopicSchema).max(40).superRefine((topics, ctx) => {
+  const codes = topics.map((topic) => topic.code);
+  const repeated = codes.findIndex((code, index) => codes.indexOf(code) !== index);
+  if (repeated >= 0) ctx.addIssue({ code: 'custom', path: [repeated, 'label'], message: `two topics share the code "${codes[repeated]}"` });
+});
+
 export const CategoryDefinitionSchema = z.object({
   /** What people call it. Optional: a built-in category without one keeps its shipped name. */
   label: z.string().trim().min(1).max(60).optional(),
@@ -346,6 +361,8 @@ export const CategoryDefinitionSchema = z.object({
   includes: z.array(z.string().min(1)).min(1),
   excludes: z.array(z.string().min(1)).default([]),
   examples: z.array(CategoryExampleSchema).min(1),
+  /** Absent means the shipped list (DEFAULT_TOPICS); an empty one means none. */
+  topics: TopicsSchema.optional(),
 });
 
 export const CategoryPolicySchema = VersionSchema.extend({
@@ -394,6 +411,13 @@ export const CategoryPolicySchema = VersionSchema.extend({
     if (unknown.length) ctx.addIssue({ code: 'custom', path: ['definitions'], message: `unknown categories: ${unknown.join(', ')}` });
     const undefinedCodes = listed.filter((code) => !isBuiltInCategory(code) && !value.definitions[code]);
     for (const code of undefinedCodes) ctx.addIssue({ code: 'custom', path: ['definitions', code], message: `${code} has no definition` });
+    for (const [code, definition] of Object.entries(value.definitions)) {
+      for (const [index, topic] of (definition.topics ?? []).entries()) {
+        if (topic.report_type && !reportTypesOf(code).includes(topic.report_type)) {
+          ctx.addIssue({ code: 'custom', path: ['definitions', code, 'topics', index], message: `${code} does not receive reports of the kind ${topic.report_type}` });
+        }
+      }
+    }
     for (const code of CORE_CATEGORIES) {
       if (value.definitions[code]?.active === false) {
         ctx.addIssue({ code: 'custom', path: ['definitions', code, 'active'], message: `${code} cannot be archived; the system depends on it` });

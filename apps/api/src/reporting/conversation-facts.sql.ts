@@ -23,7 +23,7 @@ import { conversationCategoryJoins } from './conversation-category.sql';
 export function conversationFactsCte(start: string): string {
   return `
   window_conversations AS (
-    SELECT c.id, c.status, c.conversation_state
+    SELECT c.id, c.status, c.conversation_state, c.channel = 'email' AS by_email
     FROM conversations c
     WHERE c.started_at >= ${start}
   ),
@@ -31,6 +31,8 @@ export function conversationFactsCte(start: string): string {
     SELECT
       wc.id,
       labelled.category,
+      wc.by_email,
+      about.topic,
       first_message.others_reason,
       -- Judged on how the conversation opened: an "oke" halfway through a Sales enquiry does not
       -- make the whole enquiry a case for review. Nor does the "halo" in front of a clear question,
@@ -82,6 +84,16 @@ export function conversationFactsCte(start: string): string {
                COALESCE(mc.others_reason = 'greeting', false) ASC, m.created_at ASC, m.id ASC
       LIMIT 1
     ) first_message ON true
+    LEFT JOIN LATERAL (
+      -- What it is about: the first message that said so, among those of its own category. One per
+      -- conversation, so the topics of a category add up to its conversations.
+      SELECT split_part(mc.topic, '/', 2) AS topic
+      FROM message_categorizations mc
+      JOIN conversation_messages m ON m.id = mc.inbound_message_id
+      WHERE mc.conversation_id = wc.id AND split_part(mc.topic, '/', 1) = labelled.category
+      ORDER BY m.created_at ASC, m.id ASC
+      LIMIT 1
+    ) about ON true
     LEFT JOIN LATERAL (
       SELECT min(m.created_at) AS at
       FROM conversation_messages m

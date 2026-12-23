@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { MESSAGE_CATEGORIES } from '@integra/shared';
 import { CATEGORY_CODE, policyCategories, type PolicyCategory } from './category-list';
+import { activeTopics } from './topics';
 import { RulePolicyStoreService } from './rule-policy-store.service';
 import { RuleRegistryService } from './rule-registry.service';
 
@@ -28,6 +29,11 @@ export class CategoryCatalogService {
   /** The codes a message can be filed under today. */
   activeCodes(): string[] {
     return this.live().filter((category) => category.active).map((category) => category.code);
+  }
+
+  /** What each active category's messages are counted under. */
+  topics(): ReturnType<typeof activeTopics> {
+    return activeTopics(this.registry.getPolicy('CATEGORY_POLICY'));
   }
 
   /** Every category that exists: the live ones first, then the ones only a draft or history has. */

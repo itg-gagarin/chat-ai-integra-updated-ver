@@ -25,6 +25,7 @@ import {
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { ProductRouterService, type ProductGroup } from '../rules/product-router.service';
 import { activeCategoryCodes } from '../rules/category-list';
+import { activeTopics } from '../rules/topics';
 import { AUDIT_CATEGORY, REPORT_TYPE, auditTakesReports, misconductDeskFor, reportCategory, reportsMisconduct } from '../orchestrator/misconduct-report';
 
 export interface MessageAttachment {
@@ -131,10 +132,10 @@ export interface CategoryPolicyDocument {
  * It mirrors CategoryClassificationSchema; a spec asserts the two never drift apart. The category
  * enum is built per request from the policy's active categories, as productJsonSchema does.
  */
-export const categoryJsonSchema = (codes: readonly string[]): Record<string, unknown> => ({
+export const categoryJsonSchema = (codes: readonly string[], topics: readonly string[] = []): Record<string, unknown> => ({
   type: 'object',
   additionalProperties: false,
-  required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'report_type', 'is_complaint'],
+  required: ['category', 'language', 'confidence', 'has_cv', 'needs_manual_review', 'summary', 'others_reason', 'flags', 'report_type', 'topic', 'is_complaint'],
   properties: {
     category: { type: 'string', enum: [...codes] },
     language: { type: 'string', enum: ['id', 'en', 'zh'] },
@@ -151,6 +152,7 @@ export const categoryJsonSchema = (codes: readonly string[]): Record<string, unk
     // the enum is closed, and settleFlags() deduplicates whatever comes back.
     flags: { type: 'array', items: { type: 'string', enum: [...MESSAGE_FLAGS] } },
     report_type: { anyOf: [{ type: 'string', enum: Object.keys(REPORT_TYPE) }, { type: 'null' }] },
+    topic: topics.length ? { anyOf: [{ type: 'string', enum: [...topics] }, { type: 'null' }] } : { type: 'null' },
     is_complaint: { type: 'boolean' },
   },
 });
@@ -269,7 +271,8 @@ export class ClassifierService {
     try {
       const knowledge = input.knowledge_context ?? await this.knowledgeContext(input.message);
       // Only here, where the model is about to be asked: the decisions above never see an example.
-      const codes = activeCategoryCodes(input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY'));
+      const document = input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY');
+      const codes = activeCategoryCodes(document);
       // A correction into a category since archived would show the model an answer it may not give.
       const examples = (await this.labelledExamples(input)).filter((example) => codes.includes(example.category));
       const result = await this.llm.structuredChat(
@@ -279,9 +282,9 @@ export class ClassifierService {
         ],
         // An archived or invented code fails like any malformed answer: retried, then OTHERS for review.
         (value) => CategoryClassificationSchema.refine((parsed) => codes.includes(parsed.category), { path: ['category'], message: 'unknown category' }).parse(value),
-        { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes), max_tokens: 512 },
+        { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes, activeTopics(document).map((topic) => topic.id)), max_tokens: 512 },
       );
-      category = { ...this.settle(result.content, hasCv, input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY')), labelled_examples: usedExamples(examples) };
+      category = { ...this.settle(result.content, hasCv, document), labelled_examples: usedExamples(examples) };
     } catch (error) {
       logEvent(this.logger, 'error', 'classification_unavailable', { error: errorText(error) });
       if (input.strict) throw error;
@@ -439,13 +442,17 @@ export class ClassifierService {
   /** Low confidence is not a category — it is a hand-off to a human. */
   private settle(classification: CategoryClassification, hasCv: boolean, policy?: CategoryPolicyDocument | null): SettledClassification {
     const flags = this.settleFlags(classification.flags);
+    // One the policy does not have, or no longer has, is no topic.
+    const topic = activeTopics(policy).find((entry) => entry.id === classification.topic) ?? null;
     // A report of misconduct goes to HR or to Internal Audit by its kind (HR until that category is
     // live), whoever sent it and whatever category the model chose: a customer reporting a
     // salesperson must not reach Sales. Filed here, so every reader downstream (routing, the conversation's matter, the reports, the department a
     // dashboard user may see) agrees. A low-confidence report goes there as well, flagged for review:
     // filing it as OTHERS would put it in front of the General PIC and the clarifying questions.
     if (reportsMisconduct(flags)) {
-      const type = classification.report_type ?? null;
+      const type = classification.report_type ?? topic?.report_type ?? null;
+      // Only a kind of report, and only of the kind this is: the kind decides who has it.
+      const kind = topic?.report_type && topic.report_type === type ? topic : null;
       const desk = misconductDeskFor(policy, reportCategory(type));
       // The policy texts call a report HR, so the model saying HR is no correction worth a note.
       const moved = classification.category !== desk.category && classification.category !== 'HR';
@@ -457,8 +464,9 @@ export class ClassifierService {
         needs_manual_review: classification.needs_manual_review || classification.confidence === 'low',
         flags,
         report_type: type,
+        topic: kind?.category === desk.category ? kind.id : null,
         summary: this.clamp([
-          type ? `Jenis laporan: ${REPORT_TYPE[type].label}.` : '',
+          type ? `Jenis laporan: ${REPORT_TYPE[type].label}${kind ? ` – ${kind.label}` : ''}.` : '',
           classification.summary,
           moved ? `(Laporan pelanggaran: dimasukkan ke ${desk.category}, bukan ${classification.category}.)` : '',
         ].filter(Boolean).join(' ')),
@@ -469,6 +477,7 @@ export class ClassifierService {
       return {
         ...classification,
         report_type: null,
+        topic: null,
         category: 'OTHERS',
         others_reason: this.lowConfidenceReason(classification.others_reason),
         has_cv: hasCv,
@@ -483,6 +492,7 @@ export class ClassifierService {
     return {
       ...classification,
       report_type: null,
+      topic: topic?.category === classification.category ? topic.id : null,
       low_confidence_guess: null,
       // The model may guess at an attachment it cannot see; metadata is the only authority.
       has_cv: hasCv,
@@ -531,6 +541,7 @@ export class ClassifierService {
       needs_manual_review: true,
       flags: [],
       report_type: null,
+      topic: null,
       is_complaint: false,
       summary: this.clamp('Lampiran diterima tanpa keterangan; pengirim sudah ditanya maksudnya.'),
       ...UNKNOWN_PRODUCT,
@@ -551,6 +562,7 @@ export class ClassifierService {
       needs_manual_review: false,
       flags: [],
       report_type: null,
+      topic: null,
       is_complaint: false,
       summary: this.clamp('Hanya stiker; dicatat sebagai sapaan.'),
       ...UNKNOWN_PRODUCT,
@@ -569,6 +581,7 @@ export class ClassifierService {
       needs_manual_review: true,
       flags: [],
       report_type: null,
+      topic: null,
       is_complaint: false,
       summary: this.clamp(`Klasifikasi otomatis gagal (${reason}); perlu ditinjau manual. Pesan: ${message}`),
       ...UNKNOWN_PRODUCT,
@@ -659,7 +672,7 @@ export class ClassifierService {
     const sections: string[] = [
       'You route one inbound WhatsApp message for Integra Group, an Indonesian manufacturer of furniture and wood products, into exactly one category. You classify only; you never write a reply to the sender.',
       `Categories: ${codes.join(', ')}.`,
-      'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, report_type, is_complaint.',
+      'Return one JSON object with keys category, language, confidence, has_cv, needs_manual_review, summary, others_reason, flags, report_type, topic, is_complaint.',
       'language is the language of the incoming message: id, en, or zh. confidence is high, medium, or low.',
       'summary is an internal note for the person who will handle the message: at most 500 characters, always written in plain Bahasa Indonesia whatever the language of the message, stating what the sender wants and anything the handler must know. Never write a reply to the sender.',
       'has_cv is decided by the system from attachment metadata and is given to you below; copy that value and never infer it from the text.',
@@ -688,6 +701,12 @@ export class ClassifierService {
 
     const definitions = this.categoryDefinitions(policy, codes);
     if (definitions) sections.push(`CATEGORY DEFINITIONS\n${definitions}`);
+
+    const topics = activeTopics(document);
+    if (topics.length) {
+      sections.push(`TOPICS\ntopic says what the message is about, for the reports. Answer the one that fits best among those of the category you chose, or null when none fits. Those marked with a report_type are only for a report of that kind.\n${
+        topics.map((topic) => `- ${topic.id}: ${topic.label}${topic.report_type ? ` [${topic.report_type}]` : ''}`).join('\n')}`);
+    }
 
     const discriminators = this.discriminators(policy, codes);
     if (discriminators) sections.push(`EASILY CONFUSED PAIRS\n${discriminators}`);

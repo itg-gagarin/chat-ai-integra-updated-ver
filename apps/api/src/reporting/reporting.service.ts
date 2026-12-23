@@ -3,6 +3,7 @@ import { OTHERS_REASONS, type MessageCategory, type OthersReason } from '@integr
 import { DatabaseService } from '../database/database.service';
 import type { DataScope } from '../auth/departments';
 import { categoryInScopeSql, departmentsOf, scopeParameter } from '../channels/conversation-scope';
+import { REPORT_TYPE } from '../orchestrator/misconduct-report';
 import { conversationCategoryJoins } from './conversation-category.sql';
 import { CategoryCatalogService, reportedCategories } from '../rules/category-catalog.service';
 import { conversationFactsCte } from './conversation-facts.sql';
@@ -58,6 +59,14 @@ export interface ReportingSummary {
     closed: number;
     /** Marked resolved inside the window; null where the category has no Resolved button. */
     resolved: number | null;
+    whatsapp: number;
+    email: number;
+    /**
+     * What those conversations were about, one topic each: the category's whole list, then any topic
+     * since taken off it, then `null` for those without one, which is every conversation from before
+     * 2026-12-23. Empty for a category without a list and without any counted.
+     */
+    topics: Array<{ code: string | null; label: string | null; group: string | null; conversations: number; whatsapp: number; email: number }>;
   }>;
   /**
    * How the OTHERS conversations break down, by the reason their opening message was filed under.
@@ -97,6 +106,7 @@ const categoriesSql = (scoped: boolean) => `${FACTS}
   SELECT
     category,
     count(*)::int AS conversations,
+    count(*) FILTER (WHERE by_email)::int AS email,
     COALESCE(sum(messages), 0)::int AS messages,
     count(*) FILTER (WHERE replied)::int AS auto_replied,
     count(*) FILTER (WHERE forwarded)::int AS forwarded,
@@ -105,6 +115,15 @@ const categoriesSql = (scoped: boolean) => `${FACTS}
   ${scopeWhere(scoped)}
   GROUP BY category
 `;
+
+const topicsSql = (scoped: boolean) => `${FACTS}
+  SELECT category, topic, count(*)::int AS conversations, count(*) FILTER (WHERE by_email)::int AS email
+  FROM facts
+  ${scopeWhere(scoped)}
+  GROUP BY category, topic
+`;
+const TOPICS_SQL = topicsSql(false);
+const SCOPED_TOPICS_SQL = topicsSql(true);
 
 /**
  * Conversations closed, and marked resolved, inside the window, whenever they started: "how much
@@ -141,6 +160,8 @@ const OTHERS_REASONS_SQL = `${FACTS}
   GROUP BY 1
 `;
 
+interface TopicRow { category: string; topic: string | null; conversations: number; email: number }
+
 @Injectable()
 export class ReportingService {
   constructor(private readonly database: DatabaseService, @Optional() private readonly catalog?: CategoryCatalogService) {}
@@ -155,14 +176,15 @@ export class ReportingService {
     const departments = departmentsOf(scope);
     const limit = scopeParameter(scope);
     const params = limit ? [days, limit] : [days];
-    const [totals, categories, othersReasons, settled, resolvable] = await Promise.all([
+    const [totals, categories, othersReasons, settled, resolvable, topics] = await Promise.all([
       this.database.query<Record<string, string | number | null>>(limit ? SCOPED_TOTALS_SQL : TOTALS_SQL, params),
-      this.database.query<{ category: MessageCategory; conversations: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number }>(limit ? SCOPED_CATEGORIES_SQL : CATEGORIES_SQL, params),
+      this.database.query<{ category: MessageCategory; conversations: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number; email: number }>(limit ? SCOPED_CATEGORIES_SQL : CATEGORIES_SQL, params),
       departments
         ? Promise.resolve({ rows: [] as Array<{ others_reason: OthersReason; total: number; auto_replied: number }> })
         : this.database.query<{ others_reason: OthersReason; total: number; auto_replied: number }>(OTHERS_REASONS_SQL, [days]),
       this.database.query<{ category: string; closed: number; resolved: number }>(limit ? SCOPED_SETTLED_SQL : SETTLED_SQL, params),
       this.database.query<{ code: string }>(RESOLVABLE_SQL),
+      this.database.query<TopicRow>(limit ? SCOPED_TOPICS_SQL : TOPICS_SQL, params),
     ]);
     const row = totals.rows[0] ?? {};
     const conversations = this.int(row.conversations);
@@ -204,6 +226,9 @@ export class ReportingService {
           closed: this.int(settledBy.get(category)?.closed),
           // Null where nobody can press Resolved, so an unused button does not read as "none settled".
           resolved: resolvableCodes.has(category) || settledBy.get(category)?.resolved ? this.int(settledBy.get(category)?.resolved) : null,
+          whatsapp: count - this.int(entry?.email),
+          email: this.int(entry?.email),
+          topics: this.topicBreakdown(category, topics.rows.filter((row) => row.category === category)),
         };
       }).sort((a, b) => b.conversations - a.conversations),
       others_reasons: departments ? [] : this.othersBreakdown(othersReasons.rows),
@@ -227,6 +252,25 @@ export class ReportingService {
         auto_replied: this.int(byReason.get(reason)?.auto_replied),
       };
     }).sort((a, b) => b.total - a.total);
+  }
+
+  /** The whole list is shown, zeros included: no bribery reported is an answer too. */
+  private topicBreakdown(category: string, rows: TopicRow[]): ReportingSummary['categories'][number]['topics'] {
+    const listed = (this.catalog?.topics() ?? []).filter((topic) => topic.category === category);
+    if (!listed.length && !rows.some((row) => row.topic)) return [];
+    const counted = (code: string | null) => {
+      const row = rows.find((entry) => entry.topic === code);
+      const conversations = this.int(row?.conversations);
+      return { conversations, whatsapp: conversations - this.int(row?.email), email: this.int(row?.email) };
+    };
+    const known = new Set<string | null>([null, ...listed.map((topic) => topic.code)]);
+    return [
+      ...listed.map((topic) => ({
+        code: topic.code, label: topic.label, group: topic.report_type ? REPORT_TYPE[topic.report_type].label : null, ...counted(topic.code),
+      })).sort((a, b) => b.conversations - a.conversations),
+      ...rows.filter((row) => !known.has(row.topic)).map((row) => ({ code: row.topic, label: row.topic!.replace(/_/g, ' '), group: null, ...counted(row.topic) })),
+      ...(rows.some((row) => row.topic === null) ? [{ code: null, label: null, group: null, ...counted(null) }] : []),
+    ];
   }
 
   private int(value: unknown): number {

@@ -5,6 +5,7 @@ import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
 import { AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersRepliesCard } from './rules-response-editor';
+import { TopicList } from './rules-topics';
 import { ChecklistCard } from './rules-checklist-card';
 import { AccessCard, ForwardToCard, chainFor } from './rules-routing-editor';
 import { addCategory, categoryCodeProblem, removeCategory, reportsGoToAudit, toCategoryCode } from './rules-state';
@@ -152,7 +153,7 @@ export function DefinitionCard({ state, category, department = false }: {
   const known = useCategories().find((entry) => entry.code === category);
   // Published once means it can only be archived: history keeps its code.
   const published = known !== undefined && known.status !== 'draft';
-  const { policy, update, capabilities, draft, issues } = state;
+  const { policy, update, capabilities, draft, issues, overview } = state;
   const problem = matcher(issues, 'categories');
   const readOnly = !capabilities.edit || !draft;
   if (!policy) return null;
@@ -198,6 +199,9 @@ export function DefinitionCard({ state, category, department = false }: {
             onChange={(next) => setDefinition({ excludes: next })} />
         </Field>
       </div>
+      {category !== 'OTHERS' && <TopicList category={category} topics={definition.topics ?? []} readOnly={readOnly}
+        published={new Set(overview?.editable.categories.definitions[category]?.topics?.map((topic) => topic.code) ?? [])}
+        problems={[...new Set(problem(`definitions.${category}.topics`))]} onChange={(next) => setDefinition({ topics: next })} />}
     </div>
   </Card>;
 }

@@ -44,7 +44,8 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
   const add = (own: NonNullable<typeof checklist>) => own.fields.push({ key: questionKey('', own.fields.map((field) => field.key)), label: '', questions: blank() });
 
   return <Card title={t('Questions before forwarding')} icon={ListChecks} data-testid={`rules-checklist-${category}`}
-    subtitle={checklist?.enabled ? t('Forwarded with the answers, or after {0} hours without a reply', intake.limits.idle_handover_hours) : t('Asked before the message goes to the PIC')}
+    subtitle={category === 'INTERNAL_AUDIT' ? t('Asked on WhatsApp when someone reports misconduct. Forwarded with the answers, or after 1 hour without a reply')
+      : checklist?.enabled ? t('Forwarded with the answers, or after {0} hours without a reply', intake.limits.idle_handover_hours) : t('Asked before the message goes to the PIC')}
     actions={checklist && <Segmented size="sm" label={t('Language of the questions')} value={language} onChange={onLanguage}
       options={LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }))} />}>
     <div className="flex flex-col gap-5">

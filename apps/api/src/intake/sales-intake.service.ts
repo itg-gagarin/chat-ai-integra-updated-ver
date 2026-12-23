@@ -4,6 +4,7 @@ import { emailQuestionLabel, emailQuestions, emailRules } from '../email/email-r
 import { LlmService } from '../llm/llm.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import { RuleRegistryService } from '../rules/rule-registry.service';
+import { AUDIT_CATEGORY, reportCategory, type ReportType } from '../orchestrator/misconduct-report';
 import { DEFAULT_CHECKLIST_MESSAGES } from './checklist-defaults';
 
 export type IntakeScope = 'full' | 'short';
@@ -61,9 +62,25 @@ const MAX_ASKS_PER_FIELD = 2;
 /** This many replies in a row that answer nothing, and the enquiry goes to a person. */
 const MAX_UNANSWERED_TURNS = 2;
 
+/** Somebody who reported misconduct and does not answer: the report goes to its PIC after this long. */
+const REPORT_IDLE_HOURS = 1;
+const MAX_REPORT_MESSAGES = 8;
+const MAX_REPORT_MESSAGE = 1500;
+
 /** The category an intake collects for. States written before 2026-12-22 carry none: they are SALES. */
 export const SALES = 'SALES';
 export const intakeCategory = (state: Pick<IntakeState, 'category'> | null | undefined): string => state?.category ?? SALES;
+
+/** Internal Audit's questions on WhatsApp, which only somebody reporting misconduct is asked. */
+const collectsForAudit = (state: IntakeState): boolean => intakeCategory(state) === AUDIT_CATEGORY && state.channel !== 'email';
+
+/** A label beside the report that means a person should read it before anything more is asked. */
+export const reportNeedsPersonNow = (flags?: readonly string[] | null): boolean =>
+  (flags ?? []).some((flag) => ['human_requested', 'legal_threat_or_abuse', 'repeated_chasing'].includes(flag));
+
+/** Whether a report Internal Audit was still asking about turned out to be one of HR's. */
+export const heldReportIsHr = (state: IntakeState | null | undefined): boolean =>
+  Boolean(state?.report_type && collectsForAudit(state) && reportCategory(state.report_type) !== AUDIT_CATEGORY);
 
 /** Lives in `conversations.conversation_state` under `intake`. */
 export interface IntakeState {
@@ -86,6 +103,10 @@ export interface IntakeState {
   unanswered_turns?: number;
   /** What the buyer asked Integra for, when that is what ended the intake. */
   buyer_request?: BuyerRequest | null;
+  /** Internal Audit: the kind of report, once a message told it. */
+  report_type?: ReportType | null;
+  /** Internal Audit: what the reporter wrote, message by message. The forward quotes only the last one. */
+  said?: string[];
   started_at: string;
   updated_at: string;
   handover_reason?: IntakeHandoverReason | null;
@@ -192,7 +213,8 @@ export class SalesIntakeService {
 
   /** Whether the closing line carries the PIC's contact. Always for SALES, else the category's switch. */
   sharesContact(category: string): boolean {
-    return category === SALES || this.rule(category)?.include_pic_contact === true;
+    // Internal Audit's questions are put to somebody reporting misconduct, who is never given a contact.
+    return category === SALES || (category !== AUDIT_CATEGORY && this.rule(category)?.include_pic_contact === true);
   }
 
   /**
@@ -302,6 +324,20 @@ export class SalesIntakeService {
     };
   }
 
+  /**
+   * Adds one message to a report being collected: its words, and its kind when it tells one. Fraud
+   * and leaked data win over the kinds that are HR's, as they do within one message.
+   */
+  noteReport(state: IntakeState, message: string, type: ReportType | null | undefined): IntakeState {
+    const known = state.report_type ?? null;
+    const text = message.trim();
+    return {
+      ...state,
+      report_type: known && (!type || reportCategory(type) !== AUDIT_CATEGORY || reportCategory(known) === AUDIT_CATEGORY) ? known : type ?? null,
+      said: [...(state.said ?? []), ...(text ? [text.length > MAX_REPORT_MESSAGE ? `${text.slice(0, MAX_REPORT_MESSAGE - 1)}…` : text] : [])].slice(-MAX_REPORT_MESSAGES),
+    };
+  }
+
   // --- deciding what happens next -----------------------------------------------------------
 
   /**
@@ -341,7 +377,8 @@ export class SalesIntakeService {
       return { action: 'acknowledge', state: next, text: this.message('follow_up', language, intakeCategory(state)) };
     }
 
-    const asked = askable.slice(0, Math.max(1, limits.max_questions_per_message));
+    // A report is asked everything in one message: its PIC should not wait for one answer at a time.
+    const asked = askable.slice(0, collectsForAudit(state) ? askable.length : Math.max(1, limits.max_questions_per_message));
     const askedFields = { ...state.asked_fields };
     for (const field of asked) askedFields[field.key] = (askedFields[field.key] ?? 0) + 1;
     const next: IntakeState = { ...state, asked_turns: state.asked_turns + 1, asked_fields: askedFields, updated_at: now.toISOString() };
@@ -359,8 +396,10 @@ export class SalesIntakeService {
     // questionnaire in front of someone who is angry, chasing, or asking for a human is the
     // single most expensive thing this feature could do.
     if ((classification.flags ?? []).includes('human_requested')) return 'human_requested';
-    if ((classification.flags ?? []).length) return 'flagged';
-    if (classification.is_complaint) return 'complaint';
+    // Everybody Internal Audit's questions are put to carries the report's own label.
+    const report = collectsForAudit(state);
+    if (report ? reportNeedsPersonNow(classification.flags) : (classification.flags ?? []).length) return 'flagged';
+    if (classification.is_complaint && !report) return 'complaint';
     // A buyer who wants to see the catalogue first is not going to fill in a form first.
     if (extraction?.buyer_request) return 'buyer_request';
     if (extraction?.buyer_cannot_answer) return 'buyer_cannot_answer';
@@ -374,7 +413,7 @@ export class SalesIntakeService {
     // People answer mail days apart, so only silence counts, and by its own clock.
     if (state.channel === 'email') return hours(state.updated_at) >= emailRules().idle_hours ? 'idle_timeout' : null;
     if (hours(state.started_at) >= limits.max_intake_hours) return 'max_duration';
-    if (hours(state.updated_at) >= limits.idle_handover_hours) return 'idle_timeout';
+    if (hours(state.updated_at) >= (collectsForAudit(state) ? Math.min(REPORT_IDLE_HOURS, limits.idle_handover_hours) : limits.idle_handover_hours)) return 'idle_timeout';
     return null;
   }
 
@@ -432,7 +471,10 @@ export class SalesIntakeService {
     // The one thing the salesperson has to do first, so it goes at the top.
     const request = state.buyer_request ? [`- Pembeli meminta: ${BUYER_REQUEST_LABEL[state.buyer_request]}`] : [];
     const project = state.project ? ['- Untuk proyek: ya'] : [];
-    return [header, ...request, ...project, ...lines].join('\n');
+    // The forward quotes the newest message, which may be no more than "di gudang 2".
+    const said = (state.said ?? []).slice(0, -1);
+    const report = said.length ? ['Pesan sebelumnya:', ...said.map((text) => `"${text}"`)] : [];
+    return [header, ...request, ...project, ...lines, ...report].join('\n');
   }
 
   // --- wording --------------------------------------------------------------------------------

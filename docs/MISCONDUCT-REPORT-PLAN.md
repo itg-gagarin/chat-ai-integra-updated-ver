@@ -128,8 +128,24 @@ kode menentukan tujuannya (`REPORT_TYPE` di `misconduct-report.ts`).
 
 - Jenis belum jelas: Internal Audit. Cocok dengan beberapa jenis: `fraud` atau `data_leak` yang menang.
 - HSE dan Legal belum menerima apa pun: belum ada keputusan apakah mereka penerima utama atau tambahan.
-- Jenis laporan ditulis di depan ringkasan, jadi terbaca di email PIC. Tidak ada kolom database baru.
+- Jenis laporan ditulis di depan ringkasan, jadi terbaca di email PIC. Kolom `topic` (migrasi 036) menyimpan rinciannya, lihat §5c.
 - Laporan tentang orang HR sendiri tetap ke HR untuk tiga jenis pertama; tabel tidak mengecualikannya.
+
+## 5c. Perubahan 2026-12-23: tiga pertanyaan, rincian topik, penyiapan otomatis
+
+- **Tiga pertanyaan Internal Audit** (siapa, departemen mana, di mana), sekaligus dalam satu pesan, hanya
+  di WhatsApp dan hanya untuk laporan pelanggaran. Teksnya checklist `INTERNAL_AUDIT` di Category routing.
+  Laporan diteruskan bersama jawabannya; langsung diteruskan bila pelapor tidak bisa menjawab, minta orang,
+  mengancam, atau menagih; dan setelah 1 jam tanpa balasan. Semua pesan selama itu termasuk laporan yang sama,
+  apa pun kategori yang dibaca AI, dan kata-kata pelapor sebelumnya ikut di ringkasan. Laporan yang jenisnya baru
+  jelas kemudian dan ternyata milik HR diserahkan ke `HR_MISCONDUCT`. Lewat email tidak ada pertanyaan.
+- **Topik** (`rules/topics.ts`): AI memilih satu topik per pesan dari daftar kategorinya, misalnya
+  `INTERNAL_AUDIT/bribery`. Halaman Reporting menghitung satu topik per percakapan, dipisah WhatsApp dan email.
+  Daftarnya diubah di Category routing. Percakapan sebelum versi ini tidak punya topik.
+- **Penyiapan otomatis** (`rules/report-setup.ts`): saat API pertama kali jalan dengan versi ini, deskripsi HR dan
+  Internal Audit, contoh, serta tiga pertanyaan diterbitkan sebagai versi policy baru oleh `system`. Sekali saja
+  (penanda di `app_settings`), hanya bila `INTERNAL_AUDIT` aktif, bisa di-rollback, dan masuk juga ke draft yang
+  sedang terbuka. Bila gagal, policy yang berjalan tidak berubah dan dicoba lagi saat start berikutnya.
 
 ## 5. Catatan / di luar cakupan
 - Pembatasan dashboard per departemen: percakapan HR (termasuk laporan pelanggaran) terlihat oleh

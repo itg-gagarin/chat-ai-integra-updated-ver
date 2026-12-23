@@ -1,4 +1,6 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
+import { AUDIT_CATEGORY } from '../orchestrator/misconduct-report';
+import { REPORT_SETUP_KEY, withReportSetup } from './report-setup';
 import { RuleRegistryService, type ActivePolicyState } from './rule-registry.service';
 import {
   PolicyNotDraftError,
@@ -48,6 +50,9 @@ export interface DepartmentSettings {
   revision: string;
 }
 
+/** Who the history names for what the system published by itself. */
+const SETUP_ACTOR: PolicyActor = { id: null, email: 'system', role: 'SYSTEM' };
+
 /**
  * The lifecycle of a business-policy edit: draft, validate, simulate, publish, roll back.
  *
@@ -66,7 +71,7 @@ export interface DepartmentSettings {
  *     reproduce — the two paths are one path.
  */
 @Injectable()
-export class RulePolicyService {
+export class RulePolicyService implements OnApplicationBootstrap {
   private readonly logger = new Logger(RulePolicyService.name);
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -347,20 +352,61 @@ export class RulePolicyService {
       const next = this.normalise(applyEditablePatch(live, own), code, 0);
       if (this.hash(next) === this.hash(live)) return current;
 
-      const version = await this.store.nextVersion();
-      const snapshot = this.stamp(next, version);
-      const open = await this.store.latestDraft();
-      await this.store.createDraft({ version, snapshot, documentHash: this.hash(snapshot), note: `Department settings: ${code}`, actor });
-      try {
-        await this.promote(version, actor, undefined, { department: code });
-      } catch (error) {
-        // Never leave it behind as if somebody had a draft open.
-        await this.store.discardDraft(version);
-        throw error;
-      }
-      if (open) await this.carryIntoDraft(this.hydrate(open), live, snapshot, code);
+      await this.publishDirectly(next, live, actor, `Department settings: ${code}`, { department: code }, [code]);
       return this.departmentSettings(code);
     });
+  }
+
+  /**
+   * Publishes the HR and Internal Audit set-up (report-setup.ts) over the live policy, once. A
+   * policy without an active Internal Audit is left alone, and tried again at the next start. When
+   * anything fails the running policy stays as it is, and so does the assistant.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    if (this.registry.activePolicy().source !== 'DATABASE') return;
+    try {
+      await this.applyReportSetup();
+    } catch (error) {
+      this.logger.error(`The HR and Internal Audit set-up was not applied: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  applyReportSetup(): Promise<number | null> {
+    return this.inTurn(async () => {
+      if (await this.store.setupDone(REPORT_SETUP_KEY)) return null;
+      const live = this.effectiveSnapshot();
+      const changed = withReportSetup(live);
+      if (!changed) return null;
+      const next = this.normalise(changed, 'HR, INTERNAL_AUDIT', 0);
+      const version = this.hash(next) === this.hash(live) ? null
+        : await this.publishDirectly(next, live, SETUP_ACTOR, 'Penyiapan HR dan Internal Audit', { setup: REPORT_SETUP_KEY }, ['HR', AUDIT_CATEGORY]);
+      await this.store.recordSetup(REPORT_SETUP_KEY, version);
+      return version;
+    });
+  }
+
+  /** Publishes a finished policy without anybody's draft, and takes the change into the draft that is open. */
+  private async publishDirectly(
+    next: RulePolicySnapshot, live: RulePolicySnapshot, actor: PolicyActor, note: string, metadata: Record<string, unknown>, codes: readonly string[],
+  ): Promise<number> {
+    const version = await this.store.nextVersion();
+    const snapshot = this.stamp(next, version);
+    const open = await this.store.latestDraft();
+    await this.store.createDraft({ version, snapshot, documentHash: this.hash(snapshot), note, actor });
+    try {
+      await this.promote(version, actor, undefined, metadata);
+    } catch (error) {
+      // Never leave it behind as if somebody had a draft open.
+      await this.store.discardDraft(version);
+      throw error;
+    }
+    if (open) {
+      for (const code of codes) {
+        const draft = await this.store.findByVersion(open.version);
+        if (draft) await this.carryIntoDraft(this.hydrate(draft), live, snapshot, code);
+      }
+    }
+    return version;
   }
 
   /** The change is live either way; a draft it no longer fits is left as it was, and that is logged. */

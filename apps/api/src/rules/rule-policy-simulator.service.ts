@@ -5,7 +5,7 @@ import {
 } from '@integra/shared';
 import { ClassifierService } from '../classifier/classifier.service';
 import { replyFlag } from '../orchestrator/category-router.service';
-import { AUDIT_CATEGORY, categoryForFlags, misconductDeskFor } from '../orchestrator/misconduct-report';
+import { AUDIT_CATEGORY, categoryForFlags, misconductDeskFor, reportsMisconduct } from '../orchestrator/misconduct-report';
 import { SalesIntakeService } from '../intake/sales-intake.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import type { RetrievalHit } from '../rag/retrieval.service';
@@ -227,7 +227,7 @@ export class RulePolicySimulatorService {
           confidence: classification.product_confidence,
           reason: classification.product_reason,
         }, evidence.hits),
-        intake: this.intake(snapshot, classification.category, classification.language as ReplyLanguage),
+        intake: this.intake(snapshot, classification.category, classification.language as ReplyLanguage, classification.flags),
       };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -253,7 +253,7 @@ export class RulePolicySimulatorService {
       mode_reason_en: reasonEn,
       classification,
       outcome: this.outcome(snapshot, category, language, signal),
-      intake: this.intake(snapshot, category, language),
+      intake: this.intake(snapshot, category, language, signal?.flags),
       product: this.product(snapshot, category, product, []),
     };
   }
@@ -385,11 +385,22 @@ export class RulePolicySimulatorService {
    * published snapshot — so this reads the live one and says so. It is the one part of the
    * preview that does not belong to the draft being edited.
    */
-  private intake(snapshot: RulePolicySnapshot, category: MessageCategory, language: ReplyLanguage): SimulationIntake | null {
+  private intake(snapshot: RulePolicySnapshot, category: MessageCategory, language: ReplyLanguage, flags?: readonly string[] | null): SimulationIntake | null {
     if (category !== PRODUCT_ROUTING_CATEGORY) {
       const checklist = snapshot.sales_intake?.sales_intake.checklists?.[category];
       const first = checklist?.enabled ? checklist.fields[0] : undefined;
       if (!checklist || !first) return null;
+      const lead = checklist.messages.opening[language] ?? checklist.messages.opening.id;
+      if (category === AUDIT_CATEGORY) {
+        // Only somebody reporting misconduct is asked, and everything at once (sales-intake.service.ts).
+        if (!reportsMisconduct(flags)) return null;
+        return {
+          enabled: true,
+          first_message: [lead, ...checklist.fields.map((field) => `- ${field.questions[language] ?? field.questions.id}`)].join('\n'),
+          note_id: 'Laporan lewat WhatsApp ditanyai dulu, lalu diteruskan ke PIC bersama jawabannya, atau setelah 1 jam tanpa jawaban. Lewat email laporan langsung diteruskan.',
+          note_en: 'A report on WhatsApp is asked these questions, then forwarded with the answers, or after 1 hour without one. By email it is forwarded at once.',
+        };
+      }
       return {
         enabled: true,
         first_message: `${checklist.messages.opening[language] ?? checklist.messages.opening.id} ${first.questions[language] ?? first.questions.id}`,

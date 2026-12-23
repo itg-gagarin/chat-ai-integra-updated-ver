@@ -1,3 +1,4 @@
+import { activeTopics } from '../rules/topics';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategoryClassificationSchema, MESSAGE_CATEGORIES, PRODUCT_CONFIDENCE_LEVELS, ProductClassificationSchema, type CategoryClassification } from '@integra/shared';
@@ -108,7 +109,7 @@ describe('ClassifierService', () => {
     it('drives the provider through the strict structured-output path', async () => {
       const llm = llmReturning(reply());
       await classify(llm, { message: 'Ada meja kantor?' });
-      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: categoryJsonSchema(MESSAGE_CATEGORIES) });
+      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: categoryJsonSchema(MESSAGE_CATEGORIES, activeTopics(categoryPolicy as never).map((topic) => topic.id)) });
     });
 
     it('validates the provider reply with CategoryClassificationSchema', async () => {
@@ -263,6 +264,19 @@ describe('ClassifierService', () => {
         });
         expect(typed).toMatchObject({ category: filed, report_type, summary });
       }
+      // The topic names the kind of report too, and never one of another kind or category.
+      for (const [report_type, topic, kept, summary] of [
+        ['fraud', 'INTERNAL_AUDIT/theft', 'INTERNAL_AUDIT/theft', 'Jenis laporan: Fraud, korupsi, kickback – Pencurian. Ringkas.'],
+        [null, 'HR/bullying', 'HR/bullying', 'Jenis laporan: Etika dan perilaku – Bullying. Ringkas.'],
+        ['fraud', 'HR/wages', null, 'Jenis laporan: Fraud, korupsi, kickback. Ringkas.'],
+        ['fraud', 'INTERNAL_AUDIT/nothing', null, 'Jenis laporan: Fraud, korupsi, kickback. Ringkas.'],
+      ] as const) {
+        expect(await classify(llmReturning(reply({ category: 'HR', flags: ['misconduct_report'], report_type, topic, summary: 'Ringkas.' })), {
+          message: 'Mau lapor.', policy_override: live as never,
+        })).toMatchObject({ category: kept?.split('/')[0] ?? 'INTERNAL_AUDIT', topic: kept, summary: expect.stringContaining(summary.slice(0, -1)) });
+      }
+      expect(await classify(llmReturning(reply({ category: 'SALES', topic: 'SALES/price' })), { message: 'Harga meja?' })).toMatchObject({ topic: 'SALES/price' });
+      expect(await classify(llmReturning(reply({ category: 'SALES', topic: 'JOB/vacancy' })), { message: 'Harga meja?' })).toMatchObject({ topic: null });
       // A kind without the flag is no report.
       expect(await classify(llmReturning(reply({ category: 'HR', report_type: 'fraud', summary: 'Tanya cuti.' })), { message: 'Tanya cuti.', policy_override: live as never }))
         .toMatchObject({ category: 'HR', report_type: null, summary: 'Tanya cuti.' });

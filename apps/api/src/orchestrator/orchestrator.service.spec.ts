@@ -1,3 +1,4 @@
+import { AUDIT_CHECKLIST } from '../rules/report-setup';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGE_CATEGORIES, type CategoryClassification, type MessageCategory } from '@integra/shared';
@@ -1052,6 +1053,92 @@ describe('OrchestratorService (single shot)', () => {
       const result = await service.process({ message: 'Kami juga mau menawarkan engsel', conversation_id: 'c-1', message_id: 'm-2' });
       expect(result.conversation).toMatchObject({ new_matter: true, mode: 'intake_ask', intake_state: { category: 'SUPPLIER', fields: {} } });
     }));
+  });
+
+  describe("Internal Audit's questions to a reporter (2026-12-23)", () => {
+    const report = (patch: Partial<CategoryClassification> = {}) => classification({
+      category: 'INTERNAL_AUDIT' as never, language: 'id', flags: ['misconduct_report'], report_type: null, product_category: null, ...patch,
+    });
+    const withQuestions = async (run: () => Promise<void>) => {
+      const before = policies;
+      policies = new Map([...policies].map(([kind, document]) => [kind, structuredClone(document)]));
+      (policies.get('SALES_INTAKE') as { sales_intake: Record<string, unknown> }).sales_intake.checklists = { INTERNAL_AUDIT: AUDIT_CHECKLIST };
+      const { rules } = (policies.get('EXECUTABLE') as { routing: { rules: Array<Record<string, unknown>> } }).routing;
+      rules.push({ ...structuredClone(rules.find((entry) => entry.category === 'HR')!), id: 'audit', category: 'INTERNAL_AUDIT', forward: { enabled: true, pic_category: 'INTERNAL_AUDIT' } });
+      try { await run(); } finally { policies = before; }
+    };
+    const answer = (fields: Record<string, string | null>, extra = {}) => ({ fields, buyer_cannot_answer: false, buyer_asked: false, ...extra });
+    const session = (patch: Record<string, unknown> = {}) => ({ status: 'INTAKE', matter: null, last_message_at: null, conversation_id: 'c-1', intake: {
+      category: 'INTERNAL_AUDIT', scope: 'short', fields: {}, asked_turns: 1, asked_fields: { reported_person: 1, reported_department: 1, incident_location: 1 },
+      report_type: 'fraud', said: ['Mau lapor, ada yang mencuri kayu'],
+      started_at: new Date().toISOString(), updated_at: new Date().toISOString(), handover_reason: null, handed_over_at: null, ...patch,
+    } });
+
+    it('asks all three at once and forwards nothing yet', () => withQuestions(async () => {
+      const { service } = harness({ audit: true, classification: report({ report_type: 'fraud' }), extraction: answer({}) });
+      const result = await service.process({ message: 'Mau lapor, ada yang mencuri kayu' });
+      expect(result.plan.auto_reply).toMatchObject({ send: true, includes_pic_contact: false, reason: 'intake_question' });
+      expect(result.plan.auto_reply.text).toMatch(/- Siapa yang dilaporkan\?\n- Dari departemen mana\?\n- Di mana kejadiannya\?$/);
+      expect(result.plan.forward.send).toBe(false);
+      expect(result.conversation.intake_state).toMatchObject({ category: 'INTERNAL_AUDIT', report_type: 'fraud', said: ['Mau lapor, ada yang mencuri kayu'] });
+    }));
+
+    it('reads an answer as part of the report, whatever it looks like, and hands it to the confidential desk', () => withQuestions(async () => {
+      for (const read of [
+        classification({ category: 'SALES', confidence: 'high', flags: [] }), classification({ category: 'OTHERS', others_reason: 'unclear', confidence: 'low', flags: [] }), report({ report_type: 'fraud' }),
+      ]) {
+        const { service } = harness({ audit: true, classification: read, session: session(), extraction: answer({ reported_person: 'Pak X', reported_department: 'Sales', incident_location: 'gudang 2' }) });
+        const result = await service.process({ message: 'Pak X, bagian Sales, di gudang 2', conversation_id: 'c-1', message_id: 'm-2' });
+        expect(result.classification).toMatchObject({ category: 'INTERNAL_AUDIT', flags: ['misconduct_report'] });
+        expect(result.route.routing_key).toBe('INTERNAL_AUDIT_MISCONDUCT');
+        expect(result.plan.auto_reply).toMatchObject({ includes_pic_contact: false, text: AUDIT_CHECKLIST.messages.handover.id });
+        expect(result.plan.forward).toMatchObject({ send: true });
+        expect(result.plan.forward.summary).toContain('- Departemen: Sales');
+        // The forward quotes the last message only, so what was reported travels here.
+        expect(result.plan.forward.summary).toContain('"Mau lapor, ada yang mencuri kayu"');
+        expect(result.conversation).toMatchObject({ mode: 'handover', new_matter: false, handover_reason: 'complete' });
+      }
+    }));
+
+    it('hands over at once to somebody who cannot say, asks for a person, or threatens', () => withQuestions(async () => {
+      const unsure = harness({ audit: true, classification: report(), session: session(), extraction: answer({}, { buyer_cannot_answer: true }) });
+      expect((await unsure.service.process({ message: 'Saya takut', conversation_id: 'c-1', message_id: 'm-2' })).plan.forward.send).toBe(true);
+      for (const flag of ['human_requested', 'legal_threat_or_abuse'] as const) {
+        const first = harness({ audit: true, classification: report({ flags: ['misconduct_report', flag] }) });
+        expect((await first.service.process({ message: 'Saya mau bicara' })).plan.forward.send).toBe(true);
+        const later = harness({ audit: true, classification: report({ flags: [flag] }), session: session(), extraction: answer({}) });
+        expect((await later.service.process({ message: 'Saya mau bicara', conversation_id: 'c-1', message_id: 'm-2' })).plan.forward.send).toBe(true);
+      }
+    }));
+
+    it('gives HR a report that turns out to be harassment, and keeps one that was fraud', () => withQuestions(async () => {
+      const all = answer({ reported_person: 'Pak X', reported_department: 'Produksi', incident_location: 'kantin' });
+      const run = async (known: string | null) => (await harness({ audit: true, classification: report({ report_type: 'conduct' }), session: session({ report_type: known }), extraction: all })
+        .service.process({ message: 'Dia melecehkan saya', conversation_id: 'c-1', message_id: 'm-2' }));
+      const hr = await run(null);
+      expect(hr.classification.category).toBe('HR');
+      expect(hr.route).toMatchObject({ category: 'HR', routing_key: 'HR_MISCONDUCT' });
+      expect(hr.plan.auto_reply.includes_pic_contact).toBe(false);
+      expect((await run('fraud')).route.routing_key).toBe('INTERNAL_AUDIT_MISCONDUCT');
+    }));
+
+    it('asks nothing of an ordinary question to Internal Audit, or of a report that is HR\'s', () => withQuestions(async () => {
+      for (const read of [report({ flags: [] }), report({ category: 'HR', report_type: 'conduct' })]) {
+        const result = await harness({ audit: true, classification: read }).service.process({ message: 'Kapan audit berikutnya?' });
+        expect(result.conversation.mode).toBe('single_shot');
+        expect(result.plan.forward.send).toBe(true);
+      }
+    }));
+
+    it('waits one hour for an answer, not six', () => {
+      const { intake } = harness({ audit: true }) as never as { intake?: SalesIntakeService };
+      const service = intake ?? new SalesIntakeService({} as never);
+      const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+      const state = (category: string, minutes: number) => ({ ...session().intake, category, started_at: at(minutes), updated_at: at(minutes) }) as never;
+      expect(service.expired(state('INTERNAL_AUDIT', 61))).toBe('idle_timeout');
+      expect(service.expired(state('INTERNAL_AUDIT', 59))).toBeNull();
+      expect(service.expired(state('SUPPLIER', 61))).toBeNull();
+    });
   });
 
   describe('a bare salutation', () => {

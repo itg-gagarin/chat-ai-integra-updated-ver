@@ -171,11 +171,11 @@ describe('ChannelMessageService.complete', () => {
       await complete(service(database, gateway), orchestratorResult({ classification: { ...classification(), labelled_examples: used } as never }));
       const insert = database.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO message_categorizations'))!;
       expect(insert[0]).toContain('labelled_examples = EXCLUDED.labelled_examples');
-      expect((insert[1] as unknown[]).at(-1)).toBe(JSON.stringify([{ id: 'aaaaaaaa-0000-4000-8000-00000000000a', similarity: 0.912 }]));
+      expect((insert[1] as unknown[]).at(-2)).toBe(JSON.stringify([{ id: 'aaaaaaaa-0000-4000-8000-00000000000a', similarity: 0.912 }]));
       // A classification without examples stores an empty list.
       const plain = fakeDatabase();
       await complete(service(plain, gateway), orchestratorResult());
-      expect((plain.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO message_categorizations'))![1] as unknown[]).at(-1)).toBe('[]');
+      expect((plain.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO message_categorizations'))![1] as unknown[]).at(-2)).toBe('[]');
     });
 
     it('SALES product desk: forwards to the routed desk, not the bare category', async () => {
@@ -1021,6 +1021,7 @@ describe('ChannelMessageService.sweepIntakes', () => {
   });
 
   const intakeService = () => ({
+    sharesContact: vi.fn().mockReturnValue(false),
     expired: vi.fn().mockReturnValue('idle_timeout'),
     summary: vi.fn().mockReturnValue('Ringkasan kebutuhan (1/3 terisi)\n- Produk: lemari pakaian'),
     message: vi.fn().mockReturnValue('Baik, kami teruskan kebutuhan Anda ke tim Sales kami sekarang.'),
@@ -1092,6 +1093,27 @@ describe('ChannelMessageService.sweepIntakes', () => {
     const plain = sweeper();
     await plain.service.sweepIntakes();
     expect(plain.forwarding.forwardToCategory.mock.calls[0]![0]).not.toHaveProperty('attachments');
+  });
+
+  it('hands an unanswered report over to HR when it turned out to be one of HR\'s (2026-12-23)', async () => {
+    const audit = (report_type: string | null) => {
+      const intake = { ...staleSession().intake, category: 'INTERNAL_AUDIT', fields: {}, report_type };
+      return sweeper({
+        database: sweepDatabase({
+          inbound_message_id: 'inbound-1', category: 'INTERNAL_AUDIT', routing_key: 'INTERNAL_AUDIT_MISCONDUCT', summary: 'Laporan.',
+          language: 'id', needs_manual_review: false, content: { type: 'text', text: 'Saya mau lapor' }, channel: 'whatsapp', external_id: '628000000001', display_name: null,
+        }),
+        sessions: Object.assign(fakeSessions(), { staleIntakes: vi.fn().mockResolvedValue([staleSession({ intake })]), expiredRelays: vi.fn().mockResolvedValue([]), close: vi.fn() }),
+      });
+    };
+    for (const [type, category, routing_key] of [
+      ['conduct', 'HR', 'HR_MISCONDUCT'], ['fraud', 'INTERNAL_AUDIT', 'INTERNAL_AUDIT_MISCONDUCT'], [null, 'INTERNAL_AUDIT', 'INTERNAL_AUDIT_MISCONDUCT'],
+    ] as const) {
+      const { service, forwarding, sessions } = audit(type);
+      await service.sweepIntakes();
+      expect(forwarding.forwardToCategory.mock.calls[0]![0]).toMatchObject({ category, routing_key });
+      expect(sessions.saveHandover).toHaveBeenCalledWith('conversation-1', expect.objectContaining({ matter: expect.objectContaining({ category, routing_key }) }));
+    }
   });
 
   it('forwards on the stored HR_MISCONDUCT key when the newest message filed is a misconduct report (2026-12-11)', async () => {

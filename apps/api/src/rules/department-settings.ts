@@ -26,6 +26,7 @@ export function departmentPatch(patch: EditablePolicyPatch, code: string, ownsMi
   return {
     ...(definition && { categories: { definitions: { [code]: {
       summary: definition.summary, includes: definition.includes, excludes: definition.excludes, examples: definition.examples,
+      ...(definition.topics && { topics: definition.topics }),
     } } } }),
     ...(behaviour && { routing: { behaviour: { [code]: {
       auto_reply: behaviour.auto_reply, include_pic_contact: behaviour.include_pic_contact,

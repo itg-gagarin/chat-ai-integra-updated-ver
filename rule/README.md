@@ -93,6 +93,8 @@ tidak bisa dimatikan dari dashboard:
   teks baku kategori (`response-policy.yaml` → `categories.HR.messages`) apa adanya, bukan tulisan
   AI, dan tanpa nomor PIC, sementara HR tetap menerima pesannya. Sampai 2026-12-11 pesan ini tidak
   dibalas sama sekali (`PRIVACY_FLAG`).
+- Pengecualian `INTERNAL_AUDIT` (2026-12-23): laporan lewat WhatsApp ditanyai dulu checklist-nya (siapa, departemen,
+  lokasi) sebelum diteruskan, paling lama 1 jam. Lihat `docs/MISCONDUCT-REPORT-PLAN.md` §5c.
 - `misconduct_report` (2026-12-11): seseorang, karyawan atau pihak luar, melaporkan pelanggaran
   atau perbuatan tidak menyenangkan oleh karyawan. Satu-satunya label yang juga mengubah tujuan
   (tabel user 2026-12-23), menurut jenis laporan (`report_type`), apa pun kategori dari AI:

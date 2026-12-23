@@ -25,7 +25,7 @@ describe('summary', () => {
 
     // Totals and categories only: the OTHERS breakdown is not even read.
     const calls = (query.mock.calls as unknown as Array<[string, unknown[]?]>).filter(([sql]) => !sql.includes('WHERE resolvable'));
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     for (const [sql, params] of calls) {
       expect(sql).toContain('WHERE (category = ANY($2::text[])');
       expect(params).toEqual([7, ['SALES']]);
@@ -39,7 +39,7 @@ describe('summary', () => {
     const query = vi.fn(async () => ({ rows: [] }));
     const summary = await new ReportingService({ query } as never).summary(7, { all: true });
     const calls = (query.mock.calls as unknown as Array<[string, unknown[]?]>).filter(([sql]) => !sql.includes('WHERE resolvable'));
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     for (const [sql, params] of calls) {
       expect(sql).not.toContain('$2');
       expect(params).toEqual([7]);

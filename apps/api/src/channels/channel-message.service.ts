@@ -13,7 +13,7 @@ import {
   ConversationSessionService, SESSION_STATUS, followUpRedirectHours, heldByPerson, type SessionEscalation, type SessionRefinement,
   type SessionSnapshot,
 } from '../intake/conversation-session.service';
-import { SALES, SalesIntakeService, intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { SALES, SalesIntakeService, heldReportIsHr, intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { PromptService } from '../prompt/prompt.service';
 import { PicForwardingService, deliveryKeys, type DeliveryKind, type ForwardAttachment } from '../pic/pic-forwarding.service';
 import { TestingModeService } from '../settings/testing-mode.service';
@@ -35,6 +35,7 @@ import {
   splitsIntoNewMatter, staleForwardSummary, staleHandoverMatter, staleHandoverState, staleIntakeReason, turnSession, uuidOrNull,
   type ConversationAlertReason, type ConversationHead, type DeliveryStatus,
 } from './conversation-rules';
+import { HR_MISCONDUCT_DESK, isMisconductDesk } from '../orchestrator/misconduct-report';
 
 /** The delivery plan produced by the orchestrator, as it arrives over the internal HTTP hop. */
 interface OrchestratorResult {
@@ -1028,6 +1029,8 @@ export class ChannelMessageService {
       return;
     }
 
+    // A report that opened without its kind and turned out to be HR's goes there, as a live handover of it would.
+    if (heldReportIsHr(session.intake)) Object.assign(anchor, HR_MISCONDUCT_DESK);
     const state = staleHandoverState(session, reason, now, () => this.intake!.start(undefined, now, anchor.category));
     const summary = session.intake ? this.intake!.summary(state) : null;
     const content = anchor.content ?? ({ type: 'text' } as IncomingMessage['message']);
@@ -1043,7 +1046,7 @@ export class ChannelMessageService {
           category: anchor.category,
           routing_key: anchor.routing_key ?? anchor.category,
           text: content.text ?? `[${content.type}]`,
-          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), session.carried, anchor.category, (key) => this.intake!.fieldLabel(key, session.carried?.category)),
+          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), isMisconductDesk(anchor.routing_key) ? null : session.carried, anchor.category, (key) => this.intake!.fieldLabel(key, session.carried?.category)),
           needs_manual_review: anchor.needs_manual_review,
           language: anchor.language,
           attachment: { type: content.type, mime_type: content.mime_type ?? null, media_url: content.media_url ?? null, filename: content.filename ?? null },
@@ -1056,9 +1059,10 @@ export class ChannelMessageService {
       `UPDATE message_categorizations SET
          forward_status = $2,
          pic_id = COALESCE($3, pic_id),
+         category = $4, routing_key = $5,
          forwarded_at = CASE WHEN $2 = 'SENT' THEN COALESCE(forwarded_at, now()) ELSE forwarded_at END
        WHERE inbound_message_id = $1`,
-      [anchor.inbound_message_id, forwarded, forwarded === 'SENT' ? uuidOrNull(delivery?.pic?.id ?? null) : null],
+      [anchor.inbound_message_id, forwarded, forwarded === 'SENT' ? uuidOrNull(delivery?.pic?.id ?? null) : null, anchor.category, anchor.routing_key],
     );
 
     // The buyer hears once that a person has it, with a name and a number to call. Silence would
@@ -1340,8 +1344,8 @@ export class ChannelMessageService {
     await this.database.query(
       `INSERT INTO message_categorizations(conversation_id, inbound_message_id, category, confidence, language, has_cv, needs_manual_review, summary, pic_id,
          product_category, product_confidence, product_reason, routing_key, product_fallback_reason,
-         others_reason, flags, is_complaint, label_source, labelled_examples)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb)
+         others_reason, flags, is_complaint, label_source, labelled_examples, topic)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20)
        ON CONFLICT (inbound_message_id) DO UPDATE SET
          ${KEEP_MANUAL_LABEL('label_source')},
          ${KEEP_MANUAL_LABEL('category')}, ${KEEP_MANUAL_LABEL('confidence')}, language = EXCLUDED.language,
@@ -1351,7 +1355,7 @@ export class ChannelMessageService {
          product_reason = EXCLUDED.product_reason, routing_key = EXCLUDED.routing_key,
          product_fallback_reason = EXCLUDED.product_fallback_reason,
          ${KEEP_MANUAL_LABEL('others_reason')}, flags = EXCLUDED.flags, is_complaint = EXCLUDED.is_complaint,
-         labelled_examples = EXCLUDED.labelled_examples`,
+         labelled_examples = EXCLUDED.labelled_examples, topic = EXCLUDED.topic`,
       [
         conversationId, inboundMessageId, classification.category, classification.confidence, classification.language,
         classification.has_cv, classification.needs_manual_review, classification.summary,
@@ -1371,6 +1375,7 @@ export class ChannelMessageService {
         classification.is_complaint ?? false,
         labelSource === 'conversation' ? 'conversation' : 'classifier',
         JSON.stringify(storedExamples(classification)),
+        classification.topic ?? null,
       ],
     );
   }

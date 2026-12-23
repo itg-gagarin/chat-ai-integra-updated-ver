@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../auth';
 import { canSeeModelUsage, inScope } from '../departments';
 import { api } from '../lib';
+import { TopicsCard, type TopicRow } from './reporting-topics';
 import { ModelUsageCard } from './reporting-model-usage';
 import { t } from '../i18n/t.ts';
 
@@ -21,7 +22,7 @@ type Summary = {
     inbound_to_auto_reply: { average: number | null; p90: number | null; measured: number };
     inbound_to_pic: { average: number | null; p90: number | null; measured: number };
   };
-  categories: Array<{ category: string; conversations: number; share: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number; closed: number; resolved: number | null }>;
+  categories: Array<{ category: string; conversations: number; share: number; messages: number; auto_replied: number; forwarded: number; needs_manual_review: number; closed: number; resolved: number | null; whatsapp: number; email: number; topics: TopicRow[] }>;
   others_reasons: Array<{ reason: string; total: number; share_of_others: number; auto_replied: number }>;
 };
 
@@ -49,6 +50,8 @@ type CategoryRow = Summary['categories'][number];
 const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
   { key: 'category', label: t('Category'), render: (row) => <StatusPill tone={categoryTone(row.category)}>{row.category}</StatusPill> },
   { key: 'conversations', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
+  { key: 'whatsapp', label: 'WhatsApp', align: 'right', muted: true, render: (row) => count(row.whatsapp) },
+  { key: 'email', label: 'Email', align: 'right', muted: true, render: (row) => count(row.email) },
   { key: 'share', label: t('Share'), align: 'right', muted: true, render: (row) => `${row.share}%` },
   { key: 'auto_replied', label: explained(t('Replied'), t('Conversations that received at least one reply')), align: 'right', muted: true, render: (row) => count(row.auto_replied) },
   { key: 'forwarded', label: explained(t('To PIC'), t('Conversations at least one message of which reached a PIC')), align: 'right', muted: true, render: (row) => count(row.forwarded) },
@@ -61,7 +64,6 @@ const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
     key: 'resolved', label: explained(t('Resolved'), t('Conversations staff marked resolved in this window, whenever they started. A dash means the category has no Resolved button')), align: 'right', muted: true,
     render: (row) => row.resolved === null ? '—' : count(row.resolved),
   },
-  { key: 'messages', label: explained(t('Messages'), t('Classified messages in these conversations')), align: 'right', muted: true, render: (row) => count(row.messages) },
 ];
 
 type ReasonRow = Summary['others_reasons'][number];
@@ -121,6 +123,8 @@ export function Reporting() {
               </div>
             </Card>
           </section>
+
+          <TopicsCard categories={summary.categories}/>
 
           {othersTotal > 0 && <Card title={t('Why conversations landed in OTHERS')} icon={ListTree} padding={0}>
             <div className="mt-4 border-t border-hairline">

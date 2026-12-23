@@ -1,14 +1,14 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { CategoryClassification, MessageCategory } from '@integra/shared';
 import {
-  changesMatter, clarifiesMatter, escalationSummary, pickVariant, quietStep, repeatsReply, unclearStep,
+  changesMatter, clarifiesMatter, collectsReport, escalationSummary, pickVariant, quietStep, repeatsReply, unclearStep,
   type ConversationAlertReason, type EarlierTurns,
 } from '../channels/conversation-rules';
 import { ClassifierService, type MessageAttachment } from '../classifier/classifier.service';
 import { isPureSalutation } from '../classifier/salutation';
 import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
-import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, intakeCategory, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
+import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, heldReportIsHr, intakeCategory, reportNeedsPersonNow, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { LlmService } from '../llm/llm.service';
 import { emailLanguage } from '../email/email-rules';
 import { requestContext } from '../observability/request-context';
@@ -18,7 +18,7 @@ import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
 import { EmailTurnService } from './email-turn.service';
-import { misconductReplyProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
+import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, misconductReplyProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
 export interface ProcessInput {
@@ -339,7 +339,7 @@ export class OrchestratorService {
     if (!bypass) {
       const collected = await this.runIntake(input, classification, route, session, newMatter, fresh);
       if (collected) {
-        return this.assemble(input, classification, collected.route, started, knowledge.hits, collected.plan,
+        return this.assemble(input, collected.classification, collected.route, started, knowledge.hits, collected.plan,
           this.clarified(collected.conversation, collected.plan, session, refined), collected.validation, collected.trace);
       }
     }
@@ -761,6 +761,15 @@ export class OrchestratorService {
     session: SessionSnapshot | null,
     newMatter: boolean,
   ): CategoryClassification {
+    // An answer to Internal Audit's questions is part of the report: its desk, its marked subject and
+    // its confidentiality, whatever the words read as on their own.
+    if (collectsReport(session)) {
+      return {
+        ...classification, category: AUDIT_CATEGORY, others_reason: null, needs_manual_review: false,
+        flags: reportsMisconduct(classification.flags) ? classification.flags : [...(classification.flags ?? []), MISCONDUCT_FLAG],
+        product_category: null, product_confidence: 'unknown', product_reason: '',
+      };
+    }
     if (newMatter || session?.status !== SESSION_STATUS.intake) return classification;
     // A report of misconduct is never an answer to the intake's question, however unsure the model
     // was: it keeps its own category (conversation-rules makes it a new matter, so this is only a second lock).
@@ -789,7 +798,8 @@ export class OrchestratorService {
     now: Date,
   ): ConversationPlan | null {
     const { category } = classification;
-    if (!this.intake?.enabled(category)) return null;
+    // Internal Audit's questions are for reports, so a label is no reason to skip them (runIntake).
+    if (!this.intake?.enabled(category) || category === AUDIT_CATEGORY) return null;
     const reason: IntakeHandoverReason | null = classification.is_complaint
       ? 'complaint'
       : (classification.flags ?? []).length ? 'flagged' : null;
@@ -858,27 +868,39 @@ export class OrchestratorService {
   ): Promise<{
     plan: DeliveryPlan; conversation: ConversationPlan; validation: ProcessResult['validation']; route: CategoryRoute;
     trace: { model?: string; usage?: Record<string, number | undefined> };
+    classification: CategoryClassification;
   } | null> {
     const { category } = classification;
     if (!this.intake?.enabled(category)) return null;
     // SALES was answered by intakeBypass. For the rest: a complaint or a warning label is for a
     // person, and a route that is silent or kept on the dashboard has no way to ask.
-    if (category !== SALES && (classification.is_complaint || (classification.flags ?? []).length || !route.auto_reply || !route.forward)) return null;
+    // Internal Audit is the exception (2026-12-23): its questions are who, which department and where,
+    // so only a report is asked them, and an ordinary question to it is answered as before.
+    const report = category === AUDIT_CATEGORY && reportsMisconduct(classification.flags);
+    if (category === AUDIT_CATEGORY ? !report : category !== SALES && (classification.is_complaint || (classification.flags ?? []).length)) return null;
+    if (category !== SALES && (!route.auto_reply || !route.forward)) return null;
 
     // A new matter starts from nothing: the previous enquiry's answers describe a different order.
     // So does a clarified OTHERS conversation, which never had an enquiry to collect for.
     const previous = fresh || intakeCategory(session?.intake) !== category ? null : session?.intake ?? null;
+    if (report && !previous && reportNeedsPersonNow(classification.flags)) return null;
     const now = input.now ?? new Date();
     const opening = previous && !previous.handover_reason ? previous : this.intake.start(undefined, now, category);
 
     const extraction = await this.intake.extract({ message: input.message, state: opening, history: input.history });
     const merged = this.intake.merge(opening, extraction, now);
-    const decision = this.intake.decide({ state: merged, classification, extraction, now });
+    const decision = this.intake.decide({
+      state: report ? this.intake.noteReport(merged, input.message, classification.report_type) : merged, classification, extraction, now,
+    });
 
     // The desk is decided from what was COLLECTED, not from the last thing typed. An intake
     // usually hands over on "Desember" or "200 unit", which names no product, so routing on that
     // message alone dropped every collected lead on the general Sales desk.
-    const desk = decision.action === 'handover'
+    // "Mau lapor" says no kind, so Internal Audit asks; harassment told in the answer is still HR's.
+    const hr = decision.action === 'handover' && heldReportIsHr(decision.state);
+    const filed = hr ? { ...classification, category: HR_MISCONDUCT_DESK.category } : classification;
+    const desk = hr ? await this.router.route(HR_MISCONDUCT_DESK.category, undefined, { flags: classification.flags })
+      : decision.action === 'handover'
       ? await this.returning(await this.deskForHandover(decision.state, classification, route), session, fresh)
       : route;
 
@@ -887,6 +909,7 @@ export class OrchestratorService {
     const text = pic ? this.prompts.withPicContact(worded.text, classification.language, pic) : worded.text;
 
     return {
+      classification: filed,
       route: desk,
       plan: {
         auto_reply: {
