@@ -1,7 +1,7 @@
 import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { AlertDialog as RadixAlert, Collapsible as RadixCollapsible, Dialog as RadixDialog } from 'radix-ui';
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Info, Lock, X, type LucideIcon } from 'lucide-react';
-import { cn } from '../lib';
+import { cn, isTouch } from '../lib';
 import { Button, IconButton } from './button';
 import { softStyle, toneColor } from './status';
 import { t } from '../i18n/t.ts';
@@ -68,7 +68,7 @@ export interface StatTileProps {
 
 /** One number with its meaning. Put several in a `StatRow`. */
 export function StatTile({ label, value, unit, caption, attention, children, className }: StatTileProps) {
-  return <div style={attention && { background: softStyle(toneColor(attention)).background }} className={cn('flex min-w-0 flex-1 basis-40 flex-col gap-1 bg-card px-5 py-4', className)}>
+  return <div style={attention && { background: softStyle(toneColor(attention)).background }} className={cn('flex min-w-0 flex-1 basis-40 flex-col gap-1 bg-card px-4 py-3.5 sm:px-5 sm:py-4', className)}>
     <div className="flex items-center gap-1.5 text-label text-muted">
       {attention && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: toneColor(attention) }}/>}
       {label}
@@ -92,9 +92,9 @@ export function StatRow({ children, className }: { children: ReactNode; classNam
  * fresh it is and the actions on the right.
  */
 export function PageBar({ children, note, actions, className }: { children?: ReactNode; note?: ReactNode; actions?: ReactNode; className?: string }) {
-  return <div className={cn('flex min-h-8 flex-wrap items-center gap-x-4 gap-y-3', className)}>
+  return <div className={cn('flex min-h-8 flex-wrap items-center gap-x-4 gap-y-3 max-sm:[&>p]:min-w-0 max-sm:[&>p]:flex-1 max-sm:[&>p]:basis-40', className)}>
     {children}
-    {(note || actions) && <div className="ml-auto flex flex-wrap items-center gap-3">
+    {(note || actions) && <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
       {note && <span className="text-small text-muted">{note}</span>}
       {actions}
     </div>}
@@ -133,13 +133,14 @@ export interface DialogProps {
   children?: ReactNode;
 }
 
-const SCRIM = 'animate-fade fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[var(--overlay)] p-4 sm:p-8';
-const PANEL = 'animate-pop flex w-full flex-col rounded-lg border border-hairline bg-popover text-ink shadow-floating focus-visible:outline-none focus-visible:shadow-floating';
+const SCRIM = 'animate-fade fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[var(--overlay)] p-8 max-md:place-items-end max-md:p-0 max-md:pt-12';
+const PANEL = 'animate-pop flex w-full flex-col rounded-lg border border-hairline bg-popover text-ink shadow-floating focus-visible:outline-none focus-visible:shadow-floating max-md:animate-sheet max-md:!max-w-none max-md:rounded-b-none max-md:rounded-t-xl max-md:border-x-0 max-md:border-b-0 max-md:pb-[env(safe-area-inset-bottom)]';
 
 /**
  * shadcn's Dialog and AlertDialog (Radix): focus stays inside and goes back where it was, the page
  * behind does not scroll, Escape closes. Focus starts on the first field, or on the panel itself.
- * A confirmation (`alertdialog`) does not close on a click beside it.
+ * On a phone it is a sheet that comes up from the bottom, and no field is focused for the person: that
+ * would put the keyboard over what they came to read. A confirmation (`alertdialog`) does not close on a click beside it.
  */
 export function Dialog({ open = true, title, description, onClose, footer, width = 480, busy, role = 'dialog', hideClose, children }: DialogProps) {
   const Part = role === 'alertdialog' ? RadixAlert : RadixDialog;
@@ -153,7 +154,7 @@ export function Dialog({ open = true, title, description, onClose, footer, width
             event.preventDefault();
             opener.current = document.activeElement as HTMLElement | null;
             const panel = event.currentTarget as HTMLElement;
-            const field = role === 'dialog'
+            const field = role === 'dialog' && !isTouch()
               ? panel.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), button[role="combobox"]:not([disabled]), textarea:not([disabled])')
               : null;
             (field ?? panel).focus();
@@ -170,7 +171,7 @@ export function Dialog({ open = true, title, description, onClose, footer, width
             {!hideClose && <IconButton icon={X} label={t('Close')} variant="ghost" onClick={onClose} disabled={busy} className="-mr-1.5 -mt-1"/>}
           </div>
           <div className="p-5">{children}</div>
-          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 py-3">{footer}</div>}
+          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-hairline px-5 py-3 max-md:[&>button]:h-11 max-md:[&>button]:flex-1">{footer}</div>}
         </Part.Content>
       </Part.Overlay>
     </Part.Portal>

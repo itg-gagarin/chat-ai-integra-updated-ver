@@ -5,7 +5,9 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
-  app.enableCors({ origin: process.env.FRONTEND_URL ?? 'http://localhost:5173' });
+  app.enableCors({ origin: process.env.FRONTEND_URL ?? 'http://localhost:5173',
+    // The dashboard saves a file under the name the server chose.
+    exposedHeaders: ['Content-Disposition'] });
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
   app.enableShutdownHooks();
   const port = Number(process.env.API_PORT ?? 3000);

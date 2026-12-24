@@ -139,7 +139,7 @@ When you add or change a primitive:
 - [ ] Copy: through `t()` with an Indonesian line, sentence case, no emoji, no "!", server data untouched.
 - [ ] Dates through the format helpers; numbers `tabular-nums`; categories without a tone.
 - [ ] Every icon-only control has a `label` / `aria-label`; dialogs and menus work by keyboard.
-- [ ] Light and dark checked; no horizontal page scroll at 1280px and 390px.
+- [ ] Light and dark checked; no horizontal page scroll at 1280px and 390px; on a phone no table or strip scrolls sideways.
 - [ ] Behaviour unchanged (queries, payloads, roles, URLs, paging) unless the task says otherwise.
 - [ ] Commands below pass.
 

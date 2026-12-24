@@ -9,8 +9,8 @@ export function NotFound() {
 
 export function ErrorPage() {
   const error = useRouteError();
-  if (isRouteErrorResponse(error) && error.status === 404) return <main className="grid min-h-screen place-items-center bg-page"><NotFound/></main>;
-  return <main className="grid min-h-screen place-items-center bg-page">
+  if (isRouteErrorResponse(error) && error.status === 404) return <main className="grid min-h-dvh place-items-center bg-page"><NotFound/></main>;
+  return <main className="grid min-h-dvh place-items-center bg-page">
     <Message title={t('This page stopped working')} body={error instanceof Error ? error.message : undefined} reload/>
   </main>;
 }

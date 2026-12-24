@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Get, HttpCode, Optional, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, HttpCode, Optional, Post, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { scopeOf } from '../auth/departments';
 import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
@@ -6,6 +6,7 @@ import { LangfuseService } from '../observability/langfuse.service';
 import { AdminGuard } from '../rules/admin.guard';
 import { ModelUsageService } from './model-usage.service';
 import { OperationsOverviewService } from './operations-overview.service';
+import { ReportExportService } from './report-export.service';
 import { ReportingService } from './reporting.service';
 import { TopicSorterService } from './topic-sorter.service';
 
@@ -18,12 +19,20 @@ export class ReportingController {
     private readonly models: ModelUsageService,
     private readonly langfuse: LangfuseService,
     @Optional() private readonly topics?: TopicSorterService,
+    @Optional() private readonly files?: ReportExportService,
   ) {}
 
   /** Over the caller's departments only (Tahap 3 of docs/DEPARTMENT-SCOPING-PLAN.md). */
   @Get('summary')
   async summary(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
     return { data: await this.reporting.summary(days ? Number(days) : 30, scopeOf(request.user)) };
+  }
+
+  /** The summary as an Excel file or a PDF, over the caller's departments, or one of them. Reads only, so it is a GET. */
+  @Get('export')
+  async export(@Req() request: { user?: AuthPrincipal }, @Query() query: { format?: string; days?: string; department?: string; lang?: string }) {
+    const file = await this.files!.export(request.user, query);
+    return new StreamableFile(file.buffer, { type: file.type, disposition: `attachment; filename="${file.filename}"`, length: file.buffer.length });
   }
 
   /** Today's traffic, the sessions in flight, and what went wrong in the last 24 hours, in the caller's departments. */

@@ -55,8 +55,8 @@ const LAYOUTS: ReadonlyArray<{ id: Layout; label: string }> = [{ id: 'list', lab
  * beside it.
  */
 export function Inbox() {
-  useFullBleed();
   const { id } = useParams();
+  useFullBleed(Boolean(id));
   const navigate = useNavigate();
   const list = useConversationList();
   const closeSession = useCloseSession();
@@ -114,14 +114,17 @@ export function Inbox() {
   const requestClose = () => current && closeSession.request(targetOf(current));
   const requestTakeOver = () => current && takeOver.request({ ...targetOf(current), email: current.channel === 'email' });
 
-  return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
-    <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', !id ? 'flex' : mailbox ? 'hidden' : 'hidden lg:flex')}>
+  return <div className="flex page-fill min-h-0 flex-col">
+    <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 max-sm:flex-nowrap max-sm:gap-x-2 max-sm:px-3 sm:px-6', !id ? 'flex' : mailbox ? 'hidden' : 'hidden lg:flex')}>
       <Segmented label={t('Channel')} value={list.channel ?? 'all'} onChange={list.setChannel} options={CHANNELS}/>
-      <Segmented label={t('Filter conversations')} value={list.filter} onChange={list.setFilter} options={FILTERS}/>
-      <Select compact aria-label={t('Filter by status')} className="w-44" value={MORE_FILTERS.some((entry) => entry.value === list.filter) ? list.filter : ''}
+      <Segmented className="max-sm:hidden" label={t('Filter conversations')} value={list.filter} onChange={list.setFilter} options={FILTERS}/>
+      <Select compact aria-label={t('Filter by status')} className="w-44 max-sm:hidden" value={MORE_FILTERS.some((entry) => entry.value === list.filter) ? list.filter : ''}
         onChange={(event) => list.setFilter((event.target.value || 'all') as InboxFilter)} options={[{ value: '', label: t('Any status') }, ...MORE_FILTERS]}/>
-      <div className="flex-1"/>
-      {!mailbox && <div className="flex items-center gap-2">
+      {/* On a phone both filters are one list, so the conversations start near the top. */}
+      <div className="min-w-0 flex-1 sm:hidden"><Select compact aria-label={t('Filter conversations')} value={list.filter}
+        onChange={(event) => list.setFilter(event.target.value as InboxFilter)} options={[...FILTERS.map((entry) => ({ value: entry.id, label: String(entry.label) })), ...MORE_FILTERS]}/></div>
+      <div className="flex-1 max-sm:hidden"/>
+      {!mailbox && <div className="flex items-center gap-2 max-md:hidden">
         <Segmented label={t('Layout')} value={layout} onChange={setLayout} options={LAYOUTS}/>
       </div>}
     </div>

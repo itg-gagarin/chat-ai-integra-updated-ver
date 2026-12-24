@@ -2,13 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
-  ArrowLeft, Bot, ChevronUp, CircleCheck, ClipboardList, Clock3, Contact, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
+  ArrowLeft, Bot, ChevronUp, CircleCheck, ClipboardList, Clock3, Contact, FileSpreadsheet, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
   PenLine, RefreshCw, TriangleAlert, UserCheck, type LucideIcon, X,
 } from 'lucide-react';
-import { Alert, Avatar, Button, ButtonLink, CategoryPill, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
+import { Alert, Avatar, Button, ButtonLink, CategoryPill, DropdownMenu, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
-import { ExportConversationButton } from '../conversation-export-button';
+import { ExportConversationButton, useConversationExport } from '../conversation-export-button';
 import {
   canResendForward, categoryChanges, channelMark, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, forwardBroken, forwardProblem, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
@@ -69,6 +69,7 @@ export function ThreadPane({
   const fromBottom = useRef(0);
   const loadedId = thread?.id;
   const replies = useAgentReplies(conversationId);
+  const exporting = useConversationExport();
   const pending = thread ? unsettledReplies(replies.pending, thread.messages) : [];
   const shown = (thread?.messages.length ?? 0) + pending.length;
 
@@ -121,11 +122,15 @@ export function ThreadPane({
           </div>
         </div>
         <StatusPill tone={sessionPresentation(thread.status).tone} dot className="hidden sm:inline-flex xl:hidden">{sessionPresentation(thread.status).label}</StatusPill>
-        {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} disabled={takingOver} onClick={onRequestTakeOver}>
+        {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} className="max-sm:hidden" disabled={takingOver} onClick={onRequestTakeOver}>
           {takingOver ? t('Taking over…') : t('Take over')}
         </Button>}
-        <IconButton icon={RefreshCw} label={t('Refresh')} variant="ghost" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
-        <ExportConversationButton conversationId={thread.id} compact/>
+        <IconButton icon={RefreshCw} label={t('Refresh')} variant="ghost" className="max-sm:hidden" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
+        <span className="max-sm:hidden"><ExportConversationButton conversationId={thread.id} compact/></span>
+        <span className="sm:hidden"><DropdownMenu label={t('More')} items={[
+          { label: t('Refresh'), icon: RefreshCw, disabled: query.isFetching, onSelect: () => void query.refetch() },
+          { label: t('Export to Excel'), icon: FileSpreadsheet, disabled: exporting.busy, onSelect: () => void exporting.run(thread.id) },
+        ]}/></span>
         <IconButton icon={PanelRight} label={detailsOpen ? t('Hide details') : t('Show details')} variant="ghost" className="xl:hidden"
           aria-expanded={detailsOpen} aria-controls="conversation-context" onClick={onToggleDetails}/>
       </> : <div className="min-w-0 flex-1 text-h4 text-muted">{query.isPending ? t('Loading conversation…') : t('Conversation')}</div>}
@@ -154,6 +159,10 @@ export function ThreadPane({
     </div>
 
     {thread && <SessionNote {...sessionBanner(thread)} className="border-t border-hairline bg-card px-5 py-2.5"/>}
+    {/* On a phone the header has no room for it: it stands where the reply box will be. */}
+    {takeOverAvailable && <div className="flex-none border-t border-hairline bg-card px-4 py-2.5 sm:hidden">
+      <Button variant="advance" size="lg" icon={Headset} className="w-full" disabled={takingOver} onClick={onRequestTakeOver}>{takingOver ? t('Taking over…') : t('Take over')}</Button>
+    </div>}
     {thread?.status === 'TAKEN_OVER' && (canAct
       ? <ReplyComposer key={thread.id} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
       : <div className="flex-none border-t border-hairline bg-card px-4 py-3">

@@ -8,13 +8,14 @@ import { RulesModule } from '../rules/rules.module';
 import { ModelUsageService } from './model-usage.service';
 import { OperationsOverviewService } from './operations-overview.service';
 import { ReportingController } from './reporting.controller';
+import { ReportExportService } from './report-export.service';
 import { ReportingService } from './reporting.service';
 import { TopicSorterService } from './topic-sorter.service';
 
 @Module({
   imports: [RulesModule, LlmModule, ObservabilityModule, BullModule.registerQueue({ name: QUEUES.incoming })],
   controllers: [ReportingController],
-  providers: [ReportingService, OperationsOverviewService, ModelUsageService, TopicSorterService, AdminGuard],
+  providers: [ReportingService, ReportExportService, OperationsOverviewService, ModelUsageService, TopicSorterService, AdminGuard],
   exports: [ReportingService],
 })
 export class ReportingModule {}

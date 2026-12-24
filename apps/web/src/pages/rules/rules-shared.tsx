@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronsUpDown, Plus, Trash2 } from 'lucide-react';
 import { Button, Dialog, IconButton, Input, Select, Textarea } from '../../components';
 import { cn } from '../../lib';
 import { plainMessage } from './rules-state';
@@ -28,9 +28,17 @@ export function Problem({ messages }: { messages: string[] }) {
  * Master–detail: a list on the left, the selected item on the right. Stacks on narrow screens so
  * neither pane needs horizontal scrolling. Clears the top bar and the sticky draft bar when pinned.
  */
-export function MasterDetail({ list, detail, listLabel, listWidth = 280 }: { list: ReactNode; detail: ReactNode; listLabel: string; listWidth?: number }) {
-  return <div className="grid gap-6 lg:grid-cols-[var(--rules-list)_minmax(0,1fr)]" style={{ ['--rules-list' as string]: `${listWidth}px` }}>
-    <nav aria-label={listLabel} className="min-w-0 lg:sticky lg:top-[124px] lg:self-start">{list}</nav>
+export function MasterDetail({ list, detail, listLabel, current, listWidth = 280 }: {
+  list: ReactNode; detail: ReactNode; listLabel: string;
+  /** Name of the selected item: what the folded list shows on a phone. */
+  current?: string; listWidth?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  return <div className="grid gap-4 lg:gap-6 lg:grid-cols-[var(--rules-list)_minmax(0,1fr)]" style={{ ['--rules-list' as string]: `${listWidth}px` }}>
+    {/* Under `lg` the list folds behind its name, or the chosen one would start a screen further down. */}
+    <Button variant="outline" iconRight={ChevronsUpDown} aria-expanded={open} aria-label={current ? `${listLabel}: ${current}` : undefined} className="justify-between lg:hidden" onClick={() => setOpen(!open)}>{current ?? listLabel}</Button>
+    <nav aria-label={listLabel} onClick={(event) => { if ((event.target as HTMLElement).closest('[data-master-item]')) setOpen(false); }}
+      className={cn('min-w-0 lg:sticky lg:top-[124px] lg:self-start', !open && 'max-lg:hidden')}>{list}</nav>
     <div className="min-w-0">{detail}</div>
   </div>;
 }
@@ -39,7 +47,7 @@ export function MasterDetail({ list, detail, listLabel, listWidth = 280 }: { lis
 export function MasterItem({ selected, onSelect, title, meta, badge, lead, testId }: {
   selected: boolean; onSelect(): void; title: ReactNode; meta?: ReactNode; badge?: ReactNode; lead?: ReactNode; testId?: string;
 }) {
-  return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined} data-testid={testId}
+  return <button type="button" data-master-item onClick={onSelect} aria-current={selected ? 'true' : undefined} data-testid={testId}
     className={cn('flex w-full flex-col gap-0.5 rounded-sm px-3 py-2 text-left transition-colors duration-fast',
       'focus-visible:shadow-focus focus-visible:outline-none',
       selected ? 'bg-tint-strong' : 'hover:bg-hover')}>

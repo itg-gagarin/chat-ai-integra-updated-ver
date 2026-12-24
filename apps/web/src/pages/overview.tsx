@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight, RefreshCw,
 } from 'lucide-react';
-import { Alert, Avatar, BarList, Button, ButtonLink, Card, CategoryPill, Empty, LineChart, PageBar, type PillTone, Skeleton, StatRow, StatTile, StatusPill, categoryColor, formatClock, formatDate } from '../components';
+import { Alert, Avatar, BarList, Button, ButtonLink, Card, CategoryPill, DataTable, Empty, LineChart, PageBar, type PillTone, Skeleton, StatRow, StatTile, StatusPill, categoryColor, formatClock, formatDate } from '../components';
 import { api, cn } from '../lib';
 import { useAuth } from '../auth';
 import { canOpen } from '../departments';
@@ -239,16 +239,13 @@ function OpenEnquiries() {
   const list = query.data?.data;
   if (!list?.departments.length) return null;
   return <Card title={t('Not resolved yet')} subtitle={t('Forwarded to a PIC since {0}', formatDate(list.since))} padding={0}>
-    <div className="scrollbar relative mt-4 overflow-x-auto border-t border-hairline">
-      <table className="data-table w-full">
-        <thead><tr><th>{t('Department')}</th><th className="text-right">{t('Over 3 days')}</th><th className="text-right">{t('1 to 3 days')}</th><th className="text-right">{t('Under 1 day')}</th></tr></thead>
-        <tbody>{list.departments.map((row) => <tr key={row.category}>
-          <td><CategoryPill code={row.category}/></td>
-          <td className="text-right">{row.over_3_days ? <StatusPill plain tone="amber">{count(row.over_3_days)}</StatusPill> : count(0)}</td>
-          <td className="text-right">{count(row.days_1_to_3)}</td>
-          <td className="text-right">{count(row.under_1_day)}</td>
-        </tr>)}</tbody>
-      </table>
+    <div className="mt-4 border-t border-hairline">
+      <DataTable rows={list.departments} rowKey={(row) => row.category} caption={t('Not resolved yet')} columns={[
+        { key: 'category', label: t('Department'), render: (row) => <CategoryPill code={row.category}/> },
+        { key: 'over_3_days', label: t('Over 3 days'), align: 'right', render: (row) => row.over_3_days ? <StatusPill plain tone="amber">{count(row.over_3_days)}</StatusPill> : count(0) },
+        { key: 'days_1_to_3', label: t('1 to 3 days'), align: 'right', render: (row) => count(row.days_1_to_3) },
+        { key: 'under_1_day', label: t('Under 1 day'), align: 'right', render: (row) => count(row.under_1_day) },
+      ]}/>
     </div>
   </Card>;
 }

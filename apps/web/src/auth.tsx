@@ -51,7 +51,7 @@ export function useAuth() {
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth(); const location = useLocation();
-  if (loading) return <div className="grid min-h-screen place-items-center bg-page" role="status">
+  if (loading) return <div className="grid min-h-dvh place-items-center bg-page" role="status">
     <div className="flex flex-col items-center gap-3">
       <div aria-hidden="true" className="h-7 w-7 animate-spin rounded-full border-2 border-hairline border-t-advance"/>
       <div className="text-small text-muted">{t('Checking your session…')}</div>

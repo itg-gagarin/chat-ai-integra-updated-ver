@@ -41,15 +41,15 @@ const LINK_HOVER: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'h-7 gap-1.5 px-2 text-small',
-  md: 'h-8 gap-2 px-3 text-body',
-  lg: 'h-9 gap-2 px-3 text-body',
+  sm: 'h-7 gap-1.5 px-2 text-small max-lg:h-9 max-lg:px-3',
+  md: 'h-8 gap-2 px-3 text-body max-lg:h-10 max-lg:px-4',
+  lg: 'h-9 gap-2 px-3 text-body max-lg:h-11',
 };
 
 interface ButtonLookProps {
   /** Defaults to `commit` so old `<Button>` calls keep a filled look. Always pass it in new code. */
   variant?: ButtonVariant;
-  /** `sm` 28px / 12px text, `md` 32px / 13px (default), `lg` 36px. */
+  /** `sm` 28px / 12px text, `md` 32px / 13px (default), `lg` 36px; 36, 40 and 44px on a phone. */
   size?: ButtonSize;
   /** Lucide icon before the label (15px, 14px at `sm`). */
   icon?: LucideIcon;
@@ -127,6 +127,7 @@ export function IconButton({ icon: Icon, label, variant = 'outline', size = 32, 
     className={cn(
       'inline-grid shrink-0 place-items-center rounded-sm border p-0 text-muted transition-colors duration-fast ease-standard hover:text-ink',
       'focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
+      size >= 28 && 'max-lg:min-h-10 max-lg:min-w-10',
       variant === 'ghost' ? 'border-transparent bg-transparent hover:bg-subtle' : 'border-hairline bg-card hover:bg-hover',
       className,
     )}

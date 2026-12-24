@@ -119,7 +119,7 @@ export function PicDirectory({ department }: {
       const desk = destinations.find((entry) => entry.routing_key === pic.routing_key);
       return <span className="inline-flex items-center gap-2">{desk?.label ?? pic.routing_key}{desk?.kind === 'archived' && <StatusPill tone="amber">{t('Archived')}</StatusPill>}</span>;
     } },
-    { key: 'wa_number', label: 'WhatsApp', muted: true },
+    { key: 'wa_number', label: 'WhatsApp', muted: true, phone: 'wide' },
     { key: 'role', label: <span title={t('The main PIC gets a team’s messages. A backup takes over when the main PIC is off.')}>{t('Status')}</span>, render: (pic) => {
       const role = roleOf(pic, pics.filter((candidate) => candidate.routing_key === pic.routing_key));
       return <StatusPill plain dot tone={ROLE_TONE[role]}>{ROLE_LABEL[role]}</StatusPill>;

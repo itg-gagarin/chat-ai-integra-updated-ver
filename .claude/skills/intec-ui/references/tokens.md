@@ -75,7 +75,7 @@ Global type helper classes also exist in index.css: `t-display`, `t-h1`, `t-h2`,
   `rounded-card` (= lg).
 - Depth: `border border-hairline` everywhere; nested panels inside a card are
   `rounded-md border border-hairline` (no fill). Shadows only for floating layers:
-  `shadow-menu` (dropdown menu), `shadow-floating` (dialog, toast, tooltip, mobile drawer).
+  `shadow-menu` (dropdown menu), `shadow-floating` (dialog, toast, tooltip, bottom sheet).
   Focus: `focus-visible:shadow-focus focus-visible:outline-none` (a green ring). A global `:focus-visible` rule already covers links,
   buttons, tabs and switches.
 - Spacing (8px base, 4px half-step): card padding 20, gap between cards 24 (`gap-6`), page padding
@@ -97,7 +97,7 @@ Global type helper classes also exist in index.css: `t-display`, `t-h1`, `t-h2`,
 | `t-*` | type helpers listed above |
 | `desktop-only` | hidden at ≤ 900px |
 
-`body.drawer-open` is shell-internal (scroll lock for the mobile drawer).
+`:root.immersive`, `--topbar` and `--bottombar` belong to the shell (phone layout); `.page-fill` is the height between the bars.
 
 ## Chart colours
 

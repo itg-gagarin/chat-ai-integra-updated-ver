@@ -70,12 +70,12 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
         : <span className="text-muted">—</span>,
     },
     {
-      key: 'created', label: t('Created'), render: (version) => <div className="text-small text-muted">
+      key: 'created', label: t('Created'), phone: 'wide', render: (version) => <div className="text-small text-muted">
         <div className="tabular-nums">{formatMoment(version.created_at)}</div><div>{version.created_by_email}</div>
       </div>,
     },
     {
-      key: 'published', label: t('Published'), render: (version) => version.published_at
+      key: 'published', label: t('Published'), phone: 'wide', render: (version) => version.published_at
         ? <div className="text-small text-muted"><div className="tabular-nums">{formatMoment(version.published_at)}</div><div>{version.published_by_email}</div></div>
         : <span className="text-muted">—</span>,
     },
@@ -92,7 +92,7 @@ export function RulesHistory({ policy: state }: { policy: RulesPolicy }) {
     { key: 'action', label: t('Action'), render: (entry) => <span className="font-medium text-ink">{ACTION_LABEL[entry.action] ?? entry.action}</span> },
     { key: 'version', label: t('Version'), muted: true, render: (entry) => (entry.policy_version === null ? '—' : `v${entry.policy_version}`) },
     {
-      key: 'actor', label: t('By'), render: (entry) => <div className="text-small">
+      key: 'actor', label: t('By'), phone: 'wide', render: (entry) => <div className="text-small">
         <div className="text-ink">{entry.actor_email}</div><div className="text-muted">{roleLabel(entry.actor_role)}</div>
       </div>,
     },

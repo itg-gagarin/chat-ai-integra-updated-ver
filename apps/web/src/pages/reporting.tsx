@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Card, CategoryPill, DataTable, type DataTableColumn, Empty, PageBar, Segmented, Skeleton, StatRow, StatTile, StatusPill, categoryColor } from '../components';
 import { useAuth } from '../auth';
-import { inScope } from '../departments';
+import { inScope, isLimited } from '../departments';
 import { api } from '../lib';
+import { ExportReport } from './reporting-export';
 import { TopicsCard, type TopicRow } from './reporting-topics';
 import { t } from '../i18n/t.ts';
 
@@ -46,14 +47,14 @@ type CategoryRow = Summary['categories'][number];
 /** The share as a length and a number, so the table is its own chart. */
 function ShareBar({ share, category }: { share: number; category: string }) {
   return <span className="flex items-center gap-2">
-    <span aria-hidden="true" className="h-1.5 w-12 shrink-0 overflow-hidden rounded-pill bg-subtle"><span className="block h-full rounded-pill" style={{ width: `${share}%`, background: categoryColor(category) }}/></span>
-    <span className="text-muted">{share}%</span>
+    <span aria-hidden="true" className="h-1.5 w-12 shrink-0 max-md:hidden overflow-hidden rounded-pill bg-subtle"><span className="block h-full rounded-pill" style={{ width: `${share}%`, background: categoryColor(category) }}/></span>
+    <span className="whitespace-nowrap text-muted">{share}%</span>
   </span>;
 }
 
 const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
   { key: 'category', label: t('Category'), render: (row) => <CategoryPill code={row.category}/> },
-  { key: 'conversations', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
+  { key: 'conversations', label: t('Conversations'), align: 'right', phone: 'aside', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
   { key: 'whatsapp', label: 'WhatsApp', align: 'right', muted: true, render: (row) => count(row.whatsapp) },
   { key: 'email', label: 'Email', align: 'right', muted: true, render: (row) => count(row.email) },
   { key: 'share', label: t('Share'), width: 130, render: (row) => <ShareBar share={row.share} category={row.category}/> },
@@ -73,7 +74,7 @@ const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
 type ReasonRow = Summary['others_reasons'][number];
 const REASON_COLUMNS: ReadonlyArray<DataTableColumn<ReasonRow>> = [
   { key: 'reason', label: t('Reason'), render: (row) => OTHERS_REASON_LABEL[row.reason] ?? row.reason },
-  { key: 'total', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.total)}</span> },
+  { key: 'total', label: t('Conversations'), align: 'right', phone: 'aside', render: (row) => <span className="font-semibold">{count(row.total)}</span> },
   { key: 'share_of_others', label: t('Share of OTHERS'), align: 'right', muted: true, render: (row) => `${row.share_of_others}%` },
   { key: 'auto_replied', label: t('Replied'), align: 'right', muted: true, render: (row) => count(row.auto_replied) },
 ];
@@ -90,7 +91,7 @@ export function Reporting() {
   const othersTotal = summary?.others_reasons.reduce((sum, entry) => sum + entry.total, 0) ?? 0;
 
   return <div className="flex flex-col gap-6">
-    <PageBar>
+    <PageBar actions={summary && <ExportReport days={days} limited={isLimited(user)} departments={summary.categories.map((row) => row.category).filter((code) => code !== 'OTHERS')}/>}>
       <Segmented<Window> label={t('Date range')} value={String(days) as Window} onChange={(next) => setDays(Number(next))}
         options={WINDOWS.map((window) => ({ id: window, label: t('{0} days', window) }))}/>
     </PageBar>
@@ -117,7 +118,7 @@ export function Reporting() {
         : <>
           <Card title={t('Conversations by category')} padding={0}>
             <div className="mt-4 border-t border-hairline">
-              <DataTable columns={CATEGORY_COLUMNS} rows={summary.categories} rowKey={(row) => row.category} minWidth={900} caption={t('Conversations per category')}/>
+              <DataTable columns={CATEGORY_COLUMNS} rows={summary.categories} rowKey={(row) => row.category} minWidth={900} phoneQuiet={(row) => !row.conversations && !row.closed && !row.resolved} caption={t('Conversations per category')}/>
             </div>
           </Card>
 

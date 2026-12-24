@@ -47,8 +47,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return <ToastContext.Provider value={push}>
     {children}
+    {/* At the top on a phone: the bottom holds the bar, the reply box and a sheet's buttons. */}
     {createPortal(
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2">
+      <div className="pointer-events-none fixed bottom-4 right-4 max-lg:bottom-auto max-lg:top-[calc(env(safe-area-inset-top)+12px)] z-[60] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2">
         {toasts.map((toast) => <ToastCard key={toast.id} toast={toast} onDismiss={() => dismiss(toast.id)}/>)}
       </div>,
       document.body,
@@ -77,7 +78,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastEntry; onDismiss(): void 
       {toast.action && <button type="button" onClick={() => { toast.action!.run(); onDismiss(); }}
         className="mt-1.5 rounded-xs text-small font-medium text-ink underline underline-offset-2 focus-visible:shadow-focus focus-visible:outline-none">{toast.action.label}</button>}
     </div>
-    <IconButton icon={X} label={t('Dismiss notification')} variant="ghost" size={24} className="-mr-1 -mt-1" onClick={onDismiss}/>
+    <IconButton icon={X} label={t('Dismiss notification')} variant="ghost" size={24} className="-mr-1 -mt-1 max-lg:min-h-9 max-lg:min-w-9" onClick={onDismiss}/>
   </div>;
 }
 

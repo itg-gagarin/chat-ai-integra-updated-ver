@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -19,10 +19,9 @@ import {
   Settings,
   SlidersHorizontal,
   Tags,
-  X,
   type LucideIcon,
 } from "lucide-react";
-import { ButtonLink, Empty, IconButton, StatusPill } from "./components";
+import { ButtonLink, Dialog, Empty, IconButton, StatusPill } from "./components";
 import { CHANNEL_LABEL, channelOf, type Channel, type ChannelCounts } from "./channels";
 import { api, cn } from "./lib";
 import { useAuth } from "./auth";
@@ -79,15 +78,20 @@ const FullBleedContext = createContext<((fullBleed: boolean) => void) | null>(nu
 
 /**
  * Call from a page that lays itself out edge to edge under the top bar (the three-pane inbox):
- * the shell then drops its 24px padding and 1400px max width while that page is mounted. The
- * content area is `calc(100vh - 56px)` tall below the top bar.
+ * the shell then drops its padding and max width while that page is mounted. Such a page is
+ * `page-fill` tall (index.css). `immersive`: on a phone one conversation is open, so the top and
+ * bottom bar give it the whole screen; the page shows its own way back.
  */
-export function useFullBleed() {
+export function useFullBleed(immersive = false) {
   const set = useContext(FullBleedContext);
   useEffect(() => {
     set?.(true);
     return () => set?.(false);
   }, [set]);
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("immersive", immersive);
+    return () => document.documentElement.classList.remove("immersive");
+  }, [immersive]);
 }
 
 // --- sidebar parts ----------------------------------------------------------------------
@@ -176,11 +180,13 @@ function initialsOf(name: string | undefined) {
   );
 }
 
+/** A limited account sees its departments under its role, so the narrower lists make sense. */
+const roleOf = (user: ReturnType<typeof useAuth>["user"]) => user ? `${isLimited(user) ? `${scopeLabel(user)} · ` : ""}${ROLE_LABEL[user.role] ?? user.role}` : "";
+
 function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
   const { user, logout } = useAuth();
   const initials = initialsOf(user?.display_name);
-  // A limited account sees its departments under its role, so the narrower lists make sense.
-  const role = user ? `${isLimited(user) ? `${scopeLabel(user)} · ` : ""}${ROLE_LABEL[user.role] ?? user.role}` : "";
+  const role = roleOf(user);
   const avatar = (
     <span
       aria-hidden="true"
@@ -230,93 +236,82 @@ function TopbarPills() {
   );
 }
 
+// --- phones and tablets ------------------------------------------------------------------
+
+/** What people open all day, within a thumb's reach; short names, because five share the width. The rest is under More. */
+function useBarItems() {
+  const { user } = useAuth();
+  const all = NAV_GROUPS.flatMap((group) => group.items).filter((item) => !item.page || canOpen(user, item.page));
+  const short: Record<string, string> = { "/": t('Overview'), "/conversations": t('Inbox'), "/reporting": t('Reports'), "/department": t('Department'), "/playground": t('Playground') };
+  const bar = Object.keys(short).flatMap((to) => all.filter((item) => item.to === to).map((item) => ({ ...item, label: short[to]! }))).slice(0, 4);
+  return { bar, rest: all.filter((item) => !bar.some((shown) => shown.to === item.to)) };
+}
+
+const isOn = (pathname: string, to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
+
+function BottomBar() {
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const { bar, rest } = useBarItems();
+  const { user, logout } = useAuth();
+  // Navigating is the point of the sheet, so it closes itself once the route changes.
+  useEffect(() => { setOpen(false); }, [pathname]);
+  const tab = (active: boolean) => cn(
+    "flex h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm font-display text-[11px] font-medium leading-[1.3] tracking-tight no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
+    active ? "text-on-tint hover:text-on-tint" : "text-muted hover:text-ink");
+  const face = (Icon: LucideIcon, label: string, active: boolean) => <>
+    <span className={cn("grid h-7 w-14 place-items-center rounded-pill transition-colors duration-fast", active && "bg-tint-strong")}><Icon size={20} aria-hidden="true" /></span>
+    <span className="max-w-full truncate">{label}</span>
+  </>;
+  const elsewhere = !bar.some((item) => isOn(pathname, item.to));
+  return <>
+    <nav aria-label={t('Main navigation')} className="bottom-bar fixed inset-x-0 bottom-0 z-30 flex border-t border-hairline bg-sidebar px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      {bar.map(({ to, label, icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => tab(isActive)}>{({ isActive }) => face(icon, label, isActive)}</NavLink>)}
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className={tab(elsewhere)}>{face(Menu, t('More'), elsewhere)}</button>
+    </nav>
+    {open && <Dialog title={t('More')} onClose={() => setOpen(false)}>
+      <div className="flex flex-col gap-5">
+        <Link to="/settings?tab=account" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-md bg-brown p-3 text-ink no-underline hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brown-strong text-body font-semibold text-on-brown">{initialsOf(user?.display_name)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body font-semibold leading-[1.4]">{user?.display_name}</span>
+            <span className="block truncate text-small text-muted">{roleOf(user)}</span>
+          </span>
+        </Link>
+        <div className="grid grid-cols-3 gap-2">
+          {rest.map(({ to, label, icon: Icon }) => <Link key={to} to={to} onClick={() => setOpen(false)} aria-current={isOn(pathname, to) ? "page" : undefined}
+            className={cn("flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-md border px-2 py-3 text-center font-display text-small font-medium leading-[1.3] no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
+              isOn(pathname, to) ? "border-transparent bg-tint-strong text-on-tint hover:text-on-tint" : "border-hairline text-ink hover:text-ink")}>
+            <Icon size={20} aria-hidden="true" />{label}
+          </Link>)}
+        </div>
+        <div className="flex items-center gap-3 border-t border-hairline pt-4">
+          <LanguageToggle />
+          <ThemeToggle size={36} />
+          <button type="button" onClick={logout} className="ml-auto inline-flex h-10 items-center gap-2 rounded-sm px-3 font-display text-body font-medium text-ink hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none">
+            <LogOut size={16} aria-hidden="true" />{t('Sign out')}
+          </button>
+        </div>
+      </div>
+    </Dialog>}
+  </>;
+}
+
 /** A link to a page this account's role does not have. */
 function NoAccess() {
   return <Empty icon={Lock} title={t('Your role does not include this page')} action={<ButtonLink to="/" variant="outline">{t('Go to Overview')}</ButtonLink>} />;
 }
 
 /**
- * The app frame: a fixed 228px rail on desktop, an off-canvas drawer below `lg`.
+ * The app frame: a fixed 228px rail on desktop, a bar along the bottom below `lg`.
  *
- * The breakpoint is expressed only in CSS (`lg:` utilities and one media query for the scroll
- * lock). An earlier version decided in JavaScript via `matchMedia` and put `role="dialog"` and
- * `inert` on a single shared element; when the JS value lagged the CSS one — which happens under
- * device emulation, and on any browser that resizes without firing the event — the desktop sidebar
- * rendered `inert` and became completely unusable. Two elements, each with fixed semantics and
- * `display` controlled by CSS, cannot drift: on desktop the drawer is `display:none` and therefore
- * out of the accessibility tree and the tab order regardless of what React thinks.
+ * The breakpoint is expressed only in CSS (`lg:` utilities and `--bottombar` in index.css), never in
+ * JavaScript: a value read from `matchMedia` can lag the CSS one and leave the wrong menu on screen.
  */
 export function Shell() {
   const [collapsed, setCollapsed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [fullBleed, setFullBleed] = useState(false);
   const location = useLocation();
-
-  const drawerRef = useRef<HTMLElement | null>(null);
-  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const wasOpen = useRef(false);
-
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-
-  // Navigating is the whole point of the drawer, so it closes itself once the route changes.
-  useEffect(() => {
-    setDrawerOpen(false);
-  }, [location.pathname, location.search]);
-
-  // The lock is a class, not an inline style: the media query in index.css means it simply does
-  // not apply at desktop widths, so a drawer left open while the window grows cannot strand the
-  // page with `overflow: hidden`.
-  useEffect(() => {
-    document.body.classList.toggle("drawer-open", drawerOpen);
-    return () => document.body.classList.remove("drawer-open");
-  }, [drawerOpen]);
-
-  /** True only when the drawer is really on screen — false when CSS has hidden it on desktop. */
-  const drawerVisible = () => Boolean(drawerRef.current?.offsetParent);
-
-  // Escape closes, Tab stays inside: a drawer you can tab out of leaves focus on content the
-  // backdrop has visually covered.
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!drawerVisible()) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setDrawerOpen(false);
-        return;
-      }
-      if (event.key !== "Tab" || !drawerRef.current) return;
-      const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
-
-  // Focus moves into the drawer on open and back to the button that opened it on close, so keyboard
-  // and screen-reader users are not dropped at the top of the document. `wasOpen` keeps this from
-  // stealing focus on first render, when the drawer has never been opened.
-  useEffect(() => {
-    if (drawerOpen) {
-      wasOpen.current = true;
-      if (drawerVisible()) {
-        drawerRef.current?.querySelector<HTMLElement>("a[href], button")?.focus();
-      }
-    } else if (wasOpen.current) {
-      menuButtonRef.current?.focus({ preventScroll: true });
-    }
-  }, [drawerOpen]);
 
   const { user } = useAuth();
   const page = pageOf(location.pathname);
@@ -324,12 +319,12 @@ export function Shell() {
 
   return (
     <FullBleedContext.Provider value={setFullBleed}>
-      <div className="flex min-h-screen bg-page text-ink">
+      <div className="flex min-h-dvh bg-page text-ink">
         {/* --- desktop rail: never a dialog, never inert --- */}
         <aside
           id="app-sidebar"
           className={cn(
-            "sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-r border-hairline bg-sidebar transition-[width] duration-fast ease-standard lg:flex",
+            "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-r border-hairline bg-sidebar transition-[width] duration-fast ease-standard lg:flex",
             collapsed ? "lg:w-16" : "lg:w-sidebar",
           )}
         >
@@ -353,49 +348,17 @@ export function Shell() {
           <SidebarFooter collapsed={collapsed} />
         </aside>
 
-        {/* --- mobile drawer: display:none at lg and above, so desktop never sees these semantics --- */}
-        {drawerOpen && <div className="fixed inset-0 z-40 bg-[var(--overlay)] lg:hidden" onClick={closeDrawer} aria-hidden="true" />}
-        <aside
-          id="app-drawer"
-          ref={drawerRef}
-          role="dialog"
-          aria-modal={drawerOpen}
-          aria-label={t('Navigation menu')}
-          inert={!drawerOpen}
-          className={cn(
-            "fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-hairline bg-sidebar shadow-floating transition-transform duration-300 ease-standard lg:hidden",
-            !drawerOpen && "-translate-x-full shadow-none",
-          )}
-        >
-          <div className="flex h-14 shrink-0 items-center gap-2 border-b border-hairline px-4">
-            <Wordmark />
-            <IconButton icon={X} label={t('Close navigation menu')} variant="ghost" size={28} className="ml-auto" onClick={closeDrawer} />
-          </div>
-          <nav aria-label={t('Main navigation')} className="scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3">
-            <NavItems />
-          </nav>
-          <SidebarFooter />
-        </aside>
-
-        <main className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-page px-4 sm:px-6">
-            <IconButton
-              ref={menuButtonRef}
-              icon={Menu}
-              label={t('Open navigation menu')}
-              onClick={() => setDrawerOpen(true)}
-              aria-expanded={drawerOpen}
-              aria-controls="app-drawer"
-              className="lg:hidden"
-            />
+        <main className="flex min-w-0 flex-1 flex-col pb-[var(--bottombar)]">
+          <header className="sticky top-0 z-20 flex h-14 [.immersive_&]:max-lg:hidden shrink-0 items-center gap-3 border-b border-hairline bg-page px-4 sm:px-6">
             <h1 className="m-0 min-w-0 flex-1 truncate text-h3 tracking-[-0.01em] text-ink">{title}</h1>
             {canOpen(user, "settings") && <TopbarPills />}
-            <LanguageToggle className="shrink-0" />
+            <LanguageToggle className="shrink-0 max-lg:hidden" />
           </header>
           <div className={cn("min-w-0 flex-1", !fullBleed && "mx-auto w-full max-w-[1600px] p-4 sm:p-6")}>
             {page && !canOpen(user, page) ? <NoAccess /> : <Outlet />}
           </div>
         </main>
+        <BottomBar />
       </div>
     </FullBleedContext.Provider>
   );

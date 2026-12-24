@@ -41,7 +41,7 @@ export function DropdownMenu({ label, items, icon = EllipsisVertical, variant = 
       <Radix.Content align={align} sideOffset={4} collisionPadding={8} aria-label={label} style={{ width }} onClick={(event) => event.stopPropagation()}
         className="animate-pop z-50 rounded-md border border-hairline bg-popover p-1 text-ink shadow-menu">
         {items.map((item) => <Radix.Item key={item.label} disabled={item.disabled} title={item.hint} onSelect={() => item.onSelect()}
-          className={cn('flex h-8 cursor-default select-none items-center gap-2 rounded-xs px-2 text-body outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-tint data-[disabled]:text-muted',
+          className={cn('flex h-8 max-lg:h-11 cursor-default select-none items-center gap-2 rounded-xs px-2 text-body outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-tint data-[disabled]:text-muted',
             item.destructive ? 'text-status-red' : 'text-ink')}>
           {item.icon && <item.icon size={15} aria-hidden="true" className={cn('shrink-0', item.destructive ? 'text-status-red' : 'text-muted')}/>}
           {item.label}

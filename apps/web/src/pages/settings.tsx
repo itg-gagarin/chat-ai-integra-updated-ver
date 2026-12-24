@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, CategoryPill, type PillTone, StatusPill } from '../components';
+import { Card, CategoryPill, type PillTone, Select, StatusPill } from '../components';
 import { useAuth } from '../auth';
 import { canOpen, limitOf, type AdminRole } from '../departments';
 import { ROLE_OPTIONS, roleLabel } from './settings/admin-users';
@@ -69,8 +69,10 @@ export function SettingsPage() {
   if (tabs.length === 1) return <div className="max-w-[720px]"><AccountCard/></div>;
 
   return <div className="grid grid-cols-1 gap-6 md:grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)] xl:gap-8">
+    <Select wrapperClassName="md:hidden" label={t('Section')} value={tab} onChange={(event) => select(event.target.value as typeof tab)}
+      options={tabs.map((entry) => ({ value: entry.id, label: warnings.some((warning) => warning.tab === entry.id) ? `${entry.label} · ${t('Needs attention')}` : entry.label }))}/>
     <div role="tablist" aria-label={t('Settings sections')} aria-orientation="vertical"
-      className="scrollbar flex gap-0.5 overflow-x-auto md:flex-col md:overflow-visible">
+      className="flex flex-col gap-0.5 max-md:hidden">
       {tabs.map((entry, index) => {
         const on = entry.id === tab;
         const attention = warnings.some((warning) => warning.tab === entry.id);

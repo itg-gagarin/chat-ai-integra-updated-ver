@@ -71,7 +71,7 @@ export function UsersCard() {
     },
     { key: 'role', label: t('Role'), render: (account) => roleLabel(account.role) },
     {
-      key: 'departments', label: <span title={t('Whose customers this account sees')}>{t('Departments')}</span>,
+      key: 'departments', label: <span title={t('Whose customers this account sees')}>{t('Departments')}</span>, phone: 'wide',
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
         ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : t('Except confidential categories')}>{t('All departments')}</span>
         : <div className="flex flex-wrap gap-1">{account.departments.map((department) =>

@@ -124,7 +124,7 @@ function Department({ code, onDirty }: { code: string; onDirty(dirty: boolean): 
     {/* Kept mounted, so an edit survives a look at another tab. */}
     <div hidden={tab !== 'email'}><DepartmentEmailCard code={code} onDirty={setEmailDirty}/></div>
 
-    {local && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-hairline-strong bg-card px-5 py-3 shadow-menu">
+    {local && <div className="sticky bottom-[calc(var(--bottombar)+16px)] z-10 flex flex-wrap items-center gap-3 rounded-lg border border-hairline-strong bg-card px-5 py-3 shadow-menu">
       <span className="min-w-0 flex-1 text-body text-ink" role="status">{problem ?? t('Unsaved changes')}</span>
       <Button variant="outline" disabled={save.isPending} onClick={() => { setLocal(null); setIssues([]); }}>{t('Discard')}</Button>
       <Button variant="advance" disabled={save.isPending || Boolean(problem)} onClick={() => save.mutate()}>{save.isPending ? t('Saving…') : t('Save and apply')}</Button>

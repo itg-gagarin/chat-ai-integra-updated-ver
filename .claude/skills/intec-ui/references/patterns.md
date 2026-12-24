@@ -167,7 +167,7 @@ Below `lg` (1024px) show one pane at a time (`hidden lg:flex`), with a Back link
 
 ## 8. Settings-style left tabs — `pages/settings.tsx`
 
-Vertical tablist on the left from `md`, horizontal scroll strip on phones, open tab in the URL
+Vertical tablist on the left from `md`, a `Select` on phones, open tab in the URL
 (`?tab=pic`), arrow keys move, roving `tabIndex`. Tabs today: General (Testing mode, Career
 link), PIC registry, Email sender (Gmail sender, forward recipients), Account.
 ```tsx
@@ -271,7 +271,17 @@ Pages that already show feedback inline (Knowledge) use `Alert tone="success"` /
 
 ## 14. Responsive rules
 
-- Shell: 228px rail from `lg` (1024px), off-canvas drawer below; content `max-w-[1400px] p-4 sm:p-6`.
+- Shell: 228px rail from `lg` (1024px); below it a bottom bar (`BottomBar` in `shell.tsx`): four pages
+  and "More", a sheet with the rest, the account, language, theme and sign out. A new page appears in it
+  by itself through `NAV_GROUPS`.
+- Phones (rules at the end of `index.css`):
+  - Nothing scrolls sideways. `DataTable` rows become cards below `md`: the first column is the title,
+    `phone: 'aside' | 'wide' | 'hidden'` places the others, `phoneQuiet` folds empty rows. Never hand-write a `<table>`.
+  - Form fields are 16px on touch: under that an iPhone zooms in and stays zoomed. Never lock zooming in the viewport tag.
+  - Heights use `dvh` or `.page-fill`, never `100vh`. Anything pinned to the bottom adds `var(--bottombar)`.
+  - `useFullBleed(true)` while one conversation is open: it gets the whole screen and shows its own way back.
+  - Dialogs are bottom sheets, toasts come from the top, controls grow to 36–44px by themselves.
+  - More than three tabs become a `Select`; a header with more than two actions puts the rest in a `DropdownMenu`.
 - Every flex/grid child that holds text or tables: `min-w-0`. Toolbars: `flex flex-wrap … gap-3`.
 - Wide tables: `DataTable minWidth={880}` (or `min-w-[880px]` on a hand-built table) inside the
   table's own scroller; row actions `sticky: 'right'`; scroller `relative` when it holds Toggles.

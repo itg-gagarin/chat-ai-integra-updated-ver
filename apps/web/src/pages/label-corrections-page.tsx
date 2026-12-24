@@ -83,7 +83,7 @@ function CorrectionsQueue() {
               <Button variant="ghost" size="sm" iconRight={ArrowRight} onClick={() => update({ id: null })}>{t('Show all corrections')}</Button>
             </div>
           : <>
-              <Segmented label={t('Filter corrections by status')} value={status} onChange={(next) => update({ status: next })}
+              <Segmented pairs label={t('Filter corrections by status')} value={status} onChange={(next) => update({ status: next })}
                 options={statusTabs(meta?.counts, includeInactive)}/>
               <div className="flex-1"/>
               <Toggle checked={includeInactive} onChange={(next) => update({ inactive: next ? '1' : null })} label={t('Show replaced and undone')}/>

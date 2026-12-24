@@ -2,6 +2,7 @@ import { Children, Fragment, isValidElement, useId, type ChangeEvent, type Compo
 import { Select as RadixSelect, Switch, Tabs as RadixTabs, ToggleGroup } from 'radix-ui';
 import { Check, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
 import { cn } from '../lib';
+import { t } from '../i18n/t.ts';
 
 // Shared by every form in the dashboard. The rule-policy editor in particular depends on them: its
 // whole point is that a non-engineer fills in fields rather than editing YAML.
@@ -83,7 +84,7 @@ export function Input({ label, hint, error, mono, compact, wrapperClassName, ico
     control = <div className={cn(
       'flex min-w-0 items-center gap-2 rounded-sm border border-hairline bg-card px-3 text-muted transition-colors duration-fast',
       'focus-within:border-hairline-strong focus-within:shadow-focus-input',
-      compact ? 'h-8' : 'h-9',
+      compact ? 'h-8 max-lg:h-10' : 'h-9 max-lg:h-11',
       invalid && 'border-status-red focus-within:border-status-red',
       props.disabled && 'cursor-not-allowed bg-hover text-muted',
       className,
@@ -96,7 +97,7 @@ export function Input({ label, hint, error, mono, compact, wrapperClassName, ico
     </div>;
   } else {
     control = <input id={inputId} aria-invalid={invalid || undefined}
-      className={cn('field', compact && 'min-h-8 py-[6px]', font, className)} {...props}/>;
+      className={cn('field', compact && 'min-h-8 py-[6px] max-lg:min-h-10', font, className)} {...props}/>;
   }
   return withField(control, inputId, { label, hint, error, wrapperClassName });
 }
@@ -151,7 +152,7 @@ export function Select({ label, hint, error, compact, wrapperClassName, options 
       onChange?.({ target: { value: chosen }, currentTarget: { value: chosen } } as ChangeEvent<HTMLSelectElement>);
     }}>
     <RadixSelect.Trigger id={selectId} aria-invalid={Boolean(error) || undefined}
-      className={cn('field flex max-w-full items-center gap-2 text-left data-[placeholder]:text-muted', compact && 'min-h-8 py-[6px] text-small', className)} {...props}>
+      className={cn('field flex max-w-full items-center gap-2 text-left data-[placeholder]:text-muted', compact && 'min-h-8 py-[6px] text-small max-lg:min-h-10', className)} {...props}>
       <span className="min-w-0 flex-1 truncate"><RadixSelect.Value placeholder={known ? undefined : placeholder ?? value}/></span>
       <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-muted"/>
     </RadixSelect.Trigger>
@@ -161,7 +162,7 @@ export function Select({ label, hint, error, compact, wrapperClassName, options 
         <RadixSelect.ScrollUpButton className="grid h-6 place-items-center text-muted"><ChevronUp size={14} aria-hidden="true"/></RadixSelect.ScrollUpButton>
         <RadixSelect.Viewport className="p-1">
           {choices.map((choice) => <RadixSelect.Item key={choice.value} value={choice.value || NOTHING} disabled={choice.disabled}
-            className="relative flex min-h-8 cursor-default select-none items-center rounded-xs py-1 pl-2 pr-8 text-body leading-[1.4] outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-tint data-[disabled]:text-muted">
+            className="relative flex min-h-8 max-lg:min-h-11 cursor-default select-none items-center rounded-xs py-1 pl-2 pr-8 text-body leading-[1.4] outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-tint data-[disabled]:text-muted">
             <RadixSelect.ItemText>{choice.label}</RadixSelect.ItemText>
             <RadixSelect.ItemIndicator className="absolute right-2 grid place-items-center"><Check size={14} aria-hidden="true"/></RadixSelect.ItemIndicator>
           </RadixSelect.Item>)}
@@ -210,21 +211,23 @@ export interface SegmentedOption<T extends string> { id: T; label: ReactNode; co
  */
 // `NoInfer` keeps the option-id union coming from `value` alone: an inline array literal would
 // otherwise widen it to `string`, and a setState handler would widen it to SetStateAction.
-export function Segmented<T extends string>({ value, onChange, options, label, size = 'md', className }: {
+export function Segmented<T extends string>({ value, onChange, options, label, size = 'md', pairs = false, className }: {
   value: T; onChange(next: NoInfer<T>): void;
   options: ReadonlyArray<SegmentedOption<NoInfer<T>>>;
   /** Accessible name of the group, e.g. "Date range". */
   label: string;
   /** `md` 28px options (default) or `sm` 24px. */
   size?: 'sm' | 'md';
+  /** Two by two on a phone, for four options too long for one line. */
+  pairs?: boolean;
   className?: string;
 }) {
   return <ToggleGroup.Root type="single" value={value} onValueChange={(next) => { if (next) onChange(next as T); }} aria-label={label}
-    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md bg-subtle p-0.5', className)}>
+    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 self-start rounded-md bg-subtle p-0.5', pairs && 'max-sm:flex max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-[45%]', className)}>
     {options.map((option) => <ToggleGroup.Item key={option.id} value={option.id}
-      className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-2.5 font-display text-small font-medium leading-none text-muted transition-colors duration-fast',
+      className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-2.5 font-display text-small font-medium max-sm:px-2 leading-none text-muted transition-colors duration-fast',
         'hover:text-ink focus-visible:shadow-focus focus-visible:outline-none data-[state=on]:bg-tint-strong data-[state=on]:text-on-tint',
-        size === 'sm' ? 'h-6 min-w-8' : 'h-7 min-w-9')}>
+        size === 'sm' ? 'h-6 min-w-8 max-lg:h-8 max-lg:min-w-10' : 'h-7 min-w-9 max-lg:h-9')}>
       {option.label}
       {option.count !== undefined && <span className="ml-1.5 tabular-nums opacity-80">{option.count}</span>}
     </ToggleGroup.Item>)}
@@ -240,10 +243,16 @@ export function Tabs<T extends string>({ value, onChange, tabs, className }: {
   tabs: ReadonlyArray<{ id: NoInfer<T>; label: string; badge?: ReactNode }>;
   className?: string;
 }) {
+  // On a phone more than three do not fit, and a strip that slides hides the rest: they become a list to choose from.
+  const many = tabs.length > 3;
   return <RadixTabs.Root value={value} onValueChange={(next) => onChange(next as T)} activationMode="manual" className={className}>
-    <RadixTabs.List className="scrollbar flex gap-5 overflow-x-auto border-b border-hairline">
+    {many && <div className="flex items-center gap-2 md:hidden">
+      <Select aria-label={t('Section')} value={value} onChange={(event) => onChange(event.target.value as T)} options={tabs.map((tab) => ({ value: tab.id, label: tab.label }))}/>
+      {tabs.find((tab) => tab.id === value)?.badge}
+    </div>}
+    <RadixTabs.List className={cn(many && 'max-md:hidden', "scrollbar flex gap-5 overflow-x-auto border-b border-hairline")}>
       {tabs.map((tab) => <RadixTabs.Trigger key={tab.id} value={tab.id} aria-controls={undefined}
-        className="flex h-9 shrink-0 items-center gap-2 border-b-2 border-transparent font-display text-body font-medium text-muted transition-colors duration-fast hover:text-ink focus-visible:text-ink focus-visible:shadow-[inset_0_-2px_0_var(--focus-ring-color)] focus-visible:outline-none data-[state=active]:border-primary data-[state=active]:text-on-tint">
+        className="flex h-9 max-lg:h-11 shrink-0 items-center gap-2 border-b-2 border-transparent font-display text-body font-medium text-muted transition-colors duration-fast hover:text-ink focus-visible:text-ink focus-visible:shadow-[inset_0_-2px_0_var(--focus-ring-color)] focus-visible:outline-none data-[state=active]:border-primary data-[state=active]:text-on-tint">
         {tab.label}{tab.badge}
       </RadixTabs.Trigger>)}
     </RadixTabs.List>

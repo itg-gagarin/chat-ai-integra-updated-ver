@@ -6,6 +6,7 @@ import picture from '../assets/login.webp';
 import { useAuth } from '../auth';
 import { LanguageToggle } from '../language';
 import { ThemeToggle } from '../theme';
+import { isTouch } from '../lib';
 import { t } from '../i18n/t.ts';
 
 /** A name, the same in both languages. */
@@ -16,11 +17,11 @@ export function Login() {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [show, setShow] = useState(false); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   const submit = async (event: FormEvent) => { event.preventDefault(); setLoading(true); setError(''); try { await login(email, password); navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true }); } catch (reason) { setError(reason instanceof Error ? reason.message : t('Sign-in failed')); } finally { setLoading(false); } };
 
-  return <main className="relative grid min-h-screen place-items-center bg-subtle px-4 py-16 sm:px-8">
-    <div className="absolute right-4 top-4 flex items-center gap-2"><LanguageToggle/><ThemeToggle size={32}/></div>
-    <div className="grid w-full max-w-[420px] overflow-hidden rounded-xl border border-hairline bg-card p-2 shadow-floating md:max-w-[940px] md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+  return <main className="relative grid min-h-dvh place-items-center bg-subtle max-md:items-start max-md:bg-card sm:px-8 md:py-16">
+    <div className="absolute right-4 top-[calc(16px+env(safe-area-inset-top))] z-10 flex items-center gap-2 max-md:rounded-md max-md:bg-card max-md:p-0.5"><LanguageToggle/><ThemeToggle size={32}/></div>
+    <div className="grid w-full overflow-hidden bg-card md:max-w-[940px] md:rounded-xl md:border md:border-hairline md:p-2 md:shadow-floating md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* The picture is dark in both themes, so its words are always light; the fade keeps them readable over the dots. */}
-      <div className="flex min-h-[260px] flex-col justify-between gap-10 overflow-hidden rounded-lg bg-cover bg-center p-5 text-[var(--photo-ink)] md:min-h-[560px] md:p-8" style={{ backgroundImage: `var(--photo-fade), url(${picture})` }}>
+      <div className="flex min-h-[240px] flex-col justify-between gap-8 overflow-hidden rounded-b-xl pt-[calc(20px+env(safe-area-inset-top))] md:rounded-lg bg-cover bg-center p-5 text-[var(--photo-ink)] md:min-h-[560px] md:p-8" style={{ backgroundImage: `var(--photo-fade), url(${picture})` }}>
         <span className="font-display text-[20px] font-bold leading-none tracking-[-0.02em]">ITG-Assistant</span>
         <div>
           <p className="m-0 text-small font-medium text-[var(--photo-accent)]">{COMPANY}</p>
@@ -28,11 +29,11 @@ export function Login() {
           <p className="m-0 mt-3 max-w-[380px] text-body text-[var(--photo-muted)]">{t('One system for all departments to receive correspondence from Integra’s official contacts.')}</p>
         </div>
       </div>
-      <form onSubmit={submit} className="flex flex-col justify-center px-4 py-8 sm:px-10">
+      <form onSubmit={submit} className="flex flex-col justify-center px-5 py-8 sm:px-10">
         <h1 className="m-0 text-h1 text-ink">{t('Sign in')}</h1>
         <p className="mb-0 mt-1 text-body text-muted">{t('Use your ITG-Assistant account.')}</p>
         <div className="mt-6 flex flex-col gap-4">
-          <Input label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus/>
+          <Input label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!isTouch()}/>
           <Input label={t('Password')} type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required
             suffix={<button type="button" onClick={() => setShow(!show)} aria-label={show ? t('Hide password') : t('Show password')} title={show ? t('Hide password') : t('Show password')}
               className="-mr-1.5 grid h-7 w-7 place-items-center rounded-xs text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">

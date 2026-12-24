@@ -1,4 +1,4 @@
-import { Card, Collapsible, StatusPill, Toggle } from '../../components';
+import { Card, Collapsible, StatusPill, Toggle, CategoryPill, DataTable } from '../../components';
 import { EveryCategoryCard } from './rules-category-editor';
 import { Problem, matcher } from './rules-shared';
 import { TechnicalSources } from './rules-overview';
@@ -104,19 +104,13 @@ export function RulesAdvanced({ policy: state }: { policy: RulesPolicy }) {
     <Collapsible id="rules-fallback-branches"
       title={t('What happens when the AI fails')}
       >
-      <div className="scrollbar overflow-x-auto rounded-md border border-hairline">
-        <table className="data-table min-w-[520px]">
-          <caption className="sr-only">{t('What the system does in each failure case')}</caption>
-          <thead><tr>
-            <th scope="col">{t('Case')}</th><th scope="col">{t('Category')}</th><th scope="col">{t('Reply')}</th><th scope="col">{t('Forward')}</th>
-          </tr></thead>
-          <tbody>{FAILURE_BRANCHES.map((label) => <tr key={label}>
-            <td>{label}</td>
-            <td><StatusPill tone="neutral">OTHERS</StatusPill></td>
-            <td className="text-muted">{t('No')}</td>
-            <td><StatusPill tone="emerald">{t('Yes')}</StatusPill></td>
-          </tr>)}</tbody>
-        </table>
+      <div className="overflow-hidden rounded-md border border-hairline">
+        <DataTable rows={FAILURE_BRANCHES.map((label) => ({ label }))} rowKey={(row) => row.label} caption={t('What the system does in each failure case')} columns={[
+          { key: 'label', label: t('Case'), wrap: true },
+          { key: 'category', label: t('Category'), render: () => <CategoryPill code="OTHERS"/> },
+          { key: 'reply', label: t('Reply'), muted: true, render: () => t('No') },
+          { key: 'forward', label: t('Forward'), render: () => <StatusPill tone="emerald">{t('Yes')}</StatusPill> },
+        ]}/>
       </div>
     </Collapsible>
 

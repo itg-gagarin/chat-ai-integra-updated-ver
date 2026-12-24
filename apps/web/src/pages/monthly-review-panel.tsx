@@ -13,7 +13,7 @@ import { t } from '../i18n/t.ts';
 type Reason = MonthlyReview['recap']['reasons'][number];
 const REASONS: ReadonlyArray<DataTableColumn<Reason>> = [
   { key: 'reason', label: t('Reason'), render: (row) => othersReasonName(row.reason) },
-  { key: 'total', label: t('This month'), align: 'right', render: (row) => <span className="font-semibold">{row.total}</span> },
+  { key: 'total', label: t('This month'), align: 'right', phone: 'aside', render: (row) => <span className="font-semibold">{row.total}</span> },
   { key: 'previous', label: t('Month before'), align: 'right', muted: true, render: (row) => row.previous },
 ];
 

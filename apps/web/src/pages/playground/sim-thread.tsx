@@ -193,7 +193,7 @@ function CustomerMessage({ message, stamp, name, clock, pending, clarified, esca
         {result.flags.map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
         {result.new_matter && <StatusPill tone="commit">{t('New matter')}</StatusPill>}
         <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-          className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-small font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
+          className="inline-flex h-6 items-center gap-1 max-lg:h-9 rounded-xs px-1.5 text-small font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
           <ChevronRight size={12} aria-hidden="true" className={cn('transition-transform duration-fast', open && 'rotate-90')}/>{open ? t('Hide details') : t('Details')}
         </button>
       </div>
@@ -265,7 +265,7 @@ function CustomerComposer({ name, onSend }: { name: string; onSend(text: string)
   return <form onSubmit={submit} aria-label={t('Message as {0}', name)} className="flex flex-none flex-col gap-2 border-t border-hairline bg-card px-4 py-3">
     <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Sample messages')}>
       {SAMPLES.map(([label, sample]) => <button key={label} type="button" onClick={() => { setText(sample); box.current?.focus(); }}
-        className="inline-flex h-6 items-center rounded-pill border border-hairline bg-card px-2.5 text-small font-medium leading-none text-ink transition-colors duration-fast hover:bg-subtle focus-visible:shadow-focus focus-visible:outline-none">
+        className="inline-flex h-6 items-center max-lg:h-9 max-lg:px-3 rounded-pill border border-hairline bg-card px-2.5 text-small font-medium leading-none text-ink transition-colors duration-fast hover:bg-subtle focus-visible:shadow-focus focus-visible:outline-none">
         {label}
       </button>)}
     </div>

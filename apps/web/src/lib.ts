@@ -22,6 +22,9 @@ const API = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 export function accessToken() { return localStorage.getItem('integra_access_token'); }
 export function clearAccessToken() { localStorage.removeItem('integra_access_token'); localStorage.removeItem('integra_user'); }
 
+/** A finger rather than a mouse: a phone or a tablet. */
+export const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 /**
  * Carries the response body alongside the message. A 400 from the rule-policy editor names the
  * exact fields that broke an invariant, and throwing only `message` would drop them on the floor.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Eraser, RotateCcw, Users } from 'lucide-react';
-import { Alert, Button, ConfirmDialog, Empty, Segmented, formatDate } from '../../components';
+import { Alert, Button, ConfirmDialog, DropdownMenu, Empty, Segmented, formatDate } from '../../components';
 import { api, cn } from '../../lib';
 import { useFullBleed } from '../../shell';
 import { useToast } from '../../toast';
@@ -49,7 +49,6 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
  * time, so a reply never lands on a contact that has since moved on.
  */
 export function Playground() {
-  useFullBleed();
   const toast = useToast();
   const loaded = useMemo(() => loadStore(browserStorage()), []);
   const [store, setStore] = useState<PlaygroundStore>(loaded.store);
@@ -229,6 +228,7 @@ export function Playground() {
   // --- what is on screen -------------------------------------------------------------------------
 
   const entry = findEntry(store, store.selected.contact_id) ?? store.contacts[0];
+  useFullBleed(pane === 'thread' && Boolean(entry));
   const conversations = entry ? sortedConversations(entry.contact) : [];
   const conversation = conversations.find((c) => c.id === store.selected.conversation_id) ?? conversations[0];
   const clock = entry ? simNow(entry, realNow) : realNow;
@@ -243,18 +243,23 @@ export function Playground() {
     setDetailsOpen(false);
   };
 
-  return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
+  const tools = [
+    { label: t('Export JSON'), icon: Download, disabled: !store.contacts.length, onSelect: exportStore },
+    { label: t('Clear chats'), icon: Eraser, disabled: !store.contacts.some((item) => item.contact.conversations.length) || anyBusy, onSelect: () => setDialog({ kind: 'clear' }) },
+    { label: t('Reset playground'), icon: RotateCcw, disabled: !store.contacts.length || anyBusy, onSelect: () => setDialog({ kind: 'reset' }) },
+  ];
+
+  return <div className="flex page-fill min-h-0 flex-col">
     <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', pane === 'thread' && entry ? 'hidden lg:flex' : 'flex')}>
-      <span className="text-body text-muted">{SIMULATION_NOTICE}</span>
-      <div className="flex-1"/>
+      <span className="text-body text-muted max-sm:hidden">{SIMULATION_NOTICE}</span>
+      <div className="flex-1 max-sm:hidden"/>
       <div className="flex items-center gap-2">
         <span className="text-label text-muted" aria-hidden="true">{t('Merge delay')}</span>
         <Segmented label={t('Merge delay for consecutive messages')} size="sm" value={String(debounce)} options={debounceOptions}
           onChange={(next) => commit((current) => setDebounce(current, Number(next) === config.data?.debounce_ms ? null : Number(next)))}/>
       </div>
-      <Button variant="ghost" size="sm" icon={Download} disabled={!store.contacts.length} onClick={exportStore}>{t('Export JSON')}</Button>
-      <Button variant="ghost" size="sm" icon={Eraser} disabled={!store.contacts.some((item) => item.contact.conversations.length) || anyBusy} onClick={() => setDialog({ kind: 'clear' })}>{t('Clear chats')}</Button>
-      <Button variant="ghost" size="sm" icon={RotateCcw} disabled={!store.contacts.length || anyBusy} onClick={() => setDialog({ kind: 'reset' })}>{t('Reset playground')}</Button>
+      {tools.map(({ label, icon, disabled, onSelect }) => <Button key={label} variant="ghost" size="sm" icon={icon} disabled={disabled} className="max-sm:hidden" onClick={onSelect}>{label}</Button>)}
+      <span className="ml-auto sm:hidden"><DropdownMenu label={t('More')} items={tools}/></span>
     </div>
 
     {(loadProblem || saveProblem) && <div className="flex-none border-b border-hairline bg-card px-4 py-2.5 sm:px-6">

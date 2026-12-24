@@ -66,7 +66,7 @@ export function RulesProductEditor({ policy: state }: { policy: RulesPolicy }) {
     {!products.enabled && <Alert tone="warning" title={t('Product routing is off: every Sales message goes to General sales')} />}
 
     <MasterDetail
-      listLabel={t('Product groups')}
+      listLabel={t('Product groups')} current={selected?.label}
       list={<div className="flex flex-col gap-3">
         <Input compact icon={Search} value={search} placeholder={t('Search groups')}
           aria-label={t('Search product groups')} onChange={(event) => setSearch(event.target.value)} />

@@ -240,8 +240,8 @@ function IgnoredCard() {
       : !rows.length ? <p className="m-0 text-body text-muted">{t('Nothing yet.')}</p>
       : <DataTable caption={t('Mail left alone')} rows={rows} rowKey={(row) => row.id} columns={[
           { key: 'reason', label: t('Reason'), render: (row) => ignoredReason(row.reason) },
-          { key: 'sender', label: t('Sender'), render: (row) => <span className="block max-w-48 truncate" title={row.sender ?? undefined}>{row.sender ?? '—'}</span> },
-          { key: 'subject', label: t('Subject'), render: (row) => <span className="block max-w-56 truncate" title={row.subject ?? undefined}>{row.subject || '—'}</span> },
+          { key: 'sender', label: t('Sender'), phone: 'wide', render: (row) => <span className="block max-w-48 truncate" title={row.sender ?? undefined}>{row.sender ?? '—'}</span> },
+          { key: 'subject', label: t('Subject'), phone: 'wide', render: (row) => <span className="block max-w-56 truncate" title={row.subject ?? undefined}>{row.subject || '—'}</span> },
           { key: 'when', label: t('Received'), align: 'right', muted: true, render: (row) => formatDateTime(row.occurred_at) },
         ]}/>}
   </Card>;

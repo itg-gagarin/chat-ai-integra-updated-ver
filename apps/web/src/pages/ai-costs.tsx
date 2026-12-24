@@ -19,7 +19,7 @@ type Row = UsageFigures & { key: string; name: string; title?: string; cost: num
 
 const COLUMNS: ReadonlyArray<DataTableColumn<Row>> = [
   { key: 'cost', label: t('Cost'), align: 'right', render: (row) => <span className="font-semibold">{formatUsd(row.cost)}</span> },
-  { key: 'calls', label: t('Calls'), align: 'right', render: (row) => formatTokens(row.calls) },
+  { key: 'calls', label: t('Calls'), align: 'right', phone: 'aside', render: (row) => formatTokens(row.calls) },
   { key: 'failed', label: t('Failed'), align: 'right', render: (row) => row.failed > 0 ? <StatusPill plain tone="red">{formatTokens(row.failed)}</StatusPill> : <span className="text-muted">0</span> },
   { key: 'input_tokens', label: t('Input'), align: 'right', muted: true, render: (row) => formatTokens(row.input_tokens) },
   { key: 'output_tokens', label: t('Output'), align: 'right', muted: true, render: (row) => formatTokens(row.output_tokens) },
@@ -84,7 +84,7 @@ export function AiCosts() {
 
         <Card title={t('Where it goes')} padding={0} actions={<Segmented<Breakdown> size="sm" label={t('Break down model usage')} value={breakdown} onChange={setBreakdown} options={BREAKDOWNS}/>}>
           <div className="mt-4 border-t border-hairline">
-            <DataTable rows={rows} rowKey={(row) => row.key} minWidth={880} caption={breakdown === 'purpose' ? t('Model calls by purpose') : t('Model calls by model')}
+            <DataTable rows={rows} rowKey={(row) => row.key} phoneQuiet={(row) => !row.calls} minWidth={880} caption={breakdown === 'purpose' ? t('Model calls by purpose') : t('Model calls by model')}
               columns={[{ key: 'name', label: breakdown === 'purpose' ? t('Purpose') : t('Model'), render: (row) => <span title={row.title}>{row.name}</span> }, ...COLUMNS.filter((column) => money || column.key !== 'cost')]}/>
           </div>
         </Card>

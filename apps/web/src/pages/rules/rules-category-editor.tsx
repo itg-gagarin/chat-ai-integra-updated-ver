@@ -65,7 +65,7 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
   };
 
   return <><MasterDetail
-    listLabel={t('Categories')}
+    listLabel={t('Categories')} current={definitions[category]!.label}
     list={<div className="flex flex-col gap-1">
       {active.map(item)}
       {archived.length > 0 && <div className="px-1 pb-1 pt-3 text-label text-muted">{t('Archived')}</div>}
@@ -73,7 +73,7 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
       {!readOnly && <Button variant="outline" icon={Plus} fullWidth data-testid="rules-add-category" onClick={() => setAdding(true)}>{t('Add category')}</Button>}
     </div>}
     detail={<div className="flex flex-col gap-4">
-      <Segmented label={t('Part of {0}', category)} value={shown} onChange={setSection} options={sections} className="self-start" />
+      <Segmented pairs label={t('Part of {0}', category)} value={shown} onChange={setSection} options={sections} className="self-start" />
       {shown === 'definition' && <DefinitionCard state={state} category={category} />}
       {shown === 'reply' && <>
         {policy.response_policy.categories[category]
