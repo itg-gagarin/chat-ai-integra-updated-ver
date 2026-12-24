@@ -59,8 +59,8 @@ export function emailSetup({ channel, sender, pics }: {
   return [
     { id: 'client', label: t('Google client on the server'), done: channel.mailbox.configured, detail: t('Set by the server administrator'), tab: 'email' },
     { id: 'sender', label: t('Email sender connected'), done: sender.connected && !sender.last_error, detail: t('Sends the forwards to PICs'), tab: 'email' },
-    { id: 'mailbox', label: t('Customer mailbox connected'), done: channel.mailbox.connected && !channel.mailbox.last_error && !channel.shared_with_sender,
-      detail: channel.shared_with_sender ? t('It is the same account as the sender: connect another one') : t('The address customers write to, connected below') },
+    { id: 'mailbox', label: t('Customer mailbox connected'), done: channel.mailbox.connected && !channel.mailbox.last_error,
+      detail: t('The address customers write to, connected below') },
     { id: 'domains', label: t('Staff domains complete'), done: channel.staff_domains_used.length > 0 && !channel.staff_domains_missing.length,
       detail: channel.staff_domains_missing.length ? t('Missing: {0}', channel.staff_domains_missing.join(', ')) : t('Added below') },
     { id: 'pics', label: t('Every team has a PIC with an email'), done: !empty.length, detail: t('Missing: {0}', empty.map((desk) => desk.label).join(', ')), tab: 'pic' },

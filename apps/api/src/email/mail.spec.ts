@@ -124,6 +124,8 @@ describe('what a mail is', () => {
     ['a colleague writing in', { from: 'sari@integra.test' }, 'staff'],
     ['a colleague on a subdomain', { from: 'sari@hr.integra.test' }, 'staff'],
     ['a forward the platform sent', { from: 'forward@integra.test', to: 'sari@integra.test' }, 'own_mail'],
+    ['a forward from the mailbox itself, when one account does both', { from: MAILBOX, to: 'sari@integra.test', labels: ['SENT'], headers: { 'X-Integra-Assistant': '1' } }, 'own_mail'],
+    ['the same forward without the mark, to a PIC outside the company', { from: MAILBOX, to: 'sari@mail.test', headers: { 'Message-ID': '<forward-1@integra.test>' } }, 'own_mail'],
     ['an answer the platform sent', { from: MAILBOX, to: 'budi@maju.test', labels: ['SENT'], headers: { 'X-Integra-Assistant': '1' } }, 'own_mail'],
     ['its own answer even without the mark', { from: MAILBOX, to: 'budi@maju.test', headers: { 'Message-ID': '<integra-reply-1@integra.test>' } }, 'own_mail'],
     ['a mail to a colleague with the mailbox in copy', { to: 'sari@integra.test', cc: MAILBOX }, 'only_copied'],

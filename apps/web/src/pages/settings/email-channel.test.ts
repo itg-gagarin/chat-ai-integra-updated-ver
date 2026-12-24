@@ -45,8 +45,8 @@ describe('the steps before email goes live', () => {
     }), ['client', 'sender', 'mailbox', 'domains', 'pics', 'read', 'live']);
   });
 
-  it('does not accept one account as both sender and mailbox, or a PIC without an email', () => {
-    assert.deepEqual(open({ ...ready, channel: { ...ready.channel, shared_with_sender: true } }), ['mailbox']);
+  it('accepts one account as both sender and mailbox, but no PIC without an email', () => {
+    assert.deepEqual(open({ ...ready, channel: { ...ready.channel, shared_with_sender: true } }), []);
     assert.deepEqual(open({ ...ready, pics: { data: [{ ...pic, email: null as never }], destinations: [desk] } }), ['pics']);
   });
 });

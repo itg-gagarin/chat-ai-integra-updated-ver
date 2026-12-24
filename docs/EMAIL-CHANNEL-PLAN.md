@@ -111,7 +111,7 @@ which the PIC still gets the mail.
 
 | # | Question | Built as | To change it |
 | --- | --- | --- | --- |
-| 1 | Which mailbox? | A second connection, separate from the account that sends forwards. Settings warns if they are the same | Connect another account |
+| 1 | Which mailbox? | A second connection, separate from the account that sends forwards. One account may do both (2026-12-24, the user's choice); Settings then says who can read the forwards | Connect another account |
 | 2 | Which domains are staff? | The domains of the connected accounts, until a list is saved | Settings, Email channel |
 | 3 | May a PIC answer from their own inbox? | Yes, with the mailbox in CC; the button in the forward adds it. Without CC the platform does not know | A rule for the PICs |
 | 4 | One mail about several departments? | One PIC, as on WhatsApp | Code |

@@ -131,7 +131,7 @@ function MailboxCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
             : t('Last read {0}{1}', formatDateTime(reading.last_read_at), reading.waiting ? t(' · {0} waiting', reading.waiting) : '')}
         </div>
       </div>}
-      {channel.shared_with_sender && <Alert tone="warning" title={t('This account also sends the forwards to PICs')}>{t('Use a separate account for one of the two.')}</Alert>}
+      {channel.shared_with_sender && <Alert tone="info" title={t('This account also sends the forwards to PICs')}>{t('Everyone who can open this mailbox can read them under Sent, reports to HR and Internal audit included.')}</Alert>}
       {mailbox.last_error && <Alert tone="warning" title={t('Google refused the sign-in')}>
         {mailbox.last_error_at ? `${formatDateTime(mailbox.last_error_at)}: ` : ''}{mailbox.last_error}{t('. Reconnect the account.')}</Alert>}
       {!mailbox.last_error && reading.error && <Alert tone="warning" title={t('The last read failed')}>
