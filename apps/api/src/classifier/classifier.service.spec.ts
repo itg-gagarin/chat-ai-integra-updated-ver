@@ -1,4 +1,4 @@
-import { activeTopics } from '../rules/topics';
+import { activeTopics, choosable } from '../rules/topics';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategoryClassificationSchema, MESSAGE_CATEGORIES, PRODUCT_CONFIDENCE_LEVELS, ProductClassificationSchema, type CategoryClassification } from '@integra/shared';
@@ -109,7 +109,7 @@ describe('ClassifierService', () => {
     it('drives the provider through the strict structured-output path', async () => {
       const llm = llmReturning(reply());
       await classify(llm, { message: 'Ada meja kantor?' });
-      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: categoryJsonSchema(MESSAGE_CATEGORIES, activeTopics(categoryPolicy as never).map((topic) => topic.id)) });
+      expect(llm.structuredChat.mock.calls[0]![2]).toMatchObject({ json_schema: categoryJsonSchema(MESSAGE_CATEGORIES, choosable(activeTopics(categoryPolicy as never)).map((topic) => topic.id)) });
     });
 
     it('validates the provider reply with CategoryClassificationSchema', async () => {

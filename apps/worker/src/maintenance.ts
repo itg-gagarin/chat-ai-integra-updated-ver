@@ -12,6 +12,8 @@
  *                        email channel is off
  *   enquiry-reminders    asks PICs about enquiries nobody marked Resolved; asked every quarter of an
  *                        hour, the API does it once each working morning
+ *   contact-names        asks the WhatsApp gateway for the names of contacts without one
+ *   topic-sorting        gives conversations without a topic one, for the reports
  */
 export const MAINTENANCE_PATHS = {
   'intake-sweep': '/channels/internal/intake/sweep',
@@ -21,6 +23,8 @@ export const MAINTENANCE_PATHS = {
   'bulk-export-expiry': '/bulk-exports/internal/expire',
   'email-fetch': '/settings/email-channel/internal/sync',
   'enquiry-reminders': '/reminders/internal/run',
+  'contact-names': '/channels/internal/names',
+  'topic-sorting': '/reporting/internal/topics',
 } as const;
 export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
 
@@ -43,5 +47,7 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'bulk-export-expiry': 60 * 60_000,
     'email-fetch': interval(env.EMAIL_FETCH_INTERVAL_MS, 60_000),
     'enquiry-reminders': 15 * 60_000,
+    'contact-names': 60_000,
+    'topic-sorting': 60_000,
   };
 }

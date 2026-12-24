@@ -166,3 +166,9 @@ The exported conversations were answered again by this version, outside producti
 - Replies no longer say "secara manual", refuse a contact, or promise confidentiality.
 - When the classifier is down, the reply is in the customer's language.
 
+## Topics, names and files (2026-12-24)
+
+- Conversations without a topic get one in the background (`reporting/topic-sorter.service.ts`, 40 a minute, the
+  last 90 days). An edited topic list is applied to those still without one. No category changes and nothing is sent.
+- Names come from the gateway's customer list (`channels/contact-names.service.ts`): `GET /public/customers/{number}`,
+  read only, with the key messages are sent with. A name already there is kept.

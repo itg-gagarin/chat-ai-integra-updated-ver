@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ArrowLeft, Bot, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FileText, Headset, History, PanelRight, RefreshCw, Reply } from 'lucide-react';
-import { Avatar, Alert, Button, Empty, IconButton, Locked, StatusPill } from '../../components';
+import { Avatar, Alert, Button, Empty, FileCard, IconButton, Locked, StatusPill } from '../../components';
 import { cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
@@ -284,9 +284,8 @@ function Files({ message }: { message: ThreadMessage }) {
   if (media && !broken) return <InlineImage media={media} onError={() => setBroken(true)}/>;
   if (!files.length) return null;
   return <ul aria-label={t('Files')} className="m-0 flex list-none flex-wrap gap-2 p-0">
-    {files.map((file, index) => <li key={index} title={t('{0}. Open it from the mail in Gmail.', file)}
-      className="flex max-w-[240px] items-center gap-2 rounded-md border border-hairline px-2.5 py-2 text-small text-ink">
-      <FileText size={16} aria-hidden="true" className="shrink-0 text-muted"/><span className="truncate">{file}</span>
+    {files.map((file, index) => <li key={index} className="min-w-0 max-w-full">
+      <FileCard name={file} mime={files.length === 1 ? message.content.mime_type : null} note={t('Open it in Gmail')}/>
     </li>)}
   </ul>;
 }

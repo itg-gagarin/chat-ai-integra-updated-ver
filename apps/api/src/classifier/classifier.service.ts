@@ -26,7 +26,7 @@ import {
 import { RuleRegistryService } from '../rules/rule-registry.service';
 import { ProductRouterService, type ProductGroup } from '../rules/product-router.service';
 import { activeCategoryCodes } from '../rules/category-list';
-import { HR_STAFF_TOPIC, activeTopics } from '../rules/topics';
+import { HR_STAFF_TOPIC, activeTopics, choosable } from '../rules/topics';
 import { AUDIT_CATEGORY, REPORT_TYPE, auditTakesReports, misconductDeskFor, reportCategory, reportsMisconduct } from '../orchestrator/misconduct-report';
 
 export interface MessageAttachment {
@@ -292,7 +292,7 @@ export class ClassifierService {
         ],
         // An archived or invented code fails like any malformed answer: retried, then OTHERS for review.
         (value) => CategoryClassificationSchema.refine((parsed) => codes.includes(parsed.category), { path: ['category'], message: 'unknown category' }).parse(value),
-        { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes, activeTopics(document).map((topic) => topic.id)), max_tokens: 512 },
+        { purpose: input.evaluation ? 'label_evaluation' : 'classify_category', json_schema: categoryJsonSchema(codes, choosable(activeTopics(document)).map((topic) => topic.id)), max_tokens: 512 },
       );
       category = { ...this.settle(result.content, hasCv, document), labelled_examples: usedExamples(examples) };
     } catch (error) {
@@ -735,7 +735,7 @@ export class ClassifierService {
     const definitions = this.categoryDefinitions(policy, codes);
     if (definitions) sections.push(`CATEGORY DEFINITIONS\n${definitions}`);
 
-    const topics = activeTopics(document);
+    const topics = choosable(activeTopics(document));
     if (topics.length) {
       sections.push(`TOPICS\ntopic says what the message is about, for the reports. Answer the one that fits best among those of the category you chose, or null when none fits. Those marked with a report_type are only for a report of that kind.\n${
         topics.map((topic) => `- ${topic.id}: ${topic.label}${topic.report_type ? ` [${topic.report_type}]` : ''}`).join('\n')}`);

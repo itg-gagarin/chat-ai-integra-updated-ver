@@ -33,6 +33,11 @@ const colors = {
   advance: { DEFAULT: token('--brand-advance'), hover: token('--brand-advance-hover'), ink: token('--on-color-advance') },
   commit: { DEFAULT: token('--brand-commit'), hover: token('--brand-commit-hover'), ink: token('--on-color-commit') },
   sales: token('--brand-sales'),
+  // kinds of file, for FileIcon only
+  file: {
+    pdf: token('--file-pdf'), image: token('--file-image'), slides: token('--file-slides'), document: token('--file-document'), sheet: token('--file-sheet'),
+    audio: token('--file-audio'), video: token('--file-video'), archive: token('--file-archive'), other: token('--file-other'), mark: token('--file-mark'),
+  },
   // states
   // `amber-text` is the AA-safe amber for text (`text-status-amber-text`); plain amber stays for dots, icons, borders, fills.
   status: { amber: token('--status-amber'), 'amber-text': token('--status-amber-text'), emerald: token('--status-emerald'), red: token('--status-red') },

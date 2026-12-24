@@ -292,6 +292,7 @@ admin is never limited). The server filters the data; the dashboard only says so
 | Save feedback | `useToast()` or `Alert tone="success"` | silent success |
 | Empty list | `Empty` that says what the screen is for | "No data" |
 | Role restriction notice | `Locked` | a disabled control with no reason |
+| A file somebody sent | `FileCard` (icon alone: `FileIcon` with `fileKind`) | a paperclip chip |
 | Pills | `StatusPill` | `Badge` (legacy), hand-made rounded spans |
 | Secondary text | `text-muted` / `text-small text-muted` | `opacity-*` on ink text |
 | Amber as text | `text-status-amber-text` | `text-status-amber` (3.19:1 on white) |

@@ -32,6 +32,8 @@ export const LLM_PURPOSES = [
   'label_suggestion',
   // Once a month: what keeps coming back in OTHERS (2026-12-22).
   'monthly_review',
+  // The topic of a conversation none of whose messages has one, for the reports (2026-12-24).
+  'sort_topic',
 ] as const;
 export type LlmPurpose = (typeof LLM_PURPOSES)[number];
 

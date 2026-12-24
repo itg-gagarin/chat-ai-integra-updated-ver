@@ -8,6 +8,7 @@ import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { ChannelMessageService, type AgentActor } from './channel-message.service';
+import { ContactNamesService } from './contact-names.service';
 import { ConversationExportService } from './conversation-export.service';
 import { EmailReplyService } from './email-reply.service';
 import { ConversationHistoryService } from './conversation-history.service';
@@ -44,6 +45,7 @@ export class ChannelsController {
     @Optional() private readonly exports?: ConversationExportService,
     @Optional() private readonly resolutions?: ConversationResolutionService,
     @Optional() private readonly emailReplies?: EmailReplyService,
+    @Optional() private readonly names?: ContactNamesService,
   ) {}
 
   /** The old intake path, kept for the gateway's service token. A person tests through Playground. */
@@ -88,6 +90,14 @@ export class ChannelsController {
   @UseGuards(ServiceTokenOnlyGuard)
   sweepIntakes(@Body() body: { limit?: number; relay_window_hours?: number } = {}) {
     return this.messages.sweepIntakes(body ?? {});
+  }
+
+  /** Names of customers the gateway knows and the dashboard does not, from the worker's maintenance queue. */
+  @Post('internal/names')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  fillNames() {
+    return this.names!.run();
   }
 
   /** Whether the WhatsApp line is connected, from the latest gateway connection event. */

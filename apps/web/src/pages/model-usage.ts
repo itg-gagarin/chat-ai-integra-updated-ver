@@ -73,6 +73,7 @@ const PURPOSE_LABEL: Record<string, string> = {
   label_evaluation_lookup: t('Label evaluation lookup'),
   label_suggestion: t('Rule suggestion wording'),
   monthly_review: t('Monthly review'),
+  sort_topic: t('Report topic'),
 };
 
 /** What the call was for, in words. An unknown code is shown as it came. */

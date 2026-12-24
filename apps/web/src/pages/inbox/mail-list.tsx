@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, FileText, Inbox as InboxIcon, Paperclip, RefreshCw, Search } from 'lucide-react';
-import { Avatar, Empty, IconButton, Input, StatusPill } from '../../components';
+import { ChevronLeft, ChevronRight, Inbox as InboxIcon, Paperclip, RefreshCw, Search } from 'lucide-react';
+import { Avatar, Empty, FileIcon, IconButton, Input, StatusPill, fileKind } from '../../components';
 import { cn } from '../../lib';
 import { categoryTone, formatTime, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import { EmptyList } from './conversation-list';
@@ -85,7 +85,7 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
       {files.length > 0 && <span className="flex min-w-0 items-center gap-1.5">
         {files.slice(0, FILES_SHOWN).map((file, index) => <span key={index} title={file}
           className="inline-flex h-6 min-w-0 max-w-[180px] items-center gap-1 rounded-pill border border-hairline px-2 text-caption text-muted">
-          <FileText size={12} aria-hidden="true" className="shrink-0"/><span className="truncate">{file}</span>
+          <FileIcon kind={fileKind(file).kind} size={14}/><span className="truncate">{file}</span>
         </span>)}
         {files.length > FILES_SHOWN && <span className="shrink-0 text-caption text-muted">+{files.length - FILES_SHOWN}</span>}
       </span>}

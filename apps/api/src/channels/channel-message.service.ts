@@ -31,6 +31,7 @@ import { maskWaNumber } from './wa-number-mask';
 import { sanitizeDeliveryError } from './conversation-history.service';
 import { EmailReplyService, type SentEnvelope, type StoredFile, type StoredMail } from './email-reply.service';
 import { GatewayClientService } from './gateway-client.service';
+import { ContactNamesService } from './contact-names.service';
 import { InboundBurstService, inboundDebounceMs } from './inbound-burst.service';
 import { nonDirectChat, parseChannelRequest } from './channel-webhook.mapper';
 import {
@@ -179,6 +180,7 @@ export class ChannelMessageService {
     @Optional() private readonly windows?: SessionWindowsService,
     @Optional() private readonly email?: EmailChannelService,
     @Optional() private readonly emailReplies?: EmailReplyService,
+    @Optional() private readonly names?: ContactNamesService,
   ) {}
 
   async accept(input: unknown) {
@@ -269,17 +271,26 @@ export class ChannelMessageService {
     }));
   }
 
+  /** The name the gateway gave since the message was queued, for the PIC's email. */
+  private async contactName(message: IncomingMessage): Promise<string | null> {
+    if (!this.names) return null;
+    const row = (await this.database.query<{ display_name: string | null }>(
+      'SELECT display_name FROM contacts WHERE channel = $1 AND external_id = $2', [message.channel, message.sender.id])).rows[0];
+    return row?.display_name?.trim() || null;
+  }
+
   /**
    * Stores one inbound message with its contact and conversation, and queues it. `content` is what
    * the message keeps, told whether it opens a conversation; without it, the message as received.
    */
   private async store(message: IncomingMessage, content: (opens: boolean) => unknown = () => message.message) {
     await this.windows?.refresh();
+    let unnamed: string | null = null;
     try {
       const stored = await this.database.transaction(async (client) => {
         const chatbot = await client.query<{ id: string }>(`SELECT id FROM chatbots WHERE code='INTEGRA_DEFAULT'`);
-        const contact = await client.query<{ id: string }>(`INSERT INTO contacts(channel,external_id,display_name,is_staff) VALUES($1,$2,$3,$1='whatsapp' AND ${isStaffNumberSql('$2')})
-          ON CONFLICT(channel,external_id) DO UPDATE SET display_name=COALESCE(EXCLUDED.display_name,contacts.display_name),updated_at=now() RETURNING id`,
+        const contact = await client.query<{ id: string; display_name?: string | null }>(`INSERT INTO contacts(channel,external_id,display_name,is_staff) VALUES($1,$2,$3,$1='whatsapp' AND ${isStaffNumberSql('$2')})
+          ON CONFLICT(channel,external_id) DO UPDATE SET display_name=COALESCE(EXCLUDED.display_name,contacts.display_name),updated_at=now() RETURNING id,display_name`,
           [message.channel, message.sender.id, message.sender.name ?? null]);
         // The open conversation, if there is one, chosen by pickOpenConversation — the rule the
         // playground simulation applies too. A CONTACT_SENT conversation counts as open only while
@@ -300,8 +311,10 @@ export class ChannelMessageService {
           VALUES($1,$2,$3,'INBOUND','USER',$4,$5) RETURNING id`, [conversation.id, message.channel, message.external_message_id, message.message.type, JSON.stringify(content(!existing))]);
         // The customer wrote again, so whatever was marked settled here is open once more.
         await client.query('UPDATE conversations SET last_message_at=$2, resolved_at=NULL, resolved_by=NULL, resolved_by_name=NULL WHERE id=$1', [conversation.id, message.timestamp]);
+        if (message.channel === 'whatsapp' && !contact.rows[0]!.display_name?.trim()) unnamed = contact.rows[0]!.id;
         return { conversation_id: conversation.id, conversation_status: conversation.status, message_id: inserted.rows[0]!.id };
       });
+      if (unnamed) void this.names?.lookup(unnamed, message.sender.id);
       // One correlation id per inbound message: the webhook request's own, carried in the job so
       // the worker sends it on every hop and every model call for this message is filed under it.
       // A webhook carries one message, so the request's id is already that message's.
@@ -652,7 +665,7 @@ export class ChannelMessageService {
     await this.recordCategorization(conversationId, input.inbound_message_id, classification, heldByAgent ? null : picId, route, session.label_source);
     if (heldPlan) await this.recordHeldPlan(input.inbound_message_id, heldPlan);
 
-    const sender = { wa_number: input.payload.sender.id, name: input.payload.sender.name ?? null };
+    const sender = { wa_number: input.payload.sender.id, name: input.payload.sender.name ?? await this.contactName(input.payload) };
     const outcome = {
       auto_reply: 'SKIPPED' as DeliveryStatus,
       forward: 'SKIPPED' as DeliveryStatus,

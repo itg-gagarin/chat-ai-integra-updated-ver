@@ -64,7 +64,7 @@ export function EmptyList({ list }: { list: ListState }) {
 function Row({ conversation, selected, to }: { conversation: ConversationSummary; selected: boolean; to: string }) {
   const session = sessionPresentation(conversation.status);
   const preview = conversation.mail ? `${mailSubject(conversation.mail.subject)} – ${mailSnippet(conversation)}` : lastMessagePreview(conversation.last_message);
-  const name = conversation.display_name ?? t('Unknown contact');
+  const name = conversation.display_name ?? conversation.external_id ?? t('Unknown contact');
   return <Link to={to} aria-current={selected ? 'true' : undefined}
     className={cn('flex gap-3 border-b border-hairline px-4 py-3.5 text-ink no-underline transition-colors duration-fast ease-standard',
       'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none',

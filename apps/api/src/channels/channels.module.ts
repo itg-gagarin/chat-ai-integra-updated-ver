@@ -13,11 +13,12 @@ import { ConversationAlertsModule } from '../observability/conversation-alerts.m
 import { SettingsModule } from '../settings/settings.module';
 import { BulkExportController, BulkExportJobController } from './bulk-export.controller';
 import { BulkExportService } from './bulk-export.service';
+import { ContactNamesService } from './contact-names.service';
 import { ConversationExportService } from './conversation-export.service';
 import { ConversationHistoryService } from './conversation-history.service';
 import { ConversationResolutionService } from './conversation-resolution.service';
 import { InboundBurstService } from './inbound-burst.service';
 import { WebhookSignatureGuard } from './webhook-signature.guard';
 
-@Module({ imports: [BullModule.registerQueue({ name: QUEUES.incoming }), PicModule, MailModule, IntakeModule, SettingsModule, ConversationAlertsModule], controllers: [ChannelsController, BulkExportController, BulkExportJobController], providers: [GatewayClientService, EmailReplyService, ChannelMessageService, ConversationHistoryService, ConversationExportService, BulkExportService, ConversationResolutionService, InboundBurstService, AdminGuard, WebhookSignatureGuard], exports: [ChannelMessageService] })
+@Module({ imports: [BullModule.registerQueue({ name: QUEUES.incoming }), PicModule, MailModule, IntakeModule, SettingsModule, ConversationAlertsModule], controllers: [ChannelsController, BulkExportController, BulkExportJobController], providers: [GatewayClientService, EmailReplyService, ChannelMessageService, ConversationHistoryService, ConversationExportService, BulkExportService, ConversationResolutionService, InboundBurstService, ContactNamesService, AdminGuard, WebhookSignatureGuard], exports: [ChannelMessageService] })
 export class ChannelsModule {}

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
-  ArrowLeft, Bot, ChevronUp, ChevronRight, CircleCheck, ClipboardList, Contact, ExternalLink, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
+  ArrowLeft, Bot, ChevronUp, ChevronRight, CircleCheck, ClipboardList, Contact, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
   PenLine, RefreshCw, TriangleAlert, UserCheck, type LucideIcon,
 } from 'lucide-react';
-import { Alert, Avatar, Button, ButtonLink, Empty, IconButton, Locked, StatusPill, formatClock } from '../../components';
+import { Alert, Avatar, Button, ButtonLink, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
@@ -383,7 +383,7 @@ function SystemMessage({ message }: { message: ThreadMessage }) {
 /**
  * A message's attachment and text. With `showMedia` (customer bubbles), an image or sticker with a
  * cleared link is shown as the picture itself; any other file, or a picture that fails to load,
- * keeps the attachment chip.
+ * is a file card.
  */
 function MessageBody({ message, showMedia = false }: { message: ThreadMessage; showMedia?: boolean }) {
   const { text, attachment } = describeContent(message.content, message.message_type);
@@ -396,23 +396,27 @@ function MessageBody({ message, showMedia = false }: { message: ThreadMessage; s
   const caption = inline?.kind === 'sticker' ? null : text;
   return <div className="flex flex-col gap-2">
     {inline ? <InlineImage key={inline.src} media={inline} onError={() => setFailedSrc(inline.src)}/>
-      : attachment && <AttachmentChip attachment={attachment} link={link}/>}
+      : attachment && <Attachments message={message} attachment={attachment} link={link}/>}
     {caption ? <BubbleText>{caption}</BubbleText>
       : !attachment && <p className="m-0 text-body italic text-muted">{t('No text content')}</p>}
   </div>;
 }
 
-/** Type, file name and MIME type of a file, with "Open file" when the API cleared its link. */
-function AttachmentChip({ attachment, link }: { attachment: string; link: string | null }) {
-  return <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 self-start rounded-sm border border-hairline bg-card px-2 py-1 text-caption text-muted">
-    <Paperclip size={12} aria-hidden="true" className="shrink-0"/> <span className="min-w-0 break-all">{attachment}</span>
-    {link
-      ? <a href={link} target="_blank" rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 rounded-xs font-medium text-ink hover:underline focus-visible:shadow-focus focus-visible:outline-none">{t('Open file')}{' '}<ExternalLink size={12} aria-hidden="true"/>
-      </a>
-      : <span>{'· '}{t('no file link')}</span>}
-  </div>;
+/** What the message carries besides its text: a card per file, a line for what is not a file (a location). */
+function Attachments({ message, attachment, link }: { message: ThreadMessage; attachment: string; link: string | null }) {
+  const { files, filename, mime_type, type } = message.content;
+  const kind = type ?? message.message_type;
+  if (!FILE_MESSAGES.has(kind)) {
+    return <div className="inline-flex min-w-0 max-w-full items-center gap-1.5 self-start rounded-sm border border-hairline bg-card px-2 py-1 text-caption text-muted">
+      <Paperclip size={12} aria-hidden="true" className="shrink-0"/><span className="min-w-0 break-all">{attachment}</span>
+    </div>;
+  }
+  const several = files && files.length > 1 ? files : null;
+  return <>{(several ?? [filename ?? null]).map((name, index) =>
+    <FileCard key={index} name={name} mime={several ? null : mime_type} messageType={kind} href={several ? null : link} note={t('no file link')}/>)}</>;
 }
+
+const FILE_MESSAGES: ReadonlySet<string> = new Set(['document', 'image', 'audio', 'video', 'sticker']);
 
 /**
  * The customer's image (at most 280px wide, or the bubble's width, and 320px tall) or sticker

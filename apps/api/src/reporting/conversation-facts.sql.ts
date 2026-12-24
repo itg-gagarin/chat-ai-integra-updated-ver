@@ -23,7 +23,7 @@ import { conversationCategoryJoins } from './conversation-category.sql';
 export function conversationFactsCte(start: string): string {
   return `
   window_conversations AS (
-    SELECT c.id, c.status, c.conversation_state, c.channel = 'email' AS by_email
+    SELECT c.id, c.status, c.conversation_state, c.topic, c.channel = 'email' AS by_email
     FROM conversations c
     WHERE c.started_at >= ${start}
       -- Colleagues testing the number are not customers (Settings, staff numbers).
@@ -34,7 +34,8 @@ export function conversationFactsCte(start: string): string {
       wc.id,
       labelled.category,
       wc.by_email,
-      about.topic,
+      -- Or the one TopicSorterService gave the whole conversation, while it is of its category.
+      COALESCE(about.topic, CASE WHEN split_part(wc.topic, '/', 1) = labelled.category THEN split_part(wc.topic, '/', 2) END) AS topic,
       first_message.others_reason,
       -- Judged on how the conversation opened: an "oke" halfway through a Sales enquiry does not
       -- make the whole enquiry a case for review. Nor does the "halo" in front of a clear question,

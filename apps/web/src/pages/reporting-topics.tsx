@@ -17,7 +17,7 @@ export function TopicsCard({ categories }: { categories: TopicCategory[] }) {
   if (!shown) return null;
   const columns: Array<DataTableColumn<TopicRow>> = [
     { key: 'topic', label: t('Topic'), render: (row) => row.code === null
-      ? <span className="text-muted" title={t('No topic was recognised, or the conversation is older than this count')}>{t('Not specified')}</span>
+      ? <span className="text-muted" title={t('These messages do not say what they are about, or are not sorted yet')}>{t('Not specified')}</span>
       : row.label },
     { key: 'conversations', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
     { key: 'whatsapp', label: 'WhatsApp', align: 'right', render: (row) => count(row.whatsapp) },

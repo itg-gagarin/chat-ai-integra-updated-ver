@@ -1,10 +1,12 @@
-import { Controller, ForbiddenException, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, HttpCode, Optional, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { scopeOf } from '../auth/departments';
+import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { ModelUsageService } from './model-usage.service';
 import { OperationsOverviewService } from './operations-overview.service';
 import { ReportingService } from './reporting.service';
+import { TopicSorterService } from './topic-sorter.service';
 
 @UseGuards(AdminGuard)
 @Controller('api/v1/reporting')
@@ -13,6 +15,7 @@ export class ReportingController {
     private readonly reporting: ReportingService,
     private readonly operations: OperationsOverviewService,
     private readonly models: ModelUsageService,
+    @Optional() private readonly topics?: TopicSorterService,
   ) {}
 
   /** Over the caller's departments only (Tahap 3 of docs/DEPARTMENT-SCOPING-PLAN.md). */
@@ -36,5 +39,13 @@ export class ReportingController {
   async modelUsage(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
     if (!scopeOf(request.user).all) throw new ForbiddenException('Model usage is only for accounts without a department limit');
     return { data: await this.models.usage(days ? Number(days) : 30) };
+  }
+
+  /** Conversations without a topic, a few at a time, from the worker's maintenance queue. */
+  @Post('internal/topics')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  sortTopics() {
+    return this.topics!.run();
   }
 }

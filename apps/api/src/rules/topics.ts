@@ -24,7 +24,8 @@ export const DEFAULT_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
     ...of('conduct', { harassment: 'Pelecehan', intimidation: 'Intimidasi', bullying: 'Bullying' }),
     ...plain({
       leave: 'Cuti dan absensi', payroll_question: 'Pertanyaan gaji dan tunjangan', employee_question: 'Pertanyaan tentang karyawan',
-      hr_services: 'Penawaran jasa untuk karyawan',
+      background_check: 'Verifikasi riwayat kerja', employee_message: 'Penagihan atau pesan untuk karyawan',
+      education: 'Kerja sama sekolah atau kampus', hr_services: 'Penawaran jasa SDM, pelatihan, atau kesehatan', hr_contact: 'Minta kontak HRD',
     }),
   ],
   INTERNAL_AUDIT: [
@@ -38,16 +39,20 @@ export const DEFAULT_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
   SALES: plain({
     price: 'Harga dan penawaran', product_info: 'Info produk dan katalog', custom_project: 'Pesanan custom atau proyek',
     order_status: 'Status pesanan dan pengiriman', product_complaint: 'Keluhan produk', service_complaint: 'Keluhan layanan',
-    payment: 'Invoice dan pembayaran',
+    payment: 'Invoice dan pembayaran', visit: 'Kunjungan pabrik atau showroom', sales_contact: 'Minta kontak Sales',
   }),
   SUPPLIER: plain({
     raw_material: 'Kayu dan bahan baku', finishing: 'Cat dan bahan finishing', hardware_packaging: 'Hardware dan kemasan',
-    machinery: 'Mesin dan peralatan', services: 'Jasa dan subkontrak', existing_supply: 'Pesanan ke supplier yang sudah ada',
+    machinery: 'Mesin dan peralatan', services: 'Jasa dan subkontrak', rental: 'Kendaraan, sewa, dan transportasi',
+    other_goods: 'Barang lainnya', existing_supply: 'Pesanan ke supplier yang sudah ada', purchasing_contact: 'Minta kontak Purchasing',
   }),
   JOB: plain({ application: 'Lamaran kerja', vacancy: 'Tanya lowongan', internship: 'Magang', application_status: 'Status lamaran' }),
   EXIM: plain({
     shipping_documents: 'Dokumen ekspor/impor', customs: 'Bea cukai', freight: 'Pengapalan dan kontainer', logistics_offer: 'Penawaran jasa logistik',
+    exim_contact: 'Minta kontak EXIM',
   }),
+  FINANCE: plain({ invoice: 'Status invoice dan pembayaran', tax: 'Dokumen pajak', billing: 'Penagihan ke Integra' }),
+  USED_GOODS: plain({ heavy_equipment: 'Alat berat dan kendaraan bekas', scrap: 'Limbah dan sisa produksi', used_items: 'Barang bekas lainnya' }),
 };
 
 /** Given by the system, to one of HR's kinds of report about somebody in HR. */
@@ -72,6 +77,24 @@ export function activeTopics(document: Document): Array<Topic & { id: string; ca
   return policyCategories(document).filter((category) => category.active)
     .flatMap(({ code }) => topicsOf(code, definitions?.[code]).map((topic) => ({ ...topic, id: topicId(code, topic.code), category: code })));
 }
+
+/** Somebody who only wants a contact. Most who offer or ask something want one too, so the model is not offered these. */
+const CONTACT_TOPIC: Readonly<Record<string, string>> = {
+  HR: 'HR/hr_contact', SALES: 'SALES/sales_contact', SUPPLIER: 'SUPPLIER/purchasing_contact', EXIM: 'EXIM/exim_contact',
+};
+const WANTS_CONTACT = /kontak|contact|hubungkan|dihubungi|sambungkan|connect|nomor|nomer|no\.? ?(telp|telepon|hp|wa)|phone|e-?mail|berbicara|talk to|speak (to|with)/i;
+
+/** The topic of messages with no subject of their own that ask for a contact, while the list still has it. */
+export function contactTopic(category: string, texts: readonly string[], topics: ReadonlyArray<{ id: string }>): string | null {
+  const id = CONTACT_TOPIC[category];
+  if (!id || !topics.some((topic) => topic.id === id) || texts.some((text) => /lapor|report/i.test(text))) return null;
+  return texts.some((text) => WANTS_CONTACT.test(text)) ? id : null;
+}
+
+const NOT_CHOSEN: ReadonlySet<string> = new Set([HR_STAFF_TOPIC, ...Object.values(CONTACT_TOPIC)]);
+
+/** Those the model may choose; whether a report is about HR's own staff the system knows by itself. */
+export const choosable = <T extends { id: string }>(topics: readonly T[]): T[] => topics.filter((topic) => !NOT_CHOSEN.has(topic.id));
 
 /** The kinds of report a topic of this category can belong to. */
 export const reportTypesOf = (category: string): ReportType[] =>

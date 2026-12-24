@@ -67,6 +67,8 @@ describe('maintenance queue', () => {
     assert.equal(maintenancePath('bulk-export-expiry'), '/bulk-exports/internal/expire');
     assert.equal(maintenancePath('email-fetch'), '/settings/email-channel/internal/sync');
     assert.equal(maintenancePath('enquiry-reminders'), '/reminders/internal/run');
+    assert.equal(maintenancePath('contact-names'), '/channels/internal/names');
+    assert.equal(maintenancePath('topic-sorting'), '/reporting/internal/topics');
     assert.equal(maintenancePath('something-old'), '/channels/internal/intake/sweep');
   });
 

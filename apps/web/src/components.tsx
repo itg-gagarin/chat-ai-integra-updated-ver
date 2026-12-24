@@ -16,6 +16,8 @@ export {
   type ButtonLinkProps, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps,
 } from './ui/button';
 export { Avatar } from './ui/avatar';
+export { FileCard, FileIcon } from './ui/file-card';
+export { fileKind, type FileKind } from './ui/file-kind';
 export { Badge, CountBadge, StatusPill, toneStyle, type LegacyBadgeTone, type PillTone, type StatusPillProps } from './ui/status';
 export {
   Field, Input, Segmented, Select, Tabs, Textarea, Toggle,
