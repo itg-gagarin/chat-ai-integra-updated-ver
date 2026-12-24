@@ -68,6 +68,26 @@ export function roleOf(pic: Pic, desk: Pic[]): PicRole {
   return first?.id === pic.id ? 'primary' : 'backup';
 }
 
+/** One person with every team they are on. Stored as a row per team, which is what routing reads. */
+export interface Person { key: string; name: string; wa_number: string; email: string | null; contact_share: ContactShare; rows: Pic[] }
+
+/**
+ * The same name and number is the same person. A number alone is not enough: a team may share one
+ * phone. Rows keep the order they come in, and so do the people, by their first team.
+ */
+export function peopleOf(pics: readonly Pic[]): Person[] {
+  const people = new Map<string, Person>();
+  for (const pic of pics) {
+    let key = `${pic.name.trim().toLowerCase()}|${digitsOf(pic.wa_number) || pic.wa_number}`;
+    // Twice on one team is two entries, however alike: one save could not keep both.
+    if (people.get(key)?.rows.some((row) => row.routing_key === pic.routing_key)) key = pic.id;
+    const person = people.get(key);
+    if (person) { person.rows.push(pic); person.email ??= pic.email; }
+    else people.set(key, { key, name: pic.name, wa_number: pic.wa_number, email: pic.email, contact_share: pic.contact_share ?? 'both', rows: [pic] });
+  }
+  return [...people.values()];
+}
+
 export const ROLE_LABEL: Record<PicRole, string> = {
   primary: t('Main'), backup: t('Backup'), inactive: t('Inactive'), invalid: t('Number not valid'),
 };

@@ -68,7 +68,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
   return <Link to={to} aria-current={selected ? 'true' : undefined}
     className={cn('flex gap-3 border-b border-hairline px-4 py-3.5 text-ink no-underline transition-colors duration-fast ease-standard',
       'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none',
-      selected && 'bg-tint hover:bg-tint')}>
+      conversation.unread > 0 && 'bg-tint hover:bg-tint-strong', selected && 'bg-brown hover:bg-brown')}>
     <Avatar name={conversation.display_name} id={conversation.external_id} channel={channelMark(conversation.channel)}/>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center gap-1.5">

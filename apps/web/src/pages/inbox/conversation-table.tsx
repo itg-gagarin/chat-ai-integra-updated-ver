@@ -78,6 +78,7 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
       : query.isError ? <Empty title={t('Conversations unavailable')} body={query.error.message}/>
       : <DataTable columns={columns} rows={rows} rowKey={(conversation) => conversation.id} rowHeight={56} minWidth={880}
           caption={t('Conversations')} onRowClick={(conversation) => navigate(linkTo(conversation.id))}
+          rowClassName={(conversation) => conversation.unread > 0 ? '[&>td]:bg-tint' : undefined}
           empty={<EmptyList list={list}/>}
           footer={meta && meta.total > 0 && <div className="border-t border-hairline">
             <Pager page={meta.page} pageSize={meta.page_size} total={meta.total} pageSizes={[...PAGE_SIZES]} busy={query.isFetching}

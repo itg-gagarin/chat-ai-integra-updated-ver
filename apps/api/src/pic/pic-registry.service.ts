@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { MESSAGE_CATEGORIES, ROUTING_KEY_PATTERN, type MessageCategory } from '@integra/shared';
 import { PROJECT_DESK } from '../email/email-rules';
+import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import { CategoryCatalogService, type CatalogCategory } from '../rules/category-catalog.service';
 import { categoryOfDesk, policyCategories } from '../rules/category-list';
@@ -31,6 +32,19 @@ export interface PicContactRecord {
 /** both: number, plus the email when there is one. whatsapp: number only. email: email only. */
 export const CONTACT_SHARES = ['both', 'whatsapp', 'email'] as const;
 export type ContactShare = (typeof CONTACT_SHARES)[number];
+
+/** A person's place on one team. */
+export const TEAM_ROLES = ['main', 'backup', 'on', 'off'] as const;
+export type TeamRole = (typeof TEAM_ROLES)[number];
+export interface PersonInput {
+  /** The rows this person has now; empty for a new PIC. */
+  ids: string[];
+  name: string; wa_number: string; email: string; contact_share: ContactShare;
+  /** Without a role a team stays as it is, and a new one puts the person last in line. */
+  teams: Array<{ routing_key: string; role?: TeamRole }>;
+}
+
+const REMOVE_SQL = 'UPDATE pic_contacts SET removed_at = now(), active = false, updated_at = now() WHERE id = ANY($1::uuid[]) AND removed_at IS NULL';
 
 const EMAIL_ONLY_NEEDS_EMAIL = '"Email saja" butuh email PIC. Isi email dulu, atau pilih kirim nomor WhatsApp.';
 export const PIC_EMAIL_REQUIRED = 'Email PIC wajib diisi: pesan pelanggan diteruskan ke PIC lewat email.';
@@ -203,7 +217,7 @@ export class PicRegistryService {
   /** Every desk that currently has at least one active, dialable PIC. Used by the Rule Editor. */
   async listRoutingKeys(): Promise<Array<{ routing_key: string; category: MessageCategory; usable_count: number }>> {
     const result = await this.database.query<{ routing_key: string; category: MessageCategory; wa_number: string; active: boolean }>(
-      `SELECT routing_key, category, wa_number, active FROM pic_contacts`,
+      `SELECT routing_key, category, wa_number, active FROM pic_contacts WHERE removed_at IS NULL`,
     );
     const byKey = new Map<string, { routing_key: string; category: MessageCategory; usable_count: number }>();
     for (const row of result.rows) {
@@ -311,7 +325,7 @@ export class PicRegistryService {
   /** Every row, including inactive and placeholder ones — the admin has to be able to fix them. */
   async list(): Promise<Array<PicContactRecord & { usable: boolean }>> {
     const result = await this.database.query<{ id: string; category: MessageCategory; routing_key: string; name: string; wa_number: string; email: string | null; contact_share: ContactShare; priority: number; active: boolean }>(
-      `SELECT id, category, routing_key, name, wa_number, email, contact_share, priority, active FROM pic_contacts ORDER BY category ASC, routing_key ASC, priority ASC, name ASC`,
+      `SELECT id, category, routing_key, name, wa_number, email, contact_share, priority, active FROM pic_contacts WHERE removed_at IS NULL ORDER BY category ASC, routing_key ASC, priority ASC, name ASC`,
     );
     return result.rows.map((row) => ({
       ...row, priority: Number(row.priority), source: 'database' as const, usable: row.active && isUsableWaNumber(row.wa_number),
@@ -339,7 +353,7 @@ export class PicRegistryService {
   async update(id: string, patch: { routing_key?: string; name?: string; wa_number?: string; email?: string | null; contact_share?: ContactShare; priority?: number; active?: boolean }) {
     if (patch.email !== undefined && !patch.email?.trim()) throw new BadRequestException(PIC_EMAIL_REQUIRED);
     if (patch.routing_key !== undefined) {
-      const current = await this.database.query<{ category: MessageCategory }>(`SELECT category FROM pic_contacts WHERE id = $1`, [id]);
+      const current = await this.database.query<{ category: MessageCategory }>(`SELECT category FROM pic_contacts WHERE id = $1 AND removed_at IS NULL`, [id]);
       if (!current.rows[0]) return null;
       this.validateRoutingKey(patch.routing_key, current.rows[0].category);
     }
@@ -353,7 +367,7 @@ export class PicRegistryService {
          email = CASE WHEN $7::boolean THEN $8 ELSE email END,
          contact_share = COALESCE($9, contact_share),
          updated_at = now()
-       WHERE id = $1 RETURNING id`,
+       WHERE id = $1 AND removed_at IS NULL RETURNING id`,
       [
         id, patch.routing_key ?? null, patch.name ?? null, patch.wa_number ?? null, patch.priority ?? null, patch.active ?? null,
         patch.email !== undefined, patch.email ?? null, patch.contact_share ?? null,
@@ -362,9 +376,70 @@ export class PicRegistryService {
     return result.rows[0] ?? null;
   }
 
+  /** Off the team for good. The row stays, unseen, as the name in conversations this PIC received. */
   async remove(id: string) {
-    const result = await this.database.query<{ id: string }>(`DELETE FROM pic_contacts WHERE id = $1 RETURNING id`, [id]);
+    const result = await this.database.query<{ id: string }>(`${REMOVE_SQL} RETURNING id`, [[id]]);
     return result.rows[0] ?? null;
+  }
+
+  /** A person off every team in `ids`. All or nothing. */
+  async removePerson(ids: string[]) {
+    await this.database.transaction(async (client) => {
+      if ((await client.query(REMOVE_SQL, [ids])).rowCount !== ids.length) throw new NotFoundException('PIC ini sudah berubah. Muat ulang halaman.');
+    });
+    return { ids };
+  }
+
+  /**
+   * One person and all the teams they are on, saved together. `pic_contacts` keeps a row per team,
+   * which is what routing reads; `ids` are the rows the person has now. A team left out is taken off
+   * them, a new one is added, and the name, number and email are the same on every team.
+   */
+  async savePerson(input: PersonInput): Promise<{ ids: string[] }> {
+    const destinations = new Map((await this.listDestinations()).map((desk) => [desk.routing_key, desk]));
+    return this.write(() => this.database.transaction(async (client) => {
+      const current = (await client.query<{ id: string; routing_key: string }>(
+        'SELECT id, routing_key FROM pic_contacts WHERE id = ANY($1::uuid[]) AND removed_at IS NULL FOR UPDATE', [input.ids])).rows;
+      if (current.length !== input.ids.length) throw new NotFoundException('PIC ini sudah berubah. Muat ulang halaman.');
+      const kept = new Map(current.map((row) => [row.routing_key, row.id]));
+      const dropped = current.filter((row) => !input.teams.some((team) => team.routing_key === row.routing_key));
+      if (dropped.length) await client.query(REMOVE_SQL, [dropped.map((row) => row.id)]);
+
+      const ids: string[] = [];
+      for (const { routing_key: key, role } of input.teams) {
+        let id = kept.get(key);
+        const desk = destinations.get(key);
+        const person = [input.name, input.wa_number, input.email, input.contact_share];
+        if (id) {
+          await client.query('UPDATE pic_contacts SET name = $2, wa_number = $3, email = $4, contact_share = $5, updated_at = now() WHERE id = $1', [id, ...person]);
+        } else {
+          if (!desk?.assignable) throw new BadRequestException(`Tim ${key} tidak bisa dipilih.`);
+          // Last in line; the role below moves it when it should come first.
+          id = (await client.query<{ id: string }>(
+            `INSERT INTO pic_contacts(name, wa_number, email, contact_share, category, routing_key, active, priority)
+             VALUES ($1, $2, $3, $4, $5, $6, true, (SELECT COALESCE(max(priority) + 10, 10) FROM pic_contacts WHERE routing_key = $6 AND removed_at IS NULL)) RETURNING id`,
+            [...person, desk.category, key])).rows[0]!.id;
+        }
+        if (role) await this.setRole(client, id, key, role);
+        ids.push(id);
+      }
+      return { ids };
+    }));
+  }
+
+  /** `on` switches a PIC on in the place they have; `main` and `backup` also move them. */
+  private async setRole(client: PoolClient, id: string, key: string, role: TeamRole) {
+    await client.query('UPDATE pic_contacts SET active = $2, updated_at = now() WHERE id = $1', [id, role !== 'off']);
+    if (role !== 'main' && role !== 'backup') return;
+    const others = `routing_key = $2 AND id <> $1 AND removed_at IS NULL`;
+    if (role === 'main') {
+      // Room before the first one, since an order cannot go below 0.
+      await client.query(`UPDATE pic_contacts SET priority = priority + 10 WHERE ${others}
+        AND EXISTS (SELECT 1 FROM pic_contacts WHERE ${others} AND priority = 0)`, [id, key]);
+      await client.query(`UPDATE pic_contacts SET priority = LEAST(priority, (SELECT min(priority) - 1 FROM pic_contacts WHERE ${others})) WHERE id = $1`, [id, key]);
+    } else {
+      await client.query(`UPDATE pic_contacts SET priority = GREATEST(priority, (SELECT max(priority) + 10 FROM pic_contacts WHERE ${others} AND active)) WHERE id = $1`, [id, key]);
+    }
   }
 
   /**

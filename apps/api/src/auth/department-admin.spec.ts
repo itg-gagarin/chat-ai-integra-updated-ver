@@ -39,7 +39,7 @@ describe('department admin', () => {
 
   it.each([
     [DepartmentSettingsController, ['get', 'save']], [EmailChannelController, ['department', 'saveDepartment']],
-    [PicController, ['create', 'update', 'remove']], [KnowledgeController, ['archive', 'restore']],
+    [PicController, ['create', 'update', 'remove', 'savePerson', 'removePerson']], [KnowledgeController, ['archive', 'restore']],
   ] as const)('opens the department settings of %o to it and to a super admin only', (target, methods) => {
     for (const method of methods) expect(rolesOf(target, method), method).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN']);
   });
@@ -70,6 +70,28 @@ describe('department admin', () => {
     await controller.update(audit, `${ID.slice(0, -1)}2`, { name: 'B' });
     expect(registry.create).toHaveBeenCalledOnce();
     expect(registry.update).toHaveBeenCalledOnce();
+  });
+
+  it('puts a PIC on teams of its own departments only, and never on one it cannot see', async () => {
+    const own = `${ID.slice(0, -1)}2`;
+    const registry = {
+      list: vi.fn(async () => [{ id: ID, category: 'HR' }, { id: own, category: 'INTERNAL_AUDIT' }]),
+      listDestinations: vi.fn(async () => [{ routing_key: 'HR', category: 'HR' }, { routing_key: 'INTERNAL_AUDIT', category: 'INTERNAL_AUDIT' }]),
+      savePerson: vi.fn(async () => ({ ids: [own] })), removePerson: vi.fn(async () => ({ ids: [own] })),
+    };
+    const controller = new PicController(registry as never);
+    const body = { name: 'A', wa_number: '1', email: 'a@integra.test', contact_share: 'both' as const };
+    const mine = [{ routing_key: 'INTERNAL_AUDIT' }];
+    await expect(controller.savePerson(audit, { ...body, ids: [], teams: [...mine, { routing_key: 'HR' }] })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.savePerson(audit, { ...body, ids: [own, ID], teams: mine })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.removePerson(audit, { ids: [own, ID] })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.savePerson(audit, { ...body, ids: [], teams: [{ routing_key: 'NOWHERE' }] })).rejects.toThrow('tidak dikenal');
+    expect(registry.savePerson).not.toHaveBeenCalled();
+    expect(registry.removePerson).not.toHaveBeenCalled();
+    await controller.savePerson(audit, { ...body, ids: [own], teams: mine });
+    await controller.removePerson(audit, { ids: [own] });
+    expect(registry.savePerson).toHaveBeenCalledOnce();
+    expect(registry.removePerson).toHaveBeenCalledOnce();
   });
 
   it('changes the email answers of its own department only', async () => {

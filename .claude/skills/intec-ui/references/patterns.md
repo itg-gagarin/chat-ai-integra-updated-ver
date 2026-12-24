@@ -330,3 +330,15 @@ connection card on Settings → General (741–749). The web app no longer calls
 - What happened to a message goes under it in `MessageNotes`, one `Note` per thing, as a sentence. A failure is said once, in red,
   with its button; the full explanation is in the tooltip and in Details.
 - The side panel shows each fact once and leaves out what is empty or normal.
+
+## Opened, not opened, open now (conversation lists)
+
+Row ground, in the list, the mail list and the table: `bg-tint` (green) with a semibold name and the
+count = not opened yet by this account; plain = opened; `bg-brown` = the one open beside the list.
+Colour is never alone: the weight and the `CountBadge` say the same.
+
+## One person, several teams (PICs)
+
+`pic_contacts` has a row per team; the screen shows one row per person (`peopleOf`) with a
+`CategoryPill` per team, and one form saves all teams at once (`POST /pic/people`). Several choices
+out of a short list are pressable pills (`aria-pressed`), grouped by category, not a multi-select.

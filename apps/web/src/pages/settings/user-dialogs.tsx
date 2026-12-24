@@ -107,7 +107,7 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
 
       {/* A fieldset, not a Field: Field is a <label>, and each Toggle is a label of its own. */}
       <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1.5 p-0 text-label text-ink">{t('Departments')}</legend>
+        <legend className="mb-1.5 p-0 text-label text-ink">{t('Departments (one or more)')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 rounded-md border border-hairline p-3">
           {offered.map((department) => <Toggle key={department} label={<span className="break-all" title={categoryLabel(categories, department)}>{department}</span>}
             checked={!superAdmin && form.departments.includes(department)} disabled={busy || superAdmin}

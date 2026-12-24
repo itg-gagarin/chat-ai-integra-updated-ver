@@ -119,7 +119,7 @@ describe('PIC registry', () => {
     expect(allowedRoles(pic, 'list')).toEqual(ROLES);
   });
 
-  it.each(['create', 'update', 'remove'])('lets SUPER_ADMIN and DEPARTMENT_ADMIN %s a PIC, never the service token', (method) => {
+  it.each(['create', 'update', 'remove', 'savePerson', 'removePerson'])('lets SUPER_ADMIN and DEPARTMENT_ADMIN %s a PIC, never the service token', (method) => {
     expect(allowedRoles(pic, method)).toEqual(['SUPER_ADMIN', 'DEPARTMENT_ADMIN']);
     expect(allows(pic, method, undefined)).toBe(false);
   });

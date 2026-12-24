@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { ROUTING_KEY_PATTERN } from '@integra/shared';
 import type { AuthPrincipal } from '../auth/auth-token.service';
@@ -8,7 +8,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { CategorySchema } from '../rules/rule-policy.schema';
 import { ZodBody } from '../rules/zod-body.pipe';
-import { CONTACT_SHARES, PIC_EMAIL_REQUIRED, PicRegistryService } from './pic-registry.service';
+import { CONTACT_SHARES, PIC_EMAIL_REQUIRED, PicRegistryService, TEAM_ROLES } from './pic-registry.service';
 
 interface PrincipalRequest { user?: AuthPrincipal }
 
@@ -37,6 +37,15 @@ export const CreateSchema = z.object({
   active: z.boolean().default(true),
 });
 export const UpdateSchema = CreateSchema.partial().omit({ category: true });
+const Ids = z.array(z.string().uuid()).max(100).refine((ids) => new Set(ids).size === ids.length, 'ids must be different');
+export const PersonSchema = CreateSchema.pick({ name: true, wa_number: true, email: true }).extend({
+  ids: Ids.default([]),
+  contact_share: z.enum(CONTACT_SHARES).default('both'),
+  teams: z.array(z.object({ routing_key: z.string().min(2).max(64).regex(ROUTING_KEY_PATTERN), role: z.enum(TEAM_ROLES).optional() }))
+    .min(1, 'Pilih minimal satu tim.').max(100)
+    .refine((teams) => new Set(teams.map((team) => team.routing_key)).size === teams.length, 'a team can be chosen once'),
+});
+const RemovePersonSchema = z.object({ ids: Ids.refine((ids) => ids.length > 0) });
 
 /**
  * Admin CRUD for pic_contacts. Until this existed the table could only be seeded with hand-written
@@ -81,6 +90,27 @@ export class PicController {
     return { data: await this.registry.create(body) };
   }
 
+  /** One person on one or more teams, of any category the caller may change. Before `:id/…`, or `people` reads as an id. */
+  @Post('people')
+  @Roles(...DEPARTMENT_SETTINGS_ROLES)
+  async savePerson(@Req() request: PrincipalRequest, @Body(new ZodBody(PersonSchema)) body: z.infer<typeof PersonSchema>) {
+    await this.assertAllOwn(request, body.ids);
+    const desks = new Map((await this.registry.listDestinations()).map((desk) => [desk.routing_key, desk.category]));
+    for (const { routing_key: key } of body.teams) {
+      const category = desks.get(key);
+      if (!category) throw new BadRequestException(`Tim ${key} tidak dikenal.`);
+      assertDepartment(request.user, category);
+    }
+    return { data: await this.registry.savePerson(body) };
+  }
+
+  @Post('people/delete')
+  @Roles(...DEPARTMENT_SETTINGS_ROLES)
+  async removePerson(@Req() request: PrincipalRequest, @Body(new ZodBody(RemovePersonSchema)) body: z.infer<typeof RemovePersonSchema>) {
+    await this.assertAllOwn(request, body.ids);
+    return { data: await this.registry.removePerson(body.ids) };
+  }
+
   // Suffixed like `:id/delete` below rather than left as a bare `POST :id`, which reads as
   // "create something under this id". Only GET and POST are used anywhere in this API.
   @Post(':id/update')
@@ -101,9 +131,17 @@ export class PicController {
     return { data: removed };
   }
 
-  private async assertOwn(request: PrincipalRequest, id: string): Promise<void> {
-    const pic = (await this.registry.list()).find((row) => row.id === id);
-    if (!pic) throw new NotFoundException(`PIC ${id} not found`);
-    assertDepartment(request.user, pic.category);
+  private assertOwn(request: PrincipalRequest, id: string): Promise<void> {
+    return this.assertAllOwn(request, [id]);
+  }
+
+  private async assertAllOwn(request: PrincipalRequest, ids: readonly string[]): Promise<void> {
+    if (!ids.length) return;
+    const pics = new Map((await this.registry.list()).map((row) => [row.id, row]));
+    for (const id of ids) {
+      const pic = pics.get(id);
+      if (!pic) throw new NotFoundException(`PIC ${id} not found`);
+      assertDepartment(request.user, pic.category);
+    }
   }
 }

@@ -13,8 +13,8 @@ const FILES_SHOWN = 2;
 
 /**
  * The Email inbox, laid out like Gmail's: a search bar, then one line per thread across the whole
- * page with the sender, the subject and the start of the newest mail. Bold means
- * unread. A row opens the thread in place of the list.
+ * page with the sender, the subject and the start of the newest mail. Green and
+ * bold means unread. A row opens the thread in place of the list.
  */
 export function MailList({ list, linkTo, className }: { list: ListState; linkTo(id: string): string; className?: string }) {
   const { rows, meta, query } = list;
@@ -37,7 +37,7 @@ export function MailList({ list, linkTo, className }: { list: ListState; linkTo(
             <ul className="m-0 list-none p-0" aria-label={t('Conversations')}>
               {rows.map((conversation) => <li key={conversation.id}><Row conversation={conversation} to={linkTo(conversation.id)}/></li>)}
             </ul>
-            <p className="m-0 px-4 py-3 text-caption text-muted sm:px-6">{t('Bold: not opened yet.')}</p>
+            <p className="m-0 px-4 py-3 text-caption text-muted sm:px-6">{t('Green: not opened yet.')}</p>
           </>
         : <EmptyList list={list}/>}
     </div>
@@ -63,7 +63,7 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
   </span>;
 
   return <Link to={to} className={cn('flex gap-3 border-b border-hairline px-4 py-2.5 text-ink no-underline transition-colors duration-fast ease-standard sm:px-6',
-    'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none md:py-2', !unread && 'bg-page')}>
+    'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none md:py-2', unread && 'bg-tint hover:bg-tint-strong')}>
     {unread && <span className="sr-only">{t('Unread.')}</span>}
     <Avatar name={conversation.display_name} id={conversation.external_id} size={28}/>
     {/* Below 768px: sender, subject and text on their own lines, as on a phone. */}
