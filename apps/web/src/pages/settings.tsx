@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, StatusPill, type PillTone } from '../components';
+import { Card, CategoryPill, type PillTone, StatusPill } from '../components';
 import { useAuth } from '../auth';
 import { canOpen, limitOf, type AdminRole } from '../departments';
 import { ROLE_OPTIONS, roleLabel } from './settings/admin-users';
@@ -68,7 +68,7 @@ export function SettingsPage() {
 
   if (tabs.length === 1) return <div className="max-w-[720px]"><AccountCard/></div>;
 
-  return <div className="grid max-w-[1200px] grid-cols-1 gap-6 md:grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)] xl:gap-8">
+  return <div className="grid grid-cols-1 gap-6 md:grid-cols-[150px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)] xl:gap-8">
     <div role="tablist" aria-label={t('Settings sections')} aria-orientation="vertical"
       className="scrollbar flex gap-0.5 overflow-x-auto md:flex-col md:overflow-visible">
       {tabs.map((entry, index) => {
@@ -79,7 +79,7 @@ export function SettingsPage() {
           onClick={() => select(entry.id)} onKeyDown={(event) => onKey(event, index)}
           className={cn('flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-sm px-3 text-left text-body transition-colors duration-fast hover:bg-subtle',
             'focus-visible:shadow-focus focus-visible:outline-none',
-            on ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted')}>
+            on ? 'bg-tint-strong font-semibold text-on-tint' : 'font-medium text-muted')}>
           <span className="flex-1">{entry.label}</span>
           {attention && <span role="img" aria-label={t('Needs attention')} title={t('Needs attention')} className="h-1.5 w-1.5 rounded-full bg-status-amber"/>}
         </button>;
@@ -123,7 +123,7 @@ function AccountCard() {
       <dt className="text-muted">{t('Departments')}</dt>
       <dd className="m-0 flex flex-wrap gap-1.5">
         {departments.length
-          ? departments.map((department) => <StatusPill key={department}>{department}</StatusPill>)
+          ? departments.map((department) => <CategoryPill key={department} code={department}/>)
           : <span className="text-ink">{t('All')}</span>}
       </dd>
     </dl>

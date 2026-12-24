@@ -25,6 +25,8 @@ const colors = {
   // the filled button and a switch that is on
   primary: { DEFAULT: token('--primary'), hover: token('--primary-hover'), ink: token('--primary-ink') },
   tint: { DEFAULT: token('--surface-tint'), strong: token('--surface-tint-strong') },
+  brown: { DEFAULT: token('--surface-brown'), strong: token('--surface-brown-strong') },
+  'on-brown': token('--text-on-brown'),
   // text (and the ink surface used by tooltips, which is the same value in both themes)
   ink: token('--text-default'),
   muted: token('--text-muted'),

@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { selectableCodes, categoryLabel } from '../../categories';
-import {
-  Alert, Button, Card, DataTable, Input, StatusPill, Toggle, formatDateTime, type DataTableColumn,
-} from '../../components';
+import { Alert, Button, Card, CategoryPill, DataTable, type DataTableColumn, Input, StatusPill, Toggle, formatDateTime } from '../../components';
 import { api, download } from '../../lib';
 import { useToast } from '../../toast';
 import { useCategories } from '../../use-categories';
@@ -69,7 +67,7 @@ export function BulkExportsCard() {
     { key: 'period', label: t('Started between'), render: (entry) => <div className="leading-[1.3]"><div>{entry.date_from}</div><div>{entry.date_to}</div></div> },
     { key: 'categories', label: t('Categories'), wrap: true, render: (entry) => <div className="flex flex-wrap items-center gap-1">
       {entry.categories?.length
-        ? entry.categories.map((code) => <StatusPill key={code}>{code}</StatusPill>)
+        ? entry.categories.map((code) => <CategoryPill key={code} code={code}/>)
         : <span className="text-muted">{t('All')}</span>}
       {entry.include_confidential && <StatusPill tone="amber">{t('With confidential')}</StatusPill>}
     </div> },

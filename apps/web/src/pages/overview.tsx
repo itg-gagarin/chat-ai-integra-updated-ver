@@ -4,10 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight, RefreshCw,
 } from 'lucide-react';
-import {
-  Alert, Avatar, BarList, Button, ButtonLink, Card, Empty, LineChart, PageBar, Skeleton, StatRow, StatTile, StatusPill,
-  formatClock, formatDate, type PillTone,
-} from '../components';
+import { Alert, Avatar, BarList, Button, ButtonLink, Card, CategoryPill, Empty, LineChart, PageBar, type PillTone, Skeleton, StatRow, StatTile, StatusPill, categoryColor, formatClock, formatDate } from '../components';
 import { api, cn } from '../lib';
 import { useAuth } from '../auth';
 import { canOpen } from '../departments';
@@ -123,7 +120,7 @@ export function Overview() {
               <Card title={t('Categories today')} actions={<ButtonLink to="/reporting" variant="ghost" size="sm" iconRight={ArrowRight}>{t('Reporting')}</ButtonLink>}>
                 {data.today.new_conversations === 0
                   ? <p className="m-0 text-body text-muted">{t('No conversations yet today')}</p>
-                  : <BarList data={data.categories_today.filter((entry) => entry.total > 0).map((entry) => ({ label: entry.category, value: entry.total }))}
+                  : <BarList data={data.categories_today.filter((entry) => entry.total > 0).map((entry) => ({ label: entry.category, value: entry.total, color: categoryColor(entry.category) }))}
                     ariaLabel={t('Conversations started today by category')}/>}
               </Card>
               <Card title={t('Open conversations')}>
@@ -190,7 +187,7 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
         <Link to={`/conversations/${alert.conversation_id}`}
           className="-mx-2 flex min-h-9 items-center gap-2 rounded-md px-2 text-small text-ink transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none">
           <span className="min-w-0 flex-1 truncate leading-[1.3]">{alertReasonLabel(alert.reason)}</span>
-          {alert.category && <StatusPill>{alert.category}</StatusPill>}
+          {alert.category && <CategoryPill code={alert.category}/>}
           <span className="shrink-0 text-muted tabular-nums" title={formatTime(alert.at)}>{shortTime(alert.at)}</span>
         </Link>
       </li>)}</ul>
@@ -221,7 +218,7 @@ function LatestConversations({ query }: {
                 <span className="block truncate text-small text-muted">{preview ?? '—'}</span>
               </span>
               <span className="hidden shrink-0 items-center gap-2 sm:flex">
-                {conversation.category && <StatusPill>{conversation.category}</StatusPill>}
+                {conversation.category && <CategoryPill code={conversation.category}/>}
                 <StatusPill plain tone={session.tone} className="text-small">{session.label}</StatusPill>
               </span>
               <span className="w-[80px] shrink-0 whitespace-nowrap text-right text-small text-muted tabular-nums" title={formatTime(conversation.last_message_at)}>
@@ -246,7 +243,7 @@ function OpenEnquiries() {
       <table className="data-table w-full">
         <thead><tr><th>{t('Department')}</th><th className="text-right">{t('Over 3 days')}</th><th className="text-right">{t('1 to 3 days')}</th><th className="text-right">{t('Under 1 day')}</th></tr></thead>
         <tbody>{list.departments.map((row) => <tr key={row.category}>
-          <td><StatusPill>{row.category}</StatusPill></td>
+          <td><CategoryPill code={row.category}/></td>
           <td className="text-right">{row.over_3_days ? <StatusPill plain tone="amber">{count(row.over_3_days)}</StatusPill> : count(0)}</td>
           <td className="text-right">{count(row.days_1_to_3)}</td>
           <td className="text-right">{count(row.under_1_day)}</td>

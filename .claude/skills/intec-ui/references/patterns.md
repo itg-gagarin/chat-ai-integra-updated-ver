@@ -313,7 +313,7 @@ connection card on Settings → General (741–749). The web app no longer calls
   a `Toggle` where a row can be switched, and one `DropdownMenu` (⋮) last, sticky, with delete in red. No group header rows:
   the group is a column and a filter. The table must fit at 1280 without scrolling sideways past a control.
 - A column shows what differs between rows. "Sent" on every row is noise: show what needs attention, or "—".
-- Chat: customer left (white), assistant right (grey), colleague right (green tint). The name stands above the first
+- Chat: customer left (white), assistant right (pastel green), colleague right (pastel brown). The name stands above the first
   message of a run, time and delivery inside the bubble, a day divider between days.
 - What happened to a message goes under it in `MessageNotes`, one `Note` per thing, as a sentence. A failure is said once, in red,
   with its button; the full explanation is in the tooltip and in Details.

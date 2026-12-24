@@ -46,7 +46,7 @@ export function RulesPage() {
   return <div className="min-w-0">
     {policy.overview && <RulesDraftBar policy={policy} />}
 
-    <div className="flex w-full max-w-[1400px] flex-col gap-6 p-4 sm:p-6">
+    <div className="flex mx-auto w-full max-w-[1600px] flex-col gap-6 p-4 sm:p-6">
       {policy.loading && <div className="py-10 text-center text-body text-muted">{t('Loading the rules…')}</div>}
       {policy.loadError && <Alert tone="critical" title={t('Could not load the rules')}>{policy.loadError}</Alert>}
 

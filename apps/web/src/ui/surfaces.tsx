@@ -3,7 +3,7 @@ import { AlertDialog as RadixAlert, Collapsible as RadixCollapsible, Dialog as R
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Info, Lock, X, type LucideIcon } from 'lucide-react';
 import { cn } from '../lib';
 import { Button, IconButton } from './button';
-import { toneColor } from './status';
+import { softStyle, toneColor } from './status';
 import { t } from '../i18n/t.ts';
 
 // --- Card --------------------------------------------------------------------------------
@@ -68,13 +68,13 @@ export interface StatTileProps {
 
 /** One number with its meaning. Put several in a `StatRow`. */
 export function StatTile({ label, value, unit, caption, attention, children, className }: StatTileProps) {
-  return <div className={cn('flex min-w-0 flex-1 basis-40 flex-col gap-1 bg-card px-5 py-4', className)}>
+  return <div style={attention && { background: softStyle(toneColor(attention)).background }} className={cn('flex min-w-0 flex-1 basis-40 flex-col gap-1 bg-card px-5 py-4', className)}>
     <div className="flex items-center gap-1.5 text-label text-muted">
       {attention && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: toneColor(attention) }}/>}
       {label}
     </div>
     <div className="flex items-baseline gap-1">
-      <span className="text-stat text-ink tabular-nums">{value}</span>
+      <span className="font-display text-stat text-ink tabular-nums">{value}</span>
       {unit !== undefined && <span className="text-body text-muted">{unit}</span>}
     </div>
     {caption !== undefined && caption !== null && <div className="text-small leading-[1.4] text-muted">{caption}</div>}
@@ -217,7 +217,7 @@ export function Empty({ title, body, icon: Icon, action, className }: {
   title: ReactNode; body?: ReactNode; icon?: LucideIcon; action?: ReactNode; className?: string;
 }) {
   return <div className={cn('flex min-h-32 flex-col items-center justify-center px-4 py-8 text-center', className)}>
-    {Icon && <Icon size={20} aria-hidden="true" className="mb-2 text-muted"/>}
+    {Icon && <Icon size={20} aria-hidden="true" className="mb-2 text-on-brown"/>}
     <div className="text-h4 text-ink">{title}</div>
     {body && <div className="mt-1 max-w-md text-body text-muted">{body}</div>}
     {action && <div className="mt-4">{action}</div>}
@@ -231,16 +231,17 @@ const ALERT_TONE = {
   critical: { pill: 'red', icon: AlertCircle },
 } as const;
 
-/** shadcn's Alert: a hairline box, the state on its icon only, 13px title, optional body. */
+/** shadcn's Alert in the pastel of its state: icon, 13px title, optional body. */
 export function Alert({ tone, title, children, action, className }: {
   tone: 'info' | 'warning' | 'critical' | 'success'; title: ReactNode; children?: ReactNode; action?: ReactNode; className?: string;
 }) {
   const { pill, icon: Icon } = ALERT_TONE[tone];
-  return <div role={tone === 'critical' ? 'alert' : undefined} className={cn('flex items-start gap-2.5 rounded-md border bg-card px-4 py-3 text-body', tone === 'critical' ? 'border-status-red/40' : 'border-hairline', className)}>
+  return <div role={tone === 'critical' ? 'alert' : undefined} style={{ ...softStyle(toneColor(pill)), color: undefined }}
+    className={cn('flex items-start gap-2.5 rounded-md border px-4 py-3 text-body', className)}>
     <Icon size={16} aria-hidden="true" className="mt-px shrink-0" style={{ color: toneColor(pill) }}/>
     <div className="min-w-0 flex-1">
       <div className="font-medium text-ink">{title}</div>
-      {children && <div className="mt-0.5 text-body text-muted">{children}</div>}
+      {children && <div className="mt-0.5 text-body text-ink">{children}</div>}
     </div>
     {action && <div className="shrink-0">{action}</div>}
   </div>;

@@ -2,10 +2,7 @@ import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Pencil, Plus, Search, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useAuth } from '../../auth';
-import {
-  Avatar, Button, Card, ConfirmDialog, DataTable, DropdownMenu, Empty, Input, StatusPill, TableToolbar, formatDateTime, formatRecent,
-  type DataTableColumn, type MenuItem,
-} from '../../components';
+import { Avatar, Button, Card, CategoryPill, ConfirmDialog, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, type MenuItem, StatusPill, TableToolbar, formatDateTime, formatRecent } from '../../components';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { disableBlocked, roleLabel, rolesFor, type AdminAccount } from './admin-users';
@@ -78,7 +75,7 @@ export function UsersCard() {
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
         ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : t('Except confidential categories')}>{t('All departments')}</span>
         : <div className="flex flex-wrap gap-1">{account.departments.map((department) =>
-            <StatusPill key={department}>{department}</StatusPill>)}</div>,
+            <CategoryPill key={department} code={department}/>)}</div>,
     },
     {
       key: 'status', label: t('Status'), render: (account) => account.status === 'ACTIVE'

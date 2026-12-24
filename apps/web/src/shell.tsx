@@ -94,7 +94,7 @@ export function useFullBleed() {
 
 function Wordmark() {
   return (
-    <span className="truncate font-display text-[16px] font-bold leading-[1.3] tracking-[-0.02em] text-ink">ITG-Assistant</span>
+    <span className="truncate font-display text-[16px] font-bold leading-[1.3] tracking-[-0.02em] text-on-tint">ITG-Assistant</span>
   );
 }
 
@@ -104,9 +104,10 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
   const channel = channelOf(new URLSearchParams(search));
   const itemClass = (active: boolean) =>
     cn(
-      "flex h-8 items-center gap-2.5 rounded-sm px-2.5 text-body leading-none no-underline transition-colors duration-fast ease-standard",
-      "hover:bg-hairline/50 hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
-      active ? "bg-hairline/70 font-medium text-ink" : "text-muted",
+      "flex h-8 items-center gap-2.5 rounded-sm px-2.5 font-display text-body leading-none no-underline transition-colors duration-fast ease-standard",
+      active ? "hover:text-on-tint" : "hover:bg-brown hover:text-on-brown",
+      " hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
+      active ? "bg-tint-strong font-semibold text-on-tint" : "text-muted",
       collapsed && "justify-center px-0",
     );
   // How much came in, as Gmail shows beside a label. A menu without it still works.
@@ -120,7 +121,7 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
           {collapsed ? (
             index > 0 && <div aria-hidden="true" className="mx-2 my-2 border-t border-hairline" />
           ) : (
-            <div className="px-2.5 pb-1.5 pt-4 text-[11px] font-medium leading-none text-muted">{group.label}</div>
+            <div className="px-2.5 pb-1.5 pt-4 font-display text-[11px] font-semibold leading-none text-on-brown">{group.label}</div>
           )}
           {group.items.map(({ label, to, icon: Icon, channels }) => {
             // On a sub-item only that one is marked, so the menu says which list is on screen.
@@ -183,7 +184,7 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
   const avatar = (
     <span
       aria-hidden="true"
-      className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-subtle text-[11px] font-semibold leading-none text-muted"
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brown-strong text-[11px] font-semibold leading-none text-on-brown"
     >
       {initials}
     </span>
@@ -391,7 +392,7 @@ export function Shell() {
             {canOpen(user, "settings") && <TopbarPills />}
             <LanguageToggle className="shrink-0" />
           </header>
-          <div className={cn("min-w-0 flex-1", !fullBleed && "w-full max-w-[1400px] p-4 sm:p-6")}>
+          <div className={cn("min-w-0 flex-1", !fullBleed && "mx-auto w-full max-w-[1600px] p-4 sm:p-6")}>
             {page && !canOpen(user, page) ? <NoAccess /> : <Outlet />}
           </div>
         </main>

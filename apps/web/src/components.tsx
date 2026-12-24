@@ -10,7 +10,8 @@ export {
 export { Avatar } from './ui/avatar';
 export { FileCard, FileIcon } from './ui/file-card';
 export { fileKind, type FileKind } from './ui/file-kind';
-export { Badge, CountBadge, StatusPill, toneColor, type LegacyBadgeTone, type PillTone, type StatusPillProps } from './ui/status';
+export { categoryColor } from './ui/category';
+export { Badge, CategoryPill, CountBadge, StatusPill, softStyle, toneColor, type LegacyBadgeTone, type PillTone, type StatusPillProps } from './ui/status';
 export {
   Field, Input, Segmented, Select, Tabs, Textarea, Toggle,
   type FieldProps, type InputProps, type SegmentedOption, type SelectOption, type SelectProps, type TextareaProps, type ToggleProps,

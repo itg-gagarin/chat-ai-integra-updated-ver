@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CircleX, Clock, FastForward, Pencil, Trash2, UserPlus, Users, X } from 'lucide-react';
-import {
-  Alert, Avatar, Button, Dialog, DropdownMenu, Empty, IconButton, Input, Select, StatusPill, formatDateTime, formatRecent,
-} from '../../components';
+import { Alert, Avatar, Button, CategoryPill, Dialog, DropdownMenu, Empty, IconButton, Input, Select, StatusPill, formatDateTime, formatRecent } from '../../components';
 import { cn } from '../../lib';
 import {
   buyerRequestLabel, flagLabel, handoverReasonLabel, intakeFieldLabel, intakeTitle, languageLabel, othersReasonLabel, sessionPresentation,
@@ -35,7 +33,7 @@ export function ContactList({ entries, selectedContact, selectedConversation, bu
   return <div className={cn('w-full flex-none flex-col border-hairline bg-card lg:w-[280px] lg:border-r xl:w-[320px]', className)}>
     <div className="flex flex-none items-center gap-2 p-3">
       <span className="min-w-0 flex-1 text-label text-muted">{t('Simulated contacts')}</span>
-      {entries.length > 0 && <Button variant="outline" size="sm" icon={UserPlus} onClick={onAdd}>{t('Add contact')}</Button>}
+      <Button variant="outline" size="sm" icon={UserPlus} onClick={onAdd} className={entries.length ? undefined : 'lg:hidden'}>{t('Add contact')}</Button>
     </div>
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto border-t border-hairline">
       {entries.length === 0
@@ -82,7 +80,7 @@ function ConversationRow({ conversation, selected, onSelect }: { conversation: S
   const last = lastSaid(conversation);
   return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined}
     className={cn('flex w-full flex-col gap-1 py-2 pl-[54px] pr-3 text-left transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none',
-      selected && 'bg-subtle hover:bg-subtle')}>
+      selected && 'bg-tint hover:bg-tint')}>
     <span className="flex items-center gap-1.5">
       <span className="min-w-0 flex-1 truncate text-small text-muted">{last?.text ?? t('No messages')}</span>
       <span className="shrink-0 text-caption text-muted tabular-nums" title={formatDateTime(conversation.last_message_at ?? conversation.started_at)}>
@@ -90,7 +88,7 @@ function ConversationRow({ conversation, selected, onSelect }: { conversation: S
       </span>
     </span>
     <span className="flex flex-wrap items-center gap-1">
-      {category && <StatusPill>{category}</StatusPill>}
+      {category && <CategoryPill code={category}/>}
       <StatusPill tone={session.tone} dot>{session.label}</StatusPill>
     </span>
   </button>;
@@ -125,7 +123,7 @@ export function SimContext({
       caption={newest ? t('Newest classified message, {0}', formatDateTime(newest.classified_at)) : undefined}>
       {newest ? <>
         <Facts>
-          <Fact label={t('Category')}><StatusPill>{newest.category}</StatusPill></Fact>
+          <Fact label={t('Category')}><CategoryPill code={newest.category}/></Fact>
           <Fact label={t('Confidence')}><span className="capitalize">{t(newest.confidence)}</span></Fact>
           <Fact label={t('Language')}>{languageLabel(newest.language)}</Fact>
           {newest.product_category && <Fact label={t('Product')}>{newest.product_category}</Fact>}
@@ -191,7 +189,7 @@ function Handover({ conversation, quietHours }: { conversation: SimConversation;
     <Facts>
       <Fact label={t('Session')}><StatusPill tone={session.tone} dot>{session.label}</StatusPill></Fact>
       {matter && <>
-        <Fact label={t('Matter')}><StatusPill>{matter.category}</StatusPill></Fact>
+        <Fact label={t('Matter')}><CategoryPill code={matter.category}/></Fact>
         <Fact label="PIC">{matter.pic_name ?? t('None recorded')}</Fact>
         <Fact label={t('Handed over')}><span className="tabular-nums">{formatDateTime(matter.handed_over_at)}</span></Fact>
       </>}

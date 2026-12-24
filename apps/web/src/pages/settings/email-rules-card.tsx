@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { Alert, Button, Card, ConfirmDialog, IconButton, Input, Locked, Select, Segmented, StatusPill, Textarea, Toggle, formatDateTime } from '../../components';
+import { Alert, Button, Card, CategoryPill, ConfirmDialog, IconButton, Input, Locked, Segmented, Select, StatusPill, Textarea, Toggle, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { categoryLabel, selectableCodes } from '../../categories';
 import { api, cn } from '../../lib';
@@ -249,7 +249,7 @@ export function TryCard() {
       {run.isError && <Alert tone="critical" title={t('The mail could not be tried')}>{problem(run.error)}</Alert>}
       {result && <div className="flex flex-col gap-3 border-t border-hairline pt-4" role="status">
         <div className="flex flex-wrap items-center gap-1.5 text-small text-muted">
-          <StatusPill>{result.category}</StatusPill>
+          <CategoryPill code={result.category}/>
           {result.is_complaint && <StatusPill tone="amber">{t('Complaint')}</StatusPill>}
           {(result.flags ?? []).map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
           <span>{languageLabel(result.language)}</span>{result.others_reason && <span>· {othersReasonLabel(result.others_reason)}</span>}

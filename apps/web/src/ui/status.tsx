@@ -1,8 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../lib';
+import { categoryColor } from './category.ts';
 import { t } from '../i18n/t.ts';
 
-/** What a pill's dot means. `neutral` has no dot: a category, a language, a plain fact. */
+/** What a pill's colour means. `neutral` is a plain fact, such as a language. A category has its own `CategoryPill`. */
 export type PillTone = 'neutral' | 'advance' | 'commit' | 'sales' | 'amber' | 'emerald' | 'red';
 
 const PILL_COLOR: Record<PillTone, [hue: string, onHue: string]> = {
@@ -14,6 +15,20 @@ const PILL_COLOR: Record<PillTone, [hue: string, onHue: string]> = {
   emerald: ['var(--status-emerald)', 'var(--on-color-emerald)'],
   red: ['var(--status-red)', 'var(--on-color-red)'],
 };
+
+/** Pastel fill, line and readable words from one colour, in both themes. */
+export const softStyle = (hue: string): CSSProperties => ({
+  background: `color-mix(in oklch, ${hue} 18%, var(--surface-card))`,
+  borderColor: `color-mix(in oklch, ${hue} 38%, var(--surface-card))`,
+  color: `color-mix(in oklch, ${hue} 38%, var(--text-default))`,
+});
+
+const PILL = 'inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap border px-1.5 font-display text-[11px] font-semibold leading-none';
+
+/** A category's label square, in the category's own pastel. No dot: a dot means a state. The words default to the code. */
+export function CategoryPill({ code, children, className, title }: { code: string | null | undefined; children?: ReactNode; className?: string; title?: string }) {
+  return <span title={title} style={softStyle(categoryColor(code))} className={cn(PILL, 'rounded-xs', className)}>{children ?? code}</span>;
+}
 
 /** The full hue of a tone, for an icon or a line. */
 export const toneColor = (tone: PillTone) => PILL_COLOR[tone][0];
@@ -33,13 +48,12 @@ export interface StatusPillProps {
   title?: string;
 }
 
-/** shadcn's outline badge, 20px. A state is a coloured dot and a word; the word is always ink. */
+/** shadcn's badge, 20px, round, in the pastel of its state, with a dot so the colour is not the only sign. */
 export function StatusPill({ tone = 'neutral', dot, solid, plain, children, className, title }: StatusPillProps) {
   const [hue, onHue] = PILL_COLOR[tone] ?? PILL_COLOR.neutral;
-  const style: CSSProperties | undefined = solid ? { background: hue, color: onHue, borderColor: hue } : undefined;
+  const style: CSSProperties | undefined = solid ? { background: hue, color: onHue, borderColor: hue } : plain ? undefined : tone === 'neutral' ? undefined : softStyle(hue);
   return <span title={title} style={style}
-    className={cn('inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-hairline bg-card px-1.5 text-[11px] font-medium leading-none text-ink',
-      plain && 'border-0 bg-transparent px-0 text-[13px] font-normal', className)}>
+    className={cn(PILL, 'rounded-pill border-hairline bg-subtle px-2 text-ink', plain && 'border-0 bg-transparent px-0 font-sans text-[13px] font-normal', className)}>
     {(dot || tone !== 'neutral') && !solid && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: hue }}/>}
     {children}
   </span>;

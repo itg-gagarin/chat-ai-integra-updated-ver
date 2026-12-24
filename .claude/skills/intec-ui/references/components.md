@@ -22,7 +22,7 @@ file.
 **`Button`** — `variant`, `size`, `icon`, `iconRight`, `fullWidth`, `loading`, plus every native
 `<button>` prop. `type` defaults to `"button"`.
 - `variant`: `advance` (the one forward action per screen) · `commit` (saving inside a card or
-  dialog), both the same filled ink button · `secondary` (grey fill) · `outline` (white + hairline, the normal
+  dialog), both the same filled green button · `secondary` (pastel brown) · `outline` (white + hairline, the normal
   secondary action) · `ghost` (no fill until hover, tertiary / "See all") · `destructive` (red).
   `primary` and `danger` are old names for `commit` and `destructive` — do not use them in new code.
   The default is `commit`; always pass `variant` explicitly.
@@ -56,6 +56,9 @@ trigger). Props: `label` (required, e.g. `` `Actions for ${doc.title}` ``), `ite
 action on the object; destructive items last.
 
 ## Status (`src/ui/status.tsx`)
+
+**`CategoryPill`** — `code`, optional `children`, `title`: a category's square label in its own pastel. Always this for a
+category; `categoryColor(code)` for its bar or dot.
 
 **`StatusPill`** — `tone` (`PillTone`: `neutral` (default) · `advance` · `commit` · `sales` ·
 `amber` · `emerald` · `red`), `dot` (5px dot in the full hue), `solid` (rare), `title`, `className`.
@@ -150,7 +153,7 @@ Types: `CardProps`, `DialogProps`, `StatTileProps`.
 ## Data (`src/ui/table.tsx`)
 
 **`DataTable<T>`** — `columns`, `rows`, `rowKey(row, i)`, `onRowClick` (rows become focusable,
-Enter opens), `selectedKey` (grey fill), `empty` (node for zero rows — say what
+Enter opens), `selectedKey` (green tint), `empty` (node for zero rows — say what
 the table is for), `rowHeight` 40 (default) | 44 | 48, `maxHeight` (body scrolls, header frozen),
 `paginate` (client paging, 10/20/50; leave off for server paging), `footer` (e.g. a `Pager`),
 `rowClassName(row, i)` (e.g. dimmed archived rows `'[&>td:not(:last-child)]:opacity-60'`),

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { Check, CircleX, FileSpreadsheet, Search } from 'lucide-react';
-import { Avatar, Alert, Card, DataTable, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar, type DataTableColumn } from '../../components';
+import { Alert, Avatar, Card, CategoryPill, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar } from '../../components';
 import {
   attentionNotes, channelMark, formatTime, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
 } from '../conversation-thread';
@@ -38,8 +38,8 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
       </div>
     </div> },
     { key: 'category', label: t('Category'), width: 160, render: (conversation) => conversation.category
-      ? <StatusPill title={[t('{0} confidence', t(conversation.confidence ?? 'unknown')), languageLabel(conversation.language),
-          conversation.has_cv && t('with a CV'), conversation.manually_labelled && t('label corrected by hand')].filter(Boolean).join(' · ')}>{conversation.category}</StatusPill>
+      ? <CategoryPill code={conversation.category} title={[t('{0} confidence', t(conversation.confidence ?? 'unknown')), languageLabel(conversation.language),
+          conversation.has_cv && t('with a CV'), conversation.manually_labelled && t('label corrected by hand')].filter(Boolean).join(' · ')}/>
       : <span className="text-muted">{t('Not sorted')}</span> },
     { key: 'pic', label: 'PIC', render: (conversation) => conversation.pic_name ?? <span className="text-muted">—</span> },
     { key: 'status', label: t('Status'), render: (conversation) => {

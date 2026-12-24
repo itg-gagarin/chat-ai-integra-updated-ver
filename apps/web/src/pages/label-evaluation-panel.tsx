@@ -2,10 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CircleSlash, FlaskConical, PlayCircle } from 'lucide-react';
-import {
-  Alert, Button, Card, ConfirmDialog, DataTable, Empty, Select, StatRow, StatTile, StatusPill, Toggle, formatDateTime,
-  type DataTableColumn,
-} from '../components';
+import { Alert, Button, Card, CategoryPill, ConfirmDialog, DataTable, type DataTableColumn, Empty, Select, StatRow, StatTile, StatusPill, Toggle, formatDateTime } from '../components';
 import { api } from '../lib';
 import { useToast } from '../toast';
 import { othersReasonName } from './inbox/manual-label';
@@ -243,7 +240,7 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
 
 function CategoryTable({ rows }: { rows: CategoryFigures[] }) {
   const columns: Array<DataTableColumn<CategoryFigures>> = [
-    { key: 'category', label: t('Category'), render: (row) => <StatusPill>{row.category}</StatusPill> },
+    { key: 'category', label: t('Category'), render: (row) => <CategoryPill code={row.category}/> },
     { key: 'count', label: t('Corrections'), align: 'right', render: (row) => row.count.toLocaleString() },
     { key: 'correct', label: t('Right'), align: 'right', render: (row) => row.correct.toLocaleString() },
     { key: 'recall', label: <span title={t('Right / corrections a person put in this category')}>{t('Recall')}</span>, align: 'right', render: (row) => formatShare(row.recall) },
@@ -266,12 +263,12 @@ function ItemRow({ item }: { item: EvaluationItem }) {
   return <div className="flex flex-col gap-1.5 px-4 py-3">
     <div className="flex flex-wrap items-center gap-1.5 text-small">
       <span className="text-muted">{t('Expected')}</span>
-      <StatusPill>{item.expected.category}</StatusPill>
+      <CategoryPill code={item.expected.category}/>
       {item.expected.others_reason && <span className="text-muted">{othersReasonName(item.expected.others_reason)}</span>}
       <ArrowRight size={14} aria-hidden="true" className="text-muted"/>
       <span className="text-muted">{t('predicted')}</span>
       {item.predicted ? <>
-        <StatusPill>{item.predicted.category}</StatusPill>
+        <CategoryPill code={item.predicted.category}/>
         {item.predicted.others_reason && <span className="text-muted">{othersReasonName(item.predicted.others_reason)}</span>}
         {item.predicted.confidence && <span className="text-muted">· {t('{0} confidence', t(item.predicted.confidence))}</span>}
       </> : <span className="text-muted">{t('nothing')}</span>}

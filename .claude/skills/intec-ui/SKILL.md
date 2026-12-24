@@ -5,7 +5,7 @@ description: Design-system rules for the ITG-Assistant web dashboard in apps/web
 
 # UI for apps/web
 
-The dashboard uses shadcn-style components on Radix (`radix-ui`), in neutral greys with one ink button,
+The dashboard uses shadcn-style components on Radix (`radix-ui`), in pastel green and brown on warm paper with one filled green button,
 light and dark. It replaced the slate and signal-green INTEC look (December 2026); where an INTEC
 document disagrees, it is out of date. Every change to `apps/web` must look like part of this system. The code is the source of truth:
 `apps/web/src/ui/*`, `src/components.tsx`, `src/index.css`, `tailwind.config.ts`, `src/shell.tsx`,
@@ -43,7 +43,7 @@ Reference files (read the one you need):
    footer). *Why:* the app ships both; dark is not an afterthought.
 3. **Colour means state, nothing else.** Red, amber and green mark a state, as a dot beside ink text
    (`StatusPill`). Categories, icons and cards have no colour of their own; charts use `--chart-1..5`.
-   One filled ink button (`advance` or `commit`, the same look) per screen or dialog; everything else
+   One filled green button (`advance` or `commit`, the same look) per screen or dialog; everything else
    is `outline` or `ghost`; `destructive` only for the confirm of a delete/close. *Why:* when colour
    is rare, the red dot is seen.
    Not allowed, because they are what makes a dashboard look generated: tinted icon squares, an icon
@@ -52,7 +52,7 @@ Reference files (read the one you need):
 4. **Hairline, not shadow.** Cards, panels and nested boxes use `border border-hairline`; nested
    panels are `rounded-md border border-hairline` with no fill. Shadows only on floating layers:
    `shadow-menu`, `shadow-floating`. *Why:* depth from a 1px line keeps dense screens calm.
-5. **Type scale** (IBM Plex Sans). `text-body` (13px) by default; `text-small` 12, `text-label` 12/500,
+5. **Type scale** (Plus Jakarta Sans for titles, buttons, tabs, navigation and labels, `font-display`; Public Sans for text and figures). `text-body` (13px) by default; `text-small` 12, `text-label` 12/500,
    `text-caption` 11, `text-h4` 14 card titles, `text-h3` 16 dialog/top-bar titles, `text-stat`
    24. Weights 400/500/600 only (700 is the "ITG-Assistant" wordmark). No `uppercase`; labels and headers
    are sentence case, 12px, muted. Text that clips (`truncate`, `overflow-hidden`, `line-clamp`)
@@ -79,9 +79,10 @@ Reference files (read the one you need):
     `formatDateTime` "2026-10-23 13:15", `formatRecent` (time today, date before) — ISO, 24-hour,
     local time, "—" when missing. Never `toLocaleDateString` / `toLocaleTimeString` / `Intl` /
     `en-GB`. File names are exempt. *Why:* one format that sorts and lines up.
-11. **Categories are neutral:** `<StatusPill>{code}</StatusPill>` with no tone, one bar colour in a
-    chart. Never a colour per category. *Why:* nine colours for nine desks taught nobody anything and
-    hid the states.
+11. **Every category has its own pastel,** the same on every screen: `<CategoryPill code={code}/>` for a
+    label (square), `categoryColor(code)` for its bar or dot (`ui/category.ts`). Never a local map. A state is
+    a `StatusPill` (round, with a dot), so a green category and a green state never look alike. *Why:* people
+    find their department by colour, and shape keeps it apart from a state.
 12. **WCAG AA 4.5:1 for text** in both themes. Amber text is `text-status-amber-text`, never
     `text-status-amber`; never green as text; never fade text with `opacity-*` to look secondary — use
     `text-muted`. A changed chart colour goes through the palette check in `references/tokens.md`.
@@ -89,6 +90,9 @@ Reference files (read the one you need):
     `minmax(0, …)` grid columns, `flex-wrap` toolbars, wide tables scroll inside their own
     container with a `minWidth`, `relative` on a scroller that holds Toggles. *Why:* phones and
     narrow laptops are real users; the PIC registry broke this once.
+    **No page-level vertical scroll on full-height screens** (inbox, playground): every scroller has the
+    `scrollbar` class, which is `position: relative`. Without it hidden helpers (`sr-only` words, Radix's
+    native select) hang from the page and stretch it into a blank half. Test with a long thread scrolled to its top.
 14. **No fake data.** Show only what the API returns. No illustrative numbers, deltas, charts or
     fields "from the mockup" without a backend; a missing value is "—". *Why:* an operations
     dashboard that invents numbers cannot be trusted.

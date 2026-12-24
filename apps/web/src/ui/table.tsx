@@ -103,7 +103,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, e
               onKeyDown={onRowClick ? (event) => { if (event.key === 'Enter') onRowClick(row); } : undefined}
               tabIndex={onRowClick ? 0 : undefined}
               aria-selected={selectedKey !== undefined ? selected : undefined}
-              className={cn(onRowClick && 'cursor-pointer', selected && '[&>td]:bg-subtle', rowClassName?.(row, index))}>
+              className={cn(onRowClick && 'cursor-pointer', selected && '[&>td]:bg-tint', rowClassName?.(row, index))}>
               {columns.map((column) => <td key={column.key}
                 className={cn(align(column.align), !column.wrap && 'whitespace-nowrap', column.mono && 'font-medium', column.muted && 'text-muted',
                   column.sticky === 'right' && 'sticky right-0 bg-card', column.className)}>
@@ -165,7 +165,7 @@ export function Pager({ page, pageSize, total, onPageChange, onPageSizeChange, p
       {pageWindow(page, pages).map((number) => <button key={number} type="button" aria-label={t('Page {0}', number)} aria-current={number === page ? 'page' : undefined}
         disabled={busy} onClick={() => number !== page && onPageChange(number)}
         className={cn('h-7 min-w-7 rounded-sm px-1.5 text-small font-medium tabular-nums transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none',
-          number === page ? 'bg-subtle text-ink' : 'text-muted hover:bg-subtle hover:text-ink')}>{number}</button>)}
+          number === page ? 'bg-tint-strong text-on-tint' : 'text-muted hover:bg-subtle hover:text-ink')}>{number}</button>)}
       {step(ChevronRight, t('Next page'), page + 1)}
       {step(ChevronsRight, t('Last page'), pages)}
     </nav>

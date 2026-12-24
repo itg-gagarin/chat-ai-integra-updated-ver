@@ -24,7 +24,7 @@ export function Login() {
         <span className="font-display text-[20px] font-bold leading-none tracking-[-0.02em]">ITG-Assistant</span>
         <div>
           <p className="m-0 text-small font-medium text-[var(--photo-accent)]">{COMPANY}</p>
-          <p className="m-0 mt-2 max-w-[380px] text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] md:text-[26px]">{t('Centralized message pipeline from Integra’s communication channels.')}</p>
+          <p className="font-display m-0 mt-2 max-w-[380px] text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] md:text-[26px]">{t('Centralized message pipeline from Integra’s communication channels.')}</p>
           <p className="m-0 mt-3 max-w-[380px] text-body text-[var(--photo-muted)]">{t('One system for all departments to receive correspondence from Integra’s official contacts.')}</p>
         </div>
       </div>

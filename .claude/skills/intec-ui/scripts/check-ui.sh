@@ -62,14 +62,17 @@ report "Uppercase labels" "There are no uppercase labels: 12px / 500 muted, sent
 hits=$(grep -rnE "from ['\"](react-icons|@heroicons|@mui/icons|@fortawesome|@tabler/icons|@radix-ui/react-icons)" "${inc[@]}" "$target")
 report "Icon libraries other than Lucide" "lucide-react is the single icon source." "$hits"
 
-hits=$(grep -rnE "categoryTone|categoryColor|(^|[^A-Z_])SALES['\"]?[[:space:]]*:[[:space:]]*['\"](sales|commit|amber|emerald|advance|neutral|red|var\\(|#)" "${inc[@]}" "$target")
-report "Category colours" "Categories are neutral badges; colour marks a state only." "$hits"
+hits=$(grep -rnE "categoryTone|<StatusPill[^>]*>\{[^}]*category\}|(^|[^A-Z_])SALES['\"]?[[:space:]]*:[[:space:]]*['\"](sales|commit|amber|emerald|advance|neutral|red|var\\(|#)" "${inc[@]}" "$target")
+report "Category colours" "Use CategoryPill for a label and categoryColor() for a bar or dot; never a local map." "$hits"
 
 hits=$(grep -rnE "inset_[0-9]+px_0_0|bg-gradient|<StatTile[^>]*accent=|<Card [^>]*(icon|spine)=" "${inc[@]}" "$target")
-report "Coloured edges, gradients, icons on card titles" "Selected = bg-subtle. Cards have a title and nothing else; figures sit in a StatRow." "$hits"
+report "Coloured edges, gradients, icons on card titles" "Selected = bg-tint-strong. Cards have a title and nothing else; figures sit in a StatRow." "$hits"
 
 hits=$(grep -rnE "leading-none[^\"'\`]*(truncate|overflow-hidden|line-clamp|text-ellipsis)|(truncate|overflow-hidden|line-clamp|text-ellipsis)[^\"'\`]*leading-none" "${inc[@]}" "$target")
 report "leading-none on clipped text" "A 1.0 line box cuts off descenders (g, y, p) once overflow is hidden. Use leading-[1.3] or the type token's line-height." "$hits"
+
+hits=$(grep -rnE "overflow(-x|-y)?-(auto|scroll)" "${inc[@]}" "$target" | grep -vE "scrollbar|fixed inset-0")
+report "Scroller without .scrollbar" ".scrollbar is position: relative; without it hidden helpers (sr-only, Radix selects) stretch the whole page into empty space." "$hits"
 
 hits=$(grep -rnE "[a-zA-Z]![\"'\`<]" "${inc[@]}" "$target")
 report "Exclamation marks in copy" "Plain, operational copy: no exclamation marks." "$hits"

@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Eye, FilePlus2, Lightbulb, PenLine, X } from 'lucide-react';
-import {
-  Alert, Button, ButtonLink, Card, Empty, Select, StatusPill, Textarea, Toggle,
-} from '../components';
+import { Alert, Button, ButtonLink, Card, CategoryPill, Empty, Select, StatusPill, Textarea, Toggle } from '../components';
 import { api } from '../lib';
 import { useToast } from '../toast';
 import { othersReasonName } from './inbox/manual-label';
@@ -44,7 +42,7 @@ export function SuggestionsPanel() {
 
 function LabelPills({ label }: { label: Label }) {
   return <span className="inline-flex items-center gap-1">
-    <StatusPill>{label.category}</StatusPill>
+    <CategoryPill code={label.category}/>
     {label.others_reason && <span className="text-small text-muted">{othersReasonName(label.others_reason)}</span>}
   </span>;
 }

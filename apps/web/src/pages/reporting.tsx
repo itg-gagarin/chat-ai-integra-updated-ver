@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Alert, CATEGORICAL, Card, DataTable, Empty, PageBar, Segmented, Skeleton, StatRow, StatTile, StatusPill, type DataTableColumn,
-} from '../components';
+import { Alert, Card, CategoryPill, DataTable, type DataTableColumn, Empty, PageBar, Segmented, Skeleton, StatRow, StatTile, StatusPill, categoryColor } from '../components';
 import { useAuth } from '../auth';
 import { inScope } from '../departments';
 import { api } from '../lib';
@@ -46,19 +44,19 @@ const explained = (label: string, title: string) => <span title={title}>{label}<
 
 type CategoryRow = Summary['categories'][number];
 /** The share as a length and a number, so the table is its own chart. */
-function ShareBar({ share }: { share: number }) {
+function ShareBar({ share, category }: { share: number; category: string }) {
   return <span className="flex items-center gap-2">
-    <span aria-hidden="true" className="h-1.5 w-12 shrink-0 overflow-hidden rounded-pill bg-subtle"><span className="block h-full rounded-pill" style={{ width: `${share}%`, background: CATEGORICAL[0] }}/></span>
+    <span aria-hidden="true" className="h-1.5 w-12 shrink-0 overflow-hidden rounded-pill bg-subtle"><span className="block h-full rounded-pill" style={{ width: `${share}%`, background: categoryColor(category) }}/></span>
     <span className="text-muted">{share}%</span>
   </span>;
 }
 
 const CATEGORY_COLUMNS: ReadonlyArray<DataTableColumn<CategoryRow>> = [
-  { key: 'category', label: t('Category'), render: (row) => <StatusPill>{row.category}</StatusPill> },
+  { key: 'category', label: t('Category'), render: (row) => <CategoryPill code={row.category}/> },
   { key: 'conversations', label: t('Conversations'), align: 'right', render: (row) => <span className="font-semibold">{count(row.conversations)}</span> },
   { key: 'whatsapp', label: 'WhatsApp', align: 'right', muted: true, render: (row) => count(row.whatsapp) },
   { key: 'email', label: 'Email', align: 'right', muted: true, render: (row) => count(row.email) },
-  { key: 'share', label: t('Share'), width: 130, render: (row) => <ShareBar share={row.share}/> },
+  { key: 'share', label: t('Share'), width: 130, render: (row) => <ShareBar share={row.share} category={row.category}/> },
   { key: 'auto_replied', label: explained(t('Replied'), t('Conversations that received at least one reply')), align: 'right', muted: true, render: (row) => count(row.auto_replied) },
   { key: 'forwarded', label: explained(t('To PIC'), t('Conversations at least one message of which reached a PIC')), align: 'right', muted: true, render: (row) => count(row.forwarded) },
   {

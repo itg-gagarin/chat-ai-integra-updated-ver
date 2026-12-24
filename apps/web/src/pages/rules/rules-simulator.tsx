@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { AlertTriangle, BookOpenCheck, CornerDownRight, PlayCircle } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, Field, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
+import { Alert, Button, Card, CategoryPill, Collapsible, Field, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
 import { canLabelMessages } from '../inbox/manual-label';
@@ -176,7 +176,7 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
       <dl className="m-0 mt-3 divide-y divide-hairline border-t border-hairline">
         <Row label={t('Detected category')}>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusPill>{result.outcome.category}</StatusPill>
+            <CategoryPill code={result.outcome.category}/>
             <span className="text-body text-ink">{label}</span>
             {result.classification && <span className="text-small text-muted">{t('confidence:')}{' '}{t(result.classification.confidence)}</span>}
           </div>

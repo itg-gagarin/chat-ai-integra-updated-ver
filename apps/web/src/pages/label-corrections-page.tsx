@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Ban, Check, MessagesSquare, RefreshCw, RotateCcw, Tags, X, type LucideIcon } from 'lucide-react';
-import {
-  Button, Card, Empty, IconButton, Locked, PageBar, Pager, Segmented, StatusPill, Tabs, Toggle, formatDateTime,
-} from '../components';
+import { Button, Card, CategoryPill, Empty, IconButton, Locked, PageBar, Pager, Segmented, StatusPill, Tabs, Toggle, formatDateTime } from '../components';
 import { useAuth } from '../auth';
 import { api, cn } from '../lib';
 import { useToast } from '../toast';
@@ -113,7 +111,7 @@ function CorrectionsQueue() {
 function LabelPill({ label }: { label: { category: string; others_reason: string | null; product_category: string | null } }) {
   const detail = label.others_reason ? othersReasonName(label.others_reason) : label.product_category;
   return <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-    <StatusPill>{label.category}</StatusPill>
+    <CategoryPill code={label.category}/>
     {detail && <span className="text-small text-muted">{detail}</span>}
   </span>;
 }

@@ -153,7 +153,7 @@ export function PicDirectory({ department }: {
         : query.isError ? <Empty title={t('The PIC list could not be loaded')} body={message(query.error)}/>
         : <DataTable columns={columns} rows={rows} rowKey={(pic) => pic.id} rowHeight={56} minWidth={720} paginate revealKey={highlight}
             caption={t('PICs by team, in the order a message tries them')}
-            rowClassName={(pic) => cn('transition-opacity', highlight === pic.id && '[&>td]:!bg-subtle', busy(pic) && 'opacity-60')}
+            rowClassName={(pic) => cn('transition-opacity', highlight === pic.id && '[&>td]:!bg-tint', busy(pic) && 'opacity-60')}
             empty={<Empty icon={Users} title={pics.length ? filter === 'attention' && !needle && !category ? t('Every PIC is in order') : t('No PIC matches') : t('No PICs yet')}/>}/>}
       {!canEdit && <div className="border-t border-hairline px-5 py-4"><Locked>{t('Only a super admin can change PICs.')}</Locked></div>}
     </Card>

@@ -5,7 +5,7 @@ import {
   ArrowLeft, Bot, ChevronUp, CircleCheck, ClipboardList, Clock3, Contact, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
   PenLine, RefreshCw, TriangleAlert, UserCheck, type LucideIcon, X,
 } from 'lucide-react';
-import { Alert, Avatar, Button, ButtonLink, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
+import { Alert, Avatar, Button, ButtonLink, CategoryPill, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
@@ -497,7 +497,7 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
   const flags = categorization.flags ?? [];
   const line = showCategory || categorization.needs_manual_review || categorization.is_complaint || flags.length > 0 || shown.length > 0 || Boolean(toggle);
   if (!line && !broken && !open) return null;
-  const pill = <StatusPill>{categorization.category ?? t('Unknown')}</StatusPill>;
+  const pill = <CategoryPill code={categorization.category}>{categorization.category ?? t('Unknown')}</CategoryPill>;
   const resend = (mode: 'broken' | 'quiet') => <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent} quiet={mode === 'quiet'}
     error={failed?.delivery?.error ?? null} at={failed?.at ?? null} canResend={canActOnConversations(user?.role)}/>;
   return <div className="flex min-w-0 flex-col gap-1.5 pl-1">

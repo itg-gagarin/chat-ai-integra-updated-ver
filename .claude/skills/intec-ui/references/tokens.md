@@ -44,7 +44,7 @@ Useful variables for inline styles: `--brand-advance`, `--brand-commit`, `--bran
 
 ## Typography
 
-Font: IBM Plex Sans everywhere (`font-sans`, `font-display`); IBM Plex Mono only for raw codes
+Fonts: Plus Jakarta Sans (`font-display`) and Public Sans (`font-sans`); IBM Plex Mono only for raw codes
 (`font-mono`, usually `font-mono text-[12px] font-medium`). Body is 13px.
 
 | Class | Size / line / weight | Use |
@@ -76,13 +76,13 @@ Global type helper classes also exist in index.css: `t-display`, `t-h1`, `t-h2`,
 - Depth: `border border-hairline` everywhere; nested panels inside a card are
   `rounded-md border border-hairline` (no fill). Shadows only for floating layers:
   `shadow-menu` (dropdown menu), `shadow-floating` (dialog, toast, tooltip, mobile drawer).
-  Focus: `focus-visible:shadow-focus focus-visible:outline-none` (a grey ring). A global `:focus-visible` rule already covers links,
+  Focus: `focus-visible:shadow-focus focus-visible:outline-none` (a green ring). A global `:focus-visible` rule already covers links,
   buttons, tabs and switches.
 - Spacing (8px base, 4px half-step): card padding 20, gap between cards 24 (`gap-6`), page padding
   24 (`p-4 sm:p-6`, set by the shell). Sizes: `h-control` 32, `h-input` 36, `h-row` 40,
   `topbar` 56 (`top-14` for things that stick under it), `w-sidebar` 228.
 - Motion: `transition-colors duration-fast ease-standard` (120ms). Colour/position only.
-- Disabled = grey fill with a readable muted label (built into the components).
+- Disabled = sand fill with a readable muted label (built into the components).
 
 ## Global CSS classes (`index.css` `@layer components`)
 
@@ -117,3 +117,11 @@ stored in localStorage `integra_theme` (try/catch). The `<meta name="theme-color
 `theme.tsx` is the one allowed hex outside `index.css`. Adding a variable means adding it under
 `:root` **and** `[data-theme="dark"]` (if the value differs), and a Tailwind name in
 `tailwind.config.ts` if classes need it.
+
+## Green and brown (2026-12-24)
+
+`bg-tint` / `bg-tint-strong` with `text-on-tint` = chosen or ours (nav, tabs, rows, assistant bubble).
+`bg-brown` / `bg-brown-strong` with `text-on-brown` = second to it (secondary button, hovered nav, colleague bubble).
+`primary` = the filled button and a switch that is on. `--cat-*` = the category pastels, only through
+`ui/category.ts`. `softStyle(hue)` = pastel fill, line and readable words from one colour (pills, alerts, toasts).
+All text pairs are 4.5:1 or more in both themes; measure again after changing a token.

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Archive, ArchiveRestore, ListChecks, Plus, Tag, Trash2 } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, CountBadge, Dialog, Empty, Field, IconButton, Input, Segmented, Select, StatusPill, Textarea } from '../../components';
+import { Alert, Button, Card, CategoryPill, Collapsible, CountBadge, Dialog, Empty, Field, IconButton, Input, Segmented, Select, Textarea, categoryColor } from '../../components';
 import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
@@ -60,7 +60,7 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
       : policy.routing.behaviour[code]?.forward === false ? t('Not forwarded')
         : chain === null ? undefined : chain[0] ? chain[0].name : t('No PIC');
     return <MasterItem key={code} selected={category === code} onSelect={() => onCategory(code)}
-      testId={`rules-category-${code}`} title={definitions[code]!.label} meta={meta ? `${code} · ${meta}` : code}
+      testId={`rules-category-${code}`} lead={<span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: categoryColor(code) }}/>} title={definitions[code]!.label} meta={meta ? `${code} · ${meta}` : code}
       badge={count ? <CountBadge count={count} label={t('{0} to fix', count)} /> : undefined} />;
   };
 
@@ -298,10 +298,10 @@ function DiscriminatorList({ state, readOnly }: { state: RulesPolicy; readOnly: 
   return <div className="flex flex-col gap-4">
     {discriminators.map((discriminator, index) => <div key={index} className="flex flex-col gap-3 rounded-md border border-hairline p-4">
       <div className="flex flex-wrap items-center gap-2 text-body">
-        <StatusPill>{discriminator.pair[0]}</StatusPill>
+        <CategoryPill code={discriminator.pair[0]}/>
         <span className="font-medium text-ink">{labelled(discriminator.pair[0]).label}</span>
         <span className="text-muted">{t('compared with')}</span>
-        <StatusPill>{discriminator.pair[1]}</StatusPill>
+        <CategoryPill code={discriminator.pair[1]}/>
         <span className="font-medium text-ink">{labelled(discriminator.pair[1]).label}</span>
         {!readOnly && discriminators.length > 1 && <span className="ml-auto inline-flex">
           <IconButton icon={Trash2} variant="ghost" size={28} label={t('Remove the rule for {0}', discriminator.pair.join(t(' and ')))}

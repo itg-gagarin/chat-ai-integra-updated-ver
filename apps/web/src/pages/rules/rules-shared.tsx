@@ -35,20 +35,20 @@ export function MasterDetail({ list, detail, listLabel, listWidth = 280 }: { lis
   </div>;
 }
 
-/** One row in a master list, selected = a grey fill, as in Settings. */
+/** One row in a master list, selected = a green fill, as in Settings. */
 export function MasterItem({ selected, onSelect, title, meta, badge, lead, testId }: {
   selected: boolean; onSelect(): void; title: ReactNode; meta?: ReactNode; badge?: ReactNode; lead?: ReactNode; testId?: string;
 }) {
   return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined} data-testid={testId}
     className={cn('flex w-full flex-col gap-0.5 rounded-sm px-3 py-2 text-left transition-colors duration-fast',
       'focus-visible:shadow-focus focus-visible:outline-none',
-      selected ? 'bg-subtle' : 'hover:bg-hover')}>
+      selected ? 'bg-tint-strong' : 'hover:bg-hover')}>
     <span className="flex w-full min-w-0 items-center gap-2">
       {lead}
       <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">{title}</span>
       {badge}
     </span>
-    {meta && <span className="block truncate text-small text-muted">{meta}</span>}
+    {meta && <span className={cn('block truncate text-small text-muted', lead && 'pl-[18px]')}>{meta}</span>}
   </button>;
 }
 

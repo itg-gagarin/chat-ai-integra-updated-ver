@@ -5,9 +5,9 @@ import { cn } from '../lib';
 import { Tooltip } from './tooltip';
 
 /**
- * - `advance` and `commit` — the filled button: ink on white, white on black in the dark theme. One look
+ * - `advance` and `commit` — the filled green button. One look
  *   for "do it"; `advance` marks the screen's next step and `commit` a save, for the reader of the code.
- * - `secondary` — grey fill. `outline` — a hairline. `ghost` — no fill until hover.
+ * - `secondary` — pastel brown. `outline` — a hairline. `ghost` — no fill until hover.
  * - `destructive` — red, for delete/close actions.
  * - `primary` and `danger` are the old names and render as `commit` and `destructive`.
  */
@@ -18,7 +18,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   advance: 'bg-primary text-primary-ink hover:bg-primary-hover',
   commit: 'bg-primary text-primary-ink hover:bg-primary-hover',
   primary: 'bg-primary text-primary-ink hover:bg-primary-hover',
-  secondary: 'bg-subtle text-ink hover:bg-hairline',
+  secondary: 'bg-brown text-on-brown hover:bg-brown-strong',
   outline: 'border-hairline bg-card text-ink hover:bg-hover',
   ghost: 'bg-transparent text-ink hover:bg-subtle',
   destructive: 'bg-status-red text-[var(--on-color-red)] hover:bg-[color-mix(in_oklch,var(--status-red)_86%,black)]',
@@ -33,7 +33,7 @@ const LINK_HOVER: Record<ButtonVariant, string> = {
   advance: 'hover:text-primary-ink',
   commit: 'hover:text-primary-ink',
   primary: 'hover:text-primary-ink',
-  secondary: 'hover:text-ink',
+  secondary: 'hover:text-on-brown',
   outline: 'hover:text-ink',
   ghost: 'hover:text-ink',
   destructive: 'hover:text-[var(--on-color-red)]',
@@ -62,9 +62,9 @@ interface ButtonLookProps {
 
 function buttonClass(variant: ButtonVariant, size: ButtonSize, fullWidth: boolean | undefined, className: string | undefined) {
   return cn(
-    'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm border border-transparent font-medium leading-none',
+    'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm border border-transparent font-display font-semibold leading-none',
     'transition-colors duration-fast ease-standard focus-visible:shadow-focus focus-visible:outline-none',
-    // Grey, not faded: a button that cannot be pressed yet has a readable label all the same.
+    // Plain, not faded: a button that cannot be pressed yet has a readable label all the same.
     'disabled:pointer-events-none disabled:border-transparent disabled:bg-subtle disabled:text-muted',
     SIZE[size], VARIANT[variant], variant === 'ghost' && 'disabled:bg-transparent', fullWidth && 'flex w-full', className,
   );

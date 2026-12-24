@@ -161,7 +161,7 @@ export function Select({ label, hint, error, compact, wrapperClassName, options 
         <RadixSelect.ScrollUpButton className="grid h-6 place-items-center text-muted"><ChevronUp size={14} aria-hidden="true"/></RadixSelect.ScrollUpButton>
         <RadixSelect.Viewport className="p-1">
           {choices.map((choice) => <RadixSelect.Item key={choice.value} value={choice.value || NOTHING} disabled={choice.disabled}
-            className="relative flex min-h-8 cursor-default select-none items-center rounded-xs py-1 pl-2 pr-8 text-body leading-[1.4] outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-subtle data-[disabled]:text-muted">
+            className="relative flex min-h-8 cursor-default select-none items-center rounded-xs py-1 pl-2 pr-8 text-body leading-[1.4] outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-tint data-[disabled]:text-muted">
             <RadixSelect.ItemText>{choice.label}</RadixSelect.ItemText>
             <RadixSelect.ItemIndicator className="absolute right-2 grid place-items-center"><Check size={14} aria-hidden="true"/></RadixSelect.ItemIndicator>
           </RadixSelect.Item>)}
@@ -187,7 +187,7 @@ export interface ToggleProps {
   className?: string;
 }
 
-/** shadcn's Switch (Radix), 32×18, ink when on. The label beside it toggles it too. */
+/** shadcn's Switch (Radix), 32×18, green when on. The label beside it toggles it too. */
 export function Toggle({ checked, onChange, label, hint, disabled, ariaLabel, id, className }: ToggleProps) {
   return <label className={cn('flex gap-3', hint ? 'items-start' : 'items-center', disabled ? 'cursor-not-allowed' : 'cursor-pointer', className)}>
     <Switch.Root id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={ariaLabel}
@@ -222,11 +222,11 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
   return <ToggleGroup.Root type="single" value={value} onValueChange={(next) => { if (next) onChange(next as T); }} aria-label={label}
     className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md bg-subtle p-0.5', className)}>
     {options.map((option) => <ToggleGroup.Item key={option.id} value={option.id}
-      className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-2.5 text-small font-medium leading-none text-muted transition-colors duration-fast',
-        'hover:text-ink focus-visible:shadow-focus focus-visible:outline-none data-[state=on]:border-hairline data-[state=on]:bg-card data-[state=on]:text-ink',
+      className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-2.5 font-display text-small font-medium leading-none text-muted transition-colors duration-fast',
+        'hover:text-ink focus-visible:shadow-focus focus-visible:outline-none data-[state=on]:bg-tint-strong data-[state=on]:text-on-tint',
         size === 'sm' ? 'h-6 min-w-8' : 'h-7 min-w-9')}>
       {option.label}
-      {option.count !== undefined && <span className="ml-1.5 tabular-nums text-muted">{option.count}</span>}
+      {option.count !== undefined && <span className="ml-1.5 tabular-nums opacity-80">{option.count}</span>}
     </ToggleGroup.Item>)}
   </ToggleGroup.Root>;
 }
@@ -243,7 +243,7 @@ export function Tabs<T extends string>({ value, onChange, tabs, className }: {
   return <RadixTabs.Root value={value} onValueChange={(next) => onChange(next as T)} activationMode="manual" className={className}>
     <RadixTabs.List className="scrollbar flex gap-5 overflow-x-auto border-b border-hairline">
       {tabs.map((tab) => <RadixTabs.Trigger key={tab.id} value={tab.id} aria-controls={undefined}
-        className="flex h-9 shrink-0 items-center gap-2 border-b-2 border-transparent text-body font-medium text-muted transition-colors duration-fast hover:text-ink focus-visible:text-ink focus-visible:shadow-[inset_0_-2px_0_var(--focus-ring-color)] focus-visible:outline-none data-[state=active]:border-ink data-[state=active]:text-ink">
+        className="flex h-9 shrink-0 items-center gap-2 border-b-2 border-transparent font-display text-body font-medium text-muted transition-colors duration-fast hover:text-ink focus-visible:text-ink focus-visible:shadow-[inset_0_-2px_0_var(--focus-ring-color)] focus-visible:outline-none data-[state=active]:border-primary data-[state=active]:text-on-tint">
         {tab.label}{tab.badge}
       </RadixTabs.Trigger>)}
     </RadixTabs.List>
