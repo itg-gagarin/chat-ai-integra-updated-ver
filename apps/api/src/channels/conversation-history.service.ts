@@ -8,6 +8,7 @@ import { conversationCategoryJoins } from '../reporting/conversation-category.sq
 import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
 import { assertConversationVisible, categoryInScopeSql, conversationInScopeSql, scopeParameter } from './conversation-scope';
+import { notAnsweredSql } from './reply-recovery';
 import { displayNumber } from './wa-number-mask';
 
 /**
@@ -35,6 +36,8 @@ export interface ConversationListQuery {
   review_only?: boolean;
   /** Only conversations with at least one message a super admin labelled by hand. */
   manual_only?: boolean;
+  /** Only conversations whose reply never arrived and that no PIC has (reply-recovery.ts). */
+  not_answered?: boolean;
   /** One channel only; anything that is not a channel means all of them. */
   channel?: string;
   /**
@@ -365,7 +368,7 @@ const DELIVERIES_SQL = `
  * newer inbound message whose worker job is pending or failed has no categorization yet; it is
  * counted in unclassified_newer_inbound rather than hidden.
  */
-interface ListOptions { manualOnly: boolean; channel: ListChannel | null }
+interface ListOptions { manualOnly: boolean; notAnswered: boolean; channel: ListChannel | null }
 
 function listCtes(options: ListOptions) {
   return `
@@ -412,7 +415,8 @@ function listCtes(options: ListOptions) {
       ORDER BY x.forwarded_at DESC NULLS LAST LIMIT 1
     ) delivered ON true
     WHERE ($1::text IS NULL OR c.status = $1)${options.channel ? `
-      AND c.channel = '${options.channel}'` : ''}
+      AND c.channel = '${options.channel}'` : ''}${options.notAnswered ? `
+      AND ${notAnsweredSql('c')}` : ''}
   ),
   matching AS (
     SELECT * FROM summarized s
@@ -548,7 +552,7 @@ export class ConversationHistoryService {
     ];
     // Both are fixed clauses rather than parameters, so the parameters are the same either way. The
     // channel comes out of the constant list, never from the request itself.
-    const options: ListOptions = { manualOnly: Boolean(query.manual_only), channel: LIST_CHANNELS.find((channel) => channel === query.channel) ?? null };
+    const options: ListOptions = { manualOnly: Boolean(query.manual_only), notAnswered: Boolean(query.not_answered), channel: LIST_CHANNELS.find((channel) => channel === query.channel) ?? null };
     const result = await this.database.query<ListRow>(listSql(options), values);
     // A page past the end returns no row to carry the total, so it is counted on its own.
     const total = result.rows.length

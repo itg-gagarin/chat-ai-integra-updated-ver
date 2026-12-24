@@ -16,6 +16,7 @@ import {
   SESSION_STATUS, followUpRedirectHours, handoverStatus, heldByPerson,
   type SessionAdvance, type SessionEscalation, type SessionMatter, type SessionRefinement, type SessionSnapshot, type StoredState,
 } from '../intake/conversation-session.service';
+import { unansweredNote } from '../channels/reply-recovery';
 import { SalesIntakeService, intakeCategory, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { PicForwardPreviewService } from '../pic/pic-forward-preview.service';
@@ -298,7 +299,7 @@ export class PlaygroundSimulationService {
    * ChannelMessageService.handOverStaleIntake: forward what the intake collected, tell the buyer a
    * person has it (when asked to), and mark the conversation handed over.
    */
-  private async staleHandover(conversation: SimConversation, reason: IntakeHandoverReason, now: Date, options: { notifyBuyer: boolean }) {
+  private async staleHandover(conversation: SimConversation, reason: IntakeHandoverReason, now: Date, options: { notifyBuyer: boolean; note?: string }) {
     if (heldByPerson(conversation.status, conversation.takeover)) {
       addEvent(conversation, now, { code: 'handover_skipped', reason: 'taken_over' });
       return;
@@ -316,7 +317,9 @@ export class PlaygroundSimulationService {
     const session = snapshot(conversation);
     const state = staleHandoverState(session, reason, now, () => this.intake.start(undefined, now, record.category));
     const summary = session.intake ? this.intake.summary(state) : null;
-    const forwardSummary = withCarriedNote(staleForwardSummary(summary, record.summary), session.carried, record.category, (key) => this.intake.fieldLabel(key, session.carried?.category));
+    const told = withCarriedNote(staleForwardSummary(summary, record.summary), session.carried, record.category, (key) => this.intake.fieldLabel(key, session.carried?.category));
+
+    const forwardSummary = [options.note, told].filter(Boolean).join('\n') || null;
 
     const preview = await this.forwards.preview({ category: record.category, routing_key: record.routing_key ?? record.category });
     const forwarded = deliveryStatus(preview);
@@ -345,11 +348,11 @@ export class PlaygroundSimulationService {
     }
 
     addEvent(conversation, now, {
-      code: 'intake_handed_over', reason, status: forwarded,
+      code: options.note ? 'unanswered_forwarded' : 'intake_handed_over', reason, status: forwarded,
       pic_name: preview.pic?.name ?? null, pic_email: preview.pic?.email ?? null,
     });
     applyHandover(conversation, {
-      close: contactSent, intake: state, summary,
+      close: contactSent, intake: options.note && !session.intake ? null : state, summary,
       matter: staleHandoverMatter({
         category: record.category, routing_key: record.routing_key, language: record.language,
         pic: preview.pic, now, contact_sent: contactSent,
@@ -403,6 +406,8 @@ export class PlaygroundSimulationService {
           if (updated !== null) times.push(updated + limits.idle_handover_hours * HOUR_MS);
         }
       }
+      const unanswered = unansweredSince(conversation);
+      if (unanswered !== null) times.push(unanswered);
       if (conversation.status === SESSION_STATUS.handedOver) {
         const last = instant(conversation.last_message_at);
         if (last !== null) times.push(last + sessionWindows().relay_hours * HOUR_MS + 1);
@@ -428,6 +433,10 @@ export class PlaygroundSimulationService {
     for (const conversation of stale) {
       const reason = staleIntakeReason(snapshot(conversation), now, (state, at) => this.intake.expired(state, at));
       if (reason) await this.staleHandover(conversation, reason, now, { notifyBuyer: true });
+    }
+    for (const conversation of contact.conversations) {
+      const due = unansweredSince(conversation);
+      if (due !== null && due <= now.getTime()) await this.staleHandover(conversation, 'unanswered', now, { notifyBuyer: false, note: unansweredNote(sessionWindows().unclear_hours) });
     }
     const quiet = followUpRedirectHours();
     const expired = [
@@ -557,6 +566,15 @@ function head(conversation: SimConversation): ConversationHead {
     id: conversation.id, status: conversation.status, started_at: conversation.started_at,
     last_message_at: conversation.last_message_at, handed_over_at: conversation.matter?.handed_over_at ?? null,
   };
+}
+
+/** UNANSWERED_UNCLEAR_SQL: when a question about an unclear message counts as never answered. */
+function unansweredSince(conversation: SimConversation): number | null {
+  const hours = sessionWindows().unclear_hours;
+  const last = instant(conversation.last_message_at);
+  const newest = newestCategorized(conversation)?.result;
+  if (!hours || last === null || conversation.status !== SESSION_STATUS.active) return null;
+  return newest?.others_reason === 'unclear' && newest.forward.status === 'WITHHELD' ? last + hours * HOUR_MS : null;
 }
 
 /** When staff last wrote in the conversation; null when they never did. */

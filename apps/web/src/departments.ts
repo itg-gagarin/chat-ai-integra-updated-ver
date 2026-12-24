@@ -46,8 +46,9 @@ export function canOpen(user: ScopedUser | null | undefined, page: RestrictedPag
   if (!user) return false;
   if (page === 'department') return user.role === 'DEPARTMENT_ADMIN';
   if (page === 'labels') return user.role === 'SUPER_ADMIN';
+  // Every account may try the assistant: the simulation stores nothing and sends nothing.
+  if (page === 'playground') return true;
   if (isLimited(user)) return false;
-  if (page === 'playground') return ['SUPER_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR'].includes(user.role);
   return user.role === 'SUPER_ADMIN' || user.role === 'RULE_EDITOR';
 }
 

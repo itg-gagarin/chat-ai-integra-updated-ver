@@ -7,6 +7,7 @@ import { CategoryCatalogService, reportedCategories } from '../rules/category-ca
 import { followUpRedirectHours } from '../intake/conversation-session.service';
 import type { DataScope } from '../auth/departments';
 import { categoryInScopeSql, conversationInScopeSql, departmentsOf, scopeParameter } from '../channels/conversation-scope';
+import { notAnsweredSql } from '../channels/reply-recovery';
 import { conversationFactsCte } from './conversation-facts.sql';
 
 /**
@@ -63,6 +64,10 @@ export interface OperationsOverview {
   };
   /** The last 24 hours: what someone should look at, in the order it is worth looking at. */
   attention: {
+    /** Conversations whose reply never arrived and which nobody at Integra has either, however old. */
+    not_answered: number;
+    /** Replies the gateway has not taken yet; sent by themselves once it does. */
+    replies_waiting: number;
     reply_failed: number;
     forward_failed: number;
     unrouted: number;
@@ -174,7 +179,10 @@ const attentionSql = (scoped: boolean) => `
     (SELECT count(*) FROM conversation_messages m
       WHERE m.direction = 'INBOUND' AND m.processed_in_message_id IS NULL
         AND m.created_at >= now() - interval '24 hours'
-        AND m.created_at < now() - make_interval(mins => $1)${andInScope(scoped, 'm.conversation_id', '$2')})::int AS unprocessed
+        AND m.created_at < now() - make_interval(mins => $1)${andInScope(scoped, 'm.conversation_id', '$2')})::int AS unprocessed,
+    (SELECT count(*) FROM message_categorizations p
+      WHERE p.pending_turn IS NOT NULL AND p.auto_reply_status = 'FAILED'${andInScope(scoped, 'p.conversation_id', '$2')})::int AS replies_waiting,
+    (SELECT count(*) FROM conversations nc WHERE ${notAnsweredSql('nc')}${andInScope(scoped, 'nc.id', '$2')})::int AS not_answered
   FROM message_categorizations
   WHERE classified_at >= now() - interval '24 hours'${andInScope(scoped, 'message_categorizations.conversation_id', '$2')}
 `;
@@ -282,6 +290,8 @@ export class OperationsOverviewService {
         open_session_days: OPEN_SESSION_DAYS,
       },
       attention: {
+        not_answered: this.int(issues.not_answered),
+        replies_waiting: this.int(issues.replies_waiting),
         reply_failed: this.int(issues.reply_failed),
         forward_failed: this.int(issues.forward_failed),
         unrouted: this.int(issues.unrouted),

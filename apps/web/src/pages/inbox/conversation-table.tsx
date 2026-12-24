@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { CircleX, FileSpreadsheet, Search } from 'lucide-react';
+import { Check, CircleX, FileSpreadsheet, Search } from 'lucide-react';
 import { Avatar, Alert, Card, DataTable, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar, type DataTableColumn } from '../../components';
 import {
   categoryTone, attentionNotes, formatTime, isEmail, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
@@ -8,6 +8,7 @@ import { useConversationExport } from '../conversation-export-button';
 import { EmptyList } from './conversation-list';
 import { PAGE_SIZES, type ListState } from './list-state';
 import type { CloseTarget } from './close-session';
+import { useMarkReviewed } from './mark-reviewed';
 import { t } from '../../i18n/t.ts';
 
 /**
@@ -26,6 +27,7 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
   const navigate = useNavigate();
   const { rows, meta, query } = list;
   const exporting = useConversationExport();
+  const reviewed = useMarkReviewed();
 
   const columns: DataTableColumn<ConversationSummary>[] = [
     { key: 'contact', label: t('Contact'), render: (conversation) => <div className="flex items-center gap-3" title={lastMessagePreview(conversation.last_message) ?? undefined}>
@@ -54,6 +56,7 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
       // The row itself opens the conversation; its menu must not.
       <div onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
         <DropdownMenu label={t('Actions for {0}', conversation.display_name ?? t('this conversation'))} items={[
+          ...(canClose && conversation.needs_manual_review ? [{ label: t('Mark as reviewed'), icon: Check, disabled: reviewed.isPending, onSelect: () => reviewed.mutate(conversation.id) }] : []),
           { label: t('Export to Excel'), icon: FileSpreadsheet, disabled: exporting.busy, onSelect: () => void exporting.run(conversation.id) },
           ...(canClose && conversation.status !== 'CLOSED' ? [{ label: t('Close session'), icon: CircleX, destructive: true, disabled: closingId === conversation.id,
             onSelect: () => onRequestClose({ id: conversation.id, name: conversation.display_name ?? conversation.external_id ?? t('this customer') }) }] : []),

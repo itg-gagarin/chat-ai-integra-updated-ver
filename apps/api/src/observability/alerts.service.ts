@@ -22,6 +22,13 @@ const LLM_ERRORS_SQL = `SELECT count(*)::int AS total FROM llm_calls
   WHERE status = 'error' AND created_at >= now() - make_interval(mins => $1)`;
 const FORWARD_FAILED_SQL = `SELECT count(*)::int AS total FROM message_categorizations
   WHERE forward_status = 'FAILED' AND classified_at >= now() - make_interval(mins => $1)`;
+/** Failed replies newer than the last one that went out, over two days. */
+const REPLY_STREAK_SQL = `SELECT count(*)::int AS total FROM delivery_attempts da
+  WHERE da.kind IN ('AUTO_REPLY', 'AGENT_REPLY') AND da.status = 'FAILED' AND da.attempted_at >= now() - interval '2 days'
+    AND da.attempted_at > COALESCE((SELECT max(ok.attempted_at) FROM delivery_attempts ok
+      WHERE ok.kind IN ('AUTO_REPLY', 'AGENT_REPLY') AND ok.status <> 'FAILED'), '-infinity'::timestamptz)`;
+const REPLIES_UNSENT_SQL = `SELECT count(*)::int AS total FROM message_categorizations
+  WHERE pending_turn IS NOT NULL AND auto_reply_status = 'FAILED' AND pending_since < now() - make_interval(mins => $1)`;
 /** Every token the provider counted today, cached ones included, from midnight in Jakarta. */
 const TOKENS_TODAY_SQL = `SELECT COALESCE(sum(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)
     + COALESCE(cache_read_input_tokens, 0) + COALESCE(cache_creation_input_tokens, 0)), 0)::bigint::text AS total
@@ -97,13 +104,15 @@ export class AlertsService {
         return null;
       }
     };
-    const [llmErrors, forwardFailed, tokensToday, queue] = await Promise.all([
+    const [llmErrors, forwardFailed, streak, unsent, tokensToday, queue] = await Promise.all([
       count(LLM_ERRORS_SQL, [limits.llm_errors.window_minutes]),
       count(FORWARD_FAILED_SQL, [limits.forward_failed.window_minutes]),
+      count(REPLY_STREAK_SQL, []),
+      count(REPLIES_UNSENT_SQL, [limits.reply_failed.unsent_minutes]),
       limits.daily_token_limit === null ? Promise.resolve(null) : count(TOKENS_TODAY_SQL, [OVERVIEW_TIMEZONE]),
       this.queueMeasures(now, limits),
     ]);
-    return { llm_errors: llmErrors, forward_failed: forwardFailed, tokens_today: tokensToday, ...queue };
+    return { llm_errors: llmErrors, forward_failed: forwardFailed, reply_streak: streak, replies_unsent: unsent, tokens_today: tokensToday, ...queue };
   }
 
   /**

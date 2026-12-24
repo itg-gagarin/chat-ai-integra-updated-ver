@@ -22,6 +22,7 @@ import { Bubble, BubbleText, DayDivider, MessageNotes, Note, SessionNote } from 
 import { ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker, ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { placeMessages, type MessagePlace } from './thread-layout';
+import { ReviewBar } from './mark-reviewed';
 import { AGENT_REPLY_LABEL, agentByline, agentReplyState, canActOnConversations, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
 import { t } from '../../i18n/t.ts';
 
@@ -129,6 +130,7 @@ export function ThreadPane({
           aria-expanded={detailsOpen} aria-controls="conversation-context" onClick={onToggleDetails}/>
       </> : <div className="min-w-0 flex-1 text-h4 text-muted">{query.isPending ? t('Loading conversation…') : t('Conversation')}</div>}
     </header>
+    {thread && <ReviewBar key={thread.id} thread={thread} canAct={canAct} className="flex-none items-center rounded-none border-b border-hairline"/>}
 
     <div ref={scroller} className="scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-6"
       onScroll={(event) => {

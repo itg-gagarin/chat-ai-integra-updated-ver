@@ -1014,6 +1014,7 @@ describe('ChannelMessageService.sweepIntakes', () => {
     channel: 'whatsapp', external_id: '628000000001', display_name: 'Budi',
   }) => ({
     query: vi.fn(async (sql: string) => {
+      if (sql.includes('pending_turn')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM message_categorizations mc')) return { rows: anchor ? [anchor] : [], rowCount: anchor ? 1 : 0 };
       if (sql.includes('SELECT 1 FROM delivery_attempts')) return { rows: [], rowCount: 0 };
       return { rows: [], rowCount: 0 };
@@ -1073,7 +1074,7 @@ describe('ChannelMessageService.sweepIntakes', () => {
   it('carries the earlier files when the intake began by clarifying an OTHERS conversation (2026-10-30)', async () => {
     const base = sweepDatabase();
     const database = {
-      query: vi.fn(async (sql: string, values: unknown[] = []) => (sql.includes('AS earlier')
+      query: vi.fn(async (sql: string, values: unknown[] = []) => (/AS earlier\b/.test(sql)
         ? { rows: [{ content: { type: 'image', media_url: 'https://chat.api.co.id/media/a.jpg' }, message_type: 'image', earlier: true }], rowCount: 1 }
         : base.query(sql))),
     };

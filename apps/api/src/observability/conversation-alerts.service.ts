@@ -33,6 +33,14 @@ const REASON_TEXT: Record<ConversationAlertReason, { title: string; detail: stri
     title: 'A confidential message reached nobody',
     detail: 'A message in a confidential category could not be forwarded, because the category has no active PIC with an email address. It is not sent to anyone else. Add a PIC in Settings, then resend the message from the conversation.',
   },
+  reply_undelivered: {
+    title: 'A customer never received the reply',
+    detail: 'WhatsApp or email did not accept the assistant\'s reply for too long, so it was not sent any more. The enquiry was sent to the PIC, who is asked to contact the customer directly.',
+  },
+  not_contacted: {
+    title: 'A customer says nobody contacted them',
+    detail: 'A customer wrote that nobody has contacted them yet. The message was sent to the PIC, marked urgent.',
+  },
 };
 
 /**

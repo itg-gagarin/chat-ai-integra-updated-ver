@@ -33,7 +33,7 @@ type Overview = {
     /** Held by an admin from the dashboard. Optional so an API older than the take over still renders. */
     taken_over?: number;
   };
-  attention: { reply_failed: number; forward_failed: number; unrouted: number; unprocessed: number; needs_manual_review: number;
+  attention: { /** Optional so an API older than these still renders. */ not_answered?: number; replies_waiting?: number; reply_failed: number; forward_failed: number; unrouted: number; unprocessed: number; needs_manual_review: number;
     /** Conversations raised for a person. Optional so an API older than the alerts still renders. */
     customer_alerts?: number;
     alerts?: Array<{ conversation_id: string; reason: string; category: string | null; at: string }>;
@@ -106,7 +106,7 @@ export function Overview() {
       <Button variant="outline" icon={RefreshCw} loading={overview.isFetching} onClick={() => void refresh()} disabled={overview.isFetching} aria-label={t('Refresh overview')}>{t('Refresh')}</Button>
     </div>
 
-    <Notices testing={testing.data?.data} policy={policy}/>
+    <Notices testing={testing.data?.data} policy={policy} waiting={data?.attention.replies_waiting ?? 0}/>
 
     {overview.isError
       ? <Card><Empty title={t('Overview unavailable')} body={overview.error.message}/></Card>
@@ -168,8 +168,11 @@ export function Overview() {
 }
 
 /** Things that change what every number below means, shown before the numbers. */
-function Notices({ testing, policy }: { testing?: TestingMode; policy?: ActivePolicy }) {
+function Notices({ testing, policy, waiting }: { testing?: TestingMode; policy?: ActivePolicy; waiting: number }) {
   const notices: ReactNode[] = [];
+  if (waiting > 0) {
+    notices.push(<Alert key="waiting" tone="critical" title={t('{0} replies have not reached the customer yet', count(waiting))}>{t('Check that WhatsApp is connected. They are sent by themselves once it is back; after 12 hours the PIC is asked to contact the customer.')}</Alert>);
+  }
   if (testing?.enabled) {
     notices.push(<Alert key="testing" tone="warning" title={t('Testing mode is on: only listed numbers are answered')}
       action={<Link to="/settings" className="font-medium text-ink underline">{t('Settings')}</Link>}/>);
@@ -184,13 +187,14 @@ function Notices({ testing, policy }: { testing?: TestingMode; policy?: ActivePo
 function Attention({ attention }: { attention: Overview['attention'] }) {
   const alerts = attention.alerts ?? [];
   const alerted = attention.customer_alerts ?? 0;
-  const items: Array<{ label: string; hint?: string; value: number; tone: PillTone }> = [
+  const items: Array<{ label: string; hint?: string; value: number; tone: PillTone; to?: string }> = [
+    { label: t('Never answered'), hint: t('The reply did not arrive and no PIC has it, however old. Contact the customer, then close the conversation.'), value: attention.not_answered ?? 0, tone: 'red', to: '/conversations?unanswered=1' },
     { label: t('Customer needs a person'), hint: t('A complaint, a warning, or a message after the PIC contact'), value: alerted, tone: 'red' },
     { label: t('Auto-reply failed'), value: attention.reply_failed, tone: 'red' },
     { label: t('Forward failed'), value: attention.forward_failed, tone: 'red' },
     { label: t('No PIC to forward to'), value: attention.unrouted, tone: 'red' },
     { label: t('Not processed yet'), hint: t('Older than 2 minutes'), value: attention.unprocessed, tone: 'amber' },
-    { label: t('Needs review'), hint: t('The AI was not sure'), value: attention.needs_manual_review, tone: 'amber' },
+    { label: t('Needs review'), hint: t('The AI was not sure'), value: attention.needs_manual_review, tone: 'amber', to: '/conversations?review=1' },
   ];
   const open = items.filter((item) => item.value > 0);
   const total = items.reduce((sum, item) => sum + item.value, 0);
@@ -199,7 +203,7 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
     {open.length === 0
       ? <p className="m-0 text-body text-muted">{t('Nothing needs a person right now.')}</p>
       : <div className="-my-1 divide-y divide-hairline">{open.map((item) =>
-          <Row key={item.label} label={item.label} title={item.hint} value={item.value} tone={item.tone}/>)}
+          <Row key={item.label} label={item.label} title={item.hint} value={item.value} tone={item.tone} to={item.to}/>)}
         </div>}
     {alerts.length > 0 && <div className="mt-3">
       <div className="text-label text-muted">{alerted > alerts.length ? t('Newest {0} of {1} that need a person', alerts.length, alerted) : t('Conversations that need a person')}</div>
@@ -285,12 +289,13 @@ function SystemStatus({ data, policy, rulesError, pics, picsError, knowledge, kn
   </Card>;
 }
 
-/** One line: a label on the left, the count in a pill on the right. */
-function Row({ label, title, value, tone }: { label: string; title?: string; value: number; tone: PillTone }) {
-  return <div className="flex min-h-11 items-center gap-3" title={title}>
+/** One line: a label on the left, the count in a pill on the right. `to` opens the list behind it. */
+function Row({ label, title, value, tone, to }: { label: string; title?: string; value: number; tone: PillTone; to?: string }) {
+  const body = <div className="flex min-h-11 items-center gap-3" title={title}>
     <span className="min-w-0 flex-1 text-body text-ink">{label}</span>
     <StatusPill tone={value ? tone : 'neutral'} className="tabular-nums">{count(value)}</StatusPill>
   </div>;
+  return to ? <Link to={to} className="block rounded-sm no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">{body}</Link> : body;
 }
 
 function Status({ icon: Icon, name, value, tone, hint, to }: {

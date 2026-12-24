@@ -360,6 +360,8 @@ export function alertReasonLabel(reason: string): string {
   if (reason === 'quiet_unread') return t('Message the AI could not read');
   if (reason === 'confidential_unrouted') return t('Confidential message with no PIC to receive it');
   if (reason === 'takeover_unanswered') return t('Take over ended with messages nobody answered');
+  if (reason === 'reply_undelivered') return t('Reply never arrived: the PIC was asked to contact the customer');
+  if (reason === 'not_contacted') return t('Customer says nobody contacted them');
   return reason.replace(/_/g, ' ');
 }
 
@@ -415,6 +417,7 @@ const HANDOVER_REASON_LABEL: Record<string, string> = {
   complaint: t('it is a complaint, so no questions were asked'),
   max_turns: t('the question limit was reached'),
   idle_timeout: t('the buyer stopped replying'),
+  reply_undelivered: t('the reply never arrived'),
   max_duration: t('the intake ran out of time'),
   // Raised only by closing the session from this dashboard. It never means anybody messaged the
   // buyer: a PIC answers from their own number, which this system cannot see.

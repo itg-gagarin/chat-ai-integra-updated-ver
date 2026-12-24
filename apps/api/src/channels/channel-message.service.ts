@@ -7,6 +7,9 @@ import { QUEUES, type CategoryClassification, type IncomingMessage, type Message
 import { DatabaseService } from '../database/database.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { requestContext, updateRequestContext } from '../observability/request-context';
+import {
+  PENDING_TURNS_SQL, RECOVERY_FAILURES_IN_A_ROW, UNANSWERED_UNCLEAR_SQL, UNDELIVERED_NOTE, recoveryStep, resumedIntake, unansweredNote,
+} from './reply-recovery';
 import { ConversationAlertsService } from '../observability/conversation-alerts.service';
 import { errorText, logEvent } from '../observability/structured-log';
 import {
@@ -75,6 +78,9 @@ interface OrchestratorResult {
  * outside this service writes or validates it.
  */
 type ChannelDeliveryKind = DeliveryKind | 'AGENT_REPLY';
+
+/** One processed turn, as the worker hands it over and as it is kept when a step fails. */
+interface PendingTurn { inbound_message_id: string; payload: IncomingMessage; result: OrchestratorResult }
 
 /** The signed-in admin acting on a conversation from the dashboard. */
 export interface AgentActor { id: string; email: string; name: string }
@@ -146,6 +152,13 @@ const MOVED_STATES: readonly string[] = ['intake', 'handed_over', 'contact_sent'
  */
 export const KEEP_MANUAL_LABEL = (column: string) =>
   `${column} = CASE WHEN message_categorizations.label_source = 'manual' THEN message_categorizations.${column} ELSE EXCLUDED.${column} END`;
+
+/** A turn with a step that was not delivered. The job throws it so the queue tries again. */
+export class DeliveryIncompleteError extends Error {
+  constructor(inboundMessageId: string, readonly steps: readonly string[]) {
+    super(`Delivery incomplete for ${inboundMessageId}: ${steps.join(', ')} failed`);
+  }
+}
 
 @Injectable()
 export class ChannelMessageService {
@@ -747,12 +760,109 @@ export class ChannelMessageService {
       });
     }
 
+    // Kept for the sweep: the queue gives up after seconds, an outage lasts longer.
+    await this.keepPendingTurn(input, failed.length > 0);
+
     if (failed.length) {
       // Throwing hands the job back to BullMQ. The per-kind idempotency above means the retry
       // repeats only the failed steps.
-      throw new Error(`Delivery incomplete for ${input.inbound_message_id}: ${failed.join(', ')} failed`);
+      throw new DeliveryIncompleteError(input.inbound_message_id, failed);
     }
     return { completed: true, message_id: outboundMessageId, ...outcome };
+  }
+
+  /** What a failed turn was going to send, for the sweep; cleared once it is all delivered. */
+  private async keepPendingTurn(input: PendingTurn & { conversation_id: string }, failed: boolean): Promise<void> {
+    if (!failed) {
+      await this.clearPendingTurn(input.inbound_message_id);
+      return;
+    }
+    // The burst already moved to a conversation of its own, so it must not move again.
+    const { conversation } = input.result;
+    const kept = { ...input, result: { ...input.result, ...(conversation ? { conversation: { ...conversation, new_matter: false } } : {}) } };
+    await this.database.query(
+      `UPDATE message_categorizations SET pending_turn = $2::jsonb, pending_since = COALESCE(pending_since, now()), pending_tried_at = now()
+       WHERE inbound_message_id = $1`,
+      [input.inbound_message_id, JSON.stringify(kept)],
+    );
+  }
+
+  private async clearPendingTurn(inboundMessageId: string): Promise<void> {
+    await this.database.query(
+      `UPDATE message_categorizations SET pending_turn = NULL, pending_since = NULL, pending_tried_at = NULL
+       WHERE inbound_message_id = $1 AND pending_since IS NOT NULL`,
+      [inboundMessageId],
+    );
+  }
+
+  /**
+   * Replies that never left (docs/AI-QUALITY-PLAN.md, step 1): sent now that the gateway answers, or,
+   * once they are too old to send, handed to the PIC with a note that the customer heard nothing.
+   */
+  private async recoverReplies(now: Date): Promise<{ recovered: number; handed_over: number; failed: number }> {
+    const rows = (await this.database.query<{
+      inbound_message_id: string; conversation_id: string; pending_turn: PendingTurn; pending_since: Date | string;
+      others_reason: string | null; category: MessageCategory; status: string; channel: string; pic_name: string | null;
+      superseded: boolean; waiting: boolean; earlier_pending: boolean;
+    }>(PENDING_TURNS_SQL, [50])).rows;
+    const total = { recovered: 0, handed_over: 0, failed: 0 };
+    const failures = new Map<string, number>();
+    for (const row of rows) {
+      const intake = row.pending_turn.result.conversation?.intake_state ?? null;
+      const step = recoveryStep({ ...row, mode: row.pending_turn.result.conversation?.mode, pending_since: new Date(row.pending_since), now });
+      if (step === 'wait') continue;
+      if (step === 'drop') { await this.clearPendingTurn(row.inbound_message_id); continue; }
+      const undelivered = (pic: string | null) => this.alerts?.raise({
+        conversation_id: row.conversation_id, inbound_message_id: row.inbound_message_id, reason: 'reply_undelivered', category: row.category, pic_name: pic,
+      });
+      try {
+        if (step === 'give_up') {
+          await undelivered(row.pic_name);
+          await this.clearPendingTurn(row.inbound_message_id);
+        } else if (step === 'hand_over') {
+          const session = await this.sessions!.load(row.conversation_id);
+          const forwarded = session && await this.handOverStaleIntake({ ...session, intake: session.intake ?? intake }, 'reply_undelivered', now, {
+            anchor_id: row.inbound_message_id, note: UNDELIVERED_NOTE,
+          });
+          if (!forwarded) continue;
+          await undelivered(row.pic_name);
+          await this.clearPendingTurn(row.inbound_message_id);
+          total.handed_over += 1;
+        } else {
+          if ((failures.get(row.channel) ?? 0) >= RECOVERY_FAILURES_IN_A_ROW) continue;
+          const { conversation } = row.pending_turn.result;
+          await this.complete({
+            ...row.pending_turn, conversation_id: row.conversation_id,
+            result: { ...row.pending_turn.result, ...(conversation && intake ? { conversation: { ...conversation, intake_state: resumedIntake(intake, now) } } : {}) },
+          });
+          failures.set(row.channel, 0);
+          total.recovered += 1;
+        }
+      } catch (error) {
+        total.failed += 1;
+        if (step === 'resend') failures.set(row.channel, (failures.get(row.channel) ?? 0) + 1);
+        logEvent(this.logger, 'error', 'reply_recovery_failed', { conversation_id: row.conversation_id, inbound_message_id: row.inbound_message_id, step, error: errorText(error) });
+      }
+    }
+    if (rows.length) logEvent(this.logger, 'info', 'reply_recovery', { ...total, candidates: rows.length });
+    return total;
+  }
+
+  /** A customer who never answered the question about a message nobody could place: the General PIC looks. */
+  private async forwardUnansweredUnclear(now: Date, withEmail: boolean): Promise<number> {
+    const hours = sessionWindows().unclear_hours;
+    if (!hours) return 0;
+    let forwarded = 0;
+    for (const { id } of (await this.database.query<{ id: string }>(UNANSWERED_UNCLEAR_SQL, [hours, withEmail])).rows) {
+      try {
+        const session = await this.sessions!.load(id);
+        if (session?.status !== SESSION_STATUS.active) continue;
+        if (await this.handOverStaleIntake(session, 'unanswered', now, { note: unansweredNote(hours) })) forwarded += 1;
+      } catch (error) {
+        logEvent(this.logger, 'error', 'unclear_forward_failed', { conversation_id: id, error: errorText(error) });
+      }
+    }
+    return forwarded;
   }
 
   /**
@@ -878,6 +988,8 @@ export class ChannelMessageService {
     // Email conversations wait while email may not send: they are left out here, not skipped one by
     // one, or a pile of them would keep the WhatsApp ones behind it from ever being reached.
     const withEmail = await this.email?.sends() ?? false;
+    // First, so an intake whose question only leaves now is not taken for one the buyer ignored.
+    const recovery = await this.recoverReplies(now);
     const stale = await this.sessions.staleIntakes(input.limit ?? 50, withEmail);
 
     let handedOver = 0;
@@ -897,6 +1009,8 @@ export class ChannelMessageService {
         logEvent(this.logger, 'error', 'intake_handover_failed', { conversation_id: session.conversation_id, when: 'sweep', error: errorText(error) });
       }
     }
+
+    handedOver += recovery.handed_over + await this.forwardUnansweredUnclear(now, withEmail);
 
     // Relays whose window ran out, and conversations whose quiet window after the PIC's contact
     // did. Either way the next message from the customer starts a fresh enquiry.
@@ -988,13 +1102,14 @@ export class ChannelMessageService {
    */
   private async handOverStaleIntake(
     session: SessionSnapshot, reason: IntakeHandoverReason, now: Date,
-    options: { notifyBuyer?: boolean } = {},
-  ) {
+    /** `note` opens the summary the PIC reads; `anchor_id` names the message, else the newest one. */
+    options: { notifyBuyer?: boolean; note?: string; anchor_id?: string } = {},
+  ): Promise<DeliveryStatus | null> {
     // The sweep read this conversation as INTAKE a moment ago; an admin may have taken it over
     // since. A person holding it means no forward and no handover line (2026-10-23).
     if (await this.takenOver(session.conversation_id)) {
       logEvent(this.logger, 'info', 'intake_handover_skipped', { conversation_id: session.conversation_id, reason: 'taken_over' });
-      return;
+      return null;
     }
     const anchor = (await this.database.query<{
       inbound_message_id: string; category: MessageCategory; routing_key: string | null; summary: string | null;
@@ -1007,10 +1122,10 @@ export class ChannelMessageService {
        JOIN conversation_messages cm ON cm.id = mc.inbound_message_id
        JOIN conversations cv ON cv.id = mc.conversation_id
        JOIN contacts ct ON ct.id = cv.contact_id
-       WHERE mc.conversation_id = $1
+       WHERE mc.conversation_id = $1 AND ($2::uuid IS NULL OR mc.inbound_message_id = $2::uuid)
        ORDER BY mc.classified_at DESC
        LIMIT 1`,
-      [session.conversation_id],
+      [session.conversation_id, options.anchor_id ?? null],
     )).rows[0];
 
     if (!anchor) {
@@ -1018,7 +1133,7 @@ export class ChannelMessageService {
       // is the honest outcome: leaving it would make the sweep retry it forever.
       await this.sessions!.close(session.conversation_id);
       logEvent(this.logger, 'warn', 'intake_closed_unclassified', { conversation_id: session.conversation_id });
-      return;
+      return null;
     }
 
     // An enquiry already being collected goes out with email live, whatever its category allows by
@@ -1026,7 +1141,7 @@ export class ChannelMessageService {
     const byEmail = anchor.channel === EMAIL;
     if (byEmail && !await this.email?.sends()) {
       logEvent(this.logger, 'warn', 'intake_handover_skipped', { conversation_id: session.conversation_id, reason: 'email_not_live' });
-      return;
+      return null;
     }
 
     // A report that opened without its kind and turned out to be HR's goes there, as a live handover of it would.
@@ -1037,6 +1152,7 @@ export class ChannelMessageService {
     // An intake begun by clarifying an OTHERS conversation hands over with the files sent before it,
     // as a live handover of it would. So does any checklist outside Sales.
     const category = intakeCategory(session.intake);
+    const told = withCarriedNote(staleForwardSummary(summary, anchor.summary), isMisconductDesk(anchor.routing_key) ? null : session.carried, anchor.category, (key) => this.intake!.fieldLabel(key, session.carried?.category));
     const files = this.forwarding ? await this.filesToForward(anchor.channel, session.conversation_id, anchor.inbound_message_id, Boolean(byEmail || session.refined || category !== SALES)) : null;
 
     const delivery = this.forwarding
@@ -1046,7 +1162,7 @@ export class ChannelMessageService {
           category: anchor.category,
           routing_key: anchor.routing_key ?? anchor.category,
           text: content.text ?? `[${content.type}]`,
-          summary: withCarriedNote(staleForwardSummary(summary, anchor.summary), isMisconductDesk(anchor.routing_key) ? null : session.carried, anchor.category, (key) => this.intake!.fieldLabel(key, session.carried?.category)),
+          summary: [options.note, told].filter(Boolean).join('\n') || null,
           needs_manual_review: anchor.needs_manual_review,
           language: anchor.language,
           attachment: { type: content.type, mime_type: content.mime_type ?? null, media_url: content.media_url ?? null, filename: content.filename ?? null },
@@ -1083,7 +1199,8 @@ export class ChannelMessageService {
     // and marked so that the quiet window applies to it as it does to every other contact sent.
     await this.sessions!.saveHandover(session.conversation_id, {
       close: contactSent,
-      intake: state,
+      // Outside a checklist there is none to record.
+      intake: options.note && !session.intake ? null : state,
       summary,
       matter: staleHandoverMatter({
         category: anchor.category, routing_key: anchor.routing_key, language: anchor.language,
@@ -1094,6 +1211,7 @@ export class ChannelMessageService {
       conversation_id: session.conversation_id, reason,
       forward: forwarded, pic: delivery?.pic?.name ?? null,
     });
+    return forwarded;
   }
 
   /** True when the buyer has the line, sent now or on an earlier run. */

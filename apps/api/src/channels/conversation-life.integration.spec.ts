@@ -258,8 +258,8 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
 
   it('saves the windows and applies them at once', async () => {
     const windows = new SessionWindowsService(database as never);
-    const saved = await windows.save({ quiet_hours: 6, relay_hours: 48, takeover_hours: 12 }, null);
-    expect(saved).toMatchObject({ quiet_hours: 6, relay_hours: 48, takeover_hours: 12, defaults: { relay_hours: 24 } });
+    const saved = await windows.save({ quiet_hours: 6, relay_hours: 48, takeover_hours: 12, unclear_hours: 3 }, null);
+    expect(saved).toMatchObject({ quiet_hours: 6, relay_hours: 48, takeover_hours: 12, unclear_hours: 3, defaults: { relay_hours: 24 } });
     expect(sessionWindows().takeover_hours).toBe(12);
   });
 });

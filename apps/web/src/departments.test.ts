@@ -48,20 +48,20 @@ describe('what each role may open', () => {
   const opened = (user: Parameters<typeof canOpen>[0]) =>
     (['playground', 'rules', 'labels', 'settings', 'department'] as const).filter((page) => canOpen(user, page));
 
-  it('gives a department admin its own page and none of the shared ones', () => {
-    assert.deepEqual(opened(as('DEPARTMENT_ADMIN', ['HR'])), ['department']);
+  it('gives a department admin its own page and the playground, none of the other shared ones', () => {
+    assert.deepEqual(opened(as('DEPARTMENT_ADMIN', ['HR'])), ['playground', 'department']);
   });
 
-  it('gives staff and viewers no settings at all', () => {
-    assert.deepEqual(opened(as('ANALYST', ['HR'])), []);
-    assert.deepEqual(opened(as('VIEWER')), []);
+  it('gives staff and viewers the playground and no settings', () => {
+    assert.deepEqual(opened(as('ANALYST', ['HR'])), ['playground']);
+    assert.deepEqual(opened(as('VIEWER')), ['playground']);
     assert.deepEqual(opened(null), []);
   });
 
-  it('gives a super admin everything but the department page, and a limited editor nothing', () => {
+  it('gives a super admin everything but the department page, and a limited editor only the playground', () => {
     assert.deepEqual(opened(as('SUPER_ADMIN')), ['playground', 'rules', 'labels', 'settings']);
     assert.deepEqual(opened(as('RULE_EDITOR')), ['playground', 'rules', 'settings']);
-    assert.deepEqual(opened(as('RULE_EDITOR', ['HR'])), []);
+    assert.deepEqual(opened(as('RULE_EDITOR', ['HR'])), ['playground']);
   });
 
   it('knows which addresses belong to those pages', () => {

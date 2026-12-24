@@ -23,11 +23,11 @@ export function SessionWindowsCard() {
 
   const query = useQuery({ queryKey: ['session-windows'], queryFn: () => api<{ data: Setting }>('/settings/session-windows') });
   const saved = query.data?.data;
-  const [text, setText] = useState<Record<WindowKey, string>>({ quiet_hours: '', relay_hours: '', takeover_hours: '' });
+  const [text, setText] = useState<Record<WindowKey, string>>({ quiet_hours: '', relay_hours: '', takeover_hours: '', unclear_hours: '' });
 
   // The server is the source of truth; the fields start from whatever it last confirmed.
   useEffect(() => {
-    if (saved) setText({ quiet_hours: String(saved.quiet_hours), relay_hours: String(saved.relay_hours), takeover_hours: String(saved.takeover_hours) });
+    if (saved) setText(Object.fromEntries(WINDOW_FIELDS.map(({ key }) => [key, String(saved[key])])) as Record<WindowKey, string>);
   }, [saved]);
 
   const save = useMutation({
@@ -48,7 +48,7 @@ export function SessionWindowsCard() {
     actions={saved ? (isDefault ? <StatusPill>{t('System default')}</StatusPill> : <StatusPill tone="commit">{t('Custom')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
       {query.isError && <Alert tone="critical" title={t('Could not load the windows')}>{query.error.message}</Alert>}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {WINDOW_FIELDS.map((field) => <Input key={field.key} label={field.label} value={text[field.key]} inputMode="numeric"
           suffix={t('hours')} disabled={!canEdit || save.isPending || !saved}
           onChange={(event) => setText((current) => ({ ...current, [field.key]: event.target.value }))}

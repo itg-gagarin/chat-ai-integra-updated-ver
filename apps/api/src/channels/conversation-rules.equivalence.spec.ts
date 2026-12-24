@@ -412,7 +412,7 @@ describe('equivalence: the sweeper (sweepIntakes vs the simulated clock)', () =>
     // Real path.
     const writes: Array<{ close?: boolean; intake?: IntakeState | null; matter: SessionMatter }> = [];
     const database = { query: vi.fn(async (sql: string) => {
-      if (sql.includes('FROM message_categorizations mc')) {
+      if (sql.includes('FROM message_categorizations mc') && !sql.includes('pending_turn')) {
         return { rows: [{ inbound_message_id: 'inbound-1', category: 'SALES', routing_key: 'SALES', summary: 'Earlier enquiry.', language: 'id', needs_manual_review: false, content: { type: 'text', text: 'Butuh pintu' }, channel: 'whatsapp', external_id: CONTACT, display_name: 'Budi' }], rowCount: 1 };
       }
       return { rows: [], rowCount: 0 };

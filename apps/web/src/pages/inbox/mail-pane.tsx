@@ -17,6 +17,7 @@ import { ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { AGENT_REPLY_LABEL, agentReplyState, canTakeOver, unsettledReplies, type PendingReply } from './takeover';
 import { Categorization, DeliveryError, ErrorState, InlineImage, LoadingState, sessionBanner } from './thread-pane';
+import { ReviewBar } from './mark-reviewed';
 import { t } from '../../i18n/t.ts';
 
 /**
@@ -71,6 +72,7 @@ export function MailPane({
         <Step to={neighbours.older && linkTo(neighbours.older)} label={t('Older')}><ChevronRight size={16} aria-hidden="true"/></Step>
       </span>}
     </header>
+    {thread && <ReviewBar key={thread.id} thread={thread} canAct={canAct} className="flex-none items-center rounded-none border-b border-hairline"/>}
 
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto">
       {(closeError || takeOverError) && <div className="flex flex-col gap-2 px-4 pt-4 sm:px-6">

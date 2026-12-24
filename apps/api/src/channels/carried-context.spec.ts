@@ -116,14 +116,14 @@ describe('a taken-over conversation (item 10)', () => {
 describe('session windows in Settings', () => {
   afterEach(() => { useSavedWindows(null); vi.unstubAllEnvs(); });
   it('falls back to the environment, then to 24 hours, and ignores a value out of range', () => {
-    expect(sessionWindows()).toEqual({ quiet_hours: 24, relay_hours: 24, takeover_hours: 24 });
+    expect(sessionWindows()).toEqual({ quiet_hours: 24, relay_hours: 24, takeover_hours: 24, unclear_hours: 2 });
     vi.stubEnv('FOLLOW_UP_REDIRECT_HOURS', '12');
     expect(sessionWindows().quiet_hours).toBe(12);
-    useSavedWindows({ quiet_hours: 0, relay_hours: 48, takeover_hours: 0 });
-    expect(sessionWindows()).toEqual({ quiet_hours: 0, relay_hours: 48, takeover_hours: 24 });
+    useSavedWindows({ quiet_hours: 0, relay_hours: 48, takeover_hours: 0, unclear_hours: 0 });
+    expect(sessionWindows()).toEqual({ quiet_hours: 0, relay_hours: 48, takeover_hours: 24, unclear_hours: 0 });
   });
   it('refuses fractions, zero for the windows people need, and more than a week', () => {
-    const ok = { quiet_hours: 0, relay_hours: 1, takeover_hours: 168 };
+    const ok = { quiet_hours: 0, relay_hours: 1, takeover_hours: 168, unclear_hours: 0 };
     expect(SessionWindowsSchema.safeParse(ok).success).toBe(true);
     for (const bad of [{ quiet_hours: 1.5 }, { relay_hours: 0 }, { takeover_hours: 169 }]) expect(SessionWindowsSchema.safeParse({ ...ok, ...bad }).success).toBe(false);
   });

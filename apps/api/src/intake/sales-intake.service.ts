@@ -34,7 +34,9 @@ export type IntakeHandoverReason =
   /** The buyer went two turns without answering, or every open question was asked twice. */
   | 'unanswered'
   /** Email: forwarded in the same turn as the answer, whatever the sender still sends (2026-12-22). */
-  | 'forwarded_now';
+  | 'forwarded_now'
+  /** The gateway was down and the assistant's reply never reached the buyer (2026-12-24). */
+  | 'reply_undelivered';
 
 /**
  * What a buyer can ask Integra for that the assistant cannot provide in a chat. Asking for any of
@@ -627,6 +629,7 @@ export const HANDOVER_LABEL: Record<IntakeHandoverReason, string> = {
   buyer_request: 'pembeli meminta materi dari tim Sales',
   unanswered: 'pertanyaan tidak dijawab',
   forwarded_now: 'diteruskan bersama balasan pertama',
+  reply_undelivered: 'balasan otomatis tidak terkirim',
 };
 
 /** The same ending as another team reads it: only SALES deals with buyers. */

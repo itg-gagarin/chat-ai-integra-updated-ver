@@ -10,7 +10,6 @@ import { ModelUsageSummary, type ModelCallsQuery } from './model-calls';
 import { aiLabelText, labellerName } from './manual-label';
 import { Fact, Facts, PanelSection } from './parts';
 import { Resolution } from './resolution';
-import { MarkReviewed } from './mark-reviewed';
 import { t } from '../../i18n/t.ts';
 
 /**
@@ -38,7 +37,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <IconButton icon={X} label={t('Hide details')} variant="ghost" onClick={onHide}/>
     </div>
     {thread ? <>
-      <Enquiry thread={thread} canAct={canClose}/>
+      <Enquiry thread={thread}/>
       <Progress thread={thread}/>
       {thread.intake && <Intake intake={thread.intake} status={thread.status}/>}
       <Resolution key={thread.id} thread={thread} canAct={canClose}/>
@@ -49,7 +48,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
   </aside>;
 }
 
-function Enquiry({ thread, canAct }: { thread: ConversationThread; canAct: boolean }) {
+function Enquiry({ thread }: { thread: ConversationThread }) {
   const categorization = newestCategorized(thread.messages)?.categorization;
   if (!categorization) {
     return <PanelSection icon={ScanSearch} title={t('Enquiry')}><p className="m-0 text-body text-muted">{t('Not sorted yet.')}</p></PanelSection>;
@@ -75,7 +74,6 @@ function Enquiry({ thread, canAct }: { thread: ConversationThread; canAct: boole
       {manual && <Fact label={t('Label by')}>{labellerName(manual)}</Fact>}
       {manual && <Fact label={t('AI label')}>{aiLabelText(manual)}</Fact>}
     </Facts>
-    {review && canAct && <MarkReviewed key={thread.id} id={thread.id}/>}
   </PanelSection>;
 }
 

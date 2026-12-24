@@ -25,6 +25,7 @@ type Layout = 'list' | 'table';
 const FILTERS: ReadonlyArray<{ id: InboxFilter; label: string }> = [
   { id: 'all', label: t('All') },
   { id: 'review', label: t('Needs review') },
+  { id: 'unanswered', label: t('Not answered') },
 ];
 
 /** Used less often, so they sit in one menu instead of six more buttons. */

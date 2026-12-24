@@ -13,10 +13,13 @@ export interface SessionWindows {
   relay_hours: number;
   /** A taken-over conversation, counted from the last staff message. */
   takeover_hours: number;
+  /** A question about an unclear message the customer never answers: then the General PIC gets it. 0 is off. */
+  unclear_hours: number;
 }
 
 export const DEFAULT_RELAY_WINDOW_HOURS = 24;
 export const DEFAULT_TAKEOVER_WINDOW_HOURS = 24;
+export const DEFAULT_UNCLEAR_HOURS = 2;
 /** A week. Longer than that and "still open" no longer says anything about a conversation. */
 export const MAX_WINDOW_HOURS = 168;
 
@@ -32,6 +35,7 @@ export function useSavedWindows(value: unknown): void {
     ...(valid(row.quiet_hours, 0) ? { quiet_hours: row.quiet_hours } : {}),
     ...(valid(row.relay_hours, 1) ? { relay_hours: row.relay_hours } : {}),
     ...(valid(row.takeover_hours, 1) ? { takeover_hours: row.takeover_hours } : {}),
+    ...(valid(row.unclear_hours, 0) ? { unclear_hours: row.unclear_hours } : {}),
   };
 }
 
@@ -42,6 +46,7 @@ export function defaultWindows(): SessionWindows {
     quiet_hours: process.env.FOLLOW_UP_REDIRECT_HOURS !== undefined && Number.isFinite(configured) && configured >= 0 ? configured : 24,
     relay_hours: DEFAULT_RELAY_WINDOW_HOURS,
     takeover_hours: DEFAULT_TAKEOVER_WINDOW_HOURS,
+    unclear_hours: DEFAULT_UNCLEAR_HOURS,
   };
 }
 

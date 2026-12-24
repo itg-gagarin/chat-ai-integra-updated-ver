@@ -6,7 +6,7 @@ import { Roles } from '../auth/roles.decorator';
 import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { CareerLinkService, MAX_CAREER_LINK_LENGTH } from './career-link.service';
-import { MAX_WINDOW_HOURS } from './session-windows';
+import { DEFAULT_UNCLEAR_HOURS, MAX_WINDOW_HOURS } from './session-windows';
 import { SessionWindowsService } from './session-windows.service';
 import { TestingModeService } from './testing-mode.service';
 
@@ -18,8 +18,8 @@ export const CareerLinkSchema = z.object({
 
 const hours = (min: number) => z.number().int('Use whole hours').min(min).max(MAX_WINDOW_HOURS);
 
-/** The quiet window may be 0 (close at once); the other two need time for somebody to act. */
-export const SessionWindowsSchema = z.object({ quiet_hours: hours(0), relay_hours: hours(1), takeover_hours: hours(1) });
+/** The quiet window may be 0 (close at once) and so may the unclear one (off); the other two need time for somebody to act. */
+export const SessionWindowsSchema = z.object({ quiet_hours: hours(0), relay_hours: hours(1), takeover_hours: hours(1), unclear_hours: hours(0).default(DEFAULT_UNCLEAR_HOURS) });
 
 export const TestingModeSchema = z.object({
   enabled: z.boolean(),

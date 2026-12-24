@@ -6,7 +6,7 @@ import {
 import { ALERT_RECIPIENTS_KEY, AlertRecipientsService } from './alert-recipients.service';
 import { ALERT_STATE_KEY, AlertsService } from './alerts.service';
 
-const quiet: AlertMeasurements = { llm_errors: 0, failed_jobs: 0, stuck_jobs: 0, forward_failed: 0, tokens_today: 0 };
+const quiet: AlertMeasurements = { llm_errors: 0, failed_jobs: 0, stuck_jobs: 0, forward_failed: 0, reply_streak: 0, replies_unsent: 0, tokens_today: 0 };
 const limits = alertThresholds({});
 const firingIds = (measured: Partial<AlertMeasurements>, thresholds = limits) =>
   evaluateAlerts({ ...quiet, ...measured }, thresholds).filter((evaluation) => evaluation.firing).map((evaluation) => evaluation.id);
@@ -36,6 +36,9 @@ describe('alert rules', () => {
     expect(firingIds({ stuck_jobs: 1 })).toEqual(['queue_stuck']);
     expect(firingIds({ forward_failed: 2 })).toEqual([]);
     expect(firingIds({ forward_failed: 3 })).toEqual(['forward_failed']);
+    expect(firingIds({ reply_streak: 2 })).toEqual([]);
+    expect(firingIds({ reply_streak: 3 })).toEqual(['reply_failed']);
+    expect(firingIds({ replies_unsent: 1 })).toEqual(['reply_failed']);
   });
 
   it('leaves the token rule off until a limit is set, then fires only above it', () => {
@@ -47,7 +50,7 @@ describe('alert rules', () => {
 
   it('skips a rule that could not be measured', () => {
     expect(evaluateAlerts({ ...quiet, failed_jobs: null, stuck_jobs: null }, limits).map((evaluation) => evaluation.id))
-      .toEqual(['llm_errors', 'forward_failed']);
+      .toEqual(['llm_errors', 'forward_failed', 'reply_failed']);
   });
 
   it('counts a job as stuck only once it is past due by more than the threshold', () => {
@@ -110,6 +113,7 @@ describe('AlertsService', () => {
     const settings = new Map<string, unknown>([[ALERT_RECIPIENTS_KEY, { recipients }]]);
     const query = vi.fn(async (sql: string, values: unknown[] = []) => {
       if (sql.includes('FROM llm_calls') && sql.includes("status = 'error'")) return { rows: [{ total: counts.llm_errors ?? 0 }] };
+      if (sql.includes('FROM delivery_attempts') || sql.includes('pending_turn')) return { rows: [{ total: 0 }] };
       if (sql.includes('FROM message_categorizations')) return { rows: [{ total: counts.forward_failed ?? 0 }] };
       if (sql.includes('FROM llm_calls')) return { rows: [{ total: String(counts.tokens ?? 0) }] };
       if (sql.includes('FROM app_settings s')) return { rows: settings.has(values[0] as string) ? [{ value: settings.get(values[0] as string), updated_at: new Date(), email: null }] : [] };

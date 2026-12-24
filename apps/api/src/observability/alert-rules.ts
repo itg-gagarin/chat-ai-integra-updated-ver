@@ -4,7 +4,7 @@
  * sends; everything that decides lives here.
  */
 
-export const ALERT_IDS = ['llm_errors', 'failed_jobs', 'queue_stuck', 'forward_failed', 'daily_tokens'] as const;
+export const ALERT_IDS = ['llm_errors', 'failed_jobs', 'queue_stuck', 'forward_failed', 'reply_failed', 'daily_tokens'] as const;
 export type AlertId = (typeof ALERT_IDS)[number];
 
 export interface AlertThresholds {
@@ -12,6 +12,8 @@ export interface AlertThresholds {
   failed_jobs: { count: number; window_minutes: number };
   queue_stuck_minutes: number;
   forward_failed: { count: number; window_minutes: number };
+  /** Replies to customers: so many in a row, or any one unsent for so long. */
+  reply_failed: { in_a_row: number; unsent_minutes: number };
   /** Null switches the token rule off, which is the default. */
   daily_token_limit: number | null;
   cooldown_minutes: number;
@@ -29,6 +31,7 @@ export function alertThresholds(env: Record<string, string | undefined> = proces
     failed_jobs: { count: positive(env.ALERT_FAILED_JOBS, 3), window_minutes: positive(env.ALERT_FAILED_JOBS_WINDOW_MINUTES, 15) },
     queue_stuck_minutes: positive(env.ALERT_QUEUE_STUCK_MINUTES, 10),
     forward_failed: { count: positive(env.ALERT_FORWARD_FAILED, 3), window_minutes: positive(env.ALERT_FORWARD_FAILED_WINDOW_MINUTES, 60) },
+    reply_failed: { in_a_row: positive(env.ALERT_REPLY_FAILED, 3), unsent_minutes: positive(env.ALERT_REPLY_UNSENT_MINUTES, 15) },
     daily_token_limit: env.ALERT_DAILY_TOKEN_LIMIT?.trim() && Number.isFinite(tokenLimit) && tokenLimit > 0 ? tokenLimit : null,
     cooldown_minutes: positive(env.ALERT_COOLDOWN_MINUTES, 60),
   };
@@ -48,6 +51,9 @@ export interface AlertMeasurements {
   failed_jobs: number | null;
   stuck_jobs: number | null;
   forward_failed: number | null;
+  /** Failed replies since the last one that went out, today's and yesterday's; and those still waiting. */
+  reply_streak: number | null;
+  replies_unsent: number | null;
   tokens_today: number | null;
 }
 
@@ -97,6 +103,15 @@ export function evaluateAlerts(measured: AlertMeasurements, limits: AlertThresho
       value: measured.forward_failed, threshold: limits.forward_failed.count,
       title: 'PIC forwards are failing',
       detail: `${measured.forward_failed} message(s) classified in the last ${limits.forward_failed.window_minutes} minutes have a FAILED forward to the PIC (alarm at ${limits.forward_failed.count}).`,
+    });
+  }
+  if (measured.reply_streak !== null && measured.replies_unsent !== null) {
+    const { in_a_row, unsent_minutes } = limits.reply_failed;
+    out.push({
+      id: 'reply_failed', firing: measured.reply_streak >= in_a_row || measured.replies_unsent > 0,
+      value: Math.max(measured.reply_streak, measured.replies_unsent), threshold: in_a_row,
+      title: 'Customers are not getting replies',
+      detail: `${measured.reply_streak} reply(ies) failed in a row (alarm at ${in_a_row}), and ${measured.replies_unsent} have been waiting for more than ${unsent_minutes} minutes. Check that the WhatsApp gateway is connected. Waiting replies are sent by themselves once it is back.`,
     });
   }
   if (measured.tokens_today !== null && limits.daily_token_limit !== null) {

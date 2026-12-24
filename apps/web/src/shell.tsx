@@ -203,19 +203,13 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
     return (
       <div className="flex shrink-0 flex-col items-center gap-2 border-t border-hairline px-2 py-3">
         <span title={user ? `${user.display_name} · ${role}\n${user.email}` : undefined}>{avatar}</span>
-        <LanguageToggle className="flex-col" />
         <ThemeToggle />
         <IconButton icon={LogOut} label={t('Sign out')} variant="ghost" size={28} onClick={logout} />
       </div>
     );
   }
   return (
-    <div className="flex shrink-0 flex-col gap-3 border-t border-hairline px-4 py-3">
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-label text-muted">{t('Language')}</span>
-      <LanguageToggle />
-    </div>
-    <div className="flex items-center gap-2">
+    <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-4 py-3">
       <Link to="/settings?tab=account" title={t('{0}\nYour account', user?.email ?? "")}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-ink no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">
         {avatar}
@@ -226,7 +220,6 @@ function SidebarFooter({ collapsed }: { collapsed?: boolean }) {
       </Link>
       <ThemeToggle />
       <IconButton icon={LogOut} label={t('Sign out')} variant="ghost" size={28} onClick={logout} />
-    </div>
     </div>
   );
 }
@@ -407,6 +400,7 @@ export function Shell() {
             />
             <h1 className="m-0 min-w-0 flex-1 truncate text-h3 tracking-[-0.01em] text-ink">{title}</h1>
             {canOpen(user, "settings") && <TopbarPills />}
+            <LanguageToggle className="shrink-0" />
           </header>
           <div className={cn("min-w-0 flex-1", !fullBleed && "w-full max-w-[1400px] p-4 sm:p-6")}>
             {page && !canOpen(user, page) ? <NoAccess /> : <Outlet />}

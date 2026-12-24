@@ -16,15 +16,15 @@ export const LIVE_REFRESH_MS = 5_000;
 /** How long typing pauses before the search goes to the server. */
 const SEARCH_DELAY_MS = 300;
 
-/** The toolbar filter: everything, the review queue, the manually labelled ones, or one session status. */
-export type InboxFilter = 'all' | 'review' | 'manual' | SessionStatus;
+/** The toolbar filter: everything, the review queue, customers nobody answered, the manually labelled ones, or one session status. */
+export type InboxFilter = 'all' | 'review' | 'unanswered' | 'manual' | SessionStatus;
 
 export type ListState = ReturnType<typeof useConversationList>;
 
 /**
  * The conversation list, paged and filtered on the server (2026-10-21): the search box and the
  * filters look at every conversation, not only the page on screen. Page, size, search, filter and
- * layout live in the URL (`channel`, `page`, `size`, `q`, `review=1`, `labelled=1`, `status`, `view=table`), so opening a
+ * layout live in the URL (`channel`, `page`, `size`, `q`, `review=1`, `unanswered=1`, `labelled=1`, `status`, `view=table`), so opening a
  * thread and coming back lands on the same page, and a link reproduces the view.
  */
 export function useConversationList() {
@@ -34,10 +34,11 @@ export function useConversationList() {
   const search = params.get('q') ?? '';
   const onlyReview = params.get('review') === '1';
   /** Conversations with a message a super admin labelled by hand (2026-11-04). */
-  const onlyManual = !onlyReview && params.get('labelled') === '1';
+  const onlyUnanswered = !onlyReview && params.get('unanswered') === '1';
+  const onlyManual = !onlyReview && !onlyUnanswered && params.get('labelled') === '1';
   const rawStatus = params.get('status');
   const status = isSessionStatus(rawStatus) ? rawStatus : null;
-  const filter: InboxFilter = onlyReview ? 'review' : onlyManual ? 'manual' : status ?? 'all';
+  const filter: InboxFilter = onlyReview ? 'review' : onlyUnanswered ? 'unanswered' : onlyManual ? 'manual' : status ?? 'all';
   /** Email or WhatsApp only, chosen in the sidebar; null shows both. */
   const channel = channelOf(params);
   const [typed, setTyped] = useState(search);
@@ -63,11 +64,12 @@ export function useConversationList() {
   }, [typed]);
 
   const query: UseQueryResult<ConversationPage, Error> = useQuery({
-    queryKey: ['conversations', { page, pageSize, search, onlyReview, onlyManual, status, channel }],
+    queryKey: ['conversations', { page, pageSize, search, onlyReview, onlyUnanswered, onlyManual, status, channel }],
     queryFn: () => {
       const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
       if (search) query.set('search', search);
       if (onlyReview) query.set('review_only', 'true');
+      if (onlyUnanswered) query.set('not_answered', 'true');
       if (status) query.set('status', status);
       if (channel) query.set('channel', channel);
       // The same list, paging and masking, narrowed on the server to manually labelled conversations.
@@ -88,11 +90,11 @@ export function useConversationList() {
     filter,
     channel,
     /** A search or filter is narrowing the list (for the empty state's wording). */
-    filtered: Boolean(search || onlyReview || onlyManual || status),
+    filtered: Boolean(search || onlyReview || onlyUnanswered || onlyManual || status),
     typed,
     setTyped,
     setFilter(next: InboxFilter) {
-      update({ review: next === 'review' ? '1' : null, labelled: next === 'manual' ? '1' : null, status: isSessionStatus(next) ? next : null });
+      update({ review: next === 'review' ? '1' : null, unanswered: next === 'unanswered' ? '1' : null, labelled: next === 'manual' ? '1' : null, status: isSessionStatus(next) ? next : null });
     },
     setPage(next: number) { update({ page: next > 1 ? String(next) : null }); },
     setPageSize(size: number) { update({ size: size === PAGE_SIZES[0] ? null : String(size) }); },

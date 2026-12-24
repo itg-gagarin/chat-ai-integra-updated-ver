@@ -192,7 +192,11 @@ export type ConversationAlertReason =
   /** Staff took it over, went quiet for the take-over window, and the customer was still waiting. */
   | 'takeover_unanswered'
   /** A confidential category has no PIC of its own, and nobody else may be sent it. */
-  | 'confidential_unrouted';
+  | 'confidential_unrouted'
+  /** The assistant's reply never arrived and is too old to send (2026-12-24). */
+  | 'reply_undelivered'
+  /** The customer says nobody has contacted them yet (2026-12-24). */
+  | 'not_contacted';
 
 /** At most one alert per conversation in this time. */
 export const ALERT_REPEAT_MS = 60 * 60 * 1000;

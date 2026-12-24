@@ -116,10 +116,12 @@ export class ChannelsController {
     @Query('search') search?: string,
     @Query('review_only') reviewOnly?: string,
     @Query('channel') channel?: string,
+    @Query('not_answered') notAnswered?: string,
   ) {
     return this.history.list({
       status, page: Number(page), page_size: Number(pageSize), search,
       review_only: reviewOnly === 'true' || reviewOnly === '1', channel,
+      not_answered: notAnswered === 'true' || notAnswered === '1',
       scope: scopeOf(request.user),
     });
   }

@@ -4,6 +4,7 @@ import { PlaygroundRequestSchema } from '@integra/shared';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { storedExamples } from '../labels/label-examples.prompt';
 import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
+import { scopeOf } from '../auth/departments';
 import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { updateRequestContext } from '../observability/request-context';
@@ -40,6 +41,15 @@ function actorOf(request: { user?: AuthPrincipal }): SimActor {
     : { id: 'playground', email: '', name: 'Playground' };
 }
 
+/**
+ * Every account may use the simulation (2026-12-24). One limited to departments is not shown the
+ * mailbox of a PIC, which it could not read in Settings either.
+ */
+export function withoutPicEmails<T>(value: T, user: AuthPrincipal | undefined): T {
+  if (!user || scopeOf(user).all) return value;
+  return JSON.parse(JSON.stringify(value, (key, entry) => (key === 'pic_email' ? null : entry))) as T;
+}
+
 @UseGuards(AdminGuard)
 @Controller('api/v1/playground')
 export class PlaygroundController {
@@ -67,21 +77,21 @@ export class PlaygroundController {
   /** A burst falls due: merge, classify and plan, then complete — as the worker would. */
   @Post('simulate/process')
   @HttpCode(200)
-  simulateProcess(@Body(new ZodBody(SimProcessSchema)) body: z.infer<typeof SimProcessSchema>) {
-    return this.simulation.process(body);
+  async simulateProcess(@Body(new ZodBody(SimProcessSchema)) body: z.infer<typeof SimProcessSchema>, @Req() request: { user?: AuthPrincipal }) {
+    return withoutPicEmails(await this.simulation.process(body), request.user);
   }
 
   /** "Advance time": the sweeper's runs between two moments of simulated time. */
   @Post('simulate/sweep')
   @HttpCode(200)
-  simulateSweep(@Body(new ZodBody(SimSweepSchema)) body: z.infer<typeof SimSweepSchema>) {
-    return this.simulation.sweep(body);
+  async simulateSweep(@Body(new ZodBody(SimSweepSchema)) body: z.infer<typeof SimSweepSchema>, @Req() request: { user?: AuthPrincipal }) {
+    return withoutPicEmails(await this.simulation.sweep(body), request.user);
   }
 
   @Post('simulate/close')
   @HttpCode(200)
-  simulateClose(@Body(new ZodBody(SimActionSchema)) body: z.infer<typeof SimActionSchema>) {
-    return this.simulation.close(body);
+  async simulateClose(@Body(new ZodBody(SimActionSchema)) body: z.infer<typeof SimActionSchema>, @Req() request: { user?: AuthPrincipal }) {
+    return withoutPicEmails(await this.simulation.close(body), request.user);
   }
 
   @Post('simulate/takeover')
