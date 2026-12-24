@@ -10,6 +10,7 @@ import { ModelUsageSummary, type ModelCallsQuery } from './model-calls';
 import { aiLabelText, labellerName } from './manual-label';
 import { Fact, Facts, PanelSection } from './parts';
 import { Resolution } from './resolution';
+import { MarkReviewed } from './mark-reviewed';
 import { t } from '../../i18n/t.ts';
 
 /**
@@ -37,7 +38,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <IconButton icon={X} label={t('Hide details')} variant="ghost" onClick={onHide}/>
     </div>
     {thread ? <>
-      <Enquiry thread={thread}/>
+      <Enquiry thread={thread} canAct={canClose}/>
       <Progress thread={thread}/>
       {thread.intake && <Intake intake={thread.intake} status={thread.status}/>}
       <Resolution key={thread.id} thread={thread} canAct={canClose}/>
@@ -48,17 +49,19 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
   </aside>;
 }
 
-function Enquiry({ thread }: { thread: ConversationThread }) {
+function Enquiry({ thread, canAct }: { thread: ConversationThread; canAct: boolean }) {
   const categorization = newestCategorized(thread.messages)?.categorization;
   if (!categorization) {
     return <PanelSection icon={ScanSearch} title={t('Enquiry')}><p className="m-0 text-body text-muted">{t('Not sorted yet.')}</p></PanelSection>;
   }
   const flags = categorization.flags ?? [];
   const manual = categorization.label_source === 'manual' ? categorization.manual_label : null;
+  // The list judges the opening message, so any message still waiting shows the mark here.
+  const review = thread.messages.some((message) => message.categorization?.needs_manual_review);
   return <PanelSection icon={ScanSearch} title={t('Enquiry')}>
     {categorization.summary && <p className="m-0 text-body leading-[1.6] text-ink">{categorization.summary}</p>}
-    {(flags.length > 0 || categorization.is_complaint || categorization.needs_manual_review) && <div className="flex flex-wrap gap-1.5">
-      {categorization.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
+    {(flags.length > 0 || categorization.is_complaint || review) && <div className="flex flex-wrap gap-1.5">
+      {review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
       {categorization.is_complaint && <StatusPill tone="amber">{t('Complaint')}</StatusPill>}
       {flags.map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
     </div>}
@@ -72,6 +75,7 @@ function Enquiry({ thread }: { thread: ConversationThread }) {
       {manual && <Fact label={t('Label by')}>{labellerName(manual)}</Fact>}
       {manual && <Fact label={t('AI label')}>{aiLabelText(manual)}</Fact>}
     </Facts>
+    {review && canAct && <MarkReviewed key={thread.id} id={thread.id}/>}
   </PanelSection>;
 }
 

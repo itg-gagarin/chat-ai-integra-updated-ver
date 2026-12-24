@@ -48,6 +48,17 @@ export class ConversationResolutionService {
     return { id, resolved: null };
   }
 
+  /**
+   * "Mark as reviewed": the label was right, or right enough. Correcting the label clears the
+   * mark too, but only a super admin may, and only on the message that carries it.
+   */
+  async review(id: string, actor: { id: string | null }) {
+    const updated = await this.database.query(
+      'UPDATE message_categorizations SET needs_manual_review = false WHERE conversation_id = $1 AND needs_manual_review RETURNING id', [id]);
+    if (updated.rows.length) logEvent(this.logger, 'info', 'conversation_reviewed', { conversation_id: id, messages: updated.rows.length, actor: actor.id });
+    return { id, messages: updated.rows.length };
+  }
+
   private async exists(id: string) {
     if (!(await this.database.query('SELECT 1 FROM conversations WHERE id = $1', [id])).rows[0]) throw new NotFoundException(`Conversation ${id} not found`);
   }

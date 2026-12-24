@@ -7,7 +7,7 @@ import { openableMediaUrl } from '../pic/media-download';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
-import { assertConversationVisible, categoryInScopeSql, scopeParameter } from './conversation-scope';
+import { assertConversationVisible, categoryInScopeSql, conversationInScopeSql, scopeParameter } from './conversation-scope';
 import { displayNumber } from './wa-number-mask';
 
 /**
@@ -558,6 +558,23 @@ export class ConversationHistoryService {
       data: result.rows.map(toListItem),
       meta: { page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize)), count: result.rows.length },
     };
+  }
+
+  /** What the menu shows beside each channel: messages customers sent, and in how many conversations. */
+  async counts(scope: DataScope): Promise<Record<ListChannel, { messages: number; conversations: number }>> {
+    const allowed = scopeParameter(scope);
+    const rows = (await this.database.query<{ channel: string; messages: number; conversations: number }>(
+      `SELECT c.channel, count(m.id)::int AS messages, count(DISTINCT c.id)::int AS conversations
+       FROM conversations c
+       LEFT JOIN conversation_messages m ON m.conversation_id = c.id AND m.direction = 'INBOUND'
+       ${allowed ? `WHERE ${conversationInScopeSql('c.id', '$1')}` : ''}
+       GROUP BY c.channel`, allowed ? [allowed] : [],
+    )).rows;
+    const of = (channel: ListChannel) => {
+      const row = rows.find((entry) => entry.channel === channel);
+      return { messages: row?.messages ?? 0, conversations: row?.conversations ?? 0 };
+    };
+    return { whatsapp: of('whatsapp'), email: of('email') };
   }
 
   /** 404 unless the caller's departments include this conversation (Tahap 2). */

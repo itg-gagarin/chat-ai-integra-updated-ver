@@ -124,6 +124,13 @@ export class ChannelsController {
     });
   }
 
+  /** Customer messages and conversations per channel, for the menu. Only the caller's departments. */
+  @Get('conversation-counts')
+  @UseGuards(AdminGuard)
+  async conversationCounts(@Req() request: { user?: AuthPrincipal }) {
+    return { data: await this.history.counts(scopeOf(request.user)) };
+  }
+
   /**
    * One conversation as an Excel file, for any admin. It leaves the dashboard
    * with the customer number and the whole chat, so each export is recorded against the admin who made it.
@@ -183,6 +190,16 @@ export class ChannelsController {
   async unresolve(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
     return { data: await this.resolutions!.reopen(id, actorOf(request)) };
+  }
+
+  /** A person has read what the AI was unsure of: "Needs review" goes, the labels stay. Nothing is sent. */
+  @Post('conversations/:id/reviewed')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async reviewed(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.resolutions!.review(id, actorOf(request)) };
   }
 
   /** The bot stops replying and forwarding for this conversation until it is closed. */

@@ -221,6 +221,41 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     expect(await resolutions.reopen(sales, actor)).toEqual({ id: sales, resolved: null });
   });
 
+  it('takes a conversation out of review without touching its label', async () => {
+    const history = new ConversationHistoryService(database as never);
+    const id = await conversation('OPEN', {}, '1 hour');
+    const first = await message(id, 'ini beda ya', '2 hours', { category: 'OTHERS', reason: 'unclear' });
+    await message(id, 'halo', '1 hour');
+    const flag = () => client.query('UPDATE message_categorizations SET needs_manual_review = true WHERE inbound_message_id = $1', [first]);
+    const waiting = async () => (await history.list({ scope: { all: true }, search: number, review_only: true })).data.length;
+    await flag();
+    expect(await waiting()).toBe(1);
+    const resolutions = new ConversationResolutionService(database as never);
+    expect(await resolutions.review(id, { id: 'x' })).toEqual({ id, messages: 1 });
+    expect(await resolutions.review(id, { id: 'x' })).toEqual({ id, messages: 0 });
+    expect(await waiting()).toBe(0);
+    expect((await client.query('SELECT category, others_reason, label_source FROM message_categorizations WHERE conversation_id = $1', [id])).rows)
+      .toEqual([{ category: 'OTHERS', others_reason: 'unclear', label_source: 'classifier' }]);
+  });
+
+  it('counts customer messages per channel, within the departments of the account', async () => {
+    const history = new ConversationHistoryService(database as never);
+    const all = { all: true } as DataScope;
+    const before = await history.counts(all);
+    const sales = { all: false, categories: ['SALES'] } as DataScope;
+    const salesBefore = await history.counts(sales);
+    const one = await conversation('OPEN', { matter }, '1 hour');
+    await message(one, 'pintu', '1 hour', { category: 'SALES' });
+    await message(one, 'dua', '1 hour');
+    await message(one, 'jawaban', '1 hour', { agent: true });
+    const other = await conversation('CLOSED', {}, '2 hours');
+    await message(other, 'halo', '2 hours', { category: 'OTHERS', reason: 'greeting' });
+    const plus = (from: typeof before, messages: number, conversations: number) => ({
+      ...from, whatsapp: { messages: from.whatsapp.messages + messages, conversations: from.whatsapp.conversations + conversations } });
+    expect(await history.counts(all)).toEqual(plus(before, 3, 2));
+    expect(await history.counts(sales)).toEqual(plus(salesBefore, 2, 1));
+  });
+
   it('saves the windows and applies them at once', async () => {
     const windows = new SessionWindowsService(database as never);
     const saved = await windows.save({ quiet_hours: 6, relay_hours: 48, takeover_hours: 12 }, null);

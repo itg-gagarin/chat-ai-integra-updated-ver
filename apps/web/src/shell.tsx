@@ -22,7 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ButtonLink, Empty, IconButton, StatusPill } from "./components";
-import { CHANNEL_LABEL, channelOf, type Channel } from "./channels";
+import { CHANNEL_LABEL, channelOf, type Channel, type ChannelCounts } from "./channels";
 import { api, cn } from "./lib";
 import { useAuth } from "./auth";
 import { ROLE_LABEL, canOpen, isLimited, pageOf, scopeLabel, type RestrictedPage } from "./departments";
@@ -120,6 +120,8 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
       active ? "bg-subtle font-semibold text-ink" : "font-medium text-muted",
       collapsed && "justify-center px-0",
     );
+  // How much came in, as Gmail shows beside a label. A menu without it still works.
+  const counts = useQuery({ queryKey: ["conversations", "counts"], queryFn: () => api<{ data: ChannelCounts }>("/channels/conversation-counts"), refetchInterval: 60_000 }).data?.data;
   const visible = (item: NavItem) => !item.page || canOpen(user, item.page);
   const groups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) })).filter((group) => group.items.length);
   return (
@@ -148,19 +150,21 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
               <Icon size={16} aria-hidden="true" className="shrink-0" />
               {!collapsed && <span className="min-w-0 flex-1 truncate leading-[1.3]">{label}</span>}
             </NavLink>
-            {channels?.map(({ channel: value, icon: ChannelIcon }) => (
-              <Link
+            {channels?.map(({ channel: value, icon: ChannelIcon }) => {
+              const received = counts && t('{0} messages from customers in {1} conversations', counts[value].messages.toLocaleString(), counts[value].conversations.toLocaleString());
+              return <Link
                 key={value}
                 to={`${to}?channel=${value}`}
                 aria-current={shown === value ? "page" : undefined}
-                aria-label={`${CHANNEL_LABEL[value]} ${label.toLowerCase()}`}
-                title={collapsed ? CHANNEL_LABEL[value] : undefined}
+                aria-label={`${CHANNEL_LABEL[value]} ${label.toLowerCase()}${received ? `, ${received}` : ''}`}
+                title={collapsed ? [CHANNEL_LABEL[value], received].filter(Boolean).join('\n') : received}
                 className={cn(itemClass(shown === value), !collapsed && "ml-6")}
               >
                 <ChannelIcon size={collapsed ? 14 : 16} aria-hidden="true" className="shrink-0" />
                 {!collapsed && <span className="min-w-0 flex-1 truncate leading-[1.3]">{CHANNEL_LABEL[value]}</span>}
-              </Link>
-            ))}
+                {!collapsed && counts && <span aria-hidden="true" className="shrink-0 text-caption font-medium leading-[1.3] tabular-nums text-muted">{counts[value].messages.toLocaleString()}</span>}
+              </Link>;
+            })}
             </div>
             );
           })}
