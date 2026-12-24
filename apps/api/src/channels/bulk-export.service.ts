@@ -5,13 +5,14 @@ import {
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
+import { hiddenContact, identityScrubber } from './hidden-identity';
 import { displayNumber } from './wa-number-mask';
 import { DatabaseService } from '../database/database.service';
 import { runWithContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import {
-  EXPORT_MESSAGES_SELECT, FLAG_LABEL, MESSAGE_COLUMNS, STATUS_LABEL, exportTime, messageRows, styleHeader, type MessageRow,
+  EXPORT_MESSAGES_SELECT, FLAG_LABEL, MESSAGE_COLUMNS, STATUS_LABEL, exportTime, messageRows, hiddenMessages, styleHeader, type MessageRow,
 } from './conversation-export.service';
 
 /**
@@ -73,7 +74,7 @@ interface ExportRow {
 
 interface ConversationRow {
   id: string; status: string; started_at: Date; last_message_at: Date; conversation_summary: string | null;
-  display_name: string | null; external_id: string | null; category: string;
+  display_name: string | null; external_id: string | null; category: string; confidential: boolean;
   matter: { routing_key?: string; pic_name?: string | null } | null;
   routing_key: string | null; pic_name: string | null; complaint: boolean | null; flags: string[] | null; inbound: number; outbound: number;
 }
@@ -220,12 +221,16 @@ export class BulkExportService implements OnApplicationBootstrap {
     const views: Array<Partial<ExcelJS.WorksheetView>> = [{ state: 'frozen', ySplit: 1 }];
     const counts = new Map<string, number>();
     const names = new Map<string, string>();
+    const hidden = new Map<string, ConversationRow>();
 
     const overview = book.addWorksheet('Percakapan', { views });
     overview.columns = CONVERSATION_COLUMNS;
     styleHeader(overview);
     for (let start = 0; start < ids.length; start += BATCH) {
-      for (const row of await this.conversations(ids.slice(start, start + BATCH))) {
+      for (const stored of await this.conversations(ids.slice(start, start + BATCH))) {
+        if (stored.confidential) hidden.set(stored.id, stored);
+        const row = stored.confidential
+          ? { ...stored, ...hiddenContact(stored), conversation_summary: stored.conversation_summary && identityScrubber(stored)(stored.conversation_summary) } : stored;
         names.set(row.id, row.display_name ?? displayNumber(row.external_id) ?? '-');
         overview.addRow({
           id: row.id, started: exportTime(row.started_at), last: exportTime(row.last_message_at), status: STATUS_LABEL[row.status] ?? row.status,
@@ -249,7 +254,7 @@ export class BulkExportService implements OnApplicationBootstrap {
       const byConversation = new Map<string, MessageRow[]>(batch.map((one) => [one, []]));
       for (const message of messages) byConversation.get(message.conversation_id!)!.push(message);
       for (const [conversation, rows] of byConversation) {
-        for (const cells of messageRows(rows)) sheet.addRow({ conversation, customer: names.get(conversation) ?? '-', ...cells }).commit();
+        for (const cells of messageRows(hidden.has(conversation) ? hiddenMessages(rows, hidden.get(conversation)!) : rows)) sheet.addRow({ conversation, customer: names.get(conversation) ?? '-', ...cells }).commit();
         counts.set(conversation, rows.length);
       }
       await this.database.query(`UPDATE bulk_exports SET conversations_done = $2 WHERE id = $1`, [id, start + batch.length]);
@@ -263,7 +268,8 @@ export class BulkExportService implements OnApplicationBootstrap {
   private async conversations(ids: string[]): Promise<ConversationRow[]> {
     return (await this.database.query<ConversationRow>(
       `SELECT c.id, c.status, c.started_at, c.last_message_at, c.conversation_summary, ct.display_name, ct.external_id,
-              labelled.category, c.conversation_state->'matter' AS matter, latest.routing_key, latest.pic_name, marks.complaint, marks.flags,
+              labelled.category, EXISTS (SELECT 1 FROM message_categories hidden WHERE hidden.code = labelled.category AND hidden.confidential) AS confidential,
+              c.conversation_state->'matter' AS matter, latest.routing_key, latest.pic_name, marks.complaint, marks.flags,
               (SELECT count(*)::int FROM conversation_messages i WHERE i.conversation_id = c.id AND i.direction = 'INBOUND') AS inbound,
               (SELECT count(*)::int FROM conversation_messages o WHERE o.conversation_id = c.id AND o.direction = 'OUTBOUND') AS outbound
        FROM unnest($1::uuid[]) WITH ORDINALITY AS wanted(id, place)

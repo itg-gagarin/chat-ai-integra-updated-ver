@@ -65,8 +65,8 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
   return <Link to={to} className={cn('flex gap-3 border-b border-hairline px-4 py-2.5 text-ink no-underline transition-colors duration-fast ease-standard sm:px-6',
     'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none md:py-2', !waiting && 'bg-page')}>
     {waiting && <span className="sr-only">{t('Waiting for an answer.')}</span>}
-    {/* Below 768px: the picture, then sender, subject and text on their own lines, as on a phone. */}
-    <span className="md:hidden"><Avatar name={conversation.display_name}/></span>
+    <Avatar name={conversation.display_name} id={conversation.external_id} size={28}/>
+    {/* Below 768px: sender, subject and text on their own lines, as on a phone. */}
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:hidden">
       <span className="flex items-baseline justify-between gap-2">{sender}{time}</span>
       <span className={cn('truncate text-small', strong)}>{mailSubject(conversation.mail?.subject)}</span>
@@ -74,8 +74,8 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
       <span className="mt-0.5 flex flex-wrap items-center gap-1">{labels}<StatusPill tone={session.tone} dot>{session.label}</StatusPill>
         {files.length > 0 && <Paperclip size={12} aria-label={t('Has files')} className="text-muted"/>}</span>
     </span>
-    <span className="hidden w-40 shrink-0 pt-px md:block xl:w-52">{sender}</span>
-    <span className="hidden min-w-0 flex-1 flex-col gap-1.5 md:flex">
+    <span className="hidden w-40 shrink-0 pt-1 md:block xl:w-52">{sender}</span>
+    <span className="hidden min-w-0 flex-1 flex-col gap-1.5 pt-0.5 md:flex">
       <span className="flex min-w-0 items-center gap-1.5">
         {labels}
         <span className="min-w-0 flex-1 truncate text-body text-muted">
@@ -90,7 +90,7 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
         {files.length > FILES_SHOWN && <span className="shrink-0 text-caption text-muted">+{files.length - FILES_SHOWN}</span>}
       </span>}
     </span>
-    <span className="hidden shrink-0 pt-px lg:block"><StatusPill tone={session.tone} dot>{session.label}</StatusPill></span>
-    <span className="hidden w-[76px] shrink-0 pt-px text-right md:block">{time}</span>
+    <span className="hidden shrink-0 pt-0.5 lg:block"><StatusPill tone={session.tone} dot>{session.label}</StatusPill></span>
+    <span className="hidden w-[76px] shrink-0 pt-1 text-right md:block">{time}</span>
   </Link>;
 }

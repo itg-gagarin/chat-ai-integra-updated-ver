@@ -52,6 +52,11 @@ describe('reading a mail', () => {
 });
 
 describe('separating the newest text', () => {
+  it('folds the history under "Original message" even when that quotes an older mail in turn', () => {
+    const text = 'Hello Diana,\n\nThank you.\n\n---------- Original message ----------\nFrom: Diana <d@x.test>\nDate: 1 Dec 2026\n\nAny news?\n\nOn Mon, 1 Dec 2026, Integra <i@integra.test> wrote:\n> Hello\n\nregards';
+    expect(splitMail(text).newest).toBe('Hello Diana,\n\nThank you.');
+  });
+
   const cases: Array<[string, string]> = [
     ['Gmail', 'On Mon, 1 Dec 2026 at 10:00, Integra <info@integra.test> wrote:\n> Halo'],
     ['Gmail, folded', 'On Mon, 1 Dec 2026 at 10:00, Integra Group Indonesia\n<info@integra.test> wrote:\n\n> Halo'],

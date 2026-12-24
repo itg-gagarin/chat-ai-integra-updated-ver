@@ -59,13 +59,20 @@ function signatureStart(lines: string[]): number {
   return lines.findIndex((line, index) => index > 0 && (/^-- ?$/.test(line) || DEVICE_LINE.test(line)));
 }
 
+/** Under "Original message" stands plain history, not quoted lines: whatever is quoted further down is older still. */
+function plainHistory(lines: string[], cut: number): boolean {
+  if (!SEPARATOR.test(lines[cut]!)) return false;
+  const first = lines.slice(cut + 1).find((line, index) => line.trim() && !HEADER_FROM.test(line) && !HEADER_NEXT.test(line) && !attributionAt(lines, cut + 1 + index));
+  return Boolean(first) && !/^\s*>/.test(first!);
+}
+
 export function splitMail(text: string): SplitMail {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const forwarded = lines.findIndex((line) => FORWARDED.test(line));
   let cut = historyStart(lines);
   // Forwarded mail is what the sender wants read, so it is not history.
   if (forwarded >= 0 && (cut < 0 || forwarded <= cut)) cut = -1;
-  if (cut >= 0 && answersInline(lines.slice(cut))) cut = -1;
+  if (cut >= 0 && !plainHistory(lines, cut) && answersInline(lines.slice(cut))) cut = -1;
   if (cut >= 0 && !lines.slice(0, cut).join('').trim()) cut = -1;
 
   let end = cut >= 0 ? cut : lines.length;

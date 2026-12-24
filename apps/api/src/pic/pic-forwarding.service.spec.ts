@@ -536,6 +536,19 @@ describe('PicForwardingService', () => {
       expect(sentMail(mailer)).toMatchObject({ to: 'audit@integra.test', cc: [], bcc: [] });
     });
 
+    it('does not say who wrote, not even where the text repeats it', async () => {
+      const mailer = mailerOk();
+      const from = { wa_number: '6281234567890', name: 'Rahmat Contoh' };
+      await service({ mailer, registry: confidential({ INTERNAL_AUDIT: [audit] }) })
+        .forwardToCategory({ ...report, text: 'Saya Rahmat Contoh (0812-3456-7890), mau lapor soal gudang.' }, from);
+      const mail = sentMail(mailer);
+      const all = `${mail.subject}\n${mail.text}\n${mail.html}`;
+      for (const part of ['Rahmat', '81234567890', '3456-7890', 'web.whatsapp.com', 'wa.me']) expect(all).not.toContain(part);
+      expect(mail.text).toContain('Pelapor 7890');
+      expect(mail.text).toContain('mau lapor soal gudang');
+      expect(mail.text).toContain('Take over');
+    });
+
     it('is not sent on to the General PIC when its own mailbox fails', async () => {
       const mailer = mailerFailing();
       const result = await service({ mailer, registry: confidential({ INTERNAL_AUDIT: [audit], OTHERS: [general] }) }).forwardToCategory(report, sender);

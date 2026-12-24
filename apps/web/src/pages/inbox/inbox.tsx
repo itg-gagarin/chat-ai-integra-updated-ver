@@ -5,6 +5,7 @@ import { MessagesSquare } from 'lucide-react';
 import { Empty, Segmented, Select } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
+import type { Channel } from '../../channels';
 import { useFullBleed } from '../../shell';
 import { SESSION_STATUSES, isEmail, sessionPresentation, type ConversationThread } from '../conversation-thread';
 import { useCloseSession } from './close-session';
@@ -33,6 +34,8 @@ const MORE_FILTERS: ReadonlyArray<{ value: InboxFilter; label: string }> = [
   { value: 'manual', label: t('Manually labelled') },
   ...SESSION_STATUSES.map((status) => ({ value: status, label: sessionPresentation(status).label })),
 ];
+
+const CHANNELS: ReadonlyArray<{ id: Channel | 'all'; label: string }> = [{ id: 'all', label: t('All channels') }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'Email' }];
 
 const LAYOUTS: ReadonlyArray<{ id: Layout; label: string }> = [{ id: 'list', label: t('List') }, { id: 'table', label: t('Table') }];
 
@@ -113,6 +116,7 @@ export function Inbox() {
 
   return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
     <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', !id ? 'flex' : mailbox ? 'hidden' : 'hidden lg:flex')}>
+      <Segmented label={t('Channel')} value={list.channel ?? 'all'} onChange={list.setChannel} options={CHANNELS}/>
       <Segmented label={t('Filter conversations')} value={list.filter} onChange={list.setFilter} options={FILTERS}/>
       <Select compact aria-label={t('Filter by status')} className="w-44" value={MORE_FILTERS.some((entry) => entry.value === list.filter) ? list.filter : ''}
         onChange={(event) => list.setFilter((event.target.value || 'all') as InboxFilter)} options={[{ value: '', label: t('Any status') }, ...MORE_FILTERS]}/>

@@ -9,6 +9,10 @@ import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
 import { assertConversationVisible, categoryInScopeSql, conversationInScopeSql, scopeParameter } from './conversation-scope';
 import { notAnsweredSql } from './reply-recovery';
+import { emailLanguage, emailTeam } from '../email/email-rules';
+import { splitMail } from '../email/mail-split';
+import { emailReplyText } from '../email/email-text';
+import { hiddenContact, identityScrubber, namelessGreeting, scrubDeep, type ContactIdentity } from './hidden-identity';
 import { displayNumber } from './wa-number-mask';
 
 /**
@@ -72,6 +76,8 @@ export interface ConversationRow {
   conversation_summary?: string | null;
   closed_at?: Timestamp | null; resolved_at?: Timestamp | null; resolved_by_name?: string | null;
   resolvable?: boolean;
+  /** The conversation's own category is confidential: its sender is not named. */
+  confidential?: boolean;
   /** The category the carried context came from is confidential now. */
   carried_confidential?: boolean;
 }
@@ -213,6 +219,7 @@ interface ListRow {
   unclassified_newer_inbound: string | number | null;
   manually_labelled?: boolean | null;
   takeover?: unknown;
+  confidential?: boolean | null;
   mail_subject?: string | null; mail_count?: number | null; mail_files?: unknown;
   total_count?: string | number | null;
 }
@@ -419,12 +426,14 @@ function listCtes(options: ListOptions) {
       AND ${notAnsweredSql('c')}` : ''}
   ),
   matching AS (
-    SELECT * FROM summarized s
+    SELECT s.*, open_to_all.confidential FROM summarized s
+    CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM message_categories hidden WHERE hidden.code = s.category AND hidden.confidential) AS confidential) open_to_all
     WHERE ($2::text IS NULL
-        OR s.display_name ILIKE $2 OR s.category ILIKE $2 OR s.pic_name ILIKE $2
+        -- A confidential conversation is never found by who wrote it: a hit would name its sender.
+        OR (NOT open_to_all.confidential AND s.display_name ILIKE $2) OR s.category ILIKE $2 OR s.pic_name ILIKE $2
         OR replace(lower(s.status), '_', ' ') ILIKE $2
-        OR ($3::text IS NOT NULL AND s.external_id LIKE $3)
-        OR (s.channel = 'email' AND (s.external_id ILIKE $2 OR EXISTS (
+        OR ($3::text IS NOT NULL AND NOT open_to_all.confidential AND s.external_id LIKE $3)
+        OR (s.channel = 'email' AND NOT open_to_all.confidential AND (s.external_id ILIKE $2 OR EXISTS (
           SELECT 1 FROM conversation_messages sm WHERE sm.conversation_id = s.id AND sm.content->'mail'->>'subject' ILIKE $2))))
       AND (NOT $4::boolean OR s.needs_manual_review)
       -- The caller's departments; null is no limit. A conversation with no category yet, or an
@@ -467,7 +476,7 @@ const listSql = (options: ListOptions) => `${listCtes(options)},
          p.pic_name, p.pic_category,
          pending.unclassified_newer_inbound,
          p.takeover,
-         p.manually_labelled,
+         p.manually_labelled, p.confidential,
          mail.subject AS mail_subject, mail.count AS mail_count, mail.files AS mail_files,
          p.total_count
   FROM page p
@@ -591,6 +600,7 @@ export class ConversationHistoryService {
       `SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at, c.conversation_state, c.conversation_summary,
               ct.display_name, ct.external_id, c.closed_at, c.resolved_at, c.resolved_by_name,
               EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.resolvable) AS resolvable,
+              EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.confidential) AS confidential,
               EXISTS (SELECT 1 FROM message_categories mc
                 WHERE mc.code = c.conversation_state->'carried'->>'category' AND mc.confidential) AS carried_confidential
        FROM conversations c
@@ -602,7 +612,8 @@ export class ConversationHistoryService {
     if (!conversation) throw new NotFoundException(`Conversation ${id} not found`);
 
     const messages = (await this.database.query<MessageRow>(MESSAGES_SQL, [id, THREAD_MESSAGE_LIMIT])).rows;
-    const previous = await this.previous(id, scope);
+    // Another conversation of the same person would say who this is.
+    const previous = conversation.confidential ? null : await this.previous(id, scope);
     if (!messages.length) return { ...buildThread(conversation, [], [], scope), previous };
 
     const inboundIds = messages.filter((message) => message.direction === 'INBOUND').map((message) => message.id);
@@ -612,6 +623,17 @@ export class ConversationHistoryService {
       inboundIds.map((inboundId) => `forward-${inboundId}-%`),
     ])).rows;
     return { ...buildThread(conversation, messages, deliveries, scope), previous };
+  }
+
+  /** Who wrote a confidential conversation. Kept on record with whoever asked, before it is shown. */
+  async identity(id: string, actor: { id: string; email: string }): Promise<ContactIdentity & { seen_before: Array<{ admin_email: string; viewed_at: Timestamp }> }> {
+    const contact = (await this.database.query<ContactIdentity>(
+      'SELECT ct.display_name, ct.external_id FROM conversations c JOIN contacts ct ON ct.id = c.contact_id WHERE c.id = $1', [id])).rows[0];
+    if (!contact) throw new NotFoundException(`Conversation ${id} not found`);
+    const seenBefore = (await this.database.query<{ admin_email: string; viewed_at: Timestamp }>(
+      'SELECT admin_email, viewed_at FROM identity_views WHERE conversation_id = $1 ORDER BY viewed_at DESC LIMIT 5', [id])).rows;
+    await this.database.query('INSERT INTO identity_views(conversation_id, admin_id, admin_email) VALUES ($1, $2, $3)', [id, actor.id, actor.email]);
+    return { display_name: contact.display_name?.trim() || null, external_id: displayNumber(contact.external_id), seen_before: seenBefore };
   }
 
   /**
@@ -627,6 +649,7 @@ export class ConversationHistoryService {
          AND (c.started_at, c.id) < (self.started_at, self.id)
        ${conversationCategoryJoins('c')}
        WHERE self.id = $1 AND ($2::text[] IS NULL OR ${categoryInScopeSql('labelled.category', '$2')})
+         AND NOT EXISTS (SELECT 1 FROM message_categories hidden WHERE hidden.code = labelled.category AND hidden.confidential)
          AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = c.id)
        ORDER BY c.started_at DESC, c.id DESC LIMIT 1`,
       [id, scopeParameter(scope)],
@@ -653,7 +676,7 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
   }
 
   const total = Number(messageRows[0]?.total_count ?? messageRows.length);
-  return {
+  const thread = {
     id: conversation.id,
     status: conversation.status,
     channel: conversation.channel,
@@ -667,7 +690,7 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
     intake: conversation.conversation_state?.intake ?? null,
     matter: conversation.conversation_state?.matter ?? null,
     /** What the customer's last conversation was about, copied in when this one started. */
-    carried: carriedFor(conversation.conversation_state?.carried, scope, Boolean(conversation.carried_confidential)),
+    carried: conversation.confidential ? null : carriedFor(conversation.conversation_state?.carried, scope, Boolean(conversation.carried_confidential)),
     /** For a CONTACT_SENT conversation: when its quiet window ends and the sweeper closes it. */
     quiet_until: quietUntil(conversation),
     /** Who took it over from the dashboard, and when. Stays after it closes. */
@@ -690,9 +713,30 @@ export function buildThread(conversation: ConversationRow, messageRows: MessageR
     contact: {
       display_name: conversation.display_name?.trim() || null,
       external_id: displayNumber(conversation.external_id),
+      /** The category is confidential, so the name and number here are stand-ins. */
+      hidden: Boolean(conversation.confidential),
     },
     messages,
     meta: { message_limit: THREAD_MESSAGE_LIMIT, total_messages: total, truncated: total > messageRows.length },
+  };
+  if (!conversation.confidential) return thread;
+  const scrub = identityScrubber({ display_name: conversation.display_name, external_id: conversation.external_id }, messages.map((message) => message.content.mail?.from_name));
+  return { ...scrubDeep({ ...thread, messages: messages.map(withoutSender) }, scrub), contact: { ...hiddenContact(conversation), hidden: true } };
+}
+
+/** An email's addresses, its quoted history (which repeats them and the signature) and our "Hello Diana,". */
+function withoutSender(message: ThreadMessage): ThreadMessage {
+  const { quoted: _quoted, mail, ...content } = message.content;
+  const ours = message.direction === 'OUTBOUND';
+  const held = message.categorization?.held;
+  return {
+    ...message,
+    content: {
+      ...content, text: ours && content.text ? namelessGreeting(content.text) : content.text,
+      ...(mail ? { mail: ours ? { ...mail, to: [], cc: [] } : { ...mail, from: null, from_name: null, cc: [] } } : {}),
+    },
+    categorization: message.categorization && held?.reply
+      ? { ...message.categorization, held: { ...held, reply: namelessGreeting(held.reply) } } : message.categorization,
   };
 }
 
@@ -717,6 +761,13 @@ function toHeldPlan(value: unknown): { reason: string; reply: string | null; for
   if (!isRecord(value) || typeof value.reason !== 'string') return null;
   const text = (entry: unknown) => typeof entry === 'string' && entry ? entry : null;
   return { reason: value.reason, reply: text(value.reply), forward_to: text(value.forward_to) };
+}
+
+/** An email that was not sent, shown as the customer would have read it: greeting and signature included. */
+function framed(held: ReturnType<typeof toHeldPlan>, row: MessageRow): ReturnType<typeof toHeldPlan> {
+  const mail = isRecord(row.content) ? mailEnvelope(row.content) : null;
+  if (!held?.reply || !mail) return held;
+  return { ...held, reply: emailReplyText(held.reply, emailLanguage(row.language), mail.from_name, row.category ? emailTeam(row.category).signature : '') };
 }
 
 function toThreadMessage(row: MessageRow): ThreadMessage {
@@ -756,7 +807,7 @@ function toThreadMessage(row: MessageRow): ThreadMessage {
       classified_at: row.classified_at,
       auto_replied_at: row.auto_replied_at,
       forwarded_at: row.forwarded_at,
-      held: toHeldPlan(row.held_plan),
+      held: framed(toHeldPlan(row.held_plan), row),
     } : null,
     deliveries: [],
   };
@@ -777,6 +828,16 @@ function toDelivery(row: DeliveryRow): ThreadDelivery {
 
 function toListItem(row: ListRow) {
   const content = row.last_message_role ? safeContent(row.last_message_content, row.last_message_type) : null;
+  const item = listItem(row, content);
+  if (!row.confidential) return item;
+  const text = item.last_message?.text;
+  return {
+    ...scrubDeep({ ...item, last_message: item.last_message && { ...item.last_message, text: text && row.last_message_direction === 'OUTBOUND' ? namelessGreeting(text) : text ?? null } }, identityScrubber(row)),
+    ...hiddenContact(row), identity_hidden: true,
+  };
+}
+
+function listItem(row: ListRow, content: SafeContent | null) {
   return {
     id: row.id,
     status: row.status,
@@ -784,6 +845,7 @@ function toListItem(row: ListRow) {
     started_at: row.started_at,
     last_message_at: row.last_message_at,
     display_name: row.display_name?.trim() || null,
+    identity_hidden: false,
     external_id: displayNumber(row.external_id),
     last_message: content ? {
       direction: row.last_message_direction,
@@ -832,7 +894,16 @@ function lastInboundAt(messages: ThreadMessage[]): string | null {
 
 export function safeContent(raw: unknown, messageType: string | null): SafeContent {
   const value: Record<string, unknown> = isRecord(raw) ? raw : typeof raw === 'string' ? { text: raw } : {};
-  const text = typeof value.text === 'string' ? value.text : typeof value.caption === 'string' ? value.caption : null;
+  const sent = isRecord(value.sent) && typeof value.sent.text === 'string' ? value.sent.text : null;
+  // An answer by email is stored bare; what left had a greeting and a signature.
+  const stored = sent ?? (typeof value.text === 'string' ? value.text : typeof value.caption === 'string' ? value.caption : null);
+  const quoted = typeof value.quoted === 'string' && value.quoted ? value.quoted : null;
+  // Mail taken in while the history under it was not recognised yet.
+  // A colleague's own mail, sent from Gmail, has no `mail` of its own.
+  const fromGmail = isRecord(value.author) && value.author.kind === 'agent' && value.author.admin_id === null;
+  const split = !quoted && stored && (isRecord(value.mail) || fromGmail) ? splitMail(stored) : null;
+  const text = split?.rest ? split.newest : stored;
+  const history = quoted ?? split?.rest;
   return {
     type: typeof value.type === 'string' ? value.type : messageType,
     text,
@@ -840,7 +911,7 @@ export function safeContent(raw: unknown, messageType: string | null): SafeConte
     has_media: typeof value.media_url === 'string' && value.media_url.length > 0,
     filename: typeof value.filename === 'string' && value.filename.trim() ? value.filename.trim().slice(0, 255) : null,
     file_link: openableMediaUrl(value.media_url),
-    ...(typeof value.quoted === 'string' && value.quoted ? { quoted: value.quoted } : {}),
+    ...(history ? { quoted: history } : {}),
     ...(mailEnvelope(value) ? { mail: mailEnvelope(value)! } : {}),
     ...(Array.isArray(value.attachments) ? { files: value.attachments.flatMap((file) => isRecord(file) && typeof file.filename === 'string' ? [file.filename.slice(0, 255)] : []) } : {}),
   };

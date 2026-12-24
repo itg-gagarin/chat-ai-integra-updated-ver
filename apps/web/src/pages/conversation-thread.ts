@@ -158,7 +158,8 @@ export type ConversationThread = {
   escalated?: ThreadEscalation | null;
   /** The customer's newest message: WhatsApp lets a business write freely for 24 hours after it. */
   last_customer_message_at?: string | null;
-  contact: { display_name: string | null; external_id: string | null };
+  /** `hidden`: a confidential category, so both are stand-ins for the real name and number. */
+  contact: { display_name: string | null; external_id: string | null; hidden?: boolean };
   carried?: CarriedContext | null;
   previous?: PreviousConversation | null;
   /** Email: whom a reply typed here goes to, copies included. */
@@ -203,6 +204,27 @@ export function messageKind(message: Pick<ThreadMessage, 'direction' | 'role'> &
 const TYPE_LABELS: Record<string, string> = { image: t('Image'), document: t('Document'), audio: t('Audio'), video: t('Video'), location: t('Location'), sticker: t('Sticker') };
 
 export const isEmail = (channel: string | null | undefined) => channel === 'email';
+
+/** The channel's mark on somebody's picture; anything else (the Playground) has none. */
+export const channelMark = (channel: string | null | undefined): 'email' | 'whatsapp' | null => channel === 'email' || channel === 'whatsapp' ? channel : null;
+
+/** A forward a person has to do something about. The rest was held back on purpose, or is still to come. */
+export const forwardBroken = (status: string | null | undefined): boolean => status === 'FAILED' || status === 'UNROUTED';
+
+/**
+ * The messages whose category is worth a label in the thread: the first, and each that changed it.
+ * Repeating "SUPPLIER" under every bubble says nothing new.
+ */
+export function categoryChanges(messages: ReadonlyArray<Pick<ThreadMessage, 'id' | 'categorization'>>): Set<string> {
+  const shown = new Set<string>();
+  let last: string | null = null;
+  for (const { id, categorization } of messages) {
+    if (!categorization?.category || categorization.category === last) continue;
+    shown.add(id);
+    last = categorization.category;
+  }
+  return shown;
+}
 
 const HELD_REASON: Record<string, string> = {
   email_off: t('the email channel is off'), email_read_only: t('the email channel only reads'), testing_mode: t('testing mode is on'),
@@ -372,7 +394,7 @@ export function forwardAttention(status: string | null | undefined, quiet = fals
   if (status === 'FAILED') return t('Not delivered: the email to every PIC failed. Check the SMTP settings or the PIC\'s address, then resend.');
   if (status === 'WITHHELD') return t('Not forwarded on purpose: forwarding is switched off for this kind of message in Category routing. Resend if the PIC does need to see it.');
   if (status === 'SKIPPED' && quiet) return t('Not forwarded on purpose: the customer already has the PIC\'s contact. Resend only if the PIC needs to see this.');
-  if (status === 'SKIPPED') return t('Not forwarded. If this message should have reached a PIC, resend it.');
+  if (status === 'SKIPPED') return t('Not forwarded so far. While the assistant still asks questions the PIC gets everything together afterwards.');
   return null;
 }
 

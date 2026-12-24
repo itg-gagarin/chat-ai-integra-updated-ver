@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  alertReasonLabel, attentionNotes, forwardProblem, canResendForward, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
+  alertReasonLabel, attentionNotes, forwardProblem, canResendForward, categoryChanges, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
   inlineMedia, intakeFieldLabel, isQuietFollowUp, isSessionStatus, lastMessagePreview, latestDelivery, messageKind, newestCategorized, othersReasonLabel,
   pipelineLabel, pipelineTone, sessionPresentation, shortTime,
   type MessageContent, type ThreadCategorization, type ThreadDelivery, type ThreadMessage,
@@ -234,7 +234,7 @@ describe('small labels', () => {
     assert.equal(canResendForward('WITHHELD'), true);
     assert.match(forwardAttention('WITHHELD')!, /on purpose/);
     assert.equal(pipelineTone('WITHHELD'), 'neutral');
-    assert.match(forwardAttention('SKIPPED')!, /should have reached a PIC/);
+    assert.match(forwardAttention('SKIPPED')!, /still asks questions/);
   });
 
   it('explains why an intake stopped', () => {
@@ -348,7 +348,7 @@ describe('a conversation an admin took over', () => {
 
   it('explains a forward skipped during the take over as deliberate', () => {
     assert.match(forwardAttention('SKIPPED', false, true) ?? '', /an admin had taken this conversation over/);
-    assert.equal(forwardAttention('SKIPPED'), 'Not forwarded. If this message should have reached a PIC, resend it.');
+    assert.equal(forwardAttention('SKIPPED'), 'Not forwarded so far. While the assistant still asks questions the PIC gets everything together afterwards.');
   });
 });
 
@@ -404,4 +404,9 @@ describe('an email held back by its settings', () => {
     const content = { type: 'document', text: 'Hi', mime_type: 'application/pdf', has_media: true, files: ['a.pdf', 'b.jpg'] };
     assert.equal(describeContent(content, 'document').attachment, '2 files · a.pdf, b.jpg');
   });
+});
+
+it('labels the first message and each change of category, not every message', () => {
+  const said = (id: string, category: string | null) => ({ id, categorization: category ? { category } : null }) as unknown as ThreadMessage;
+  assert.deepEqual([...categoryChanges([said('1', 'OTHERS'), said('2', null), said('3', 'SALES'), said('4', 'SALES'), said('5', 'OTHERS')])], ['1', '3', '5']);
 });

@@ -112,7 +112,8 @@ export class ChannelsController {
    * state. Searching and the review filter run here, over every conversation, not over the page
    * the browser happens to hold.
    *
-   * Every role sees the customer's full name and number (decided 2026-12-22); logs stay masked.
+   * Every role sees the customer's full name and number (decided 2026-12-22), except in a confidential
+   * category, where nobody does (2026-12-24, hidden-identity.ts); logs stay masked.
    *
    * Only the caller's departments (2026-11-19), searching by number included.
    */
@@ -169,7 +170,18 @@ export class ChannelsController {
     await this.history.assertVisible(id, scopeOf(request.user));
     const detail = await this.history.detail(id, scopeOf(request.user));
     // Whom a reply typed here would go to, copies included. WhatsApp answers its one number.
-    return { data: detail.channel === 'email' ? { ...detail, reply_to: await this.emailReplies?.envelope(id) ?? null } : detail };
+    if (detail.channel !== 'email') return { data: detail };
+    const replyTo = await this.emailReplies?.envelope(id) ?? null;
+    return { data: { ...detail, reply_to: replyTo && detail.contact.hidden ? { to: detail.contact.external_id, cc: [] } : replyTo } };
+  }
+
+  /** Who wrote a confidential conversation. Super admins only, and each look is recorded. */
+  @Post('conversations/:id/identity')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles('SUPER_ADMIN')
+  async identity(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    return { data: await this.history.identity(id, actorOf(request)) };
   }
 
   /**

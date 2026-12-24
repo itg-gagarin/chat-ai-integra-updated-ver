@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DELIVERY_KINDS, type MessageCategory } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import { ForwardRecipientsService } from '../mail/forward-recipients.service';
+import { hiddenContact, identityScrubber } from '../channels/hidden-identity';
 import { isEmailContact, displayNumber } from '../channels/wa-number-mask';
 import { GmailApiService, parseGmailFileUrl } from '../mail/gmail-api.service';
 import { GmailInboxConnection } from '../mail/gmail-inbox';
@@ -205,6 +206,9 @@ export function rawBytesFitting(room: number): number {
   return room <= MIME_PART_OVERHEAD_BYTES ? 0 : Math.floor((room - MIME_PART_OVERHEAD_BYTES) / 78) * 57;
 }
 
+/** What a PIC of a confidential category can do without knowing who wrote. */
+const HIDDEN_NOTE = 'Kategori ini rahasia, jadi nama dan nomor pengirim tidak ditampilkan. Balas pengirim dari dashboard dengan tombol Take over.';
+
 const FILE_KIND: Record<string, string> = { image: 'gambar', video: 'video', document: 'dokumen', audio: 'audio' };
 
 /** "3 video", "2 gambar, 1 dokumen": what the customer sent earlier, as the PIC reads it. */
@@ -287,7 +291,11 @@ export class PicForwardingService {
 
     const attachment = message.attachments ? await this.attachmentSet(message) : await this.attachment(message);
     const messageId = `<${key}@${await this.mailer.messageIdDomain()}>`;
-    const mail = this.compose(pic, message, sender, attachment, messageId, await this.threadRoot(message, pic), confidential, await this.inbox?.senderEmail() ?? null);
+    // The Confidential switch keeps the sender's name and number out of the email as well.
+    const hidden = await this.registry.isConfidential(message.category);
+    const scrub = hidden ? identityScrubber({ display_name: sender.name ?? null, external_id: sender.wa_number }) : null;
+    const mail = this.compose(pic, scrub ? { ...message, text: scrub(message.text ?? ''), summary: message.summary && scrub(message.summary) } : message,
+      sender, attachment, messageId, await this.threadRoot(message, pic), confidential, await this.inbox?.senderEmail() ?? null, hidden);
     try {
       const sent = await this.mailer.send(mail);
       await this.record(key, kind, 'SENT', message.conversation_message_id, { responseCode: sent.response_code, gatewayMessageId: sent.message_id });
@@ -367,13 +375,14 @@ export class PicForwardingService {
 
   private compose(
     pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender,
-    attachment: AttachmentResult, messageId: string, threadRoot: string | null, confidential: boolean, mailbox: string | null = null,
+    attachment: AttachmentResult, messageId: string, threadRoot: string | null, confidential: boolean, mailbox: string | null = null, hidden = false,
   ): OutgoingMail {
     const number = this.displayNumber(sender.wa_number);
-    const details = this.details(pic, message, sender, attachment);
+    const alias = hidden ? hiddenContact({ external_id: sender.wa_number }).display_name : null;
+    const details = this.details(pic, message, sender, attachment, alias);
     const text = this.truncate(message.text);
     const byEmail = isEmailContact(number);
-    const chatLink = byEmail ? answerByEmailLink(number, mailbox) : this.whatsAppWebLink(number);
+    const chatLink = hidden ? null : byEmail ? answerByEmailLink(number, mailbox) : this.whatsAppWebLink(number);
     const dashboardLink = this.dashboardLink(message);
 
     const plain = [
@@ -382,6 +391,7 @@ export class PicForwardingService {
       '---',
       text,
       '---',
+      ...(hidden ? [HIDDEN_NOTE] : []),
       ...(chatLink ? [byEmail ? `Balas pelanggan lewat email: ${number}${mailbox ? `, dengan CC ${mailbox}` : ''}` : `Chat pelanggan di WhatsApp Web: ${chatLink}`] : []),
       ...(dashboardLink ? [`Buka di dashboard: ${dashboardLink}`] : []),
     ].join('\n');
@@ -391,9 +401,9 @@ export class PicForwardingService {
       to,
       ...this.copies(to, message, confidential),
       // One subject for the whole conversation: Gmail threads on it together with In-Reply-To.
-      subject: forwardSubject(message, sender.name ? `${sender.name} (${number})` : number, byEmail),
+      subject: forwardSubject(message, alias ?? (sender.name ? `${sender.name} (${number})` : number), byEmail),
       text: plain,
-      html: this.html(pic, message, details, text, chatLink, dashboardLink, byEmail ? { mailbox } : null),
+      html: this.html(pic, message, details, text, chatLink, dashboardLink, byEmail ? { mailbox } : null, hidden),
       message_id: messageId,
       in_reply_to: threadRoot,
       attachments: attachment.files,
@@ -418,9 +428,9 @@ export class PicForwardingService {
   }
 
   /** The labelled facts above the message, shared by the plain and the HTML body. */
-  private details(pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender, attachment: AttachmentResult): DetailRow[] {
+  private details(pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender, attachment: AttachmentResult, alias: string | null = null): DetailRow[] {
     const rows: DetailRow[] = [
-      ['Dari', `${this.displayNumber(sender.wa_number)}${sender.name ? ` (${sender.name})` : ''}`],
+      ['Dari', alias ?? `${this.displayNumber(sender.wa_number)}${sender.name ? ` (${sender.name})` : ''}`],
     ];
     // Only a narrowed desk is worth a line; the category header already names the general one.
     const key = forwardDesks(message)[0]!;
@@ -449,7 +459,7 @@ export class PicForwardingService {
 
   private html(
     pic: PicContactRecord, message: ForwardMessage, details: DetailRow[],
-    text: string, chatLink: string | null, dashboardLink: string | null, email: { mailbox: string | null } | null,
+    text: string, chatLink: string | null, dashboardLink: string | null, email: { mailbox: string | null } | null, hidden = false,
   ): string {
     const rows = details.map(([label, value, html]) =>
       `<tr><td style="padding:4px 16px 4px 0;color:#6b7280;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td>`
@@ -465,9 +475,9 @@ export class PicForwardingService {
       `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">${rows}</table>`,
       `<div style="margin:0 0 20px;padding:12px 16px;background:#f3f4f6;border-left:3px solid #9ca3af;border-radius:4px;white-space:pre-wrap">${escapeHtml(text)}</div>`,
       buttons ? `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr>${buttons}</tr></table>` : '',
-      `<p style="margin:24px 0 0;font-size:12px;color:#9ca3af">Email otomatis dari Integra AI Assistant. Balasan ke email ini tidak sampai ke pelanggan; ${email
-        ? `tulis langsung ke alamat pelanggan${email.mailbox ? ` dan tetap CC ${escapeHtml(email.mailbox)}, supaya asisten tahu Anda sudah menjawab` : ''}`
-        : 'hubungi pelanggan lewat WhatsApp'}.</p>`,
+      `<p style="margin:24px 0 0;font-size:12px;color:#9ca3af">Email otomatis dari Integra AI Assistant. Balasan ke email ini tidak sampai ke pelanggan. ${hidden ? HIDDEN_NOTE : `${email
+        ? `Tulis langsung ke alamat pelanggan${email.mailbox ? ` dan tetap CC ${escapeHtml(email.mailbox)}, supaya asisten tahu Anda sudah menjawab` : ''}`
+        : 'Hubungi pelanggan lewat WhatsApp'}.`}</p>`,
       '</div>',
     ].join('');
   }

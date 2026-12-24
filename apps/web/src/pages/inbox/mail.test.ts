@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ThreadMessage } from '../conversation-thread.ts';
-import { awaitingAnswer, mailBody, mailFiles, mailSnippet, openMails, recipientsLine } from './mail.ts';
+import { ago, awaitingAnswer, foldedMails, mailBody, mailFiles, mailSnippet, openMails, recipientsLine } from './mail.ts';
 
 const content = { type: 'text', text: 'x', mime_type: null, has_media: false };
 const mail = (id: string, who: 'customer' | 'ai' | 'agent') => ({
@@ -29,6 +29,21 @@ describe('an email conversation in the inbox', () => {
     assert.deepEqual(open(mail('1', 'customer'), mail('2', 'ai'), mail('3', 'customer'), mail('4', 'customer')), ['3', '4']);
     assert.deepEqual(open(mail('1', 'customer'), mail('2', 'agent')), ['2']);
     assert.deepEqual(open(), []);
+  });
+  it('folds a long thread between its first mail and the last closed one', () => {
+    const ids = ['1', '2', '3', '4', '5', '6', '7'];
+    assert.deepEqual(foldedMails(ids, new Set(['7'])), ['2', '3', '4', '5']);
+    assert.deepEqual(foldedMails(ids, new Set(['4', '7'])), []);
+    assert.deepEqual(foldedMails(['1', '2', '3', '4'], new Set(['4'])), []);
+    assert.deepEqual(foldedMails(['1'], new Set(['1'])), []);
+  });
+  it('says how long ago a mail came for a week', () => {
+    const now = new Date('2026-12-10T10:00:00Z');
+    assert.equal(ago('2026-12-10T09:59:30Z', now), 'just now');
+    assert.equal(ago('2026-12-10T07:00:00Z', now), '3 hours ago');
+    assert.equal(ago('2026-12-08T10:00:00Z', now), '2 days ago');
+    assert.equal(ago('2026-12-01T10:00:00Z', now), '');
+    assert.equal(ago(null, now), '');
   });
   it('names who else reads the mail, and its files', () => {
     assert.equal(recipientsLine(['a@x.test'], ['b@x.test']), 'to a@x.test, b@x.test');

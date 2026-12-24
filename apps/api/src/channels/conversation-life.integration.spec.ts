@@ -160,7 +160,7 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     const history = new ConversationHistoryService(database as never);
     const open = { all: true, hide_confidential: true } as const;
     const its = { all: false, categories: ['ITEST_AUDIT'] } as const;
-    const ids = async (scope: DataScope) => (await history.list({ scope, search: number })).data.map((row) => row.id);
+    const ids = async (scope: DataScope) => (await history.list({ scope })).data.map((row) => row.id).filter((id) => id === current || id === audit);
 
     await expect(history.assertVisible(audit, open)).rejects.toThrow('not found');
     await expect(history.assertVisible(current, open)).resolves.toBeUndefined();
@@ -170,7 +170,18 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     expect(await ids(open)).toEqual([current]);
     expect(await ids(its)).toEqual([audit]);
     expect((await history.detail(current, open)).previous).toBeNull();
-    expect((await history.detail(current)).previous).toMatchObject({ id: audit });
+    // Nor does it show up as somebody's earlier conversation, or in a search for them.
+    expect((await history.detail(current)).previous).toBeNull();
+    expect((await history.list({ scope: { all: true }, search: number })).data.map((row) => row.id)).toEqual([current]);
+
+    // Its sender is not named anywhere, until a super admin looks, which is kept.
+    const alias = `Pelapor ${number.slice(-4)}`;
+    expect((await history.list({ scope: its })).data.find((row) => row.id === audit)).toMatchObject({ display_name: alias, external_id: `••••${number.slice(-4)}`, identity_hidden: true });
+    expect((await history.detail(audit, its)).contact).toEqual({ display_name: alias, external_id: `••••${number.slice(-4)}`, hidden: true });
+    expect(JSON.stringify(await history.detail(audit, its))).not.toContain(number);
+    const actor = { id: (await client.query(`INSERT INTO admin_users(email, display_name, password_hash, role) VALUES ('itest-look@integra.test', 'Look', 'x', 'SUPER_ADMIN') RETURNING id`)).rows[0].id, email: 'itest-look@integra.test' };
+    expect(await history.identity(audit, actor)).toMatchObject({ external_id: number, seen_before: [] });
+    expect((await history.identity(audit, actor)).seen_before).toMatchObject([{ admin_email: 'itest-look@integra.test' }]);
 
     // The reports leave it out the same way, and nothing carries out of it.
     const count = async (scope: DataScope) => (await new ReportingService(database as never).summary(30, scope)).categories.find((row) => row.category === 'ITEST_AUDIT');

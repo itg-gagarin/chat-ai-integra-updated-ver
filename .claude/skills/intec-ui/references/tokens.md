@@ -38,6 +38,7 @@ Useful variables for inline styles: `--brand-advance`, `--brand-commit`, `--bran
 `--status-amber|emerald|red`, `--on-color-*` (text on a solid hue), `--surface-*`, `--text-*`,
 `--border-default|strong`, `--chart-grid`, `--overlay` (dialog/drawer scrim), `--slate-400`
 (OTHERS chart grey), `--white` (things white in both themes, e.g. the toggle knob).
+`--avatar-1` to `--avatar-8` with `--avatar-ink`: the circles behind initials, used only by `Avatar`.
 
 ## Typography
 

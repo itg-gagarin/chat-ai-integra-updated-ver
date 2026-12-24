@@ -1,5 +1,7 @@
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
+import { hiddenContact, identityScrubber, namelessGreeting, scrubDeep } from './hidden-identity';
 import { displayNumber, isEmailContact } from './wa-number-mask';
 import { DatabaseService } from '../database/database.service';
 import { BUYER_REQUEST_LABEL, HANDOVER_LABEL, SALES, SalesIntakeService, handoverLabel, intakeCategory, type BuyerRequest, type IntakeHandoverReason } from '../intake/sales-intake.service';
@@ -35,6 +37,7 @@ export interface ConversationExport { filename: string; buffer: Buffer; message_
 interface ConversationRow {
   id: string; status: string; started_at: Date | string; last_message_at: Date | string;
   conversation_summary: string | null; display_name: string | null; external_id: string | null;
+  confidential?: boolean;
   conversation_state: {
     intake?: { category?: string; scope?: string; fields?: Record<string, string>; handover_reason?: string | null; buyer_request?: string | null } | null;
     matter?: { category?: string; routing_key?: string; pic_name?: string | null; handed_over_at?: string; contact_closed?: boolean } | null;
@@ -51,9 +54,11 @@ export interface MessageRow {
 
 const CONVERSATION_SQL = `
   SELECT c.id, c.status, c.started_at, c.last_message_at, c.conversation_summary, c.conversation_state,
-         ct.display_name, ct.external_id
+         ct.display_name, ct.external_id,
+         EXISTS (SELECT 1 FROM message_categories hidden WHERE hidden.code = labelled.category AND hidden.confidential) AS confidential
   FROM conversations c
   LEFT JOIN contacts ct ON ct.id = c.contact_id
+  ${conversationCategoryJoins('c')}
   WHERE c.id = $1`;
 
 // A bot reply is stored under the same key as its delivery, so its send status is a join away.
@@ -89,9 +94,11 @@ export class ConversationExportService {
   ) {}
 
   async export(conversationId: string, actor: ExportActor, now = new Date()): Promise<ConversationExport> {
-    const conversation = (await this.database.query<ConversationRow>(CONVERSATION_SQL, [conversationId])).rows[0];
-    if (!conversation) throw new NotFoundException(`Conversation ${conversationId} not found`);
-    const messages = (await this.database.query<MessageRow>(MESSAGES_SQL, [conversationId, MAX_EXPORTED_MESSAGES])).rows;
+    const stored = (await this.database.query<ConversationRow>(CONVERSATION_SQL, [conversationId])).rows[0];
+    if (!stored) throw new NotFoundException(`Conversation ${conversationId} not found`);
+    const rows = (await this.database.query<MessageRow>(MESSAGES_SQL, [conversationId, MAX_EXPORTED_MESSAGES])).rows;
+    const conversation = stored.confidential ? { ...scrubDeep(stored, identityScrubber(stored)), ...hiddenContact(stored) } : stored;
+    const messages = stored.confidential ? hiddenMessages(rows, stored) : rows;
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Integra AI';
@@ -126,7 +133,7 @@ export class ConversationExportService {
       ['Mulai (WIB)', exportTime(conversation.started_at)],
       ['Aktivitas terakhir (WIB)', exportTime(conversation.last_message_at)],
       ['Nama pelanggan', conversation.display_name ?? '-'],
-      [isEmailContact(conversation.external_id) ? 'Email' : 'Nomor WhatsApp', displayNumber(conversation.external_id) ?? '-'],
+      [isEmailContact(conversation.external_id) ? 'Email' : conversation.confidential ? 'Kontak (disembunyikan)' : 'Nomor WhatsApp', displayNumber(conversation.external_id) ?? '-'],
       ['Bahasa', LANGUAGE_LABEL[latest?.language ?? ''] ?? '-'],
       ['Kategori', matter?.category ?? latest?.category ?? '-'],
       ['Desk / produk', matter?.routing_key ?? latest?.routing_key ?? '-'],
@@ -206,6 +213,20 @@ export const MESSAGE_COLUMNS: Array<Partial<ExcelJS.Column>> = [
   // Last, so the columns before it keep their letters for anyone who already reads them.
   { header: 'Lampiran', key: 'file', width: 14 },
 ];
+
+/** The messages of a confidential conversation without its sender's name, number or address. */
+export function hiddenMessages(messages: MessageRow[], contact: { display_name: string | null; external_id: string | null }): MessageRow[] {
+  const scrub = identityScrubber(contact);
+  return messages.map((message) => {
+    const { text } = safeContent(message.content, message.message_type);
+    const content = typeof message.content === 'object' && message.content ? message.content as Record<string, unknown> : { text: message.content };
+    // The link to a file is left as it was stored, or it would no longer open.
+    return { ...message, content: {
+      ...scrubDeep(content, scrub), media_url: content.media_url, sent: undefined, mail: undefined,
+      text: text && scrub(message.direction === 'OUTBOUND' ? namelessGreeting(text) : text),
+    } };
+  });
+}
 
 /** One conversation's messages, oldest first, as the cells of MESSAGE_COLUMNS. */
 export function messageRows(messages: MessageRow[]): Array<Record<string, ExcelJS.CellValue>> {

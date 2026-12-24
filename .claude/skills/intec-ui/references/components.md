@@ -63,7 +63,7 @@ action on the object; destructive items last.
 
 `plain` drops the tint: coloured text with a dot, for a status column.
 
-**`Avatar`** — `name`, `size` 32 (default) / 28: initials in front of a person's name.
+**`Avatar`** — `name`, `id` (address or number: it picks the colour, so pass it when there is one), `size` 32 (default) / 28 / 40, `channel` (`whatsapp` / `email` mark at the corner): initials in front of a person's name, on a colour of their own (`ui/avatar-tone.ts`).
 
 **`Badge`** — old adapter over StatusPill; also accepts `success`/`warning`/`critical`/`info`.
 Prefer `StatusPill` in new code.
@@ -239,6 +239,9 @@ admin is never limited). The server filters the data; the dashboard only says so
 
 - `pages/inbox/bubble.tsx`: `Bubble`, `BubbleText`, `MessageNotes`, `Note`, `DayDivider`, `SessionNote`, shared by the inbox and the
   Playground; `thread-layout.ts` decides where names and day lines go
+  A thread shows what was said, one quiet line where a category is new or something was forwarded, and red
+  only when a person has to act. Everything else goes behind `DetailsButton` (`thread-pane.tsx`); `Ticks`
+  marks sent / delivered / read. Do not add notes under every bubble.
 - `pages/inbox/parts.tsx`: `PanelSection`, `Facts` / `Fact`
   (96px label grid).
 - `pages/inbox/takeover.ts` (Node-tested): role and status rules for Take over, composer key and

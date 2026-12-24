@@ -45,6 +45,8 @@
 --focus-ring-color:var(--brand-advance);
 /* Not INTEC tokens: the kinds of file, on their icons only (src/ui/file-card.tsx). The white mark is 3:1 or more on each. */
 --file-pdf:#dc3e35;--file-image:#0f766e;--file-slides:#d9562b;--file-document:#2f74e8;--file-sheet:#1f9347;--file-audio:#1e3a6e;--file-video:#0f82c9;--file-archive:#64789b;--file-other:#7b8798;--file-mark:#ffffff;
+/* The circles behind people's initials (src/ui/avatar.tsx). White letters are 4.5:1 or more on each, in both themes. */
+--avatar-1:#b3372f;--avatar-2:#8a4f0a;--avatar-3:#1f7040;--avatar-4:#0b6a73;--avatar-5:#1f5fbf;--avatar-6:#5a4bc4;--avatar-7:#8b36a3;--avatar-8:#b0306f;--avatar-ink:#ffffff;
 --overlay:rgb(15 23 41 / .4);
 /* Not an INTEC token: the native <select> chevron, as an image so it can follow the theme. */
 --select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235f6e86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

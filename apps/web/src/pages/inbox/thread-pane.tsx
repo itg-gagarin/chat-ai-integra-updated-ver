@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
-  ArrowLeft, Bot, ChevronUp, ChevronRight, CircleCheck, ClipboardList, Contact, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
+  ArrowLeft, Bot, ChevronUp, CircleCheck, ClipboardList, Clock3, Contact, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
   PenLine, RefreshCw, TriangleAlert, UserCheck, type LucideIcon,
 } from 'lucide-react';
 import { Alert, Avatar, Button, ButtonLink, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
@@ -10,15 +10,15 @@ import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
-  canResendForward, categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, forwardProblem, inboundEvents,
+  canResendForward, categoryChanges, categoryTone, channelMark, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, forwardBroken, forwardProblem, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
   type ConversationThread, type InlineMedia, type PreviousConversation, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
 } from '../conversation-thread';
 import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
-import { ModelUsagePanel, ModelUsageToggle } from './model-calls';
+import { ModelUsagePanel } from './model-calls';
 import { CorrectLabelDialog } from './label-dialog';
 import { aiLabelText, canCorrect, canLabelMessages, correctionStatusLabel, labellerName } from './manual-label';
-import { Bubble, BubbleText, DayDivider, MessageNotes, Note, SessionNote } from './bubble';
+import { Bubble, BubbleText, DayDivider, Note, SessionNote, Ticks } from './bubble';
 import { ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker, ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
 import { placeMessages, type MessagePlace } from './thread-layout';
@@ -113,14 +113,14 @@ export function ThreadPane({
     <header className="flex h-14 flex-none items-center gap-2.5 border-b border-hairline bg-card px-4">
       {back}
       {thread ? <>
-        <Avatar name={thread.contact.display_name}/>
+        <Avatar name={thread.contact.display_name} id={thread.contact.external_id} channel={channelMark(thread.channel)}/>
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? t('Unknown contact')}</h2>
+          <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? thread.contact.external_id ?? t('Unknown contact')}</h2>
           <div className="truncate text-small text-muted tabular-nums">
-            {thread.contact.external_id ?? t('No number')} · {thread.meta.total_messages} {thread.meta.total_messages === 1 ? t('message') : t('messages')}
+            {thread.contact.display_name && !thread.contact.hidden && `${thread.contact.external_id ?? t('No number')} · `}{thread.meta.total_messages} {thread.meta.total_messages === 1 ? t('message') : t('messages')}
           </div>
         </div>
-        <StatusPill tone={sessionPresentation(thread.status).tone} dot className="hidden sm:inline-flex">{sessionPresentation(thread.status).label}</StatusPill>
+        <StatusPill tone={sessionPresentation(thread.status).tone} dot className="hidden sm:inline-flex xl:hidden">{sessionPresentation(thread.status).label}</StatusPill>
         {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} disabled={takingOver} onClick={onRequestTakeOver}>
           {takingOver ? t('Taking over…') : t('Take over')}
         </Button>}
@@ -153,7 +153,7 @@ export function ThreadPane({
           </>}
     </div>
 
-    {thread && <SessionNote {...sessionBanner(thread)} className="border-t border-hairline bg-card px-5 py-3.5"/>}
+    {thread && <SessionNote {...sessionBanner(thread)} className="border-t border-hairline bg-card px-5 py-2.5"/>}
     {thread?.status === 'TAKEN_OVER' && (canAct
       ? <ReplyComposer key={thread.id} lastCustomerMessageAt={thread.last_customer_message_at} author={actorName} onSend={replies.send}/>
       : <div className="flex-none border-t border-hairline bg-card px-4 py-3">
@@ -247,21 +247,21 @@ function Messages({ thread, conversationId, pending, modelCalls, canRetry, retry
   const callsByMessage = useMemo(() => placeModelCalls(modelCalls?.groups ?? [], thread.messages.map((message) => ({
     id: message.id, created_at: message.created_at, customer: messageKind(message) === 'customer',
   }))).byMessage, [modelCalls, thread.messages]);
-  const customer = thread.contact.display_name ?? t('Customer');
+  const labelled = useMemo(() => categoryChanges(thread.messages), [thread.messages]);
   const places = useMemo(() => placeMessages(thread.messages.map((message) => ({
     id: message.id, at: message.created_at, sender: messageKind(message) === 'agent' ? t('agent {0}', message.author?.email ?? message.author?.name ?? '') : messageKind(message),
   }))), [thread.messages]);
   return <>
     {thread.meta.truncated && <Alert tone="info" title={t('Showing the most recent messages')}>{t('Only the latest')}{' '}{thread.meta.message_limit}{' '}{t('of')}{' '}{thread.meta.total_messages}{' '}{t('messages in this session are shown.')}</Alert>}
     {thread.messages.length || pending.length
-      ? <ol className="m-0 flex list-none flex-col gap-5 p-0" aria-label={t('Messages, oldest first')}>
+      ? <ol className="m-0 flex list-none flex-col gap-4 p-0" aria-label={t('Messages, oldest first')}>
           {thread.messages.map((message) => {
             const place = places.get(message.id)!;
-            return <li key={message.id} className={cn('flex flex-col gap-2.5', !place.first && '-mt-2.5')}>
+            return <li key={message.id} className={cn('flex flex-col gap-1.5', !place.first && '-mt-2.5')}>
               {place.day && <DayDivider>{place.day}</DayDivider>}
               {messageKind(message) === 'agent'
                 ? <AgentMessage message={message} first={place.first} canRetry={canRetry} retrying={Boolean(message.client_message_id && retrying.has(message.client_message_id))} onRetry={onRetry}/>
-                : <ThreadItem message={message} place={place} customer={customer} conversationId={conversationId} repliedInboundIds={repliedInboundIds} modelCalls={callsByMessage.get(message.id)}
+                : <ThreadItem message={message} place={place} showCategory={labelled.has(message.id)} conversationId={conversationId} repliedInboundIds={repliedInboundIds} modelCalls={callsByMessage.get(message.id)}
                     takenOver={thread.status === 'TAKEN_OVER'} heldByAgent={Boolean(thread.takeover)} refined={thread.refined} escalated={thread.escalated}/>}
             </li>;
           })}
@@ -273,19 +273,19 @@ function Messages({ thread, conversationId, pending, modelCalls, canRetry, retry
   </>;
 }
 
-function ThreadItem({ message, place, customer, conversationId, repliedInboundIds, takenOver, heldByAgent, modelCalls, refined, escalated }: {
-  message: ThreadMessage; place: MessagePlace; customer: string; conversationId: string; repliedInboundIds: ReadonlySet<string>;
+function ThreadItem({ message, place, showCategory, conversationId, repliedInboundIds, takenOver, heldByAgent, modelCalls, refined, escalated }: {
+  message: ThreadMessage; place: MessagePlace; showCategory: boolean; conversationId: string; repliedInboundIds: ReadonlySet<string>;
   takenOver: boolean; heldByAgent: boolean; modelCalls?: ModelCallGroup[]; refined?: ThreadRefinement | null; escalated?: ThreadEscalation | null;
 }) {
   const kind = messageKind(message);
-  if (kind === 'customer') return <CustomerMessage message={message} name={place.first ? customer : undefined} conversationId={conversationId} repliedInboundIds={repliedInboundIds} modelCalls={modelCalls}
+  if (kind === 'customer') return <CustomerMessage message={message} showCategory={showCategory} conversationId={conversationId} repliedInboundIds={repliedInboundIds} modelCalls={modelCalls}
     takenOver={takenOver} heldByAgent={heldByAgent} clarified={clarifiedBy(refined, message.id)} escalated={escalatedBy(escalated, message.id)}/>;
   if (kind === 'assistant') return <AssistantMessage message={message} first={place.first}/>;
   return <SystemMessage message={message}/>;
 }
 
-function CustomerMessage({ message, name, conversationId, repliedInboundIds, takenOver, heldByAgent, modelCalls, clarified, escalated }: {
-  message: ThreadMessage; name?: string; conversationId: string; repliedInboundIds: ReadonlySet<string>;
+function CustomerMessage({ message, showCategory, conversationId, repliedInboundIds, takenOver, heldByAgent, modelCalls, clarified, escalated }: {
+  message: ThreadMessage; showCategory: boolean; conversationId: string; repliedInboundIds: ReadonlySet<string>;
   takenOver: boolean; heldByAgent: boolean;
   /** Set on the message that clarified an OTHERS conversation: the categories it moved between. */
   clarified?: { from: string; to: string } | null;
@@ -294,19 +294,14 @@ function CustomerMessage({ message, name, conversationId, repliedInboundIds, tak
   /** The model calls made for this message, when it has any. */
   modelCalls?: ModelCallGroup[];
 }) {
-  const events = inboundEvents(message, repliedInboundIds);
-  const [usageOpen, setUsageOpen] = useState(false);
-  const usageId = `model-usage-${message.id}`;
-  const usage = modelCalls?.length ? {
-    toggle: <ModelUsageToggle groups={modelCalls} open={usageOpen} panelId={usageId} onToggle={() => setUsageOpen(!usageOpen)}/>,
-    panel: usageOpen ? <ModelUsagePanel id={usageId} groups={modelCalls}/> : null,
-  } : undefined;
-  // `group/message`: the model usage toggle shows while this message is hovered or holds focus.
-  return <div className="group/message flex flex-col gap-2.5">
-    <Bubble tone="customer" name={name} time={formatClock(message.created_at)} timeTitle={formatTime(message.created_at)}>
+  const [open, setOpen] = useState(false);
+  return <div className="flex flex-col gap-1.5">
+    <Bubble tone="customer" time={formatClock(message.created_at)} timeTitle={formatTime(message.created_at)}
+      aside={message.categorization && <DetailsButton messageId={message.id} open={open} onToggle={() => setOpen(!open)}/>}>
       <MessageBody message={message} showMedia/>
     </Bubble>
-    <Categorization message={message} conversationId={conversationId} takenOver={takenOver} heldByAgent={heldByAgent} usage={usage} clarified={clarified} escalated={escalated} events={events}/>
+    <Categorization message={message} conversationId={conversationId} takenOver={takenOver} heldByAgent={heldByAgent} modelCalls={modelCalls} clarified={clarified} escalated={escalated}
+      events={inboundEvents(message, repliedInboundIds)} showCategory={showCategory} open={open}/>
   </div>;
 }
 
@@ -320,7 +315,7 @@ function AssistantMessage({ message, first }: { message: ThreadMessage; first: b
     delivery && t('Attempted {0}', formatTime(delivery.attempted_at)), delivery?.last_ack_at && t('last receipt {0}', formatTime(delivery.last_ack_at)), state.hint,
   ].filter(Boolean).join(' · ');
   return <Bubble tone="assistant" name={first && t('AI assistant')} time={formatClock(message.created_at)} timeTitle={formatTime(message.created_at)}
-    status={state.label} statusTitle={trail || undefined} failed={state.tone === 'red'} footer={delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}>
+    status={delivery && <Ticks status={delivery.status} label={state.label}/>} statusTitle={[state.label, trail].filter(Boolean).join(' · ')} failed={state.tone === 'red'} footer={delivery?.error && <DeliveryError>{delivery.error}</DeliveryError>}>
     <MessageBody message={message}/>
   </Bubble>;
 }
@@ -341,7 +336,7 @@ function AgentMessage({ message, first, canRetry, retrying, onRetry }: {
   const { state, delivery } = agentReplyState(message.deliveries);
   const text = message.content.text ?? '';
   return <AgentBubble name={first && agentByline(message.author)} time={formatClock(message.created_at)} timeTitle={formatTime(message.created_at)} body={<MessageBody message={message}/>}
-    state={state === 'failed' ? 'failed' : state === 'sending' ? 'sending' : 'sent'} label={AGENT_REPLY_LABEL[state]}
+    state={state === 'failed' ? 'failed' : state === 'sending' ? 'sending' : 'sent'} label={<Ticks status={state.toUpperCase()} label={AGENT_REPLY_LABEL[state]}/>}
     error={delivery?.error ?? null} detail={delivery?.last_ack_at ? t('Last receipt {0}', formatTime(delivery.last_ack_at)) : null}
     retry={state === 'failed' && canRetry && message.client_message_id && text
       ? { busy: retrying, run: () => onRetry(message.client_message_id!, text) } : null}/>;
@@ -353,12 +348,12 @@ function PendingAgentMessage({ reply, canRetry, retrying, onRetry }: {
 }) {
   return <AgentBubble name={t('You')} time={t('Now')}
     body={<BubbleText>{reply.text}</BubbleText>}
-    state={reply.status} label={AGENT_REPLY_LABEL[reply.status]} error={reply.error} detail={null}
+    state={reply.status} label={<Ticks status={reply.status.toUpperCase()} label={AGENT_REPLY_LABEL[reply.status]}/>} error={reply.error} detail={null}
     retry={reply.status === 'failed' && canRetry ? { busy: retrying, run: () => onRetry(reply.client_message_id, reply.text) } : null}/>;
 }
 
 function AgentBubble({ name, time, timeTitle, body, state, label, error, detail, retry }: {
-  name: ReactNode; time: string; timeTitle?: string; body: ReactNode; state: 'sending' | 'sent' | 'failed'; label: string;
+  name: ReactNode; time: string; timeTitle?: string; body: ReactNode; state: 'sending' | 'sent' | 'failed'; label: ReactNode;
   error: string | null; detail: string | null; retry: { busy: boolean; run(): void } | null;
 }) {
   return <Bubble tone="agent" name={name} time={time} timeTitle={timeTitle} status={label} statusTitle={detail ?? undefined} failed={state === 'failed'}
@@ -444,112 +439,115 @@ export function InlineImage({ media, onError }: { media: InlineMedia; onError():
   </a>;
 }
 
+/** Opens what is known about one customer message. The thread itself says only what somebody has to know. */
+export function DetailsButton({ messageId, open, onToggle }: { messageId: string; open: boolean; onToggle(): void }) {
+  const label = open ? t('Hide details') : t('Details');
+  return <button type="button" aria-expanded={open} aria-controls={`categorization-${messageId}`} aria-label={label} title={label} onClick={onToggle}
+    className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none', open ? 'bg-subtle text-ink' : 'text-muted')}>
+    <Info size={14} aria-hidden="true"/>
+  </button>;
+}
+
 /**
- * The category line under a customer message, with its full classification behind "Details" and,
- * when the message has model calls, their toggle at the end of the line and their panel under it.
+ * What became of a customer message, under it: one quiet line with its category when that is new and
+ * who received it, and a red one when a person has to act. Everything else is behind `DetailsButton`:
+ * the enquiry and its forward for every role, how the AI came to it for a super admin.
  */
-export function Categorization({ message, conversationId, takenOver, heldByAgent, usage, clarified, escalated, events = [] }: {
+export function Categorization({ message, conversationId, takenOver, heldByAgent, modelCalls, clarified, escalated, events = [], showCategory, open, toggle }: {
   message: ThreadMessage; conversationId: string;
   /** TAKEN_OVER now: forwards are paused, so a skipped one is not offered for a resend. */
   takenOver: boolean;
   /** Taken over at some point, closed or not: a skipped forward was paused on purpose. */
   heldByAgent: boolean;
-  usage?: { toggle: ReactNode; panel: ReactNode };
+  modelCalls?: ModelCallGroup[];
   clarified?: { from: string; to: string } | null;
   escalated?: string | null;
   /** What was sent because of this message: the forward, the contact card. */
   events?: ThreadEvent[];
+  /** The category is new to the thread here. */
+  showCategory: boolean;
+  open: boolean;
+  /** The details button, where no bubble carries it (email). */
+  toggle?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const [labelling, setLabelling] = useState(false);
   const { user } = useAuth();
   const categorization = message.categorization;
   if (!categorization) {
-    return <MessageNotes>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Note icon={Info} title={message.merged_into_message_id
-          ? t('The customer sent several messages in a row. They were read and forwarded as one, under the last of them.')
-          : t('Messages wait a few seconds in case the customer sends more. If this stays, the worker job may have failed.')}>
-          {message.merged_into_message_id ? t('Read together with a later message') : t('Not sorted yet')}
-        </Note>
-        {usage?.toggle}
-      </div>
-      {usage?.panel}
+    const waiting = !message.merged_into_message_id;
+    if (!waiting && !events.length) return null;
+    return <div className="flex flex-col gap-1.5 pl-1">
+      {waiting && <Note icon={Clock3} title={t('Messages wait a few seconds in case the customer sends more. If this stays, the worker job may have failed.')}>{t('Not sorted yet')}</Note>}
       {events.map((event) => <EventNote key={event.key} event={event}/>)}
-    </MessageNotes>;
+    </div>;
   }
+  const expert = user?.role === 'SUPER_ADMIN';
   const held = heldLine(categorization.held);
-  const panelId = `categorization-${message.id}`;
   const manual = categorization.label_source === 'manual' ? categorization.manual_label ?? null : null;
-  // A super admin corrects the label from the category itself; every other role sees the pill only.
   const canLabel = canLabelMessages(user?.role) && canCorrect(message);
+  const broken = !categorization.held?.forward_to && forwardBroken(categorization.forward_status);
+  // Held back on purpose, or still to come: said in the details, with the resend for whoever wants it sent anyway.
+  const quiet = !broken && !categorization.held?.forward_to && canResendForward(categorization.forward_status) && !(takenOver && categorization.forward_status === 'SKIPPED');
+  // The red line already says that the last forward failed, and why.
+  const failed = broken ? events.filter((event) => isForward(event) && forwardBroken(event.delivery?.status ?? event.status)).at(-1) : undefined;
+  // A reply that went out is in the thread itself.
+  const shown = events.filter((event) => event !== failed && !(event.key.endsWith('-auto-reply-status') && event.status === 'SENT'));
+  const flags = categorization.flags ?? [];
+  const line = showCategory || categorization.needs_manual_review || categorization.is_complaint || flags.length > 0 || shown.length > 0 || Boolean(toggle);
+  if (!line && !broken && !open) return null;
   const pill = <StatusPill tone={categoryTone(categorization.category)}>{categorization.category ?? t('Unknown')}</StatusPill>;
-  const attention = !takenOver || categorization.forward_status !== 'SKIPPED'
-    ? !categorization.held?.forward_to && canResendForward(categorization.forward_status) : false;
-  // The attention line already says that the last forward failed, and why.
-  const failed = attention ? events.filter((event) => event.title.startsWith(t('Not forwarded'))).at(-1) : undefined;
-  return <MessageNotes>
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-small text-muted">
-      {canLabel
-        ? <button type="button" onClick={() => setLabelling(true)} title={t('Correct label')} aria-haspopup="dialog"
-            aria-label={t('Category {0}. Correct label', categorization.category ?? 'unknown')}
-            className="inline-flex h-6 items-center gap-1 rounded-pill pr-1.5 text-small font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
-            {pill}<PenLine size={12} aria-hidden="true" className="shrink-0"/>
-          </button>
-        : pill}
-      {manual && <ManualLabelMarker manual={manual}/>}
-      {clarified && <ClarifiedMarker from={clarified.from} to={clarified.to}/>}
-      {escalated && <EscalatedMarker label={escalated}/>}
-      {categorization.label_source === 'conversation' && <span title={t('The category was taken from the conversation this message belongs to, not read from the message itself')}>{t('Label from conversation')}</span>}
+  const resend = (mode: 'broken' | 'quiet') => <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent} quiet={mode === 'quiet'}
+    error={failed?.delivery?.error ?? null} at={failed?.at ?? null} canResend={canActOnConversations(user?.role)}/>;
+  return <div className="flex min-w-0 flex-col gap-1.5 pl-1">
+    {line && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
+      {showCategory && pill}
       {categorization.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
       {categorization.is_complaint && <StatusPill tone="amber">{t('Complaint')}</StatusPill>}
-      {/* Labels sit next to the category rather than inside Details: their whole purpose is to be
-          seen without anyone opening the message first. */}
-      {(categorization.flags ?? []).map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
-      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-        className="inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-small font-medium text-muted transition-colors duration-fast hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none">
-        <ChevronRight size={12} aria-hidden="true" className={cn('transition-transform duration-fast', open && 'rotate-90')}/>{open ? t('Hide details') : t('Details')}
-      </button>
-      {usage?.toggle}
-    </div>
-    {events.filter((event) => event !== failed).map((event) => <EventNote key={event.key} event={event}/>)}
-    {takenOver && categorization.forward_status === 'SKIPPED' && <Note icon={Headset} title={t('Not answered and not forwarded: this conversation is taken over.')}>{t('Left for the colleague who took over')}</Note>}
-    {attention && <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent}
-      error={failed?.delivery?.error ?? null} at={failed?.at ?? null} canResend={canActOnConversations(user?.role)}/>}
-    {held && <Note icon={Info}>{held}</Note>}
-    {usage?.panel}
-    <div id={panelId} hidden={!open} className="rounded-md border border-hairline bg-card p-4">
-      <dl className="m-0 grid gap-x-6 gap-y-3.5 text-small sm:grid-cols-2">
-        <Detail label={t('Category')}>{categorization.category ?? '—'}{categorization.product_category ? ` · ${categorization.product_category}` : ''}</Detail>
-        <Detail label={t('Label source')}>{manual ? t('Manual · {0}, {1}', labellerName(manual), formatTime(manual.labelled_at))
-          : categorization.label_source === 'conversation' ? t('From the conversation') : t('Classifier')}</Detail>
-        {manual && <Detail label={t('AI label')}>{aiLabelText(manual)} · {t('{0} confidence', t(manual.ai.confidence))}{manual.ai.label_source === 'conversation' ? t(' · from the conversation') : ''}</Detail>}
-        {manual && <Detail label={t('Correction')}>{correctionStatusLabel(manual.status)}</Detail>}
-        {manual?.note && <Detail label={t('Correction note')} wide>{manual.note}</Detail>}
-        <Detail label={t('Confidence')}><span className="capitalize">{t(categorization.confidence ?? '—')}</span></Detail>
-        <Detail label={t('Language')}>{languageLabel(categorization.language)}</Detail>
-        <Detail label={t('CV signal')}>{categorization.has_cv ? t('CV detected') : t('No CV')}</Detail>
-        <Detail label={t('Manual review')}>{categorization.needs_manual_review ? t('Required') : t('Not required')}</Detail>
-        <Detail label={t('Destination PIC')}>{categorization.pic_name ? `${categorization.pic_name}${categorization.pic_category ? ` · ${categorization.pic_category}` : ''}` : t('None recorded')}</Detail>
-        <Detail label={t('Auto-reply')}><StatusPill tone={pipelineTone(categorization.auto_reply_status)}>{pipelineLabel(categorization.auto_reply_status)}</StatusPill></Detail>
-        <Detail label={t('Forward')}><StatusPill tone={pipelineTone(categorization.forward_status)}>{pipelineLabel(categorization.forward_status)}</StatusPill></Detail>
-        {categorization.held?.reply && <Detail label={t('Reply that was not sent')} wide><span className="whitespace-pre-wrap">{categorization.held.reply}</span></Detail>}
-        {!categorization.held?.forward_to && canResendForward(categorization.forward_status) && <Detail label={t('Why it was not forwarded')} wide>
-          {forwardAttention(categorization.forward_status, isQuietFollowUp(categorization), heldByAgent)}
-        </Detail>}
-        <Detail label={t('Classified')}>{formatTime(categorization.classified_at)}</Detail>
-        <Detail label={t('Auto-replied')}>{formatTime(categorization.auto_replied_at)}</Detail>
-        <Detail label={t('Forwarded')}>{formatTime(categorization.forwarded_at)}</Detail>
-        {categorization.routing_key && categorization.routing_key !== categorization.category && <Detail label={t('Routing key')}><span className="font-mono text-[12px] font-medium">{categorization.routing_key}</span></Detail>}
-        {categorization.others_reason && <Detail label={t('Why OTHERS')} wide>{othersReasonLabel(categorization.others_reason)}</Detail>}
+      {flags.map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
+      {shown.map((event) => <EventNote key={event.key} event={event}/>)}
+      {toggle}
+    </div>}
+    {broken && resend('broken')}
+    <div id={`categorization-${message.id}`} hidden={!open} className="max-w-[640px] rounded-md border border-hairline bg-card p-4">
+      <dl className="m-0 grid gap-x-6 gap-y-3 text-small sm:grid-cols-2">
+        <Detail label={t('Category')}>
+          <span className="inline-flex flex-wrap items-center gap-1.5">{pill}{categorization.product_category}
+            {canLabel && <Button variant="ghost" size="sm" icon={PenLine} aria-haspopup="dialog" onClick={() => setLabelling(true)}>{t('Correct label')}</Button>}</span>
+        </Detail>
+        <Detail label="PIC">{categorization.pic_name ?? t('None recorded')}</Detail>
+        <Detail label={t('Auto-reply')}>{pipelineLabel(categorization.auto_reply_status)}{categorization.auto_replied_at && ` · ${formatTime(categorization.auto_replied_at)}`}</Detail>
+        <Detail label={t('Forward')}>{pipelineLabel(categorization.forward_status)}{categorization.forwarded_at && ` · ${formatTime(categorization.forwarded_at)}`}</Detail>
         <Detail label={t('Summary')} wide>{categorization.summary || t('No summary')}</Detail>
-        {(categorization.labelled_examples?.length ?? 0) > 0 && <Detail label={t('Labelled examples')} wide>
-          <LabelledExamplesUsed examples={categorization.labelled_examples!} linked={canLabelMessages(user?.role)}/>
-        </Detail>}
+        {categorization.others_reason && <Detail label={t('Why OTHERS')} wide>{othersReasonLabel(categorization.others_reason)}</Detail>}
+        {held && <Detail label={t('Held back')} wide>{held}</Detail>}
+        {categorization.held?.reply && !toggle && <Detail label={t('Reply that was not sent')} wide><span className="whitespace-pre-wrap">{categorization.held.reply}</span></Detail>}
+        {takenOver && categorization.forward_status === 'SKIPPED' && <Detail label={t('Taken over')} wide>{t('Not answered and not forwarded: this conversation is taken over.')}</Detail>}
+        {(clarified || escalated || manual) && <Detail label={t('Notes')} wide><span className="flex flex-col gap-1">
+          {clarified && <ClarifiedMarker from={clarified.from} to={clarified.to}/>}
+          {escalated && <EscalatedMarker label={escalated}/>}
+          {manual && <ManualLabelMarker manual={manual}/>}
+        </span></Detail>}
+        {expert && <>
+          <Detail label={t('Label source')}>{manual ? t('Manual · {0}, {1}', labellerName(manual), formatTime(manual.labelled_at))
+            : categorization.label_source === 'conversation' ? t('From the conversation') : t('Classifier')}</Detail>
+          <Detail label={t('Confidence')}><span className="capitalize">{t(categorization.confidence ?? '—')}</span></Detail>
+          {manual && <Detail label={t('AI label')}>{aiLabelText(manual)} · {t('{0} confidence', t(manual.ai.confidence))}{manual.ai.label_source === 'conversation' ? t(' · from the conversation') : ''}</Detail>}
+          {manual && <Detail label={t('Correction')}>{correctionStatusLabel(manual.status)}</Detail>}
+          {manual?.note && <Detail label={t('Correction note')} wide>{manual.note}</Detail>}
+          <Detail label={t('Language')}>{languageLabel(categorization.language)}</Detail>
+          <Detail label={t('Classified')}>{formatTime(categorization.classified_at)}</Detail>
+          {categorization.has_cv && <Detail label={t('CV signal')}>{t('CV detected')}</Detail>}
+          {categorization.routing_key && categorization.routing_key !== categorization.category && <Detail label={t('Routing key')}><span className="font-mono text-[12px] font-medium">{categorization.routing_key}</span></Detail>}
+          {(categorization.labelled_examples?.length ?? 0) > 0 && <Detail label={t('Labelled examples')} wide>
+            <LabelledExamplesUsed examples={categorization.labelled_examples!} linked={canLabelMessages(user?.role)}/>
+          </Detail>}
+        </>}
       </dl>
+      {open && quiet && <div className="mt-3 flex flex-col gap-2 border-t border-hairline pt-3">{resend('quiet')}</div>}
+      {open && expert && modelCalls?.length ? <div className="mt-3"><ModelUsagePanel id={`model-usage-${message.id}`} groups={modelCalls}/></div> : null}
     </div>
     {labelling && <CorrectLabelDialog conversationId={conversationId} message={message} onClose={() => setLabelling(false)}/>}
-  </MessageNotes>;
+  </div>;
 }
 
 function Detail({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -560,13 +558,15 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
 }
 
 /**
- * A forward that reached nobody, on the label's own line rather than inside Details: it is the one
- * thing in the thread that needs a person. Its full explanation is there as well. The resend rebuilds the forward from what was stored, so it is
+ * A forward that reached nobody, under the message rather than inside Details: it is the one
+ * thing in the thread that needs a person. The resend rebuilds the forward from what was stored, so it is
  * safe to press after assigning a PIC or once the gateway recovers. Resending is for every role
  * but VIEWER, like taking over (the API enforces it, 2026-11-19); a VIEWER still sees the notice.
  */
-function ForwardAttention({ message, conversationId, heldByAgent, canResend, error, at }: {
+function ForwardAttention({ message, conversationId, heldByAgent, quiet, canResend, error, at }: {
   message: ThreadMessage; conversationId: string; heldByAgent: boolean; canResend: boolean;
+  /** Nothing went wrong: held back on purpose, or still to come. */
+  quiet: boolean;
   /** What the last attempt answered, and when it was made. */
   error: string | null; at: string | null;
 }) {
@@ -574,8 +574,6 @@ function ForwardAttention({ message, conversationId, heldByAgent, canResend, err
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ tone: 'success' | 'critical'; text: string } | null>(null);
   const status = message.categorization?.forward_status;
-  // Held back on purpose, either after the PIC's contact or by the OTHERS forwarding switches.
-  const quiet = isQuietFollowUp(message.categorization) || status === 'WITHHELD' || (heldByAgent && status === 'SKIPPED');
 
   const resend = async () => {
     setBusy(true); setOutcome(null);
@@ -596,10 +594,10 @@ function ForwardAttention({ message, conversationId, heldByAgent, canResend, err
   };
 
   // Held back on purpose reads as information; a forward that failed is the red line in the thread.
-  const why = forwardAttention(status, quiet, heldByAgent) ?? undefined;
+  const why = forwardAttention(status, isQuietFollowUp(message.categorization), heldByAgent) ?? undefined;
   return <>
-    <Note icon={quiet ? Info : TriangleAlert} tone={quiet ? 'muted' : 'red'} title={why}>
-      <span className="min-w-0">{forwardProblem(status, quiet)}{error && ` ${error}`}{at && <span title={formatTime(at)}> · {formatClock(at)}</span>}</span>
+    <Note icon={quiet ? Info : TriangleAlert} tone={quiet ? 'muted' : 'red'} title={quiet ? undefined : why}>
+      <span className="min-w-0">{quiet ? why : forwardProblem(status, false)}{error && ` ${error}`}{at && <span title={formatTime(at)}> · {formatClock(at)}</span>}</span>
     </Note>
     {canResend && <div className="pl-[22px]"><Button variant="outline" size="sm" icon={RefreshCw} loading={busy} disabled={busy} title={why} onClick={() => void resend()}>
       {busy ? t('Resending…') : t('Resend')}
@@ -609,13 +607,14 @@ function ForwardAttention({ message, conversationId, heldByAgent, canResend, err
 }
 
 /** Something sent because of a customer message: the forward to the PIC, the contact card, a reply that was not stored. */
+const isForward = (event: ThreadEvent) => event.delivery?.kind === 'PIC_FORWARD' || event.key.endsWith('-forward-status');
+
 export function EventNote({ event }: { event: ThreadEvent }) {
   const state = event.delivery ? deliveryPresentation(event.delivery) : event.status ? { label: pipelineLabel(event.status), tone: pipelineTone(event.status) } : null;
-  const forward = event.delivery?.kind === 'PIC_FORWARD' || event.title.includes('orwarded');
+  const forward = isForward(event);
   const bad = state?.tone === 'red';
-  return <Note icon={bad ? TriangleAlert : Forward} tone={bad ? 'red' : 'muted'} title={event.detail ?? undefined}>
-    <span className={cn('font-medium', !bad && 'text-ink')}>{event.title}</span>
-    {event.at && <span title={formatTime(event.at)}>· {formatClock(event.at)}</span>}
+  return <Note icon={bad ? TriangleAlert : Forward} tone={bad ? 'red' : 'muted'} title={[event.at && formatTime(event.at), event.detail].filter(Boolean).join(' · ') || undefined}>
+    <span>{event.title}</span>
     {/* A forward's title already says how it went. */}
     {state && !forward && <span>· {state.label}</span>}
     {event.delivery?.error && <span className="basis-full">{event.delivery.error}</span>}

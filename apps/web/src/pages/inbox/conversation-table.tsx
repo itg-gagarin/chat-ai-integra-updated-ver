@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Check, CircleX, FileSpreadsheet, Search } from 'lucide-react';
 import { Avatar, Alert, Card, DataTable, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar, type DataTableColumn } from '../../components';
 import {
-  categoryTone, attentionNotes, formatTime, isEmail, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
+  categoryTone, attentionNotes, channelMark, formatTime, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
 } from '../conversation-thread';
 import { useConversationExport } from '../conversation-export-button';
 import { EmptyList } from './conversation-list';
@@ -31,10 +31,10 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
 
   const columns: DataTableColumn<ConversationSummary>[] = [
     { key: 'contact', label: t('Contact'), render: (conversation) => <div className="flex items-center gap-3" title={lastMessagePreview(conversation.last_message) ?? undefined}>
-      <Avatar name={conversation.display_name}/>
+      <Avatar name={conversation.display_name} id={conversation.external_id} channel={channelMark(conversation.channel)}/>
       <div className="min-w-0">
-        <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{conversation.display_name ?? t('Unknown contact')}</div>
-        <div className="max-w-60 truncate text-small text-muted tabular-nums">{isEmail(conversation.channel) && t('Email · ')}{conversation.external_id ?? '—'}</div>
+        <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{conversation.display_name ?? conversation.external_id ?? t('Unknown contact')}</div>
+        <div className="max-w-60 truncate text-small text-muted tabular-nums">{conversation.display_name ? conversation.external_id ?? '—' : ''}</div>
       </div>
     </div> },
     { key: 'category', label: t('Category'), render: (conversation) => conversation.category

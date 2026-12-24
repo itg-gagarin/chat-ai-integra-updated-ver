@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { channelOf } from '../../channels';
+import { channelOf, type Channel } from '../../channels';
 import { api } from '../../lib';
 import { isSessionStatus, type ConversationSummary, type SessionStatus } from '../conversation-thread';
 
@@ -39,7 +39,7 @@ export function useConversationList() {
   const rawStatus = params.get('status');
   const status = isSessionStatus(rawStatus) ? rawStatus : null;
   const filter: InboxFilter = onlyReview ? 'review' : onlyUnanswered ? 'unanswered' : onlyManual ? 'manual' : status ?? 'all';
-  /** Email or WhatsApp only, chosen in the sidebar; null shows both. */
+  /** Email or WhatsApp only, chosen in the sidebar or the toolbar; null shows both. */
   const channel = channelOf(params);
   const [typed, setTyped] = useState(search);
   // The sidebar opens the other channel without the search; the box must not keep the old one.
@@ -96,6 +96,8 @@ export function useConversationList() {
     setFilter(next: InboxFilter) {
       update({ review: next === 'review' ? '1' : null, unanswered: next === 'unanswered' ? '1' : null, labelled: next === 'manual' ? '1' : null, status: isSessionStatus(next) ? next : null });
     },
+    /** The table is WhatsApp's and the mixed list's; email has its own layout. */
+    setChannel(next: Channel | 'all') { update({ channel: next === 'all' ? null : next, ...(next === 'email' ? { view: null } : {}) }); },
     setPage(next: number) { update({ page: next > 1 ? String(next) : null }); },
     setPageSize(size: number) { update({ size: size === PAGE_SIZES[0] ? null : String(size) }); },
     /** The query string for links to a conversation or back to the list (the layout is left out). */

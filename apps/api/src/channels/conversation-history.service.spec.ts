@@ -86,7 +86,7 @@ describe('ConversationHistoryService.detail', () => {
     const thread = await history.detail(CONVERSATION_ID);
     const body = JSON.stringify(thread);
 
-    expect(thread.contact).toEqual({ display_name: '+62 812-3456-789', external_id: RAW_NUMBER });
+    expect(thread.contact).toEqual({ display_name: '+62 812-3456-789', external_id: RAW_NUMBER, hidden: false });
     for (const secret of ['media_url', 'secret-cv', 'token=abc', 'wamid']) expect(body).not.toContain(secret);
     expect(thread.messages[2]!.content).toEqual({ type: 'document', text: null, mime_type: 'application/pdf', has_media: true, filename: null, file_link: null });
   });
@@ -310,7 +310,7 @@ describe('ConversationHistoryService.list', () => {
     await history.list({ scope: ALL, search: '0812-3456' });
     expect((query.mock.calls[1]![1] as unknown[])[2]).toBe('%08123456%');
     const sql = String(query.mock.calls[0]![0]);
-    expect(sql).toContain('s.display_name ILIKE $2 OR s.category ILIKE $2 OR s.pic_name ILIKE $2');
+    expect(sql).toContain('NOT open_to_all.confidential AND s.display_name ILIKE $2) OR s.category ILIKE $2 OR s.pic_name ILIKE $2');
     expect(sql).toContain("replace(lower(s.status), '_', ' ') ILIKE $2");
     expect(sql).toContain('AND (NOT $4::boolean OR s.needs_manual_review)');
   });

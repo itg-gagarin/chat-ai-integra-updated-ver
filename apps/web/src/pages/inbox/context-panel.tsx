@@ -1,6 +1,8 @@
 import { ArrowLeftRight, CircleX, ClipboardList, Contact, History, ScanSearch, X } from 'lucide-react';
 import { Button, IconButton, Locked, StatusPill } from '../../components';
+import { useAuth } from '../../auth';
 import { cn } from '../../lib';
+import { HiddenIdentity } from './hidden-identity';
 import {
   buyerRequestLabel, categoryTone, flagLabel, formatTime, handoverReasonLabel, intakeFieldLabel, intakeTitle, isEmail, languageLabel, newestCategorized,
   othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
@@ -30,6 +32,8 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
   canClose: boolean;
   className?: string;
 }) {
+  // Tokens and model names are for whoever runs the assistant, not for a department.
+  const expert = useAuth().user?.role === 'SUPER_ADMIN';
   return <aside id="conversation-context" aria-label={t('Conversation details')}
     className={cn('scrollbar w-full flex-none flex-col overflow-y-auto border-l border-hairline bg-card lg:w-[300px]', className)}>
     <div className="flex h-14 flex-none items-center gap-2 border-b border-hairline px-4 xl:hidden">
@@ -43,7 +47,7 @@ export function ContextPanel({ thread, modelCalls, onHide, onRequestClose, closi
       <Resolution key={thread.id} thread={thread} canAct={canClose}/>
       {thread.carried && <LastConversation carried={thread.carried}/>}
       <ContactSection thread={thread} onRequestClose={onRequestClose} closing={closing} canClose={canClose}/>
-      <ModelUsageSummary query={modelCalls}/>
+      {expert && <ModelUsageSummary query={modelCalls}/>}
     </> : <div className="p-4 text-small text-muted" role="status">{t('Loading details…')}</div>}
   </aside>;
 }
@@ -147,6 +151,7 @@ function ContactSection({ thread, onRequestClose, closing, canClose }: { thread:
       <Fact label={t('Started')}><span className="tabular-nums">{formatTime(thread.started_at)}</span></Fact>
       <Fact label={t('Last activity')}><span className="tabular-nums">{formatTime(thread.last_message_at)}</span></Fact>
     </Facts>
+    {thread.contact.hidden && <HiddenIdentity key={thread.id} conversationId={thread.id}/>}
     {thread.status !== 'CLOSED' && (canClose
       ? <div className="mt-1 flex gap-2">
           <Button variant="outline" size="sm" icon={CircleX} disabled={closing} onClick={onRequestClose}>{t('Close session')}</Button>

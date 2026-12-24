@@ -4,7 +4,7 @@ import { Avatar, Empty, IconButton, Input, StatusPill } from '../../components';
 import { useAuth } from '../../auth';
 import { inScope } from '../../departments';
 import { cn } from '../../lib';
-import { categoryTone, formatTime, isEmail, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
+import { categoryTone, channelMark, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import type { ListState } from './list-state';
 import { mailSnippet, mailSubject } from './mail';
 import { t } from '../../i18n/t.ts';
@@ -69,7 +69,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
     className={cn('flex gap-3 border-b border-hairline px-4 py-3.5 text-ink no-underline transition-colors duration-fast ease-standard',
       'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none',
       selected && 'bg-hover shadow-[inset_3px_0_0_var(--brand-advance)]')}>
-    <Avatar name={conversation.display_name}/>
+    <Avatar name={conversation.display_name} id={conversation.external_id} channel={channelMark(conversation.channel)}/>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate text-body font-medium">{name}</span>
@@ -77,7 +77,6 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
       </div>
       <span className="truncate text-small text-muted">{preview ?? conversation.external_id ?? t('No messages')}</span>
       <div className="flex flex-wrap items-center gap-1">
-        {isEmail(conversation.channel) && <StatusPill>Email</StatusPill>}
         {conversation.category && <StatusPill tone={categoryTone(conversation.category)}>{conversation.category}</StatusPill>}
         <StatusPill tone={session.tone} dot>{session.label}</StatusPill>
         {conversation.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}

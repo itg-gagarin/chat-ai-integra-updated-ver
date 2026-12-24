@@ -41,29 +41,6 @@ export function useConversationModelCalls(conversationId: string | undefined, th
   return query;
 }
 
-/**
- * The toggle in a customer message's meta row: "4 calls · 17.5k tokens". It appears while the
- * message is hovered or holds keyboard focus, and always on a device without hover, while open,
- * and when a call failed — a failure should not hide behind a hover.
- */
-export function ModelUsageToggle({ groups, open, panelId, onToggle }: {
-  groups: ReadonlyArray<ModelCallGroup>; open: boolean; panelId: string; onToggle(): void;
-}) {
-  const totals = callTotals(groups);
-  const summary = callSummary(totals);
-  const failed = totals.failed > 0;
-  return <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle}
-    aria-label={t('{0} model usage for this message: {1}{2}', open ? t('Hide') : t('Show'), summary, failed ? t(', {0} failed', totals.failed) : '')}
-    className={cn('inline-flex h-6 items-center gap-1 rounded-xs px-1.5 text-caption font-medium tabular-nums transition-[color,background-color,opacity] duration-fast',
-      'hover:bg-subtle hover:text-ink focus-visible:shadow-focus focus-visible:outline-none',
-      failed ? 'text-status-red' : 'text-muted',
-      open || failed ? 'opacity-100' : 'opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 [@media(hover:none)]:opacity-100')}>
-    {failed ? <TriangleAlert size={12} aria-hidden="true" className="shrink-0"/> : <Cpu size={12} aria-hidden="true" className="shrink-0"/>}
-    <span>{summary}</span>
-    <ChevronRight size={12} aria-hidden="true" className={cn('shrink-0 transition-transform duration-fast', open && 'rotate-90')}/>
-  </button>;
-}
-
 /** One label / value pair of a call's figures. Values never truncate; the row wraps instead. */
 function Figure({ label, value, title }: { label: string; value: string; title?: string }) {
   return <div className="inline-flex min-w-0 max-w-full items-baseline gap-1">
@@ -83,7 +60,7 @@ function CallFigures({ call }: { call: Pick<ModelCall, 'input_tokens' | 'output_
 }
 
 /**
- * The calls behind one customer message, opened under its meta row: per call the purpose, the
+ * The calls behind one customer message, at the end of its details: per call the purpose, the
  * model, tokens, latency, time and outcome, then a totals row. Several can be open at once.
  */
 export function ModelUsagePanel({ id, groups }: { id: string; groups: ReadonlyArray<ModelCallGroup> }) {

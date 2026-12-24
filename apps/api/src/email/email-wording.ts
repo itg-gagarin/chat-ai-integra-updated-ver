@@ -38,7 +38,7 @@ const LANGUAGE: Record<EmailLanguage, string> = { id: 'Bahasa Indonesia, formal 
 
 const TASK: Record<EmailTask, string> = {
   ask: 'Acknowledge what they wrote in their own terms, then ask for every detail listed under STILL NEEDED together in this one mail, as natural sentences and not as a form.',
-  close: 'Thank them for what they sent and say it is now with the team, who will follow up. Ask nothing.',
+  close: 'Say in their own terms what they sent or asked, and that it is now with the team, who will follow up. When they are chasing something they are still waiting for, begin by thanking them for checking in, apologise once and plainly for the wait, and name what they are waiting for. Ask nothing.',
   complaint: 'Say first, in one sentence, that you understand the trouble this gives them. Then ask for every detail listed under STILL NEEDED together, as natural sentences, so the team can look into it. When the list is empty, say the team is looking into it and ask nothing.',
   holding: 'Write a short holding answer: the message was received and is being passed to a colleague now. Respond to their feeling if they show one. Ask nothing, argue nothing, and decide nothing.',
 };
@@ -53,6 +53,7 @@ export function emailReplyPrompt(context: EmailReplyContext): ChatMessage[] {
     'Read the earlier mail in the thread. Never ask for something the sender already gave there, in an attachment or in this mail, and never thank them for something they did not give.',
     'You know no prices, stock, lead times, capacity, delivery dates, minimum orders or certificates. When they ask, say the team will confirm it. Give no number, estimate, yes or no.',
     context.facts ?? '',
+    'Write like a considerate colleague, not a form letter: plain, warm sentences about this mail, and none that would fit any mail. No empty last line such as "we look forward to moving this forward". Never promise a date, a priority or that somebody will call.',
     'Do not say or suggest that a message was cut off, incomplete or unclear. Do not admit fault.',
     `Never, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
     'Never write a phone number, an email address or the name of a member of staff.',

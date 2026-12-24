@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, ArrowRight, BookCheck, Clock3, Hourglass, MessagesSquare, Network, PieChart,
-  RefreshCw, Server, ShieldAlert, User, Users, type LucideIcon,
+  RefreshCw, Server, ShieldAlert, Users, type LucideIcon,
 } from 'lucide-react';
 import {
-  Alert, Badge, Button, ButtonLink, Card, DonutChart, Empty, LineChart, StatTile, StatusPill,
+  Alert, Avatar, Badge, Button, ButtonLink, Card, DonutChart, Empty, LineChart, StatTile, StatusPill,
   categoryColor, categoryTone, formatClock, formatDate, type PillTone,
 } from '../components';
 import { api, cn } from '../lib';
 import { useAuth } from '../auth';
 import { canOpen } from '../departments';
-import { alertReasonLabel, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from './conversation-thread';
+import { alertReasonLabel, channelMark, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from './conversation-thread';
 import { t } from '../i18n/t.ts';
 
 type Overview = {
@@ -65,14 +65,6 @@ function duration(seconds: number | null) {
 }
 
 /** Up to two letters from the contact's name; null when the name has no letters (a bare number). */
-function initials(name: string | null) {
-  const letters = (name ?? '').trim().split(/\s+/)
-    .map((word) => word.match(/\p{L}/u)?.[0])
-    .filter((letter): letter is string => Boolean(letter))
-    .slice(0, 2)
-    .join('');
-  return letters ? letters.toUpperCase() : null;
-}
 
 const count = (value: number) => value.toLocaleString();
 
@@ -233,17 +225,13 @@ function LatestConversations({ query }: {
         : <ul className="m-0 list-none p-0">{query.data.data.slice(0, RECENT_CONVERSATIONS).map((conversation) => {
           const session = sessionPresentation(conversation.status);
           const preview = lastMessagePreview(conversation.last_message);
-          const letters = initials(conversation.display_name);
           return <li key={conversation.id} className="border-b border-hairline last:border-b-0">
             <Link to={`/conversations/${conversation.id}`}
               className="flex min-h-14 items-center gap-3 px-5 py-2.5 text-ink transition-colors duration-fast hover:bg-hover focus-visible:bg-hover focus-visible:shadow-[inset_3px_0_0_var(--brand-advance)] focus-visible:outline-none">
-              <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-pill bg-subtle text-[11px] font-semibold leading-none text-muted">
-                {letters ?? <User size={14}/>}
-              </span>
+              <Avatar name={conversation.display_name} id={conversation.external_id} size={28} channel={channelMark(conversation.channel)}/>
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate text-body font-medium">{conversation.display_name ?? t('Unknown contact')}</span>
-                  
+                  <span className="truncate text-body font-medium">{conversation.display_name ?? conversation.external_id ?? t('Unknown contact')}</span>
                 </span>
                 <span className="block truncate text-small text-muted">{preview ?? '—'}</span>
               </span>
