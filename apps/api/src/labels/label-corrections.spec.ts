@@ -403,7 +403,7 @@ describe('who may label', () => {
     expect(history.list).toHaveBeenCalledWith({
       status: undefined, page: 2, page_size: 50, search: 'budi', review_only: true, manual_only: true,
       // The caller's departments, like the Conversations list (Tahap 2).
-      scope: { all: false, categories: ['SALES'] },
+      scope: { all: false, categories: ['SALES'] }, reader: 'u-1',
     });
   });
 });

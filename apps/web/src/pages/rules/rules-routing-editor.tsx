@@ -30,7 +30,7 @@ export function AccessCard({ state, category }: { state: RulesPolicy; category: 
       {category === 'OTHERS'
         ? null
         : <Toggle checked={behaviour.confidential} disabled={readOnly} label={t('Confidential')}
-          hint={t('Only this department\'s PICs and accounts see these conversations.')}
+          hint={t('Only this department\'s PICs and accounts see these conversations, and the sender\'s name and number are hidden.')}
           onChange={(next) => update((draftPolicy) => {
             draftPolicy.routing.behaviour[category]!.confidential = next;
             // Another team's PICs would receive what only this one may read.

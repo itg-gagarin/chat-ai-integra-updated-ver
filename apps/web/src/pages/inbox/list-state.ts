@@ -13,6 +13,8 @@ export type ConversationPage = {
 export const PAGE_SIZES = [25, 50, 100] as const;
 /** How often a taken-over thread and the list holding one refetch, so new customer messages show. */
 export const LIVE_REFRESH_MS = 5_000;
+/** How often the list and an open thread look for something new otherwise. */
+export const REFRESH_MS = 30_000;
 /** How long typing pauses before the search goes to the server. */
 const SEARCH_DELAY_MS = 300;
 
@@ -78,9 +80,9 @@ export function useConversationList() {
     // The list keeps the page it has while the next one loads, instead of flashing empty.
     // Not across channels: WhatsApp rows must never show under Email, however briefly.
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] as { channel?: unknown } | undefined)?.channel === channel ? previous : undefined,
-    // A page holding a taken-over conversation stays current while a person is answering it.
+    // New messages show by themselves; quicker while a person is answering somebody on this page.
     refetchInterval: (current) => status === 'TAKEN_OVER' || current.state.data?.data.some((row) => row.status === 'TAKEN_OVER')
-      ? LIVE_REFRESH_MS : false,
+      ? LIVE_REFRESH_MS : REFRESH_MS,
   });
 
   return {

@@ -1,9 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { Check, CircleX, FileSpreadsheet, Search } from 'lucide-react';
-import { Alert, Avatar, Card, CategoryPill, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar } from '../../components';
+import { Alert, Avatar, Card, CategoryPill, CountBadge, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar } from '../../components';
 import {
   attentionNotes, channelMark, formatTime, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
 } from '../conversation-thread';
+import { cn } from '../../lib';
 import { useConversationExport } from '../conversation-export-button';
 import { EmptyList } from './conversation-list';
 import { PAGE_SIZES, type ListState } from './list-state';
@@ -33,7 +34,10 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
     { key: 'contact', label: t('Contact'), render: (conversation) => <div className="flex items-center gap-3" title={lastMessagePreview(conversation.last_message) ?? undefined}>
       <Avatar name={conversation.display_name} id={conversation.external_id} channel={channelMark(conversation.channel)}/>
       <div className="min-w-0">
-        <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{conversation.display_name ?? conversation.external_id ?? t('Unknown contact')}</div>
+        <div className="flex max-w-60 items-center gap-2">
+          <span className={cn('truncate leading-[1.4] text-ink', conversation.unread ? 'font-semibold' : 'font-medium')}>{conversation.display_name ?? conversation.external_id ?? t('Unknown contact')}</span>
+          <CountBadge count={conversation.unread} max={99} tone="advance" label={t('{0} unread', conversation.unread)}/>
+        </div>
         <div className="max-w-60 truncate text-small text-muted tabular-nums">{conversation.display_name ? conversation.external_id ?? '—' : ''}</div>
       </div>
     </div> },

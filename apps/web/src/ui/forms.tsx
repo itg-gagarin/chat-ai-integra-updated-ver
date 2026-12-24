@@ -223,7 +223,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
   className?: string;
 }) {
   return <ToggleGroup.Root type="single" value={value} onValueChange={(next) => { if (next) onChange(next as T); }} aria-label={label}
-    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 self-start rounded-md bg-subtle p-0.5', pairs && 'max-sm:flex max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-[45%]', className)}>
+    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md bg-subtle p-0.5', pairs && 'max-sm:flex max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-[45%]', className)}>
     {options.map((option) => <ToggleGroup.Item key={option.id} value={option.id}
       className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-2.5 font-display text-small font-medium max-sm:px-2 leading-none text-muted transition-colors duration-fast',
         'hover:text-ink focus-visible:shadow-focus focus-visible:outline-none data-[state=on]:bg-tint-strong data-[state=on]:text-on-tint',

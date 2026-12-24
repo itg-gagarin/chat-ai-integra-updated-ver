@@ -133,15 +133,29 @@ export class ChannelsController {
       status, page: Number(page), page_size: Number(pageSize), search,
       review_only: reviewOnly === 'true' || reviewOnly === '1', channel,
       not_answered: notAnswered === 'true' || notAnswered === '1',
-      scope: scopeOf(request.user),
+      scope: scopeOf(request.user), reader: request.user?.sub ?? null,
     });
   }
 
-  /** Customer messages and conversations per channel, for the menu. Only the caller's departments. */
+  /** Conversations with something this account has not opened, per channel, for the menu. */
   @Get('conversation-counts')
   @UseGuards(AdminGuard)
   async conversationCounts(@Req() request: { user?: AuthPrincipal }) {
-    return { data: await this.history.counts(scopeOf(request.user)) };
+    return { data: await this.history.unreadCounts(request.user?.sub ?? null, scopeOf(request.user)) };
+  }
+
+  /** The conversation was opened, up to `message_id`. Only the reader's own mark, so every role may. */
+  @Post('conversations/:id/read')
+  @HttpCode(200)
+  @UseGuards(AdminGuard)
+  async read(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body('message_id', new ParseUUIDPipe()) messageId: string,
+    @Req() request: { user?: AuthPrincipal },
+  ) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    if (request.user) await this.history.markRead(id, request.user.sub, messageId);
+    return { data: { id } };
   }
 
   /**

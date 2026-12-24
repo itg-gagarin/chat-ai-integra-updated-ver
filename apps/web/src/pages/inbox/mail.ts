@@ -22,11 +22,6 @@ export function mailSnippet(conversation: Pick<ConversationSummary, 'last_messag
   return `${last.agent ? t('Agent: ') : last.role === 'ASSISTANT' ? 'AI: ' : ''}${text}`.trim();
 }
 
-/** The customer wrote last: the row is bold, as unread mail is in Gmail. */
-export function awaitingAnswer(conversation: Pick<ConversationSummary, 'last_message' | 'status'>): boolean {
-  return conversation.last_message?.direction === 'INBOUND' && conversation.status !== 'CLOSED';
-}
-
 /**
  * The mails open from the start: the newest, and every customer mail since the last answer. Older
  * ones are one line each until they are clicked.

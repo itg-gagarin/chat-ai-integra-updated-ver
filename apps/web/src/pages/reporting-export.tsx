@@ -41,7 +41,7 @@ export function ExportReport({ days, departments, limited }: { days: number; dep
         <Button variant="advance" icon={Download} disabled={busy} loading={busy} onClick={() => void run()}>{busy ? t('Exporting…') : t('Download')}</Button>
       </>}>
       <div className="flex flex-col gap-4">
-        <Field label={t('File type')}><Segmented<Format> label={t('File type')} value={format} onChange={setFormat} options={FORMATS}/></Field>
+        <Field label={t('File type')}><Segmented<Format> className="self-start" label={t('File type')} value={format} onChange={setFormat} options={FORMATS}/></Field>
         {departments.length > 1 && <Select label={t('Department')} value={department} onChange={(event) => setDepartment(event.target.value)}
           options={[{ value: '', label: limited ? t('All my departments') : t('All departments') }, ...departments]}/>}
       </div>

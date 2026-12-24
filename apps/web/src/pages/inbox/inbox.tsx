@@ -14,10 +14,11 @@ import { ConversationList } from './conversation-list';
 import { ConversationTable } from './conversation-table';
 import { MailList } from './mail-list';
 import { MailPane } from './mail-pane';
-import { LIVE_REFRESH_MS, useConversationList, type InboxFilter } from './list-state';
+import { LIVE_REFRESH_MS, REFRESH_MS, useConversationList, type InboxFilter } from './list-state';
 import { useConversationModelCalls } from './model-calls';
 import { useTakeOver } from './take-over';
 import { canActOnConversations } from './takeover';
+import { useMarkRead } from './mark-read';
 import { ThreadPane } from './thread-pane';
 import { t } from '../../i18n/t.ts';
 
@@ -78,8 +79,9 @@ export function Inbox() {
     // A 400 or 404 will not change on retry.
     retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
     // While a person holds the conversation, new customer messages should appear without a click.
-    refetchInterval: (query) => query.state.data?.data.status === 'TAKEN_OVER' ? LIVE_REFRESH_MS : false,
+    refetchInterval: (query) => query.state.data?.data.status === 'TAKEN_OVER' ? LIVE_REFRESH_MS : REFRESH_MS,
   });
+  useMarkRead(thread.data?.data);
   // One request per conversation, shared by the thread (per message) and the context panel (total).
   const modelCalls = useConversationModelCalls(id, thread.dataUpdatedAt);
 

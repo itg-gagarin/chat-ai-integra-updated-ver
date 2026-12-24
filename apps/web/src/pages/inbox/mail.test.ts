@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ThreadMessage } from '../conversation-thread.ts';
-import { ago, awaitingAnswer, foldedMails, mailBody, mailFiles, mailSnippet, openMails, recipientsLine } from './mail.ts';
+import { ago, foldedMails, mailBody, mailFiles, mailSnippet, openMails, recipientsLine } from './mail.ts';
 
 const content = { type: 'text', text: 'x', mime_type: null, has_media: false };
 const mail = (id: string, who: 'customer' | 'ai' | 'agent') => ({
@@ -18,11 +18,6 @@ describe('an email conversation in the inbox', () => {
     assert.equal(mailSnippet(row('Subject: Doors We need 200')), 'We need 200');
     assert.equal(mailSnippet(row('Thank you.', { role: 'ASSISTANT', direction: 'OUTBOUND' })), 'AI: Thank you.');
     assert.equal(mailSnippet(row('Noted.', { role: 'ASSISTANT', direction: 'OUTBOUND', agent: true })), 'Agent: Noted.');
-  });
-  it('marks a thread the customer wrote in last, until it closes', () => {
-    assert.ok(awaitingAnswer({ status: 'HANDED_OVER', last_message: last('Any news?') }));
-    assert.ok(!awaitingAnswer({ status: 'CLOSED', last_message: last('Any news?') }));
-    assert.ok(!awaitingAnswer({ status: 'INTAKE', last_message: last('Hi', { direction: 'OUTBOUND' }) }));
   });
   it('opens the newest mail and what the customer wrote since the last answer', () => {
     const open = (...list: ThreadMessage[]) => [...openMails(list)].sort();

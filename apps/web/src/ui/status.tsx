@@ -76,7 +76,7 @@ export function Badge({ children, tone = 'neutral', dot, className, title }: {
 
 const COUNT_COLOR: Record<'red' | 'advance' | 'commit' | 'neutral', [string, string]> = {
   red: ['var(--status-red)', 'var(--on-color-red)'],
-  advance: ['var(--brand-advance)', 'var(--on-color-advance)'],
+  advance: ['var(--primary)', 'var(--primary-ink)'],
   commit: ['var(--brand-commit)', 'var(--on-color-commit)'],
   neutral: ['var(--surface-subtle)', 'var(--text-muted)'],
 };

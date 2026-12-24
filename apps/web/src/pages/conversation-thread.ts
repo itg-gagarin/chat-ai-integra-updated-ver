@@ -176,6 +176,8 @@ export type ConversationSummary = {
   auto_reply_status: string | null; forward_status: string | null;
   pic_name: string | null; pic_category: string | null;
   unclassified_newer_inbound: number;
+  /** Customer messages this account has not opened yet. */
+  unread: number;
   takeover?: ConversationTakeover | null;
   /** At least one of its messages carries a manual label. */
   manually_labelled?: boolean;

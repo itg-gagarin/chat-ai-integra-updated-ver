@@ -6,8 +6,8 @@ export type Channel = 'email' | 'whatsapp';
 
 export const CHANNEL_LABEL: Record<Channel, string> = { email: 'Email', whatsapp: 'WhatsApp' };
 
-/** What came in per channel (GET /channels/conversation-counts). */
-export type ChannelCounts = Record<Channel, { messages: number; conversations: number }>;
+/** Conversations this account has not opened since the customer last wrote (GET /channels/conversation-counts). */
+export type ChannelCounts = Record<Channel, number>;
 
 /** The channel a query string asks for; null shows every conversation. */
 export function channelOf(params: URLSearchParams): Channel | null {

@@ -51,7 +51,7 @@ export class LabelCorrectionsController {
       status, page: Number(page), page_size: Number(pageSize), search,
       review_only: reviewOnly === 'true' || reviewOnly === '1',
       manual_only: true, channel,
-      scope: scopeOf(request.user),
+      scope: scopeOf(request.user), reader: request.user?.sub ?? null,
     });
   }
 

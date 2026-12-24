@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MessagesSquare, Search } from 'lucide-react';
-import { Avatar, CategoryPill, Empty, IconButton, Input, StatusPill } from '../../components';
+import { Avatar, CategoryPill, CountBadge, Empty, IconButton, Input, StatusPill } from '../../components';
 import { useAuth } from '../../auth';
 import { inScope } from '../../departments';
 import { cn } from '../../lib';
@@ -72,10 +72,13 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
     <Avatar name={conversation.display_name} id={conversation.external_id} channel={channelMark(conversation.channel)}/>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate text-body font-medium">{name}</span>
-        <span className="shrink-0 text-caption text-muted tabular-nums" title={formatTime(conversation.last_message_at)}>{shortTime(conversation.last_message_at)}</span>
+        <span className={cn('min-w-0 flex-1 truncate text-body', conversation.unread ? 'font-semibold' : 'font-medium')}>{name}</span>
+        <span className={cn('shrink-0 text-caption tabular-nums', conversation.unread ? 'font-semibold text-on-tint' : 'text-muted')} title={formatTime(conversation.last_message_at)}>{shortTime(conversation.last_message_at)}</span>
       </div>
-      <span className="truncate text-small text-muted">{preview ?? conversation.external_id ?? t('No messages')}</span>
+      <div className="flex items-center gap-2">
+        <span className={cn('min-w-0 flex-1 truncate text-small', conversation.unread ? 'font-medium text-ink' : 'text-muted')}>{preview ?? conversation.external_id ?? t('No messages')}</span>
+        <CountBadge count={conversation.unread} max={99} tone="advance" label={t('{0} unread', conversation.unread)}/>
+      </div>
       <div className="flex flex-wrap items-center gap-1">
         {conversation.category && <CategoryPill code={conversation.category}/>}
         <StatusPill tone={session.tone} dot>{session.label}</StatusPill>

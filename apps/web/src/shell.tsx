@@ -21,7 +21,7 @@ import {
   Tags,
   type LucideIcon,
 } from "lucide-react";
-import { ButtonLink, Dialog, Empty, IconButton, StatusPill } from "./components";
+import { ButtonLink, CountBadge, Dialog, Empty, IconButton, StatusPill } from "./components";
 import { CHANNEL_LABEL, channelOf, type Channel, type ChannelCounts } from "./channels";
 import { api, cn } from "./lib";
 import { useAuth } from "./auth";
@@ -102,6 +102,9 @@ function Wordmark() {
   );
 }
 
+/** Conversations this account has not opened yet, as Gmail shows beside a label. A menu without it still works. */
+const useUnread = () => useQuery({ queryKey: ["conversations", "counts"], queryFn: () => api<{ data: ChannelCounts }>("/channels/conversation-counts"), refetchInterval: 30_000 }).data?.data;
+
 function NavItems({ collapsed }: { collapsed?: boolean }) {
   const { user } = useAuth();
   const { pathname, search } = useLocation();
@@ -114,8 +117,7 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
       active ? "bg-tint-strong font-semibold text-on-tint" : "text-muted",
       collapsed && "justify-center px-0",
     );
-  // How much came in, as Gmail shows beside a label. A menu without it still works.
-  const counts = useQuery({ queryKey: ["conversations", "counts"], queryFn: () => api<{ data: ChannelCounts }>("/channels/conversation-counts"), refetchInterval: 60_000 }).data?.data;
+  const counts = useUnread();
   const visible = (item: NavItem) => !item.page || canOpen(user, item.page);
   const groups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(visible) })).filter((group) => group.items.length);
   return (
@@ -145,18 +147,18 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
               {!collapsed && <span className="min-w-0 flex-1 truncate leading-[1.3]">{label}</span>}
             </NavLink>
             {channels?.map(({ channel: value, icon: ChannelIcon }) => {
-              const received = counts && t('{0} messages from customers in {1} conversations', counts[value].messages.toLocaleString(), counts[value].conversations.toLocaleString());
+              const unread = counts?.[value] ?? 0;
               return <Link
                 key={value}
                 to={`${to}?channel=${value}`}
                 aria-current={shown === value ? "page" : undefined}
-                aria-label={`${CHANNEL_LABEL[value]} ${label.toLowerCase()}${received ? `, ${received}` : ''}`}
-                title={collapsed ? [CHANNEL_LABEL[value], received].filter(Boolean).join('\n') : received}
+                aria-label={`${CHANNEL_LABEL[value]} ${label.toLowerCase()}${unread ? `, ${t('{0} unread', unread)}` : ''}`}
+                title={[collapsed && CHANNEL_LABEL[value], unread > 0 && t('{0} unread', unread)].filter(Boolean).join(' · ') || undefined}
                 className={cn(itemClass(shown === value), !collapsed && "ml-6")}
               >
                 <ChannelIcon size={collapsed ? 14 : 16} aria-hidden="true" className="shrink-0" />
                 {!collapsed && <span className="min-w-0 flex-1 truncate leading-[1.3]">{CHANNEL_LABEL[value]}</span>}
-                {!collapsed && counts && <span aria-hidden="true" className="shrink-0 text-caption font-medium leading-[1.3] tabular-nums text-muted">{counts[value].messages.toLocaleString()}</span>}
+                {!collapsed && <CountBadge count={unread} max={99} tone="advance" label={t('{0} unread', unread)}/>}
               </Link>;
             })}
             </div>
@@ -259,14 +261,17 @@ function BottomBar() {
   const tab = (active: boolean) => cn(
     "flex h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm font-display text-[11px] font-medium leading-[1.3] tracking-tight no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
     active ? "text-on-tint hover:text-on-tint" : "text-muted hover:text-ink");
-  const face = (Icon: LucideIcon, label: string, active: boolean) => <>
-    <span className={cn("grid h-7 w-14 place-items-center rounded-pill transition-colors duration-fast", active && "bg-tint-strong")}><Icon size={20} aria-hidden="true" /></span>
+  const counts = useUnread();
+  const unread = counts ? counts.email + counts.whatsapp : 0;
+  const face = (Icon: LucideIcon, label: string, active: boolean, badge = 0) => <>
+    <span className={cn("relative grid h-7 w-14 place-items-center rounded-pill transition-colors duration-fast", active && "bg-tint-strong")}><Icon size={20} aria-hidden="true" />
+      <CountBadge count={badge} max={99} tone="advance" label={t('{0} unread', badge)} className="absolute left-8 top-0"/></span>
     <span className="max-w-full truncate">{label}</span>
   </>;
   const elsewhere = !bar.some((item) => isOn(pathname, item.to));
   return <>
     <nav aria-label={t('Main navigation')} className="bottom-bar fixed inset-x-0 bottom-0 z-30 flex border-t border-hairline bg-sidebar px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
-      {bar.map(({ to, label, icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => tab(isActive)}>{({ isActive }) => face(icon, label, isActive)}</NavLink>)}
+      {bar.map(({ to, label, icon }) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => tab(isActive)}>{({ isActive }) => face(icon, label, isActive, to === "/conversations" ? unread : 0)}</NavLink>)}
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className={tab(elsewhere)}>{face(Menu, t('More'), elsewhere)}</button>
     </nav>
     {open && <Dialog title={t('More')} onClose={() => setOpen(false)}>

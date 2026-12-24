@@ -7,7 +7,8 @@ import { openableMediaUrl } from '../pic/media-download';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
-import { assertConversationVisible, categoryInScopeSql, conversationInScopeSql, scopeParameter } from './conversation-scope';
+import { markRead, unreadConversations, unreadMessages } from './conversation-reads';
+import { assertConversationVisible, categoryInScopeSql, scopeParameter } from './conversation-scope';
 import { notAnsweredSql } from './reply-recovery';
 import { emailLanguage, emailTeam } from '../email/email-rules';
 import { splitMail } from '../email/mail-split';
@@ -49,6 +50,8 @@ export interface ConversationListQuery {
    * can be read without deciding what the caller may see; `{ all: true }` for everything.
    */
   scope: DataScope;
+  /** The account reading the list, whose unread messages are counted. Absent for the service token. */
+  reader?: string | null;
 }
 /** A thread keeps the newest messages when a session is longer than this. */
 export const THREAD_MESSAGE_LIMIT = 500;
@@ -567,27 +570,22 @@ export class ConversationHistoryService {
     const total = result.rows.length
       ? Number(result.rows[0]!.total_count ?? 0)
       : page > 1 ? Number((await this.database.query<{ total: number }>(countSql(options), values.slice(0, 5))).rows[0]?.total ?? 0) : 0;
+    const unread = query.reader && result.rows.length ? await unreadMessages(this.database, query.reader, result.rows.map((row) => row.id)) : null;
     return {
-      data: result.rows.map(toListItem),
+      data: result.rows.map((row) => ({ ...toListItem(row), unread: unread?.get(row.id) ?? 0 })),
       meta: { page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize)), count: result.rows.length },
     };
   }
 
-  /** What the menu shows beside each channel: messages customers sent, and in how many conversations. */
-  async counts(scope: DataScope): Promise<Record<ListChannel, { messages: number; conversations: number }>> {
-    const allowed = scopeParameter(scope);
-    const rows = (await this.database.query<{ channel: string; messages: number; conversations: number }>(
-      `SELECT c.channel, count(m.id)::int AS messages, count(DISTINCT c.id)::int AS conversations
-       FROM conversations c
-       LEFT JOIN conversation_messages m ON m.conversation_id = c.id AND m.direction = 'INBOUND'
-       ${allowed ? `WHERE ${conversationInScopeSql('c.id', '$1')}` : ''}
-       GROUP BY c.channel`, allowed ? [allowed] : [],
-    )).rows;
-    const of = (channel: ListChannel) => {
-      const row = rows.find((entry) => entry.channel === channel);
-      return { messages: row?.messages ?? 0, conversations: row?.conversations ?? 0 };
-    };
-    return { whatsapp: of('whatsapp'), email: of('email') };
+  /** What the menu shows beside each channel: conversations with a message this account has not opened. */
+  async unreadCounts(adminId: string | null, scope: DataScope): Promise<Record<ListChannel, number>> {
+    const unread = adminId ? await unreadConversations(this.database, adminId, scope) : new Map<string, number>();
+    return { whatsapp: unread.get('whatsapp') ?? 0, email: unread.get('email') ?? 0 };
+  }
+
+  /** The account has seen this conversation up to and including this message. */
+  async markRead(id: string, adminId: string, messageId: string) {
+    await markRead(this.database, adminId, id, messageId);
   }
 
   /** 404 unless the caller's departments include this conversation (Tahap 2). */

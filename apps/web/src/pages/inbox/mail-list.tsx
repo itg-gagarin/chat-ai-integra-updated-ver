@@ -5,7 +5,7 @@ import { cn } from '../../lib';
 import { formatTime, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import { EmptyList } from './conversation-list';
 import type { ListState } from './list-state';
-import { awaitingAnswer, mailSnippet, mailSubject } from './mail';
+import { mailSnippet, mailSubject } from './mail';
 import { t } from '../../i18n/t.ts';
 
 /** File names shown under a row before the rest is counted. */
@@ -13,8 +13,8 @@ const FILES_SHOWN = 2;
 
 /**
  * The Email inbox, laid out like Gmail's: a search bar, then one line per thread across the whole
- * page with the sender, the subject and the start of the newest mail. Bold means the customer
- * wrote last. A row opens the thread in place of the list.
+ * page with the sender, the subject and the start of the newest mail. Bold means
+ * unread. A row opens the thread in place of the list.
  */
 export function MailList({ list, linkTo, className }: { list: ListState; linkTo(id: string): string; className?: string }) {
   const { rows, meta, query } = list;
@@ -37,7 +37,7 @@ export function MailList({ list, linkTo, className }: { list: ListState; linkTo(
             <ul className="m-0 list-none p-0" aria-label={t('Conversations')}>
               {rows.map((conversation) => <li key={conversation.id}><Row conversation={conversation} to={linkTo(conversation.id)}/></li>)}
             </ul>
-            <p className="m-0 px-4 py-3 text-caption text-muted sm:px-6">{t('Bold: the customer wrote last.')}</p>
+            <p className="m-0 px-4 py-3 text-caption text-muted sm:px-6">{t('Bold: not opened yet.')}</p>
           </>
         : <EmptyList list={list}/>}
     </div>
@@ -45,17 +45,17 @@ export function MailList({ list, linkTo, className }: { list: ListState; linkTo(
 }
 
 function Row({ conversation, to }: { conversation: ConversationSummary; to: string }) {
-  const waiting = awaitingAnswer(conversation);
+  const unread = conversation.unread > 0;
   const session = sessionPresentation(conversation.status);
   const name = conversation.display_name ?? conversation.external_id ?? t('Unknown sender');
   const files = conversation.mail?.files ?? [];
   const count = conversation.mail?.count ?? 0;
-  const strong = waiting ? 'font-semibold text-ink' : 'text-ink';
+  const strong = unread ? 'font-semibold text-ink' : 'text-ink';
   const labels = <>
     {conversation.category && <CategoryPill code={conversation.category}/>}
     {conversation.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
   </>;
-  const time = <span className={cn('shrink-0 whitespace-nowrap text-small tabular-nums', waiting ? 'font-semibold text-ink' : 'text-muted')}
+  const time = <span className={cn('shrink-0 whitespace-nowrap text-small tabular-nums', unread ? 'font-semibold text-ink' : 'text-muted')}
     title={formatTime(conversation.last_message_at)}>{shortTime(conversation.last_message_at)}</span>;
   const sender = <span className="flex min-w-0 items-baseline gap-1.5" title={conversation.external_id ?? undefined}>
     <span className={cn('truncate text-body', strong)}>{name}</span>
@@ -63,8 +63,8 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
   </span>;
 
   return <Link to={to} className={cn('flex gap-3 border-b border-hairline px-4 py-2.5 text-ink no-underline transition-colors duration-fast ease-standard sm:px-6',
-    'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none md:py-2', !waiting && 'bg-page')}>
-    {waiting && <span className="sr-only">{t('Waiting for an answer.')}</span>}
+    'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none md:py-2', !unread && 'bg-page')}>
+    {unread && <span className="sr-only">{t('Unread.')}</span>}
     <Avatar name={conversation.display_name} id={conversation.external_id} size={28}/>
     {/* Below 768px: sender, subject and text on their own lines, as on a phone. */}
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:hidden">

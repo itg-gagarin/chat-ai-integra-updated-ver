@@ -274,6 +274,8 @@ Pages that already show feedback inline (Knowledge) use `Alert tone="success"` /
 - Shell: 228px rail from `lg` (1024px); below it a bottom bar (`BottomBar` in `shell.tsx`): four pages
   and "More", a sheet with the rest, the account, language, theme and sign out. A new page appears in it
   by itself through `NAV_GROUPS`.
+- Unread: a green `CountBadge` and bold text mean "not opened by this account yet", in the menu, the lists and the
+  bottom bar. Never show a total there. `unread` comes with each list row; opening a conversation clears it (`mark-read.ts`).
 - Phones (rules at the end of `index.css`):
   - Nothing scrolls sideways. `DataTable` rows become cards below `md`: the first column is the title,
     `phone: 'aside' | 'wide' | 'hidden'` places the others, `phoneQuiet` folds empty rows. Never hand-write a `<table>`.

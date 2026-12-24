@@ -249,22 +249,42 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
       .toEqual([{ category: 'OTHERS', others_reason: 'unclear', label_source: 'classifier' }]);
   });
 
-  it('counts customer messages per channel, within the departments of the account', async () => {
+  it('marks what an account has not opened, for that account only', async () => {
     const history = new ConversationHistoryService(database as never);
     const all = { all: true } as DataScope;
-    const before = await history.counts(all);
     const sales = { all: false, categories: ['SALES'] } as DataScope;
-    const salesBefore = await history.counts(sales);
+    const account = async (since: string) => (await client.query<{ id: string }>(
+      `INSERT INTO admin_users(email, password_hash, display_name, role, unread_since) VALUES ($1, 'x', 'x', 'VIEWER', now() - $2::interval) RETURNING id`,
+      [`${randomUUID()}@example.test`, since])).rows[0]!.id;
+    const [reader, colleague, newcomer] = [await account('3 hours'), await account('3 hours'), await account('0')];
+    const start = await history.unreadCounts(reader, all);
+    const salesStart = await history.unreadCounts(reader, sales);
     const one = await conversation('OPEN', { matter }, '1 hour');
-    await message(one, 'pintu', '1 hour', { category: 'SALES' });
-    await message(one, 'dua', '1 hour');
-    await message(one, 'jawaban', '1 hour', { agent: true });
+    const first = await message(one, 'pintu', '60 minutes', { category: 'SALES' });
+    const second = await message(one, 'dua', '50 minutes');
+    await message(one, 'jawaban', '40 minutes', { agent: true });
     const other = await conversation('CLOSED', {}, '2 hours');
     await message(other, 'halo', '2 hours', { category: 'OTHERS', reason: 'greeting' });
-    const plus = (from: typeof before, messages: number, conversations: number) => ({
-      ...from, whatsapp: { messages: from.whatsapp.messages + messages, conversations: from.whatsapp.conversations + conversations } });
-    expect(await history.counts(all)).toEqual(plus(before, 3, 2));
-    expect(await history.counts(sales)).toEqual(plus(salesBefore, 2, 1));
+    const unread = async (who: string | null) => (await history.list({ scope: all, search: number, reader: who })).data.find((row) => row.id === one)!.unread;
+
+    // Conversations are counted, not messages, and only those of the account's departments.
+    expect((await history.unreadCounts(reader, all)).whatsapp).toBe(start.whatsapp + 2);
+    expect((await history.unreadCounts(reader, sales)).whatsapp).toBe(salesStart.whatsapp + 1);
+    expect(await unread(reader)).toBe(2);
+    // Messages from before the account existed are not new to it, and the service token has no marks.
+    expect(await unread(newcomer)).toBe(0);
+    expect(await unread(null)).toBe(0);
+
+    await history.markRead(one, reader, first);
+    expect(await unread(reader)).toBe(1);
+    await history.markRead(one, reader, second);
+    expect(await unread(reader)).toBe(0);
+    // An older tab does not bring it back, and a message of another conversation marks nothing.
+    await history.markRead(one, reader, first);
+    await history.markRead(other, reader, second);
+    expect(await unread(reader)).toBe(0);
+    expect((await history.unreadCounts(reader, all)).whatsapp).toBe(start.whatsapp + 1);
+    expect(await unread(colleague)).toBe(2);
   });
 
   it('saves the windows and applies them at once', async () => {
