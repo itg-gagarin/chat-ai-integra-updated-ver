@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import {
   ArrowLeft, Bot, ChevronUp, CircleCheck, ClipboardList, Clock3, Contact, Forward, Headset, Info, MessagesSquare, PanelRight, Paperclip,
-  PenLine, RefreshCw, TriangleAlert, UserCheck, type LucideIcon,
+  PenLine, RefreshCw, TriangleAlert, UserCheck, type LucideIcon, X,
 } from 'lucide-react';
 import { Alert, Avatar, Button, ButtonLink, Empty, FileCard, IconButton, Locked, StatusPill, formatClock } from '../../components';
 import { useAuth } from '../../auth';
@@ -301,7 +301,7 @@ function CustomerMessage({ message, showCategory, conversationId, repliedInbound
       <MessageBody message={message} showMedia/>
     </Bubble>
     <Categorization message={message} conversationId={conversationId} takenOver={takenOver} heldByAgent={heldByAgent} modelCalls={modelCalls} clarified={clarified} escalated={escalated}
-      events={inboundEvents(message, repliedInboundIds)} showCategory={showCategory} open={open}/>
+      events={inboundEvents(message, repliedInboundIds)} showCategory={showCategory} open={open} onClose={() => setOpen(false)}/>
   </div>;
 }
 
@@ -453,7 +453,7 @@ export function DetailsButton({ messageId, open, onToggle }: { messageId: string
  * who received it, and a red one when a person has to act. Everything else is behind `DetailsButton`:
  * the enquiry and its forward for every role, how the AI came to it for a super admin.
  */
-export function Categorization({ message, conversationId, takenOver, heldByAgent, modelCalls, clarified, escalated, events = [], showCategory, open, toggle }: {
+export function Categorization({ message, conversationId, takenOver, heldByAgent, modelCalls, clarified, escalated, events = [], showCategory, open, onClose, toggle }: {
   message: ThreadMessage; conversationId: string;
   /** TAKEN_OVER now: forwards are paused, so a skipped one is not offered for a resend. */
   takenOver: boolean;
@@ -467,6 +467,8 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
   /** The category is new to the thread here. */
   showCategory: boolean;
   open: boolean;
+  /** The box's own close button. */
+  onClose(): void;
   /** The details button, where no bubble carries it (email). */
   toggle?: ReactNode;
 }) {
@@ -508,8 +510,13 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
       {toggle}
     </div>}
     {broken && resend('broken')}
-    <div id={`categorization-${message.id}`} hidden={!open} className="max-w-[640px] rounded-md border border-hairline bg-card p-4">
-      <dl className="m-0 grid gap-x-6 gap-y-3 text-small sm:grid-cols-2">
+    <div id={`categorization-${message.id}`} hidden={!open} className="relative max-w-[640px] rounded-md border border-hairline bg-card p-4">
+      <IconButton icon={X} size={28} variant="ghost" label={t('Hide details')} className="absolute right-2 top-2" onClick={() => {
+        onClose();
+        // The box goes away with its button, so the keyboard goes back to the one that opened it.
+        document.querySelector<HTMLElement>(`[aria-controls="categorization-${message.id}"]`)?.focus();
+      }}/>
+      <dl className="m-0 grid gap-x-6 gap-y-2 pr-8 text-small sm:grid-cols-2 sm:gap-y-3">
         <Detail label={t('Category')}>
           <span className="inline-flex flex-wrap items-center gap-1.5">{pill}{categorization.product_category}
             {canLabel && <Button variant="ghost" size="sm" icon={PenLine} aria-haspopup="dialog" onClick={() => setLabelling(true)}>{t('Correct label')}</Button>}</span>
@@ -550,10 +557,11 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
   </div>;
 }
 
+/** Label and value on one line on a phone, stacked in two columns from there on. */
 function Detail({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return <div className={cn('min-w-0', wide && 'sm:col-span-2')}>
+  return <div className={cn('grid min-w-0 grid-cols-[104px_minmax(0,1fr)] items-baseline gap-x-3 sm:block', wide && 'sm:col-span-2')}>
     <dt className="text-label text-muted">{label}</dt>
-    <dd className="m-0 mt-0.5 break-words text-ink tabular-nums">{children}</dd>
+    <dd className="m-0 break-words sm:mt-0.5 text-ink tabular-nums">{children}</dd>
   </div>;
 }
 

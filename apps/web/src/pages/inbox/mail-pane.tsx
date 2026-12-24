@@ -319,7 +319,7 @@ function Analysis({ thread, message, calls, answered }: { thread: ConversationTh
   const own = newestCategorized(thread.messages)?.categorization?.category;
   return <Categorization message={message} conversationId={thread.id} events={inboundEvents(message, answered)} takenOver={thread.status === 'TAKEN_OVER'} heldByAgent={Boolean(thread.takeover)}
     clarified={clarifiedBy(thread.refined, message.id)} escalated={escalatedBy(thread.escalated, message.id)} modelCalls={calls}
-    showCategory={message.categorization?.category !== own} open={open}
+    showCategory={message.categorization?.category !== own} open={open} onClose={() => setOpen(false)}
     toggle={message.categorization && <DetailsButton messageId={message.id} open={open} onToggle={() => setOpen(!open)}/>}/>;
 }
 
