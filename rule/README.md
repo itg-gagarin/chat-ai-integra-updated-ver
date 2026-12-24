@@ -139,6 +139,11 @@ Adapter menerjemahkan tiap entri menjadi satu rule: `SEND_AUTO_REPLY`/`NO_AUTO_R
 
 Action set: `SET_PIC`, `SEND_AUTO_REPLY`, `NO_AUTO_REPLY`, `MANUAL_REVIEW`.
 
+`resolvable: true` menyalakan tombol Selesai (Resolved): PIC menandai percakapan selesai dan diingatkan lewat
+email bila belum. Hanya di kategori itu balasan boleh menyebut tim akan menghubungi pelanggan.
+`response_policy.categories.*.facts` (opsional, maksimal 30) berisi fakta yang disetujui departemen dan boleh
+disampaikan AI; isinya diatur di dashboard, tab Balasan.
+
 ### Yang tidak bisa dilonggarkan — lewat YAML maupun lewat dashboard
 
 Schema adapter menolak, bukan sekadar memperingatkan, bila sebuah dokumen mencoba:

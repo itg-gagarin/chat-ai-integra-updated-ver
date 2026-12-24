@@ -55,6 +55,18 @@ describe('PromptService.buildAutoReply', () => {
     expect(prompt).toContain('Tone:');
   });
 
+  it('says somebody will write only where the category is followed up, and states only the approved facts', () => {
+    const policy = structuredClone(responsePolicy) as { response_policy: { categories: Record<string, { facts?: string[] }> } };
+    policy.response_policy.categories.SALES!.facts = ['Showroom buka Senin sampai Jumat.'];
+    const prompts = new PromptService({ getPolicy: vi.fn((kind: string) => (kind === 'RESPONSE_POLICY' ? policy
+      : { routing: { rules: [{ category: 'SALES', resolvable: true }, { category: 'SUPPLIER' }] } })) } as never);
+    const prompt = (category: 'SALES' | 'SUPPLIER') => prompts.buildAutoReply({ category, language: 'id', senderMessage: 'Halo' })[0]!.content;
+    expect(prompt('SALES')).toContain('Showroom buka Senin sampai Jumat.');
+    expect(prompt('SALES')).toContain('the_relevant_team_will_follow_up_manually');
+    expect(prompt('SUPPLIER')).not.toContain('Showroom');
+    expect(prompt('SUPPLIER')).not.toContain('the_relevant_team_will_follow_up_manually');
+  });
+
   it('forbids promising price, stock, schedule and order confirmation', () => {
     const prompt = build({ category: 'SALES', language: 'id', senderMessage: 'Berapa harganya?' })[0]!.content;
     expect(prompt).toContain('Never promise or state any of:');

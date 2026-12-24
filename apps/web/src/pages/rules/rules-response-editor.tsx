@@ -1,4 +1,4 @@
-import { MessageSquareReply, MessageSquareText, ShieldAlert } from 'lucide-react';
+import { BadgeCheck, MessageSquareReply, MessageSquareText, ShieldAlert } from 'lucide-react';
 import { Alert, Card, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
 import { PhraseList, Placeholder, Problem, ReplyBubble, SubHeading, matcher } from './rules-shared';
@@ -214,4 +214,20 @@ export function GeneralReplySettings({ state }: { state: RulesPolicy }) {
       </div>
     </div>
   </div>;
+}
+
+/** What the AI may state for one category when a customer asks (`response_policy.categories.*.facts`). */
+export function ApprovedFactsCard({ state, category }: { state: CategoryState; category: Category }) {
+  const { policy, update, capabilities, draft, issues } = state;
+  const facts = policy?.response_policy.categories[category]?.facts;
+  if (!facts) return null;
+  const problem = matcher(issues, 'response_policy');
+  return <Card title={t('Approved facts')} subtitle={t('The AI may state these when a customer asks. No prices, stock or delivery times.')} icon={BadgeCheck}>
+    <Field label={t('One fact per line')} hint={<span className="tabular-nums">{facts.filter((line) => line.trim()).length} / 30</span>}>
+      <Textarea rows={6} value={facts.join('\n')} disabled={!capabilities.edit || !draft} data-testid={`rules-facts-${category}`}
+        placeholder={t('For example: The showroom is open Monday to Friday, 08:00 to 16:00.')}
+        onChange={(event) => update((next) => { next.response_policy.categories[category]!.facts = event.target.value ? event.target.value.split('\n') : []; })}/>
+      <Problem messages={problem(`categories.${category}.facts`)}/>
+    </Field>
+  </Card>;
 }

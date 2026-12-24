@@ -13,7 +13,7 @@ import type { EditablePolicy, Language, ValidationIssue } from '../rules-policy.
 import { DefinitionCard } from '../rules/rules-category-editor';
 import { ChecklistCard } from '../rules/rules-checklist-card';
 import { RulesIntakeEditor } from '../rules/rules-intake-editor';
-import { AutoReplyCard, MisconductReplyCard } from '../rules/rules-response-editor';
+import { ApprovedFactsCard, AutoReplyCard, MisconductReplyCard } from '../rules/rules-response-editor';
 import { issuePlace, plainMessage } from '../rules/rules-state';
 import type { CategoryState } from '../rules/use-rules-policy';
 import { UnsavedChangesDialog, useUnsavedChangesBlocker } from '../rules/use-unsaved-changes-blocker';
@@ -112,8 +112,9 @@ function Department({ code, onDirty }: { code: string; onDirty(dirty: boolean): 
     {tab === 'reply' && <>
       <AutoReplyCard state={state} category={code} language={language} onLanguage={setLanguage}/>
       {saved.owns_misconduct && <MisconductReplyCard state={state} language={language} onLanguage={setLanguage}/>}
+      <ApprovedFactsCard state={state} category={code}/>
       <Card title={t('Follow-up')}>
-        <Toggle checked={behaviour.resolvable} label={t('Resolved button')} hint={t('Lets staff mark a conversation resolved.')}
+        <Toggle checked={behaviour.resolvable} label={t('Resolved button')} hint={t('PICs mark a conversation resolved and are reminded of the open ones. Only then do replies say the team will contact the customer.')}
           onChange={(on) => update((next) => { next.routing.behaviour[code]!.resolvable = on; })}/>
       </Card>
     </>}

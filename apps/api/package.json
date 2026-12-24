@@ -9,6 +9,7 @@
     "test": "vitest run",
     "rules:validate": "node --import tsx src/cli/rules.ts validate",
     "rules:compile": "node --import tsx src/cli/rules.ts compile",
+    "eval:replies": "node dist/cli/reply-test.js",
     "db:migrate": "node --import tsx src/database/migrate.ts"
   },
   "dependencies": {

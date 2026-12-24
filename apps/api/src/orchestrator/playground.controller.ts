@@ -70,8 +70,8 @@ export class PlaygroundController {
   /** A message from the simulated customer: which conversation it joins (accept). */
   @Post('simulate/inbound')
   @HttpCode(200)
-  simulateInbound(@Body(new ZodBody(SimInboundSchema)) body: z.infer<typeof SimInboundSchema>) {
-    return this.simulation.inbound(body);
+  async simulateInbound(@Body(new ZodBody(SimInboundSchema)) body: z.infer<typeof SimInboundSchema>, @Req() request: { user?: AuthPrincipal }) {
+    return withoutPicEmails(await this.simulation.inbound(body), request.user);
   }
 
   /** A burst falls due: merge, classify and plan, then complete — as the worker would. */
@@ -96,15 +96,15 @@ export class PlaygroundController {
 
   @Post('simulate/takeover')
   @HttpCode(200)
-  simulateTakeOver(@Body(new ZodBody(SimActionSchema)) body: z.infer<typeof SimActionSchema>, @Req() request: { user?: AuthPrincipal }) {
-    return this.simulation.takeOver(body, actorOf(request));
+  async simulateTakeOver(@Body(new ZodBody(SimActionSchema)) body: z.infer<typeof SimActionSchema>, @Req() request: { user?: AuthPrincipal }) {
+    return withoutPicEmails(await this.simulation.takeOver(body, actorOf(request)), request.user);
   }
 
   /** An agent reply in a taken-over simulated conversation: recorded, never sent. */
   @Post('simulate/agent-reply')
   @HttpCode(200)
-  simulateAgentReply(@Body(new ZodBody(SimAgentReplySchema)) body: z.infer<typeof SimAgentReplySchema>, @Req() request: { user?: AuthPrincipal }) {
-    return this.simulation.agentReply(body, actorOf(request));
+  async simulateAgentReply(@Body(new ZodBody(SimAgentReplySchema)) body: z.infer<typeof SimAgentReplySchema>, @Req() request: { user?: AuthPrincipal }) {
+    return withoutPicEmails(await this.simulation.agentReply(body, actorOf(request)), request.user);
   }
 
   /**

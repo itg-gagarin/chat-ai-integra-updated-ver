@@ -174,7 +174,7 @@ export function reminderMail(kind: Kind, enquiries: OpenEnquiry[], frontend = pr
   const intro = kind === 'pic'
     ? `Ada ${total} percakapan yang sudah diteruskan kepada Anda dan belum ditandai selesai.`
     : `Ada ${total} percakapan di departemen Anda yang belum ditandai selesai oleh PIC-nya.`;
-  const outro = 'Bila sudah ditangani, buka percakapannya di dashboard lalu klik Resolved. Bila belum, mohon segera hubungi pengirimnya.';
+  const outro = 'Bila sudah ditangani, buka percakapannya di dashboard lalu klik Selesai (Resolved). Bila belum, mohon segera hubungi pengirimnya.';
   const lines = enquiries.map((enquiry) => ({
     text: [
       `[${enquiry.label}]`, enquiry.confidential ? 'Percakapan rahasia' : enquiry.display_name?.trim() || 'Tanpa nama',

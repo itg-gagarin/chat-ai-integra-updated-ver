@@ -1,7 +1,8 @@
 # Plan: better AI replies
 
 Written 2026-12-24 from the export of all conversations: 322 conversations, 1,570 messages, 15 October to
-24 December 2026. Every conversation was read. No customer is named here. Nothing below is built yet.
+24 December 2026. Every conversation was read. No customer is named here. Steps 1 to 5 are built, see "What is
+built" below; the numbers in the table are from before that.
 
 ## Result in short
 
@@ -120,6 +121,21 @@ Risk: a wrong fact on the list is repeated to everybody. Each list needs one nam
 - Repeat this export at the end of January and fill in the table at the top again.
 
 Steps 1 and 3 can be built without waiting for the departments, apart from the owners in step 3. Steps 2 and 4 need them.
+
+## What is built (2026-12-24)
+
+| Step | In the platform | Still needs a person |
+|---|---|---|
+| 1 | A reply that could not be sent is kept and sent for 12 hours, then the PIC is asked to write. Alarm, "Never answered" list, unclear chats forwarded after 2 hours | `ALERTS_ENABLED=true` and recipients |
+| 2 | Resolved on for Sales. Reminder mails (Settings, General), "Not resolved yet" on Overview, `[MENDESAK]` for a customer nobody contacted, no promise of contact where Resolved is off | PICs press Resolved, so they need a login |
+| 3 | Buyer rules and examples, CV without text to JOB, new categories Finance and Waste and used equipment, staff numbers (Settings, General) | A PIC for the two new categories; until then the General PIC gets them |
+| 4 | Approved facts per department (Reply tab), one question with a catalogue or price handover, any unit, "not sure yet" accepted, no confirmed email arrivals | The facts themselves, with an owner and a review date |
+| 5 | 40 invented situations in `apps/api/src/reply-test`, run with `pnpm --filter @integra/api eval:replies [--model X]` | About 60 corrected labels, and a run with the real AI key |
+
+The rule changes of steps 2 to 4 publish themselves once, when the new version first starts
+(`apps/api/src/rules/quality-setup.ts`): a version of its own in the history, which can be rolled back.
+Reminders know weekends, not public holidays. Only enquiries forwarded after the update are counted.
+Not built: a shared Sales WhatsApp number (decision 4), because nobody has named one.
 
 ## Decisions needed
 

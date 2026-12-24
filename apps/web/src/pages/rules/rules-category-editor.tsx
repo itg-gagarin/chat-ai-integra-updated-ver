@@ -4,7 +4,7 @@ import { Alert, Button, Card, Collapsible, CountBadge, Dialog, Empty, Field, Ico
 import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
-import { AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersRepliesCard } from './rules-response-editor';
+import { ApprovedFactsCard, AutoReplyCard, GeneralReplySettings, MisconductReplyCard, OthersRepliesCard } from './rules-response-editor';
 import { TopicList } from './rules-topics';
 import { ChecklistCard } from './rules-checklist-card';
 import { AccessCard, ForwardToCard, chainFor } from './rules-routing-editor';
@@ -80,6 +80,7 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
         {policy.response_policy.categories[category]
           ? <AutoReplyCard state={state} category={category} language={language} onLanguage={onLanguage} />
           : <Card><Empty icon={Tag} title={t('Save the draft first')} body={t('The reply of a new category appears after the first save.')} /></Card>}
+        {category !== 'OTHERS' && <ApprovedFactsCard state={state} category={category} />}
         {category === 'OTHERS' && <OthersRepliesCard state={state} language={language} onLanguage={onLanguage} />}
         {category === (reportsGoToAudit(definitions) ? 'INTERNAL_AUDIT' : 'HR') && <MisconductReplyCard state={state} language={language} onLanguage={onLanguage} />}
       </>}

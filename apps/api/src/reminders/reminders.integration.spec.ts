@@ -75,13 +75,13 @@ describe.skipIf(!DATABASE_URL)('reminders and staff numbers in Postgres', () => 
     await enquiry('SALES', sales, '2036-12-23T01:00:00Z', 'Tono');
     await enquiry('SALES', sales, '2036-12-24T01:00:00Z', 'Baru');
     await enquiry('SUPPLIER', await pic('SUPPLIER', 'buy@example.test'), '2036-12-22T01:00:00Z');
-    await client.query('UPDATE conversations SET resolved_at = now() WHERE id = $1', [(await enquiry('SALES', sales, '2036-12-22T01:00:00Z', 'Selesai')).id]);
+    await client.query('UPDATE conversations SET resolved_at = now() WHERE id = $1', [(await enquiry('SALES', sales, '2036-12-22T01:00:00Z', 'Rampung')).id]);
 
     expect(await service.run(now)).toEqual({ sent: 2, failed: 0 });
     const [first, second] = mailer.send.mock.calls.map(([mail]) => mail);
     expect(first).toMatchObject({ to: 'sales@example.test', subject: 'Pengingat: 2 percakapan menunggu Anda' });
     expect(first.text).toMatch(/Budi.*Tono/s);
-    expect(first.text).not.toMatch(/Baru|Selesai|isi rahasia/);
+    expect(first.text).not.toMatch(/Baru|Rampung|isi rahasia/);
     expect(second).toMatchObject({ to: 'head@example.test', subject: 'Pengingat: 1 percakapan departemen belum selesai' });
     expect(second.text).toContain('PIC: Sari');
 

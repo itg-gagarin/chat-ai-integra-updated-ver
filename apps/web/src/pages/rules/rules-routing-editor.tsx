@@ -37,7 +37,7 @@ export function AccessCard({ state, category }: { state: RulesPolicy; category: 
             if (next) draftPolicy.routing.pic_category[category] = category;
           })} />}
       <Toggle checked={behaviour.resolvable} disabled={readOnly} label={t('Resolved button')}
-        hint={t('Lets staff mark a conversation resolved.')}
+        hint={t('PICs mark a conversation resolved and are reminded of the open ones. Only then do replies say the team will contact the customer.')}
         onChange={(next) => update((draftPolicy) => { draftPolicy.routing.behaviour[category]!.resolvable = next; })} />
       <Problem messages={problem(`rules.${Object.keys(policy.routing.behaviour).indexOf(category)}.confidential`)} />
     </div>

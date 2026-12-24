@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import {
   Alert, Badge, Button, ButtonLink, Card, DonutChart, Empty, LineChart, StatTile, StatusPill,
-  categoryColor, categoryTone, formatClock, type PillTone,
+  categoryColor, categoryTone, formatClock, formatDate, type PillTone,
 } from '../components';
 import { api, cn } from '../lib';
 import { useAuth } from '../auth';
@@ -157,6 +157,8 @@ export function Overview() {
               </div>
             </Card>
 
+            <OpenEnquiries/>
+
             {admin && <SystemStatus data={data} policy={policy} rulesError={rules.isError} pics={pics.data} picsError={pics.isError}
               knowledge={knowledge.data?.data} knowledgeError={knowledge.isError} testing={testing.data?.data}/>}
           </section>
@@ -256,6 +258,28 @@ function LatestConversations({ query }: {
             </Link>
           </li>;
         })}</ul>}
+    </div>
+  </Card>;
+}
+
+type OpenEnquiryList = { since: string; departments: Array<{ category: string; label: string; total: number; under_1_day: number; days_1_to_3: number; over_3_days: number }> };
+
+/** What PICs still have to mark Resolved, by age. Hidden while no department uses that button. */
+function OpenEnquiries() {
+  const query = useQuery({ queryKey: ['open-enquiries'], queryFn: () => api<{ data: OpenEnquiryList }>('/reminders/open-enquiries'), refetchInterval: REFRESH_MS });
+  const list = query.data?.data;
+  if (!list?.departments.length) return null;
+  return <Card title={t('Not resolved yet')} subtitle={t('Forwarded to a PIC since {0}', formatDate(list.since))} icon={Clock3} padding={0}>
+    <div className="scrollbar relative mt-4 overflow-x-auto border-t border-hairline">
+      <table className="data-table w-full">
+        <thead><tr><th>{t('Department')}</th><th>{t('Over 3 days')}</th><th>{t('1 to 3 days')}</th><th>{t('Under 1 day')}</th></tr></thead>
+        <tbody>{list.departments.map((row) => <tr key={row.category}>
+          <td><StatusPill tone={categoryTone(row.category)}>{row.category}</StatusPill></td>
+          <td>{row.over_3_days ? <StatusPill tone="amber" className="tabular-nums">{count(row.over_3_days)}</StatusPill> : count(0)}</td>
+          <td>{count(row.days_1_to_3)}</td>
+          <td>{count(row.under_1_day)}</td>
+        </tr>)}</tbody>
+      </table>
     </div>
   </Card>;
 }
