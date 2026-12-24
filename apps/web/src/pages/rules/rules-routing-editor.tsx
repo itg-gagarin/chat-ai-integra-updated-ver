@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Boxes, Forward, Settings, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Boxes, Settings } from 'lucide-react';
 import { Alert, Button, Card, Select, StatusPill, Toggle } from '../../components';
 import { CORE_CATEGORIES, type Category } from '../rules-policy.types';
 import { Problem, matcher } from './rules-shared';
@@ -24,7 +24,7 @@ export function AccessCard({ state, category }: { state: RulesPolicy; category: 
   const behaviour = policy.routing.behaviour[category]!;
   const problem = matcher(issues, 'routing');
 
-  return <Card title={t('Access and follow-up')} icon={ShieldCheck}
+  return <Card title={t('Access and follow-up')}
     data-testid={`rules-access-${category}`}>
     <div className="flex flex-col gap-4">
       {category === 'OTHERS'
@@ -71,7 +71,7 @@ export function ForwardToCard({ state, category, onProductRouting }: {
     destinations.find((destination) => destination.routing_key === routingKey)?.label ?? routingKey;
   const chain = chainFor(state, category);
 
-  return <Card title={t('Forward to')} subtitle={t('One PIC per message, first available')} icon={Forward} data-testid={`rules-routing-${category}`}
+  return <Card title={t('Forward to')} subtitle={t('One PIC per message, first available')} data-testid={`rules-routing-${category}`}
     actions={locked
       ? <StatusPill tone="emerald" title={t('The system depends on this category, so its messages are always forwarded.')}>{t('Always on')}</StatusPill>
       : <Toggle checked={behaviour.forward} disabled={readOnly} ariaLabel={t('Forward {0} messages to a PIC', category)}

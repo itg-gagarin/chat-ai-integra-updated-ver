@@ -10,7 +10,7 @@ import { t } from '../../i18n/t.ts';
 type Tone = 'neutral' | 'advance' | 'commit' | 'sales' | 'amber' | 'emerald' | 'red';
 
 /** The fixed line shown wherever the simulation could be mistaken for the real inbox. */
-export const SIMULATION_NOTICE = t('Simulation — nothing is sent or stored on the server');
+export const SIMULATION_NOTICE = t('Simulation, nothing is sent or stored on the server');
 
 /** A step's outcome, as what would have happened. */
 export function wouldLabel(status: DeliveryStatus | null | undefined, step: 'reply' | 'forward'): { label: string; tone: Tone } {

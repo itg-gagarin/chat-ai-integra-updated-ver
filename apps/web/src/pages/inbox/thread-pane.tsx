@@ -10,7 +10,7 @@ import { useAuth } from '../../auth';
 import { ApiError, api, cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
-  canResendForward, categoryChanges, categoryTone, channelMark, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, forwardBroken, forwardProblem, inboundEvents,
+  canResendForward, categoryChanges, channelMark, clarifiedBy, deliveryPresentation, escalatedBy, heldLine, describeContent, fileLink, flagLabel, formatTime, forwardAttention, forwardBroken, forwardProblem, inboundEvents,
   inlineMedia, isQuietFollowUp, languageLabel, latestDelivery, messageKind, othersReasonLabel, pipelineLabel, pipelineTone, sessionPresentation,
   type ConversationThread, type InlineMedia, type PreviousConversation, type ThreadEscalation, type ThreadEvent, type ThreadMessage, type ThreadRefinement,
 } from '../conversation-thread';
@@ -495,7 +495,7 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
   const flags = categorization.flags ?? [];
   const line = showCategory || categorization.needs_manual_review || categorization.is_complaint || flags.length > 0 || shown.length > 0 || Boolean(toggle);
   if (!line && !broken && !open) return null;
-  const pill = <StatusPill tone={categoryTone(categorization.category)}>{categorization.category ?? t('Unknown')}</StatusPill>;
+  const pill = <StatusPill>{categorization.category ?? t('Unknown')}</StatusPill>;
   const resend = (mode: 'broken' | 'quiet') => <ForwardAttention message={message} conversationId={conversationId} heldByAgent={heldByAgent} quiet={mode === 'quiet'}
     error={failed?.delivery?.error ?? null} at={failed?.at ?? null} canResend={canActOnConversations(user?.role)}/>;
   return <div className="flex min-w-0 flex-col gap-1.5 pl-1">

@@ -6,7 +6,7 @@ import { Avatar, Alert, Button, Empty, FileCard, IconButton, Locked, StatusPill 
 import { cn } from '../../lib';
 import { ExportConversationButton } from '../conversation-export-button';
 import {
-  categoryTone, clarifiedBy, deliveryPresentation, escalatedBy, formatTime, heldLine, inboundEvents, inlineMedia, latestDelivery, messageKind, newestCategorized, sessionPresentation, shortTime,
+  clarifiedBy, deliveryPresentation, escalatedBy, formatTime, heldLine, inboundEvents, inlineMedia, latestDelivery, messageKind, newestCategorized, sessionPresentation, shortTime,
   type ConversationThread, type ThreadMessage, type Tone,
 } from '../conversation-thread';
 import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
@@ -84,7 +84,7 @@ export function MailPane({
         : <>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 pb-3 pt-4 sm:pl-[76px] sm:pr-6">
               <h2 className="m-0 min-w-0 break-words text-h2 text-ink">{mailSubject(subjectOf(thread))}</h2>
-              {category && <StatusPill tone={categoryTone(category)}>{category}</StatusPill>}
+              {category && <StatusPill>{category}</StatusPill>}
               {session && <StatusPill tone={session.tone} dot>{session.label}</StatusPill>}
             </div>
             {thread.previous && <Link to={linkTo(thread.previous.id)}
@@ -250,7 +250,7 @@ function Mail({ name, initials, bot, address, to, cc, at, snippet, open, onToggl
   const [details, setDetails] = useState(false);
   const recipients = recipientsLine(to, cc);
   const header = <>
-    {bot ? <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-tint text-on-tint"><Bot size={18}/></span> : <Avatar name={initials ?? name} id={address} size={40}/>}
+    {bot ? <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink"><Bot size={18}/></span> : <Avatar name={initials ?? name} id={address} size={40}/>}
     <span className="flex min-w-0 flex-1 flex-col text-left">
       <span className="flex min-w-0 items-baseline gap-1.5">
         <span className="shrink-0 truncate text-body font-semibold text-ink max-sm:shrink">{name}</span>

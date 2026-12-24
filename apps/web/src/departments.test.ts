@@ -46,27 +46,28 @@ describe('department scope of the signed-in user', () => {
 describe('what each role may open', () => {
   const as = (role: Parameters<typeof isLimited>[0] extends infer U ? NonNullable<U>['role'] : never, departments: string[] = []) => ({ role, departments });
   const opened = (user: Parameters<typeof canOpen>[0]) =>
-    (['playground', 'rules', 'labels', 'settings', 'department'] as const).filter((page) => canOpen(user, page));
+    (['playground', 'rules', 'labels', 'settings', 'department', 'usage'] as const).filter((page) => canOpen(user, page));
 
   it('gives a department admin its own page and the playground, none of the other shared ones', () => {
     assert.deepEqual(opened(as('DEPARTMENT_ADMIN', ['HR'])), ['playground', 'department']);
   });
 
-  it('gives staff and viewers the playground and no settings', () => {
+  it('gives staff and viewers the playground and no settings, and the AI costs when not limited to a department', () => {
     assert.deepEqual(opened(as('ANALYST', ['HR'])), ['playground']);
-    assert.deepEqual(opened(as('VIEWER')), ['playground']);
+    assert.deepEqual(opened(as('VIEWER')), ['playground', 'usage']);
     assert.deepEqual(opened(null), []);
   });
 
   it('gives a super admin everything but the department page, and a limited editor only the playground', () => {
-    assert.deepEqual(opened(as('SUPER_ADMIN')), ['playground', 'rules', 'labels', 'settings']);
-    assert.deepEqual(opened(as('RULE_EDITOR')), ['playground', 'rules', 'settings']);
+    assert.deepEqual(opened(as('SUPER_ADMIN')), ['playground', 'rules', 'labels', 'settings', 'usage']);
+    assert.deepEqual(opened(as('RULE_EDITOR')), ['playground', 'rules', 'settings', 'usage']);
     assert.deepEqual(opened(as('RULE_EDITOR', ['HR'])), ['playground']);
   });
 
   it('knows which addresses belong to those pages', () => {
     assert.equal(pageOf('/rules'), 'rules');
     assert.equal(pageOf('/department'), 'department');
+    assert.equal(pageOf('/usage'), 'usage');
     assert.equal(pageOf('/conversations'), null);
     // Settings holds everybody's own account, so the page itself decides what it shows.
     assert.equal(pageOf('/settings'), null);

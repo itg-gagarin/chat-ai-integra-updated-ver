@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  alertReasonLabel, attentionNotes, forwardProblem, canResendForward, categoryChanges, categoryTone, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
+  alertReasonLabel, attentionNotes, forwardProblem, canResendForward, categoryChanges, clarifiedBy, contactInitials, escalatedBy, forwardReasonLabel, deliveryPresentation, describeContent, heldLine, fileLink, flagLabel, forwardAttention, handoverReasonLabel, inboundEvents,
   inlineMedia, intakeFieldLabel, isQuietFollowUp, isSessionStatus, lastMessagePreview, latestDelivery, messageKind, newestCategorized, othersReasonLabel,
   pipelineLabel, pipelineTone, sessionPresentation, shortTime,
   type MessageContent, type ThreadCategorization, type ThreadDelivery, type ThreadMessage,
@@ -292,14 +292,6 @@ describe('inbox helpers', () => {
     assert.equal(pipelineLabel('UNROUTED'), 'Unrouted');
     assert.equal(pipelineLabel(null), '—');
     assert.equal(pipelineLabel('NEW_STATE'), 'NEW_STATE');
-  });
-
-  it('colours each desk the same way everywhere, unknown ones neutral', () => {
-    assert.equal(categoryTone('SALES'), 'sales');
-    assert.equal(categoryTone('EXIM'), 'advance');
-    assert.equal(categoryTone('OTHERS'), 'neutral');
-    assert.equal(categoryTone('NEW_DESK'), 'neutral');
-    assert.equal(categoryTone(null), 'neutral');
   });
 
   it('accepts only the session statuses the list endpoint filters on', () => {

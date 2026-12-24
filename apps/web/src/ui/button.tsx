@@ -2,11 +2,12 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
 import { LoaderCircle, type LucideIcon } from 'lucide-react';
 import { cn } from '../lib';
+import { Tooltip } from './tooltip';
 
 /**
- * - `advance` — signal green, the one action per screen that moves work forward.
- * - `commit` — indigo, saving inside a card.
- * - `secondary` — green tint. `outline` — white with a hairline. `ghost` — no fill until hover.
+ * - `advance` and `commit` — the filled button: ink on white, white on black in the dark theme. One look
+ *   for "do it"; `advance` marks the screen's next step and `commit` a save, for the reader of the code.
+ * - `secondary` — grey fill. `outline` — a hairline. `ghost` — no fill until hover.
  * - `destructive` — red, for delete/close actions.
  * - `primary` and `danger` are the old names and render as `commit` and `destructive`.
  */
@@ -14,10 +15,10 @@ export type ButtonVariant = 'advance' | 'commit' | 'secondary' | 'outline' | 'gh
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT: Record<ButtonVariant, string> = {
-  advance: 'bg-advance text-advance-ink hover:bg-advance-hover',
-  commit: 'bg-commit text-commit-ink hover:bg-commit-hover',
-  primary: 'bg-commit text-commit-ink hover:bg-commit-hover',
-  secondary: 'bg-tint text-on-tint hover:bg-tint-strong',
+  advance: 'bg-primary text-primary-ink hover:bg-primary-hover',
+  commit: 'bg-primary text-primary-ink hover:bg-primary-hover',
+  primary: 'bg-primary text-primary-ink hover:bg-primary-hover',
+  secondary: 'bg-subtle text-ink hover:bg-hairline',
   outline: 'border-hairline bg-card text-ink hover:bg-hover',
   ghost: 'bg-transparent text-ink hover:bg-subtle',
   destructive: 'bg-status-red text-[var(--on-color-red)] hover:bg-[color-mix(in_oklch,var(--status-red)_86%,black)]',
@@ -25,14 +26,14 @@ const VARIANT: Record<ButtonVariant, string> = {
 };
 
 /**
- * The global `a:hover` rule (commit colour + underline) outranks a plain text-colour utility, so a
+ * The global `a:hover` rule (link colour + underline) outranks a plain text-colour utility, so a
  * button rendered as a link restates its text colour for hover and drops the underline.
  */
 const LINK_HOVER: Record<ButtonVariant, string> = {
-  advance: 'hover:text-advance-ink',
-  commit: 'hover:text-commit-ink',
-  primary: 'hover:text-commit-ink',
-  secondary: 'hover:text-on-tint',
+  advance: 'hover:text-primary-ink',
+  commit: 'hover:text-primary-ink',
+  primary: 'hover:text-primary-ink',
+  secondary: 'hover:text-ink',
   outline: 'hover:text-ink',
   ghost: 'hover:text-ink',
   destructive: 'hover:text-[var(--on-color-red)]',
@@ -63,8 +64,9 @@ function buttonClass(variant: ButtonVariant, size: ButtonSize, fullWidth: boolea
   return cn(
     'inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-sm border border-transparent font-medium leading-none',
     'transition-colors duration-fast ease-standard focus-visible:shadow-focus focus-visible:outline-none',
-    'disabled:pointer-events-none disabled:opacity-50',
-    SIZE[size], VARIANT[variant], fullWidth && 'flex w-full', className,
+    // Grey, not faded: a button that cannot be pressed yet has a readable label all the same.
+    'disabled:pointer-events-none disabled:border-transparent disabled:bg-subtle disabled:text-muted',
+    SIZE[size], VARIANT[variant], variant === 'ghost' && 'disabled:bg-transparent', fullWidth && 'flex w-full', className,
   );
 }
 
@@ -77,7 +79,7 @@ export interface ButtonProps extends ComponentProps<'button'>, ButtonLookProps {
   loading?: boolean;
 }
 
-/** The INTEC button. 6px radius, 500 weight, 120ms fill transition, green focus halo, 50% when disabled. */
+/** shadcn's button: 6px radius, 500 weight, grey when disabled. */
 export function Button({ variant = 'commit', size = 'md', icon, iconRight: IconRight, fullWidth, loading, className, type = 'button', children, ...props }: ButtonProps) {
   const iconSize = size === 'sm' ? 14 : 15;
   const Icon = icon ?? (loading ? LoaderCircle : undefined);
@@ -106,7 +108,7 @@ export function ButtonLink({ variant = 'commit', size = 'md', icon: Icon, iconRi
 
 export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'children'> {
   icon: LucideIcon;
-  /** Required: becomes the accessible name and the native tooltip. */
+  /** Required: becomes the accessible name and the tooltip. */
   label: string;
   /** `outline` (hairline, default) or `ghost`. */
   variant?: 'outline' | 'ghost';
@@ -118,11 +120,10 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'childre
 
 /** A square icon-only button. The glyph is muted slate and turns ink on hover. */
 export function IconButton({ icon: Icon, label, variant = 'outline', size = 32, loading, className, style, type = 'button', ...props }: IconButtonProps) {
-  return <button
+  return <Tooltip content={label}><button
     type={type}
     aria-label={label}
     aria-busy={loading || undefined}
-    title={label}
     className={cn(
       'inline-grid shrink-0 place-items-center rounded-sm border p-0 text-muted transition-colors duration-fast ease-standard hover:text-ink',
       'focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
@@ -133,5 +134,5 @@ export function IconButton({ icon: Icon, label, variant = 'outline', size = 32, 
     {...props}
   >
     <Icon size={Math.round(size / 2.1)} aria-hidden="true" className={loading ? 'animate-spin' : undefined}/>
-  </button>;
+  </button></Tooltip>;
 }

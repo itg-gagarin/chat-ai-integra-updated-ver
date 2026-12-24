@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   ChartColumn,
+  CircleDollarSign,
   FlaskConical,
   Gauge,
   GitFork,
@@ -44,6 +45,7 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavItem> }
         channels: [{ channel: "email", icon: Mail }, { channel: "whatsapp", icon: MessageCircle }],
       },
       { label: t('Reporting'), to: "/reporting", icon: ChartColumn },
+      { label: t('AI costs'), to: "/usage", icon: CircleDollarSign, page: "usage" },
     ],
   },
   {
@@ -59,16 +61,6 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavItem> }
   { label: t('Workspace'), items: [{ label: t('Settings'), to: "/settings", icon: Settings, page: "settings" }] },
 ];
 
-/** Routes outside the nav (reserved placeholders) still get a title in the top bar. */
-const EXTRA_TITLES: Record<string, string> = {
-  "/prompts": t('Prompt policies'),
-  "/tools": t('Tool registry'),
-  "/models": t('AI models'),
-  "/handoff": t('Human handoff'),
-  "/usage": t('Usage and costs'),
-  "/logs": t('Logs'),
-};
-
 export function pageTitle(pathname: string, search = "") {
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
@@ -78,7 +70,7 @@ export function pageTitle(pathname: string, search = "") {
       }
     }
   }
-  return EXTRA_TITLES[pathname] ?? "WA Assistant";
+  return t('Page not found');
 }
 
 // --- page layout ------------------------------------------------------------------------
@@ -102,10 +94,7 @@ export function useFullBleed() {
 
 function Wordmark() {
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <span className="font-display text-[16px] font-bold leading-none tracking-[-0.02em] text-ink">AI ITG</span>
-      <span className="truncate text-[12px] font-medium leading-[1.3] text-muted">WA Assistant</span>
-    </div>
+    <span className="truncate font-display text-[16px] font-bold leading-[1.3] tracking-[-0.02em] text-ink">ITG-Assistant</span>
   );
 }
 
@@ -115,9 +104,9 @@ function NavItems({ collapsed }: { collapsed?: boolean }) {
   const channel = channelOf(new URLSearchParams(search));
   const itemClass = (active: boolean) =>
     cn(
-      "flex h-9 items-center gap-2.5 rounded-sm px-2.5 text-body leading-none no-underline transition-colors duration-fast ease-standard",
-      "hover:bg-subtle hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
-      active ? "bg-subtle font-semibold text-ink" : "font-medium text-muted",
+      "flex h-8 items-center gap-2.5 rounded-sm px-2.5 text-body leading-none no-underline transition-colors duration-fast ease-standard",
+      "hover:bg-hairline/50 hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none",
+      active ? "bg-hairline/70 font-medium text-ink" : "text-muted",
       collapsed && "justify-center px-0",
     );
   // How much came in, as Gmail shows beside a label. A menu without it still works.
@@ -339,7 +328,7 @@ export function Shell() {
         <aside
           id="app-sidebar"
           className={cn(
-            "sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-r border-hairline bg-card transition-[width] duration-fast ease-standard lg:flex",
+            "sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-r border-hairline bg-sidebar transition-[width] duration-fast ease-standard lg:flex",
             collapsed ? "lg:w-16" : "lg:w-sidebar",
           )}
         >
@@ -373,7 +362,7 @@ export function Shell() {
           aria-label={t('Navigation menu')}
           inert={!drawerOpen}
           className={cn(
-            "fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-hairline bg-card shadow-floating transition-transform duration-300 ease-standard lg:hidden",
+            "fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-hairline bg-sidebar shadow-floating transition-transform duration-300 ease-standard lg:hidden",
             !drawerOpen && "-translate-x-full shadow-none",
           )}
         >
@@ -388,7 +377,7 @@ export function Shell() {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-card px-4 sm:px-6">
+          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-hairline bg-page px-4 sm:px-6">
             <IconButton
               ref={menuButtonRef}
               icon={Menu}

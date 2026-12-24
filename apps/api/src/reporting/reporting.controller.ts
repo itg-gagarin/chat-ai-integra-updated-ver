@@ -2,6 +2,7 @@ import { Controller, ForbiddenException, Get, HttpCode, Optional, Post, Query, R
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { scopeOf } from '../auth/departments';
 import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
+import { LangfuseService } from '../observability/langfuse.service';
 import { AdminGuard } from '../rules/admin.guard';
 import { ModelUsageService } from './model-usage.service';
 import { OperationsOverviewService } from './operations-overview.service';
@@ -15,6 +16,7 @@ export class ReportingController {
     private readonly reporting: ReportingService,
     private readonly operations: OperationsOverviewService,
     private readonly models: ModelUsageService,
+    private readonly langfuse: LangfuseService,
     @Optional() private readonly topics?: TopicSorterService,
   ) {}
 
@@ -39,6 +41,13 @@ export class ReportingController {
   async modelUsage(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
     if (!scopeOf(request.user).all) throw new ForbiddenException('Model usage is only for accounts without a department limit');
     return { data: await this.models.usage(days ? Number(days) : 30) };
+  }
+
+  /** What those calls cost, as Langfuse prices them. Its own request, so a slow Langfuse holds nothing else up. */
+  @Get('ai-cost')
+  async aiCost(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
+    if (!scopeOf(request.user).all) throw new ForbiddenException('Model usage is only for accounts without a department limit');
+    return { data: await this.langfuse.cost(days ? Number(days) : 30) };
   }
 
   /** Conversations without a topic, a few at a time, from the worker's maintenance queue. */

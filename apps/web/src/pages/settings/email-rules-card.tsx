@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, FlaskConical, MailQuestion, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { Alert, Button, Card, ConfirmDialog, IconButton, Input, Locked, Select, Segmented, StatusPill, Textarea, Toggle, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { categoryLabel, selectableCodes } from '../../categories';
 import { api, cn } from '../../lib';
 import { useToast } from '../../toast';
 import { useCategories } from '../../use-categories';
-import { categoryTone, flagLabel, languageLabel, othersReasonLabel } from '../conversation-thread';
+import { flagLabel, languageLabel, othersReasonLabel } from '../conversation-thread';
 import { AddressList } from './address-list';
 import type { EmailLevel } from './email-channel';
 import {
@@ -29,7 +29,7 @@ export function EmailRulesCard({ levels }: { levels: Record<string, EmailLevel> 
   const query = useQuery({ queryKey: KEY, queryFn: () => api<{ data: Saved }>('/settings/email-channel/rules') });
   const canEdit = canEditRules(user?.role);
   const saved = query.data?.data;
-  if (query.isPending) return <Card title={t('Email rules')} icon={MailQuestion}><div className="text-body text-muted" role="status">{t('Loading…')}</div></Card>;
+  if (query.isPending) return <Card title={t('Email rules')}><div className="text-body text-muted" role="status">{t('Loading…')}</div></Card>;
   if (!saved) return <Alert tone="critical" title={t('The email rules could not be loaded')}>{problem(query.error)}</Alert>;
   return <RulesForm key={saved.updated_at ?? 'shipped'} saved={saved} levels={levels} canEdit={canEdit}/>;
 }
@@ -68,13 +68,13 @@ export function DepartmentEmailCard({ code, onDirty }: { code: string; onDirty(d
     onSuccess: (result) => { client.setQueryData(key, result); setLocal(null); toast({ title: t('Email settings saved'), body: t('They apply to the next mail.') }); },
     onError: (cause) => toast({ tone: 'error', title: t('Email settings not saved'), body: problem(cause) }),
   });
-  if (query.isPending) return <Card title="Email" icon={MailQuestion}><div className="text-body text-muted" role="status">{t('Loading…')}</div></Card>;
+  if (query.isPending) return <Card title="Email"><div className="text-body text-muted" role="status">{t('Loading…')}</div></Card>;
   if (!saved || !team) return <Alert tone="critical" title={t('The email settings could not be loaded')}>{problem(query.error)}</Alert>;
   const error = questionsProblem(team.questions);
   const state = saved.mode === 'off' ? t('Email is off')
     : saved.mode === 'read_only' ? t('Read only: nothing is sent')
       : saved.level === 'reply' ? t('Live: forwarded and answered') : saved.level === 'forward' ? t('Live: forwarded, not answered') : t('Live, but nothing is sent for this department');
-  return <Card title="Email" icon={MailQuestion} actions={<StatusPill tone={saved.mode === 'live' && saved.level === 'reply' ? 'emerald' : 'neutral'} dot title={t('Set by a super admin')}>{state}</StatusPill>}>
+  return <Card title="Email" actions={<StatusPill tone={saved.mode === 'live' && saved.level === 'reply' ? 'emerald' : 'neutral'} dot title={t('Set by a super admin')}>{state}</StatusPill>}>
     <div className="flex flex-col gap-6">
       <TeamFields code={code} team={team} error={error ?? undefined} canEdit busy={save.isPending} onChange={(patch) => setLocal({ ...team, ...patch })}/>
       <div className="flex flex-wrap gap-2 border-t border-hairline pt-5">
@@ -107,7 +107,7 @@ function RulesForm({ saved, levels, canEdit }: { saved: Saved; levels: Record<st
   const team = rules.categories[tab] ?? EMPTY_TEAM;
   const setTeam = (patch: Partial<EmailTeam>) => set({ categories: { ...rules.categories, [tab]: { ...team, ...patch } } });
 
-  return <Card title={t('Email rules')} icon={MailQuestion}
+  return <Card title={t('Email rules')}
     subtitle={saved.updated_at ? t('Last changed {0}{1}', formatDateTime(saved.updated_at), saved.updated_by_email ? t(' by {0}', saved.updated_by_email) : '') : t('The rules this platform came with')}>
     <div className="flex flex-col gap-6">
       <Segmented label={t('Part of the rules')} value={tab} onChange={setTab} className="self-start" options={[
@@ -238,7 +238,7 @@ export function TryCard() {
   // A result belongs to the mail it was made from.
   useEffect(() => { run.reset(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mail]);
   const set = (patch: Partial<typeof mail>) => setMail((current) => ({ ...current, ...patch }));
-  return <Card title={t('Try an email')} subtitle={t('Nothing is stored or sent')} icon={FlaskConical}>
+  return <Card title={t('Try an email')} subtitle={t('Nothing is stored or sent')}>
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input label={t('Sender\'s name')} value={mail.from_name} maxLength={100} onChange={(event) => set({ from_name: event.target.value })}/>
@@ -249,7 +249,7 @@ export function TryCard() {
       {run.isError && <Alert tone="critical" title={t('The mail could not be tried')}>{problem(run.error)}</Alert>}
       {result && <div className="flex flex-col gap-3 border-t border-hairline pt-4" role="status">
         <div className="flex flex-wrap items-center gap-1.5 text-small text-muted">
-          <StatusPill tone={categoryTone(result.category)}>{result.category}</StatusPill>
+          <StatusPill>{result.category}</StatusPill>
           {result.is_complaint && <StatusPill tone="amber">{t('Complaint')}</StatusPill>}
           {(result.flags ?? []).map((flag) => <StatusPill key={flag} tone="red">{flagLabel(flag)}</StatusPill>)}
           <span>{languageLabel(result.language)}</span>{result.others_reason && <span>· {othersReasonLabel(result.others_reason)}</span>}

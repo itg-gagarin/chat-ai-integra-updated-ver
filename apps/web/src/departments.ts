@@ -36,7 +36,7 @@ export function isLimited(user: ScopedUser | null | undefined): boolean {
 }
 
 /** The pages that are not for every account. Overview, Conversations, Reporting and Knowledge are. */
-export type RestrictedPage = 'playground' | 'rules' | 'labels' | 'department' | 'settings';
+export type RestrictedPage = 'playground' | 'rules' | 'labels' | 'department' | 'settings' | 'usage';
 
 /**
  * Which menus an account has. Shared rules and settings are for accounts that can change them and
@@ -48,6 +48,7 @@ export function canOpen(user: ScopedUser | null | undefined, page: RestrictedPag
   if (page === 'labels') return user.role === 'SUPER_ADMIN';
   // Every account may try the assistant: the simulation stores nothing and sends nothing.
   if (page === 'playground') return true;
+  if (page === 'usage') return canSeeModelUsage(user);
   if (isLimited(user)) return false;
   return user.role === 'SUPER_ADMIN' || user.role === 'RULE_EDITOR';
 }
@@ -55,7 +56,7 @@ export function canOpen(user: ScopedUser | null | undefined, page: RestrictedPag
 /** The restricted page a path belongs to, or null when every account may open it. Settings holds the account tab, so it is not here. */
 export function pageOf(pathname: string): RestrictedPage | null {
   const first = pathname.split('/')[1];
-  return first === 'playground' || first === 'rules' || first === 'department' ? first : first === 'label-corrections' ? 'labels' : null;
+  return first === 'playground' || first === 'rules' || first === 'department' || first === 'usage' ? first : first === 'label-corrections' ? 'labels' : null;
 }
 
 /** Whether this account may add, change and remove PICs of a department (the server's rule). */

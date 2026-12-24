@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ClipboardList, ListChecks, MessageSquareText } from 'lucide-react';
 import { Alert, Card, Collapsible, Field, Input, Segmented, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Language } from '../rules-policy.types';
 import { Problem, matcher } from './rules-shared';
@@ -44,7 +43,7 @@ export function RulesIntakeEditor({ policy: state, department = false }: {
     options={LANGUAGES.map((code) => ({ id: code, label: LANGUAGE_LABEL[code] }))} />;
 
   return <div className="flex flex-col gap-6">
-    <Card title={t('Questions for buyers')} icon={ClipboardList} subtitle={t('Asked one at a time before the lead goes to a PIC')}>
+    <Card title={t('Questions for buyers')} subtitle={t('Asked one at a time before the lead goes to a PIC')}>
       <div className="flex flex-col gap-5">
         <Toggle checked={intake.enabled} disabled={readOnly}
           label={t('Ask these questions first')}
@@ -80,7 +79,7 @@ export function RulesIntakeEditor({ policy: state, department = false }: {
     </Card>
 
     <div className="grid gap-6 xl:grid-cols-2">
-      <Card title={t('Questions')} icon={ListChecks} actions={languageSwitch(t('Language of the checklist questions'))}
+      <Card title={t('Questions')} actions={languageSwitch(t('Language of the checklist questions'))}
         >
         <div className="flex flex-col gap-4">
           {[...shortFields, ...fullOnly].map((field) => {
@@ -102,7 +101,7 @@ export function RulesIntakeEditor({ policy: state, department = false }: {
         </div>
       </Card>
 
-      <Card title={t('Lines around the questions')} icon={MessageSquareText} actions={languageSwitch(t('Language of the opening and closing lines'))}>
+      <Card title={t('Lines around the questions')} actions={languageSwitch(t('Language of the opening and closing lines'))}>
         <div className="flex flex-col gap-4">
           {MESSAGES.map(([key, label, hint]) => <Field key={key} label={label} hint={hint || undefined}>
             <Textarea rows={2} value={intake.messages[key]?.[language] ?? ''} disabled={readOnly}

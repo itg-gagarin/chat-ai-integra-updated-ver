@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mail, Send } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { Alert, Button, Card, ConfirmDialog, Input, Locked, StatusPill, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
@@ -88,7 +88,7 @@ export function GmailSenderCard() {
   const address = to.trim();
   const busy = connect.isPending || disconnect.isPending;
 
-  return <Card title={t('Email sender')} subtitle={t('Sends the forwards to PICs')} icon={Mail}
+  return <Card title={t('Email sender')} subtitle={t('Sends the forwards to PICs')}
     actions={status ? (status.connected
       ? (status.last_error ? <StatusPill tone="amber" dot>{t('Needs reconnecting')}</StatusPill> : <StatusPill tone="emerald" dot>{t('Connected')}</StatusPill>)
       : <StatusPill dot>{t('Not connected')}</StatusPill>) : undefined}>

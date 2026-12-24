@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Archive, Boxes, Plus, Search, Settings, Users } from 'lucide-react';
+import { AlertTriangle, Archive, Boxes, Plus, Search, Settings } from 'lucide-react';
 import { Alert, Button, Card, Collapsible, Empty, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { MasterDetail, MasterItem, PhraseList, Problem, matcher } from './rules-shared';
 import { PRODUCT_FILTERS, filterProductGroups, productDestinationState, toProductCode, type ProductFilter } from './rules-state';
@@ -131,7 +131,7 @@ function ProductDetail({ state, group, index, readOnly, problem, onPatch, onArch
   const staffed = productDestinationState({ active: group.active, routingKey: group.routing_key, staffing: state.staffing });
 
   return <div className="flex flex-col gap-4">
-    <Card title={group.label || group.code} icon={Boxes}
+    <Card title={group.label || group.code}
       actions={<Toggle checked={group.active} disabled={readOnly} label={t('Active')}
         onChange={(next) => onPatch(group.code, { active: next })} />}>
       <div className="flex flex-col gap-4">
@@ -167,7 +167,7 @@ function ProductDetail({ state, group, index, readOnly, problem, onPatch, onArch
       </div>
     </Card>
 
-    <Card title={t('Receiving team')} icon={Users} subtitle={staffed.detail}
+    <Card title={t('Receiving team')} subtitle={staffed.detail}
       actions={<StatusPill tone={STATE_TONE[staffed.tone]} dot>{staffed.label}</StatusPill>}>
       <div className="flex flex-col gap-3">
         <div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Eraser, FlaskConical, RotateCcw, Users } from 'lucide-react';
-import { Alert, Button, ConfirmDialog, Empty, Segmented, StatusPill, formatDate } from '../../components';
+import { Download, Eraser, RotateCcw, Users } from 'lucide-react';
+import { Alert, Button, ConfirmDialog, Empty, Segmented, formatDate } from '../../components';
 import { api, cn } from '../../lib';
 import { useFullBleed } from '../../shell';
 import { useToast } from '../../toast';
@@ -245,7 +245,7 @@ export function Playground() {
 
   return <div className="flex h-[calc(100vh-56px)] min-h-0 flex-col">
     <div className={cn('flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-card px-4 py-2.5 sm:px-6', pane === 'thread' && entry ? 'hidden lg:flex' : 'flex')}>
-      <StatusPill tone="commit" dot><FlaskConical size={12} aria-hidden="true" className="mr-1 inline"/>{SIMULATION_NOTICE}</StatusPill>
+      <span className="text-body text-muted">{SIMULATION_NOTICE}</span>
       <div className="flex-1"/>
       <div className="flex items-center gap-2">
         <span className="text-label text-muted" aria-hidden="true">{t('Merge delay')}</span>
@@ -253,8 +253,8 @@ export function Playground() {
           onChange={(next) => commit((current) => setDebounce(current, Number(next) === config.data?.debounce_ms ? null : Number(next)))}/>
       </div>
       <Button variant="ghost" size="sm" icon={Download} disabled={!store.contacts.length} onClick={exportStore}>{t('Export JSON')}</Button>
-      <Button variant="outline" size="sm" icon={Eraser} disabled={!store.contacts.some((item) => item.contact.conversations.length) || anyBusy} onClick={() => setDialog({ kind: 'clear' })}>{t('Clear chats')}</Button>
-      <Button variant="outline" size="sm" icon={RotateCcw} disabled={!store.contacts.length || anyBusy} onClick={() => setDialog({ kind: 'reset' })}>{t('Reset playground')}</Button>
+      <Button variant="ghost" size="sm" icon={Eraser} disabled={!store.contacts.some((item) => item.contact.conversations.length) || anyBusy} onClick={() => setDialog({ kind: 'clear' })}>{t('Clear chats')}</Button>
+      <Button variant="ghost" size="sm" icon={RotateCcw} disabled={!store.contacts.length || anyBusy} onClick={() => setDialog({ kind: 'reset' })}>{t('Reset playground')}</Button>
     </div>
 
     {(loadProblem || saveProblem) && <div className="flex-none border-b border-hairline bg-card px-4 py-2.5 sm:px-6">
@@ -290,7 +290,7 @@ export function Playground() {
         : <div className="hidden min-w-0 flex-1 items-center justify-center bg-page lg:flex">
             <Empty icon={Users} title={t('Simulate a WhatsApp customer')}
               body={t('Add a contact and type as them, to see how the assistant answers.')}
-              action={<Button variant="outline" onClick={() => setDialog({ kind: 'contact', editing: null })}>{t('Add contact')}</Button>}/>
+              action={<Button variant="advance" onClick={() => setDialog({ kind: 'contact', editing: null })}>{t('Add contact')}</Button>}/>
           </div>}
     </div>
 

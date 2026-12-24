@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { Button, Card, Collapsible, Field, IconButton, Input, Segmented, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
 import { MAX_CHECKLIST_QUESTIONS, plainMessage, questionKey } from './rules-state';
@@ -43,7 +43,7 @@ export function ChecklistCard({ state, category, language, onLanguage }: {
   });
   const add = (own: NonNullable<typeof checklist>) => own.fields.push({ key: questionKey('', own.fields.map((field) => field.key)), label: '', questions: blank() });
 
-  return <Card title={t('Questions before forwarding')} icon={ListChecks} data-testid={`rules-checklist-${category}`}
+  return <Card title={t('Questions before forwarding')} data-testid={`rules-checklist-${category}`}
     subtitle={category === 'INTERNAL_AUDIT' ? t('The AI asks one at a time when someone reports misconduct on WhatsApp. Forwarded with the answers, or after 1 hour without a reply')
       : checklist?.enabled ? t('The AI asks one at a time. Forwarded with the answers, or after {0} hours without a reply', intake.limits.idle_handover_hours) : t('Asked before the message goes to the PIC')}>
     <div className="flex flex-col gap-5">

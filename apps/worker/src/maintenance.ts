@@ -14,6 +14,7 @@
  *                        hour, the API does it once each working morning
  *   contact-names        asks the WhatsApp gateway for the names of contacts without one
  *   topic-sorting        gives conversations without a topic one, for the reports
+ *   langfuse             sends new model calls to Langfuse, for the cost; does nothing without its keys
  */
 export const MAINTENANCE_PATHS = {
   'intake-sweep': '/channels/internal/intake/sweep',
@@ -25,6 +26,7 @@ export const MAINTENANCE_PATHS = {
   'enquiry-reminders': '/reminders/internal/run',
   'contact-names': '/channels/internal/names',
   'topic-sorting': '/reporting/internal/topics',
+  langfuse: '/observability/internal/langfuse/sync',
 } as const;
 export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
 
@@ -49,5 +51,6 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'enquiry-reminders': 15 * 60_000,
     'contact-names': 60_000,
     'topic-sorting': 60_000,
+    langfuse: 60_000,
   };
 }

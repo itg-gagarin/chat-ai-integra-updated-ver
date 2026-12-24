@@ -1,7 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
-import { Card, StatusPill, categoryTone, type PillTone } from '../components';
+import { Card, StatusPill, type PillTone } from '../components';
 import { useAuth } from '../auth';
 import { canOpen, limitOf, type AdminRole } from '../departments';
 import { ROLE_OPTIONS, roleLabel } from './settings/admin-users';
@@ -114,7 +113,7 @@ function AccountCard() {
   const { user } = useAuth();
   const departments = limitOf(user);
   if (!user) return null;
-  return <Card title={user.display_name} subtitle={user.email} icon={ShieldCheck}>
+  return <Card title={user.display_name} subtitle={user.email}>
     <dl className="m-0 grid gap-x-6 gap-y-4 text-body sm:grid-cols-[120px_minmax(0,1fr)]">
       <dt className="text-muted">{t('Role')}</dt>
       <dd className="m-0 flex flex-col items-start gap-1.5">
@@ -124,7 +123,7 @@ function AccountCard() {
       <dt className="text-muted">{t('Departments')}</dt>
       <dd className="m-0 flex flex-wrap gap-1.5">
         {departments.length
-          ? departments.map((department) => <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)
+          ? departments.map((department) => <StatusPill key={department}>{department}</StatusPill>)
           : <span className="text-ink">{t('All')}</span>}
       </dd>
     </dl>

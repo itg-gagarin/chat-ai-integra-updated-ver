@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Forward, UserPen, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Forward, UserPen } from 'lucide-react';
 import { formatDateTime } from '../../components';
 import { cn } from '../../lib';
 import { type ManualLabel } from '../conversation-thread';
@@ -9,12 +9,10 @@ import { aiSaid, correctionStatusLabel, examplesUsedLabel, labelledBy } from './
 import { t } from '../../i18n/t.ts';
 
 /** One block of the context panel: muted 16px icon, 14px / 600 title, content 14px below. */
-export function PanelSection({ icon: Icon, title, caption, children }: { icon: LucideIcon; title: string; caption?: ReactNode; children: ReactNode }) {
+export function PanelSection({ title, caption, children }: { title: string; caption?: ReactNode; children: ReactNode }) {
   return <section className="flex flex-col gap-3.5 border-b border-hairline p-5 last:border-b-0">
     <div>
-      <h3 className="m-0 flex items-center gap-2 text-h4 text-ink">
-        <Icon size={16} aria-hidden="true" className="shrink-0 text-muted"/>{title}
-      </h3>
+      <h3 className="m-0 text-h4 text-ink">{title}</h3>
       {caption && <div className="mt-1 text-small text-muted">{caption}</div>}
     </div>
     {children}

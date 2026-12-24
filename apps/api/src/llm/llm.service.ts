@@ -40,8 +40,6 @@ export class LlmService {
       () => this.chatProvider.structuredChat(forChannel(messages), parse, options));
   }
 
-  embed(texts: string[]) { return this.embeddingProvider.embed(texts); }
-
   /**
    * The embedding model in use, which a stored vector is tagged with. Null when none is configured,
    * in which case nothing that needs an embedding is attempted.
@@ -52,7 +50,7 @@ export class LlmService {
 
   /**
    * An embedding recorded in `llm_calls` like a chat call (purpose, model, tokens when the provider
-   * reports them, latency, outcome). The knowledge base's own embeddings still go through `embed`.
+   * reports them, latency, outcome).
    */
   async embedRecorded(texts: string[], options: { purpose: LlmPurpose }): Promise<{ vectors: number[][]; model: string }> {
     const started = performance.now();

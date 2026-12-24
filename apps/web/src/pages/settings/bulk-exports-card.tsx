@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileSpreadsheet, History } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { selectableCodes, categoryLabel } from '../../categories';
 import {
-  Alert, Button, Card, DataTable, Input, StatusPill, Toggle, categoryTone, formatDateTime, type DataTableColumn,
+  Alert, Button, Card, DataTable, Input, StatusPill, Toggle, formatDateTime, type DataTableColumn,
 } from '../../components';
 import { api, download } from '../../lib';
 import { useToast } from '../../toast';
@@ -69,7 +69,7 @@ export function BulkExportsCard() {
     { key: 'period', label: t('Started between'), render: (entry) => <div className="leading-[1.3]"><div>{entry.date_from}</div><div>{entry.date_to}</div></div> },
     { key: 'categories', label: t('Categories'), wrap: true, render: (entry) => <div className="flex flex-wrap items-center gap-1">
       {entry.categories?.length
-        ? entry.categories.map((code) => <StatusPill key={code} tone={categoryTone(code)}>{code}</StatusPill>)
+        ? entry.categories.map((code) => <StatusPill key={code}>{code}</StatusPill>)
         : <span className="text-muted">{t('All')}</span>}
       {entry.include_confidential && <StatusPill tone="amber">{t('With confidential')}</StatusPill>}
     </div> },
@@ -87,7 +87,7 @@ export function BulkExportsCard() {
   ];
 
   return <>
-    <Card title={t('Export conversations')} subtitle={t('One Excel file, with full numbers and messages. Every export is recorded.')} icon={FileSpreadsheet}>
+    <Card title={t('Export conversations')} subtitle={t('One Excel file, with full numbers and messages. Every export is recorded.')}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-start gap-4">
           <Input label={t('First day')} type="date" wrapperClassName="w-44" value={period.from} onChange={(event) => setPeriod({ ...period, from: event.target.value })}/>
@@ -116,7 +116,7 @@ export function BulkExportsCard() {
       </div>
     </Card>
 
-    <Card title={t('Export history')} icon={History} padding={0}>
+    <Card title={t('Export history')} padding={0}>
       {list.isError
         ? <div className="px-4 pb-4"><Alert tone="critical" title={t('Could not load the exports')}>{message(list.error)}</Alert></div>
         : <div className="mt-3 border-t border-hairline"><DataTable columns={columns} rows={exports} rowKey={(entry) => entry.id} rowHeight={56} minWidth={680}

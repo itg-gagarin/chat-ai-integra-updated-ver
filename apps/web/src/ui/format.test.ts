@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { categoryColor, categoryTone } from './category.ts';
 import { formatClock, formatDate, formatDateTime, formatRecent } from './format.ts';
 
 describe('date and time formatting', () => {
@@ -28,20 +27,5 @@ describe('date and time formatting', () => {
     assert.equal(formatRecent(new Date(2026, 9, 23, 0, 1), at), '00:01');
     assert.equal(formatRecent(new Date(2026, 9, 22, 23, 59), at), '2026-10-22');
     assert.equal(formatRecent(new Date(2025, 11, 30, 9, 5), at), '2025-12-30');
-  });
-});
-
-describe('category colours', () => {
-  it('gives each routing category the tone of the mockup', () => {
-    assert.deepEqual(['SALES', 'HR', 'SUPPLIER', 'JOB', 'EXIM', 'OTHERS'].map(categoryTone),
-      ['sales', 'commit', 'amber', 'emerald', 'advance', 'neutral']);
-  });
-
-  it('falls back to neutral and the OTHERS colour for unknown codes', () => {
-    assert.equal(categoryTone('NEW_DESK'), 'neutral');
-    assert.equal(categoryTone(null), 'neutral');
-    assert.equal(categoryTone('toString'), 'neutral');
-    assert.equal(categoryColor('NEW_DESK'), categoryColor('OTHERS'));
-    assert.equal(categoryColor('SALES'), 'var(--brand-sales)');
   });
 });

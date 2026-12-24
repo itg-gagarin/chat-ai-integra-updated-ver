@@ -26,6 +26,20 @@ export interface ModelUsage {
   by_model: Array<UsageFigures & { model: string | null }>;
 }
 
+/** What those calls cost, from /reporting/ai-cost (Langfuse's prices, US dollars). */
+export interface AiCost {
+  status: 'ok' | 'not_connected' | 'unavailable';
+  error: string | null;
+  window_days: number;
+  total: number | null;
+  daily: Array<{ day: string; cost: number }>;
+  by_purpose: Record<string, number>;
+  by_model: Record<string, number>;
+  unpriced_models: string[];
+  waiting: number;
+  url: string | null;
+}
+
 export interface ModelCall {
   id: string;
   created_at: string;
@@ -67,6 +81,8 @@ const PURPOSE_LABEL: Record<string, string> = {
   unclear_reply: t('Clarifying question'),
   rag_contextualize: t('Search rewrite'),
   rag_answer: t('Knowledge answer'),
+  knowledge_index: t('Knowledge indexing'),
+  knowledge_search: t('Knowledge search'),
   label_example_lookup: t('Labelled example lookup'),
   label_example_index: t('Labelled example indexing'),
   label_evaluation: t('Label evaluation'),
@@ -84,6 +100,13 @@ export function purposeLabel(purpose: string): string {
 /** "12,345", "—" for a missing count. */
 export function formatTokens(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString() : '—';
+}
+
+/** "$12.34", "$0.0042" while a call costs less than a cent, "—" when unknown. */
+export function formatUsd(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  if (value > 0 && value < 0.0001) return '<$0.0001';
+  return `$${value > 0 && value < 1 ? value.toFixed(value < 0.01 ? 4 : 3) : value.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
 }
 
 /** Chart axis: "950", "12.3k", "4.5M". */

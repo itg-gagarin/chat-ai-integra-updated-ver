@@ -3,13 +3,13 @@ import { Check, CheckCheck, Clock3, type LucideIcon } from 'lucide-react';
 import { cn } from '../../lib';
 import { t } from '../../i18n/t.ts';
 
-/** Who a bubble belongs to: the customer on the left, the assistant (indigo) and colleagues (green) on the right. */
+/** Who a bubble belongs to: the customer on the left, the assistant (grey) and colleagues (green) on the right. */
 export type BubbleTone = 'customer' | 'assistant' | 'agent';
 
 const SURFACE: Record<BubbleTone, string> = {
   customer: 'rounded-bl-xs border-hairline bg-card',
-  assistant: 'rounded-br-xs border-commit/20 bg-commit/[0.07]',
-  agent: 'rounded-br-xs border-advance/30 bg-tint',
+  assistant: 'rounded-br-xs border-transparent bg-subtle',
+  agent: 'rounded-br-xs border-transparent bg-tint-strong',
 };
 
 /**

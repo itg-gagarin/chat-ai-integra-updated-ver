@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleSlash, FlaskConical, History, ListX, PlayCircle, Table2 } from 'lucide-react';
+import { ArrowRight, CircleSlash, FlaskConical, PlayCircle } from 'lucide-react';
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, Empty, Select, StatTile, StatusPill, Toggle, categoryTone, formatDateTime,
+  Alert, Button, Card, ConfirmDialog, DataTable, Empty, Select, StatRow, StatTile, StatusPill, Toggle, formatDateTime,
   type DataTableColumn,
 } from '../components';
 import { api } from '../lib';
@@ -101,7 +101,7 @@ function StartCard({ options, loading, error, onStarted }: {
     ...(options?.drafts ?? []).map((draft) => ({ value: String(draft.version), label: t('Draft v{0}{1}', draft.version, draft.note ? ` · ${draft.note}` : '') })),
   ];
 
-  return <Card title={t('Run an evaluation')} icon={FlaskConical}
+  return <Card title={t('Run an evaluation')}
     subtitle={t('Sorts up to {0} approved corrections again and counts how many are right', options?.cap ?? 500)}>
     {error ? <Alert tone="critical" title={t('Evaluation options unavailable')}>{error.message}</Alert>
       : active ? <ActiveRun run={active} cancelling={busy === 'cancel' || active.cancel_requested} onCancel={() => void cancel()}/>
@@ -133,7 +133,7 @@ function ActiveRun({ run, cancelling, onCancel }: { run: EvaluationRun; cancelli
       <Button variant="outline" size="sm" icon={CircleSlash} disabled={cancelling} onClick={onCancel}>{cancelling ? t('Cancelling…') : t('Cancel')}</Button>
     </div>
     <div className="h-1.5 w-full overflow-hidden rounded-pill bg-subtle" aria-hidden="true">
-      <div className="h-full rounded-pill bg-advance transition-[width] duration-fast" style={{ width: `${percent}%` }}/>
+      <div className="h-full rounded-pill bg-primary transition-[width] duration-fast" style={{ width: `${percent}%` }}/>
     </div>
     {run.capped && <p className="m-0 text-small text-muted">{t('Only the newest')}{' '}{run.total.toLocaleString()}{' '}{t('of')}{' '}{run.corrections_available.toLocaleString()}{' '}{t('approved corrections are in this run.')}</p>}
   </div>;
@@ -150,7 +150,7 @@ function RunsCard({ runs, loading, error, selectedId, onSelect }: {
     { key: 'without', label: t('Without examples'), align: 'right', render: (run) => (run.compare_without_examples ? formatShare(run.accuracy_without_examples) : '—') },
     { key: 'progress', label: t('Classified'), align: 'right', muted: true, render: (run) => progress(run).label },
   ];
-  return <Card title={t('Runs')} icon={History} padding={0}>
+  return <Card title={t('Runs')} padding={0}>
     <div className="mt-3 border-t border-hairline">
       {error ? <Empty title={t('Runs unavailable')} body={error.message}/>
         : loading ? <div className="p-4 text-small text-muted" role="status">{t('Loading runs…')}</div>
@@ -184,32 +184,33 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
     {run.capped && <Alert tone="info" title={t('Capped')}>{t('Only the newest')}{' '}{run.total.toLocaleString()}{' '}{t('of')}{' '}{run.corrections_available.toLocaleString()}{' '}{t('approved corrections were evaluated.')}</Alert>}
     {run.error && <Alert tone={run.status === 'failed' ? 'critical' : 'warning'} title={RUN_STATUS_LABEL[run.status]}>{run.error}</Alert>}
 
-    <section className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
-      <StatTile label={t('Accuracy')} value={formatShare(withExamples?.accuracy)} accent="advance"
-        caption={withExamples ? t('{0} of {1} right, with examples', withExamples.correct.toLocaleString(), withExamples.evaluated.toLocaleString()) : t('Nothing classified yet')}
-        {...(run.comparison?.accuracy_delta != null ? { delta: t('{0} vs previous run', formatDelta(run.comparison.accuracy_delta)), deltaTone: deltaTone(run.comparison.accuracy_delta) } : {})}/>
-      {without && <StatTile label={t('Without examples')} value={formatShare(without.accuracy)} accent="commit"
+    <StatRow>
+      <StatTile label={t('Accuracy')} value={formatShare(withExamples?.accuracy)}
+        caption={withExamples ? t('{0} of {1} right, with examples', withExamples.correct.toLocaleString(), withExamples.evaluated.toLocaleString()) : t('Nothing classified yet')}>
+        {run.comparison?.accuracy_delta != null && <StatusPill plain tone={deltaTone(run.comparison.accuracy_delta)} className="text-small">{t('{0} vs previous run', formatDelta(run.comparison.accuracy_delta))}</StatusPill>}
+      </StatTile>
+      {without && <StatTile label={t('Without examples')} value={formatShare(without.accuracy)}
         caption={t('{0} of {1} right, same corrections', without.correct.toLocaleString(), without.evaluated.toLocaleString())}/>}
-      <StatTile label={t('OTHERS reason agreement')} value={formatShare(withExamples?.others_reason.agreement)} accent="none"
+      <StatTile label={t('OTHERS reason agreement')} value={formatShare(withExamples?.others_reason.agreement)}
         caption={withExamples?.others_reason.expected ? t('{0} of {1} corrections filed as OTHERS', withExamples.others_reason.agreed, withExamples.others_reason.expected) : t('No correction filed as OTHERS')}/>
-      <StatTile label={t('Not counted')} value={notCounted.toLocaleString()} accent={notCounted ? 'amber' : 'none'}
+      <StatTile label={t('Not counted')} value={notCounted.toLocaleString()} attention={notCounted ? 'amber' : undefined}
         caption={t('{0} without text, {1} the classifier failed on', withExamples?.not_evaluable ?? 0, withExamples?.errors ?? 0)}/>
-    </section>
+    </StatRow>
 
     <section className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <Card title={t('By category')} icon={Table2} padding={0}>
+      <Card title={t('By category')} padding={0}>
         <div className="mt-3 border-t border-hairline">
           <CategoryTable rows={withExamples?.per_category ?? []}/>
         </div>
       </Card>
-      <Card title={t('Most confused')} subtitle={t('Expected → predicted')} icon={ArrowRight} padding={0}>
+      <Card title={t('Most confused')} subtitle={t('Expected → predicted')} padding={0}>
         <div className="mt-3 border-t border-hairline">
           {withExamples?.confusion.length
             ? <ul className="m-0 list-none p-0">{withExamples.confusion.map((pair) => <li key={`${pair.expected}-${pair.predicted}`}
                 className="flex items-center gap-2 border-b border-hairline px-4 py-2.5 last:border-b-0">
-                <StatusPill tone={categoryTone(pair.expected)}>{pair.expected}</StatusPill>
+                <StatusPill>{pair.expected}</StatusPill>
                 <ArrowRight size={14} aria-hidden="true" className="text-muted"/><span className="sr-only">{t('classified as')}</span>
-                <StatusPill tone={categoryTone(pair.predicted)}>{pair.predicted}</StatusPill>
+                <StatusPill>{pair.predicted}</StatusPill>
                 <span className="ml-auto text-body text-ink tabular-nums">{pair.count.toLocaleString()}</span>
               </li>)}</ul>
             : <Empty title={t('No confusion')} body={t('Every classified correction got its category right.')}/>}
@@ -217,7 +218,7 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
       </Card>
     </section>
 
-    {run.comparison && <Card title={t('Changed since the previous run')} icon={History}
+    {run.comparison && <Card title={t('Changed since the previous run')}
       subtitle={t('{0}, finished {1} · {2} corrections in both runs', policyLabel(run.comparison.previous_policy), formatDateTime(run.comparison.previous_finished_at), run.comparison.compared.toLocaleString())}>
       {run.comparison.right_to_wrong.length || run.comparison.wrong_to_right.length
         ? <div className="flex flex-col gap-4">
@@ -227,7 +228,7 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
         : <p className="m-0 text-body text-muted">{t('Every correction in both runs got the same verdict.')}</p>}
     </Card>}
 
-    <Card title={t('Still wrong')} icon={ListX} padding={0}>
+    <Card title={t('Still wrong')} padding={0}>
       <div className="mt-3 border-t border-hairline">
         {run.wrong.length
           ? <ul className="m-0 list-none p-0">{run.wrong.map((item) => <li key={`${item.correction_id}-${item.mode}`} className="border-b border-hairline last:border-b-0">
@@ -242,7 +243,7 @@ function RunDetail({ id, polling }: { id: string; polling: boolean }) {
 
 function CategoryTable({ rows }: { rows: CategoryFigures[] }) {
   const columns: Array<DataTableColumn<CategoryFigures>> = [
-    { key: 'category', label: t('Category'), render: (row) => <StatusPill tone={categoryTone(row.category)}>{row.category}</StatusPill> },
+    { key: 'category', label: t('Category'), render: (row) => <StatusPill>{row.category}</StatusPill> },
     { key: 'count', label: t('Corrections'), align: 'right', render: (row) => row.count.toLocaleString() },
     { key: 'correct', label: t('Right'), align: 'right', render: (row) => row.correct.toLocaleString() },
     { key: 'recall', label: <span title={t('Right / corrections a person put in this category')}>{t('Recall')}</span>, align: 'right', render: (row) => formatShare(row.recall) },
@@ -265,12 +266,12 @@ function ItemRow({ item }: { item: EvaluationItem }) {
   return <div className="flex flex-col gap-1.5 px-4 py-3">
     <div className="flex flex-wrap items-center gap-1.5 text-small">
       <span className="text-muted">{t('Expected')}</span>
-      <StatusPill tone={categoryTone(item.expected.category)}>{item.expected.category}</StatusPill>
+      <StatusPill>{item.expected.category}</StatusPill>
       {item.expected.others_reason && <span className="text-muted">{othersReasonName(item.expected.others_reason)}</span>}
       <ArrowRight size={14} aria-hidden="true" className="text-muted"/>
       <span className="text-muted">{t('predicted')}</span>
       {item.predicted ? <>
-        <StatusPill tone={categoryTone(item.predicted.category)}>{item.predicted.category}</StatusPill>
+        <StatusPill>{item.predicted.category}</StatusPill>
         {item.predicted.others_reason && <span className="text-muted">{othersReasonName(item.predicted.others_reason)}</span>}
         {item.predicted.confidence && <span className="text-muted">· {t('{0} confidence', t(item.predicted.confidence))}</span>}
       </> : <span className="text-muted">{t('nothing')}</span>}

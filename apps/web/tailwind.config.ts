@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * INTEC design tokens as Tailwind theme values.
+ * The design tokens as Tailwind theme values.
  *
  * Every colour is a CSS variable from src/index.css, so a class such as `bg-card` or `text-muted`
  * follows the light/dark theme (`[data-theme="dark"]` on <html>) without a `dark:` variant.
@@ -20,6 +20,10 @@ const colors = {
   card: token('--surface-card'),
   subtle: token('--surface-subtle'),
   hover: token('--surface-hover'),
+  sidebar: token('--surface-sidebar'),
+  popover: token('--surface-popover'),
+  // the filled button and a switch that is on
+  primary: { DEFAULT: token('--primary'), hover: token('--primary-hover'), ink: token('--primary-ink') },
   tint: { DEFAULT: token('--surface-tint'), strong: token('--surface-tint-strong') },
   // text (and the ink surface used by tooltips, which is the same value in both themes)
   ink: token('--text-default'),
@@ -89,6 +93,9 @@ export default {
         topbar: '56px',
         sidebar: '228px',
       },
+      // Menus, dialogs and tooltips, from where Radix says they open.
+      keyframes: { pop: { from: { opacity: '0', transform: 'scale(.97)' } }, fade: { from: { opacity: '0' } } },
+      animation: { pop: 'pop 120ms var(--ease-standard)', fade: 'fade 120ms var(--ease-standard)' },
       transitionDuration: { fast: 'var(--duration-fast)' },
       transitionTimingFunction: { standard: 'var(--ease-standard)' },
     },

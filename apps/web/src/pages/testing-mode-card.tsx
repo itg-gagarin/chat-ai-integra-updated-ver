@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlaskConical, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { Alert, Button, Card, IconButton, Input, Locked, StatusPill, Toggle, formatDateTime } from '../components';
 import { useAuth } from '../auth';
 import { api } from '../lib';
@@ -79,7 +79,7 @@ export function TestingModeCard() {
 
   const busy = save.isPending || query.isLoading;
 
-  return <Card title={t('Testing mode')} icon={FlaskConical}
+  return <Card title={t('Testing mode')}
     actions={enabled ? <StatusPill tone="amber" dot>{t('On')}</StatusPill> : <StatusPill dot>{t('Off')}</StatusPill>}>
     <div className="flex flex-col gap-5">
       {enabled && <Alert tone="warning" title={numbers.length ? t('All other customers are ignored') : t('The list is empty: every message is ignored')}/>}

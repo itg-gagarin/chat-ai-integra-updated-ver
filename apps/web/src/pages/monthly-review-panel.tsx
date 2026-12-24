@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CalendarCheck, Check, Gauge, Layers, ListTree, RotateCcw } from 'lucide-react';
-import { Alert, Button, ButtonLink, Card, DataTable, Empty, Select, StatTile, StatusPill, formatDateTime, type DataTableColumn } from '../components';
+import { ArrowRight, CalendarCheck, Check, RotateCcw } from 'lucide-react';
+import { Alert, Button, ButtonLink, Card, DataTable, Empty, Select, StatRow, StatTile, StatusPill, formatDateTime, type DataTableColumn } from '../components';
 import { api } from '../lib';
 import { useToast } from '../toast';
 import { othersReasonName } from './inbox/manual-label';
@@ -68,13 +68,13 @@ function Review({ review }: { review: MonthlyReview }) {
   };
 
   return <>
-    <div className="grid gap-4 sm:grid-cols-3">
+    <StatRow>
       <StatTile label={t('Conversations')} value={recap.conversations} caption={t('{0} the month before', recap.previous_conversations)}/>
       <StatTile label={t('In Others')} value={recap.others} caption={t('{0} the month before', recap.previous_others)}/>
       <StatTile label={t('Share of Others')} value={shareOf(recap.others, recap.conversations)} caption={t('{0} the month before', shareOf(recap.previous_others, recap.previous_conversations))}/>
-    </div>
+    </StatRow>
 
-    <Card title={t('What kept coming back in Others')} icon={Layers}
+    <Card title={t('What kept coming back in Others')}
       subtitle={t('Grouped by the AI, three or more of a kind')}>
       {review.themes === null
         ? <Alert tone="warning" title={t('The messages are not grouped yet')}
@@ -101,10 +101,10 @@ function Review({ review }: { review: MonthlyReview }) {
     </Card>
 
     <div className="grid gap-4 xl:grid-cols-2">
-      <Card title={t('Others by reason')} icon={ListTree} padding={0}>
+      <Card title={t('Others by reason')} padding={0}>
         <DataTable columns={REASONS} rows={recap.reasons} rowKey={(row) => row.reason} caption={t('Others conversations by reason')} empty={t('Nothing landed in Others.')}/>
       </Card>
-      <Card title={t('How the classifier does on corrections')} icon={Gauge}>
+      <Card title={t('How the classifier does on corrections')}>
         <div className="flex flex-col gap-3 text-body leading-[1.5]">
           {evaluation
             ? evaluation.accuracy !== null

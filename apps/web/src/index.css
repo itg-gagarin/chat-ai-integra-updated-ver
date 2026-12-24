@@ -3,77 +3,86 @@
 @tailwind utilities;
 
 /* ============================================================================================
-   INTEC design system — tokens, fonts and base styles.
-   Values are copied from the token files in ui-reference/_ds/intec-design-system-…/tokens (do not import that
-   folder at runtime). Dark mode swaps values under the same names on [data-theme="dark"], which
+   Tokens, fonts and base styles. Since 2026-12-24 the look is shadcn/ui's: neutral greys, one ink
+   button, state shown by a dot and a word (user decision; it replaces the INTEC colours, while the
+   token names stay). Company green is the brand mark and the first chart colour. Dark mode swaps values under the same names on [data-theme="dark"], which
    src/theme.tsx sets on <html>.
    ============================================================================================ */
 
 /* --- fonts (latin woff2, OFL) --- */
-@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/Inter-400-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url('./assets/fonts/Inter-500-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url('./assets/fonts/Inter-600-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Inter';font-style:normal;font-weight:700;font-display:swap;src:url('./assets/fonts/Inter-700-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/IBMPlexSans-400-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:500;font-display:swap;src:url('./assets/fonts/IBMPlexSans-500-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:600;font-display:swap;src:url('./assets/fonts/IBMPlexSans-600-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:700;font-display:swap;src:url('./assets/fonts/IBMPlexSans-700-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url('./assets/fonts/IBMPlexMono-400-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500;font-display:swap;src:url('./assets/fonts/IBMPlexMono-500-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:600;font-display:swap;src:url('./assets/fonts/IBMPlexMono-600-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
 /* --- colours (light) --- */
-/* --itg-ink-muted is #5f6e86, not the INTEC token #64748b: darkened for WCAG AA 4.5:1 on every light surface (user decision, 2026-10-23). */
 :root{
---itg-signal-green:#8DC63F;--itg-signal-green-hover:#7AB034;--itg-signal-green-ink:#062c12;--itg-green-ink-on-tint:#3f6212;
---itg-commit-indigo:#4f46e5;--itg-commit-indigo-hover:#4338ca;--itg-sales-rose:#e11d48;
---itg-page-ground:#f7f8fa;--itg-surface-white:#ffffff;--itg-ink:#0f1729;--itg-ink-muted:#5f6e86;--itg-hairline:#e2e8f0;--itg-row-hover:#f8fafc;--itg-chart-grid:#eef2f7;
---itg-status-amber:#d97706;--itg-status-emerald:#059669;--itg-status-red:#dc2626;
---slate-0:#ffffff;--slate-50:#f7f8fa;--slate-100:#f1f5f9;--slate-200:#e2e8f0;--slate-300:#cbd5e1;--slate-400:#94a3b8;--slate-500:#64748b;--slate-600:#475569;--slate-700:#334155;--slate-800:#1e293b;--slate-900:#0f1729;
---green-50:#f2f9e8;--green-100:#e5f3d0;--green-200:#d9f99d;--green-300:#bfe57a;--green-400:#a5d84f;--green-500:#8DC63F;--green-600:#7AB034;--green-700:#3f6212;--green-800:#3f6212;--green-900:#062c12;
---white:#ffffff;--black:#0f1729;
+--itg-signal-green:#5f9a1c;--itg-signal-green-hover:#4f8115;--itg-signal-green-ink:#ffffff;--itg-green-ink-on-tint:#3f6212;
+--itg-commit-indigo:#3b5bab;--itg-commit-indigo-hover:#2f4a8f;--itg-sales-rose:#c2415b;
+--itg-page-ground:#ffffff;--itg-surface-white:#ffffff;--itg-ink:#18181b;--itg-ink-muted:#63636b;--itg-hairline:#e4e4e7;--itg-row-hover:#fafafa;--itg-chart-grid:#ececef;
+--itg-status-amber:#d08700;--itg-status-emerald:#15803d;--itg-status-red:#c8261f;
+--slate-0:#ffffff;--slate-50:#fafafa;--slate-100:#f4f4f5;--slate-200:#e4e4e7;--slate-300:#d1d1d6;--slate-400:#a1a1aa;--slate-500:#71717a;--slate-600:#52525b;--slate-700:#3f3f46;--slate-800:#27272a;--slate-900:#18181b;
+--green-50:#f3f8ea;--green-100:#e6f1d3;
+--white:#ffffff;--black:#18181b;
+/* The filled button, a switch that is on, a chosen date: ink on white, white on black in the dark theme. */
+--primary:#18181b;--primary-hover:#35353b;--primary-ink:#ffffff;
+--surface-sidebar:#fafafa;
+/* Words on the sign-in picture, which is dark in both themes. */
+--photo-ink:#ffffff;--photo-muted:#d3dcd9;--photo-accent:#a3d65c;
+--photo-fade:linear-gradient(to top, rgb(3 14 12 / .94) 0%, rgb(3 14 12 / .82) 36%, rgb(3 14 12 / 0) 68%);
+/* Chart series, in this order (checked for colour blindness and contrast; states keep their own colours). */
+--chart-1:#5f9a1c;--chart-2:#2a78d6;--chart-3:#eda100;--chart-4:#d6457f;--chart-5:#7c62d8;
 
 --brand-advance:var(--itg-signal-green);--brand-advance-hover:var(--itg-signal-green-hover);--brand-advance-ink:var(--itg-signal-green-ink);
 --brand-commit:var(--itg-commit-indigo);--brand-commit-hover:var(--itg-commit-indigo-hover);--brand-sales:var(--itg-sales-rose);
 --text-default:var(--itg-ink);--text-muted:var(--itg-ink-muted);--text-on-commit:var(--white);--text-on-advance:var(--itg-signal-green-ink);--text-on-tint:var(--itg-green-ink-on-tint);
 --surface-page:var(--itg-page-ground);--surface-card:var(--itg-surface-white);--surface-hover:var(--itg-row-hover);
 --surface-tint:var(--green-50);--surface-tint-strong:var(--green-100);
---surface-ink:var(--itg-ink);--surface-subtle:var(--slate-100);--text-on-ink:var(--white);
+--surface-ink:var(--itg-ink);--surface-popover:var(--white);--surface-subtle:var(--slate-100);--text-on-ink:var(--white);
 --border-default:var(--itg-hairline);--border-strong:var(--slate-300);
 --chart-grid:var(--itg-chart-grid);
 --status-amber:var(--itg-status-amber);--status-emerald:var(--itg-status-emerald);--status-red:var(--itg-status-red);
-/* Not an INTEC token: amber for TEXT (#d97706 is 3.19:1 on white); 5.02 on white, 4.58 on subtle, for WCAG AA (user decision, 2026-10-23). */
---status-amber-text:#b45309;
+/* Not an INTEC token: amber for text, 4.5:1 or more on white and on subtle. */
+--status-amber-text:#8f5a00;
 --success:var(--status-emerald);--warning:var(--status-amber);--error:var(--status-red);--info:var(--brand-commit);
---on-color-advance:var(--itg-signal-green-ink);--on-color-commit:var(--white);--on-color-sales:var(--white);--on-color-amber:var(--black);--on-color-emerald:var(--black);--on-color-red:var(--white);
---focus-ring-color:var(--brand-advance);
+--on-color-advance:var(--itg-signal-green-ink);--on-color-commit:var(--white);--on-color-sales:var(--white);--on-color-amber:var(--black);--on-color-emerald:var(--white);--on-color-red:var(--white);
+--focus-ring-color:#8a8a94;
 /* Not INTEC tokens: the kinds of file, on their icons only (src/ui/file-card.tsx). The white mark is 3:1 or more on each. */
 --file-pdf:#dc3e35;--file-image:#0f766e;--file-slides:#d9562b;--file-document:#2f74e8;--file-sheet:#1f9347;--file-audio:#1e3a6e;--file-video:#0f82c9;--file-archive:#64789b;--file-other:#7b8798;--file-mark:#ffffff;
 /* The circles behind people's initials (src/ui/avatar.tsx). White letters are 4.5:1 or more on each, in both themes. */
 --avatar-1:#b3372f;--avatar-2:#8a4f0a;--avatar-3:#1f7040;--avatar-4:#0b6a73;--avatar-5:#1f5fbf;--avatar-6:#5a4bc4;--avatar-7:#8b36a3;--avatar-8:#b0306f;--avatar-ink:#ffffff;
---overlay:rgb(15 23 41 / .4);
+--overlay:rgb(9 9 11 / .5);
 /* Not an INTEC token: the native <select> chevron, as an image so it can follow the theme. */
---select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235f6e86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+--select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2363636b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 color-scheme:light;
 }
 
 /* --- colours (dark) --- */
 [data-theme="dark"]{
---brand-advance:#8DC63F;--brand-advance-hover:#9ed453;--brand-advance-ink:#062c12;
-/* --brand-commit is #6164f1, not the INTEC dark token #6366f1: white button text 4.56:1 instead of 4.47 for WCAG AA (user decision, 2026-10-23). */
---brand-commit:#6164f1;--brand-commit-hover:#7c7ff5;--brand-sales:#f43f5e;
---text-default:#e8ecf3;--text-muted:#94a3b8;--text-on-commit:#ffffff;--text-on-advance:#062c12;--text-on-tint:#a5d84f;
---surface-page:#0b0f1a;--surface-card:#141a29;--surface-hover:#1c2436;--surface-tint:#1e2a12;--surface-tint-strong:#2a3a18;
---surface-ink:#e8ecf3;--surface-subtle:#1c2436;--text-on-ink:#0f1729;
---border-default:#2a3346;--border-strong:#3a4560;--chart-grid:#232c40;
---status-amber:#f59e0b;--status-emerald:#10b981;--status-red:#ef4444;--status-amber-text:#f59e0b;
---on-color-advance:#062c12;--on-color-commit:#ffffff;--on-color-sales:#0f1729;--on-color-amber:#0f1729;--on-color-emerald:#0f1729;--on-color-red:#0f1729;
+--brand-advance:#8dc63f;--brand-advance-hover:#9ed453;--brand-advance-ink:#0c1a05;
+--brand-commit:#8aa6ee;--brand-commit-hover:#a5bbf3;--brand-sales:#f07a90;
+--text-default:#ededf0;--text-muted:#a1a1aa;--text-on-commit:#18181b;--text-on-advance:#0c1a05;--text-on-tint:#a5d84f;
+--surface-page:#0e0e10;--surface-card:#151517;--surface-hover:#1c1c1f;--surface-tint:#1c2412;--surface-tint-strong:#28341a;
+--surface-ink:#ededf0;--surface-subtle:#232327;--text-on-ink:#18181b;--surface-popover:#1a1a1d;--surface-sidebar:#121214;
+--border-default:#2a2a2e;--border-strong:#404046;--chart-grid:#26262a;
+--primary:#ededf0;--primary-hover:#d4d4d9;--primary-ink:#18181b;--slate-500:#a1a1aa;
+--status-amber:#eab04a;--status-emerald:#4ade80;--status-red:#f87171;--status-amber-text:#eab04a;
+--on-color-advance:#0c1a05;--on-color-commit:#18181b;--on-color-sales:#18181b;--on-color-amber:#18181b;--on-color-emerald:#18181b;--on-color-red:#18181b;
+--focus-ring-color:#8a8a94;
+--chart-1:#6da02c;--chart-2:#338ced;--chart-3:#d28e05;--chart-4:#e24d8b;--chart-5:#9887ef;
 --overlay:rgb(0 0 0 / .6);--file-audio:#3f66b0;
---select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+--select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 color-scheme:dark;
 }
 
 /* --- typography, spacing, shape --- */
 :root{
---font-display:'Inter',ui-sans-serif,system-ui,sans-serif;
---font-body:'Inter',ui-sans-serif,system-ui,sans-serif;
---font-numeric:'Inter',ui-sans-serif,system-ui,sans-serif;
+--font-display:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;
+--font-body:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;
+--font-numeric:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;
 --font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
 --fs-display:32px;--fs-h1:24px;--fs-h2:20px;--fs-h3:16px;--fs-h4:14px;--fs-body:13px;--fs-small:12px;--fs-caption:11px;--fs-label:12px;--fs-numeric:13px;--fs-stat:24px;
 --lh-tight:1.2;--lh-snug:1.3;--lh-heading-sm:1.4;--lh-normal:1.5;
@@ -85,13 +94,13 @@ color-scheme:dark;
 --space-cell:var(--space-2);--space-gap:var(--space-3);--space-card:var(--space-4);--space-section:var(--space-6);--space-page:var(--space-8);
 --control-height:32px;--control-height-lg:36px;--input-height:36px;--row-height:40px;
 
---radius-xs:4px;--radius-sm:6px;--radius-md:8px;--radius-lg:12px;--radius-xl:16px;--radius-pill:999px;
+--radius-xs:4px;--radius-sm:6px;--radius-md:8px;--radius-lg:8px;--radius-xl:12px;--radius-pill:999px;
 --radius-house:var(--radius-sm);--radius-card:var(--radius-lg);
 --border-width:1px;--spine-width:3px;
---shadow-floating:0 10px 15px -3px rgb(0 0 0 / .1),0 4px 6px -4px rgb(0 0 0 / .1);
---shadow-menu:0 4px 6px -1px rgb(0 0 0 / .1),0 2px 4px -2px rgb(0 0 0 / .1);
---focus-ring:0 0 0 3px color-mix(in oklch, var(--brand-advance) 35%, transparent);
---focus-ring-input:0 0 0 3px color-mix(in oklch, var(--brand-advance) 22%, transparent);
+--shadow-floating:0 16px 32px -8px rgb(0 0 0 / .18),0 2px 6px rgb(0 0 0 / .06);
+--shadow-menu:0 6px 16px -4px rgb(0 0 0 / .14),0 1px 3px rgb(0 0 0 / .06);
+--focus-ring:0 0 0 2px var(--surface-card),0 0 0 4px var(--focus-ring-color);
+--focus-ring-input:0 0 0 3px color-mix(in oklch, var(--focus-ring-color) 35%, transparent);
 --duration-fast:120ms;
 --ease-standard:cubic-bezier(.2,0,0,1);
 }
@@ -103,16 +112,15 @@ color-scheme:dark;
     margin: 0; min-width: 320px; min-height: 100vh;
     color: var(--text-default);
     font: 400 13px/1.5 var(--font-body);
-    font-feature-settings: 'cv11';
     -webkit-font-smoothing: antialiased;
   }
   button, input, textarea, select { font: inherit; color: inherit; }
   a { color: var(--brand-commit); text-decoration: none; }
-  a:hover { color: var(--brand-commit-hover); text-decoration: underline; }
+  a:hover { color: var(--brand-commit-hover); text-decoration: underline; text-underline-offset: 3px; }
   ::placeholder { color: var(--text-muted); opacity: .8; }
   ::selection { background: color-mix(in oklch, var(--brand-advance) 30%, transparent); }
-  input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-advance); }
-  /* A soft green halo is the one focus treatment. Utilities (`focus-visible:shadow-focus`, `ring-*`)
+  input[type='checkbox'], input[type='radio'] { accent-color: var(--primary); }
+  /* A grey ring is the one focus treatment. Utilities (`focus-visible:shadow-focus`, `ring-*`)
      still win because :where() carries no specificity. */
   :where(a, button, summary, [tabindex], [role='button'], [role='tab'], [role='radio'], [role='switch']):focus-visible {
     outline: none; box-shadow: var(--focus-ring);
@@ -124,9 +132,9 @@ color-scheme:dark;
   .muted { color: var(--text-muted); }
   /* Was an uppercase cyan kicker. INTEC has no uppercase labels: it is a 12px muted label now. */
   .eyebrow { font: 500 12px/1.4 var(--font-body); color: var(--text-muted); }
-  /* A card sheet: white, 1px hairline, 12px radius, no shadow. */
+  /* A card sheet: white, 1px hairline, 8px radius, no shadow. */
   .panel { background: var(--surface-card); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
-  /* Text inputs, textareas and native selects. 36px tall, 6px radius, green border + halo on focus. */
+  /* Text inputs, textareas and native selects. 36px tall, 6px radius, grey border + ring on focus. */
   .field {
     width: 100%; min-height: var(--input-height); padding: 8px 12px;
     border: 1px solid var(--border-default); border-radius: var(--radius-sm);
@@ -134,8 +142,8 @@ color-scheme:dark;
     font: 400 13px/18px var(--font-body); font-variant-numeric: tabular-nums;
     outline: none; transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
   }
-  .field:focus { border-color: var(--brand-advance); box-shadow: var(--focus-ring-input); }
-  .field:disabled, .field[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+  .field:focus { border-color: var(--focus-ring-color); box-shadow: var(--focus-ring-input); }
+  .field:disabled, .field[aria-disabled='true'] { background: var(--surface-hover); color: var(--text-muted); cursor: not-allowed; }
   .field[aria-invalid='true'] { border-color: var(--status-red); }
   .field[aria-invalid='true']:focus { box-shadow: 0 0 0 3px color-mix(in oklch, var(--status-red) 18%, transparent); }
   select.field, .field-select {
@@ -165,8 +173,10 @@ color-scheme:dark;
   .data-table th {
     position: sticky; top: 0; z-index: 1; height: 40px; padding: 8px 20px;
     background: var(--surface-card); border-bottom: 1px solid var(--border-default);
-    font: 500 12px/1.4 var(--font-body); color: var(--text-muted); text-align: left; white-space: nowrap;
+    font: 500 12px/1.4 var(--font-body); color: var(--text-muted); white-space: nowrap;
   }
+  /* No weight of its own, so a column's `text-right` also moves its heading. */
+  :where(.data-table th) { text-align: left; }
   .data-table td {
     height: var(--row-height); padding: 0 20px; border-bottom: 1px solid var(--border-default);
     font: 400 13px/1.4 var(--font-numeric); font-variant-numeric: tabular-nums; color: var(--text-default);
@@ -175,6 +185,7 @@ color-scheme:dark;
   .data-table-44 td { height: 44px; }
   .data-table-48 td { height: 48px; }
   .data-table-56 td { height: 56px; }
+  .data-table tbody tr:last-child > td { border-bottom: 0; }
   .data-table tbody tr { transition: background var(--duration-fast) var(--ease-standard); }
   .data-table tbody tr:hover > td { background: var(--surface-hover); }
 }
@@ -184,3 +195,4 @@ color-scheme:dark;
    (Tailwind's `lg`), so a drawer left open while the window grows to desktop cannot strand the
    page with `overflow: hidden` — at desktop widths the rule simply does not apply. */
 @media (max-width: 1023.98px) { body.drawer-open { overflow: hidden; } }
+@media (prefers-reduced-motion: reduce) { .animate-pop, .animate-fade { animation: none; } }

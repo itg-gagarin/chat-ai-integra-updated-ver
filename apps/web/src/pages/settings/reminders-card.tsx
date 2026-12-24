@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellRing } from 'lucide-react';
 import { Alert, Button, Card, Input, Locked, Toggle, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
@@ -33,7 +32,7 @@ export function RemindersCard() {
   });
   const locked = !canEdit || !saved || save.isPending;
 
-  return <Card title={t('Reminders for open conversations')} subtitle={t('One email each working morning, for departments with the Resolved button on')} icon={BellRing}>
+  return <Card title={t('Reminders for open conversations')} subtitle={t('One email each working morning, for departments with the Resolved button on')}>
     <div className="flex flex-col gap-4">
       {query.isError && <Alert tone="critical" title={t('Could not load the reminders')}>{query.error.message}</Alert>}
       <Toggle checked={form.enabled} disabled={locked} label={t('Remind by email')} onChange={(enabled) => setForm({ ...form, enabled })}/>

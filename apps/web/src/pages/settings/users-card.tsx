@@ -1,9 +1,9 @@
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, ShieldCheck, Pencil, Plus, Search, UserCheck, UserX, UsersRound } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Search, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useAuth } from '../../auth';
 import {
-  Avatar, Button, Card, ConfirmDialog, DataTable, DropdownMenu, Empty, Input, StatusPill, TableToolbar, categoryTone, formatDateTime, formatRecent,
+  Avatar, Button, Card, ConfirmDialog, DataTable, DropdownMenu, Empty, Input, StatusPill, TableToolbar, formatDateTime, formatRecent,
   type DataTableColumn, type MenuItem,
 } from '../../components';
 import { api } from '../../lib';
@@ -78,7 +78,7 @@ export function UsersCard() {
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
         ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : t('Except confidential categories')}>{t('All departments')}</span>
         : <div className="flex flex-wrap gap-1">{account.departments.map((department) =>
-            <StatusPill key={department} tone={categoryTone(department)}>{department}</StatusPill>)}</div>,
+            <StatusPill key={department}>{department}</StatusPill>)}</div>,
     },
     {
       key: 'status', label: t('Status'), render: (account) => account.status === 'ACTIVE'
@@ -112,7 +112,7 @@ export function UsersCard() {
       </div>
     </Card>
 
-    <Card title={t('What each role can do')} icon={ShieldCheck}>
+    <Card title={t('What each role can do')}>
       <dl className="m-0 grid gap-x-6 gap-y-3 text-body sm:grid-cols-[160px_minmax(0,1fr)]">
         {rolesFor().map((role) => <Fragment key={role.value}>
           <dt className="font-medium text-ink">{role.label}</dt><dd className="m-0 text-muted">{role.hint}</dd>

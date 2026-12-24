@@ -9,20 +9,22 @@ Opacity modifiers work (`bg-status-emerald/15`, `border-status-amber/30`) via `c
 
 | Tailwind name | Variable | Use |
 |---|---|---|
-| `page` | `--surface-page` | page ground (`bg-page`); never white |
-| `card` | `--surface-card` | cards, sidebar, top bar, inputs, sticky cells (`bg-card`) |
+| `page` | `--surface-page` | page ground and top bar (`bg-page`), white in light |
+| `sidebar` | `--surface-sidebar` | the navigation rail |
+| `popover` | `--surface-popover` | menus, dialogs, toasts, selects |
+| `card` | `--surface-card` | cards, inputs, sticky cells (`bg-card`) |
 | `subtle` | `--surface-subtle` | active nav item, selected segment, ghost hover, avatar, chips |
-| `hover` | `--surface-hover` | row hover, selected row/item |
-| `tint`, `tint-strong` | `--surface-tint(-strong)` | green tint (secondary button, highlighted row) |
+| `hover` | `--surface-hover` | row hover; a selected row is `subtle` |
+| `tint`, `tint-strong` | `--surface-tint(-strong)` | light green, a colleague's chat bubble |
 | `ink` | `--text-default` | main text (`text-ink`); also the tooltip surface (`bg-ink`) |
 | `muted` | `--text-muted` | secondary text, labels, icons |
 | `on-tint` | `--text-on-tint` | text on a green tint |
 | `on-ink` | `--text-on-ink` | text on `bg-ink` (tooltips) |
 | `hairline`, `hairline-strong` | `--border-default`, `--border-strong` | 1px lines; strong for the selected card, dashed drop zones, toggle off |
 | `grid` | `--chart-grid` | chart gridlines |
-| `advance`, `advance-hover`, `advance-ink` | `--brand-advance(-hover)`, `--on-color-advance` | the one green action; focus border |
-| `commit`, `commit-hover`, `commit-ink` | `--brand-commit(-hover)`, `--on-color-commit` | indigo save; `text-commit` for a text action |
-| `sales` | `--brand-sales` | rose, ownership (SALES) |
+| `advance`, `advance-hover`, `advance-ink` | `--brand-advance(-hover)`, `--on-color-advance` | brand green, for a state only |
+| `commit`, `commit-hover`, `commit-ink` | `--brand-commit(-hover)`, `--on-color-commit` | blue, for a state only (in progress) |
+| `primary`, `primary-hover`, `primary-ink` | `--primary(-hover)`, `--primary-ink` | the filled button: ink in light, near-white in dark |
 | `status-amber`, `status-emerald`, `status-red` | `--status-*` | state hues for dots, icons, borders, fills, red error text |
 | `status-amber-text` | `--status-amber-text` | amber **text** (AA-safe); plain amber is never text |
 
@@ -31,8 +33,8 @@ Never put signal green on text (`text-advance` is about 2:1 on white): green tex
 or `dark:` variants.
 
 Arbitrary values are fine only when they wrap a token: `bg-[var(--overlay)]`,
-`text-[var(--on-color-red)]`, `shadow-[inset_3px_0_0_var(--brand-advance)]` (selected row edge),
-`[&>td]:bg-hover`. Inline `style` uses `var(--…)` too (chart colours, `toneStyle`).
+`text-[var(--on-color-red)]`,
+`[&>td]:bg-hover`. Inline `style` uses `var(--…)` too (chart colours).
 
 Useful variables for inline styles: `--brand-advance`, `--brand-commit`, `--brand-sales`,
 `--status-amber|emerald|red`, `--on-color-*` (text on a solid hue), `--surface-*`, `--text-*`,
@@ -42,14 +44,14 @@ Useful variables for inline styles: `--brand-advance`, `--brand-commit`, `--bran
 
 ## Typography
 
-Font: Inter everywhere (`font-sans`, `font-display`); IBM Plex Mono only for raw codes
+Font: IBM Plex Sans everywhere (`font-sans`, `font-display`); IBM Plex Mono only for raw codes
 (`font-mono`, usually `font-mono text-[12px] font-medium`). Body is 13px.
 
 | Class | Size / line / weight | Use |
 |---|---|---|
 | `text-display` | 32 / 1.2 / 600, −0.02em | rarely |
-| `text-h1` | 24 / 1.3 / 600, −0.01em | rarely (no page h1s) |
-| `text-h2` | 20 / 1.3 / 600 | login heading |
+| `text-h1` | 24 / 1.3 / 600, −0.01em | login heading (no page h1s) |
+| `text-h2` | 20 / 1.3 / 600 | page-level message |
 | `text-h3` | 16 / 1.4 / 600 | top-bar title, dialog title, big decision values |
 | `text-h4` | 14 / 1.4 / 600 | card title, empty-state title |
 | `text-body` | 13 / 1.5 | default text, buttons md |
@@ -58,7 +60,7 @@ Font: Inter everywhere (`font-sans`, `font-display`); IBM Plex Mono only for raw
 | `text-caption` | 11 / 1.5 | timestamps in lists, fine print |
 | `text-stat` | 24 / 1.2 / 600, −0.02em | StatTile value |
 
-Weights: 400, 500 (`font-medium`), 600 (`font-semibold`). Nothing bolder except the "AI ITG"
+Weights: 400, 500 (`font-medium`), 600 (`font-semibold`). Nothing bolder except the "ITG-Assistant"
 wordmark (`font-bold`). No `uppercase`. Numbers: `tabular-nums` (already on in `.field`,
 `.data-table` cells, StatTile, CountBadge, Pager).
 
@@ -68,26 +70,25 @@ Global type helper classes also exist in index.css: `t-display`, `t-h1`, `t-h2`,
 ## Shape, depth, spacing, motion
 
 - Radius: `rounded-xs` 4 · `rounded-sm` 6 (controls, buttons, nav items) · `rounded-md` 8 (inner
-  panels, reminder rows, alerts, menus) · `rounded-lg` 12 (cards, dialogs) · `rounded-xl` 16 ·
+  panels, reminder rows, alerts, menus) · `rounded-lg` 8 (cards, dialogs) · `rounded-xl` 16 ·
   `rounded-pill` (pills, counts, avatars, toggles, chips). Aliases `rounded-control` (= sm),
   `rounded-card` (= lg).
 - Depth: `border border-hairline` everywhere; nested panels inside a card are
   `rounded-md border border-hairline` (no fill). Shadows only for floating layers:
   `shadow-menu` (dropdown menu), `shadow-floating` (dialog, toast, tooltip, mobile drawer).
-  Focus: `focus-visible:shadow-focus focus-visible:outline-none` (green halo; inputs use
-  `shadow-focus-input` + `border-advance`). A global `:focus-visible` rule already covers links,
+  Focus: `focus-visible:shadow-focus focus-visible:outline-none` (a grey ring). A global `:focus-visible` rule already covers links,
   buttons, tabs and switches.
 - Spacing (8px base, 4px half-step): card padding 20, gap between cards 24 (`gap-6`), page padding
   24 (`p-4 sm:p-6`, set by the shell). Sizes: `h-control` 32, `h-input` 36, `h-row` 40,
   `topbar` 56 (`top-14` for things that stick under it), `w-sidebar` 228.
 - Motion: `transition-colors duration-fast ease-standard` (120ms). Colour/position only.
-- Disabled = 50% opacity (built into the components).
+- Disabled = grey fill with a readable muted label (built into the components).
 
 ## Global CSS classes (`index.css` `@layer components`)
 
 | Class | What it is |
 |---|---|
-| `field` (+ `select.field` / `field-select`) | the INTEC input look; prefer `Input` / `Select` / `Textarea` |
+| `field` (+ `select.field` / `field-select`) | the input look; prefer `Input` / `Select` / `Textarea` |
 | `data-table`, `data-table-44`, `data-table-48` | the standard table look for a hand-built `<table>` |
 | `scrollbar` | thin themed scrollbar on any scroller |
 | `panel` | card sheet (old name); prefer `Card` or `rounded-lg border border-hairline bg-card` |
@@ -98,20 +99,16 @@ Global type helper classes also exist in index.css: `t-display`, `t-h1`, `t-h2`,
 
 `body.drawer-open` is shell-internal (scroll lock for the mobile drawer).
 
-## Deliberate deviations from INTEC (WCAG AA 4.5:1 for text; user decisions, 2026-10-23)
+## Chart colours
 
-These are commented in `index.css` / `src/ui/status.tsx`. Keep them; do not "restore" the INTEC
-values.
+`--chart-1..5` (green, blue, amber, magenta, violet), with their own values per theme. They were chosen
+with a palette validator: lightness band, chroma, colour-blind separation of neighbours, and 3:1 against
+the card. Light amber is below 3:1, so a chart with a third series also needs its table or labels. Use
+them in order, never for a state, and never recolour a series because of its rank. Checked against the
+card surfaces in `index.css`; check again when either changes.
 
-| Token | INTEC value | App value | Why |
-|---|---|---|---|
-| `--itg-ink-muted` → `--text-muted` (light) | `#64748b` | `#5f6e86` | 4.48 on page ground and ≈4.3 on subtle; now ≥ 4.72 on every light surface |
-| `--status-amber-text` (new) | — | `#b45309` light, `#f59e0b` dark | `#d97706` amber text is 3.19:1 on white; this is 5.02 on white, 4.58 on subtle |
-| Amber pill text share (`TEXT_HUE_SHARE`) | 78% hue | 70% hue | 78% amber on its own tint is 4.4:1; 70% gives 5.1 |
-| `--brand-commit` (dark) | `#6366f1` | `#6164f1` | white button text 4.56:1 instead of 4.47 |
-
-Known and accepted: indigo link text in the dark theme is about 3.8:1 (unchanged since before the
-redesign). Do not add new text in a hue that has not been contrast-checked in both themes.
+`--photo-ink`, `--photo-muted`, `--photo-accent` and `--photo-fade` are the same in both themes: the words on
+the sign-in picture (`src/assets/login.webp`) and the fade under them.
 
 ## Theme mechanics
 

@@ -14,7 +14,7 @@ const FROM_VALUES = ['high', 'medium', 'low', 'unknown', 'conversation', 'conver
   'confidential conversation', 'confidential conversations', 'example', 'examples', 'Customer', 'Assistant', 'System', 'Agent'];
 
 /** Text that is the same in both languages, or belongs to code rather than to a reader. */
-const NOT_COPY = new Set(['AI ITG', 'WA Assistant', 'WhatsApp', 'Email', 'EN', 'ID', 'OTHERS', 'ms', 'English', 'Bahasa Indonesia', 'AI', 'PICs',
+const NOT_COPY = new Set(['ITG-Assistant', 'WhatsApp', 'Email', 'EN', 'ID', 'OTHERS', 'ms', 'English', 'Bahasa Indonesia', 'AI', 'PICs',
   'ALERTS_ENABLED=true', 'GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_OAUTH_REDIRECT_URI',
   'Budi Santoso', 'Rina Sales', 'Sales Support Team', 'alamat pengiriman', 'the delivery address']);
 const COPY_ATTRIBUTES = new Set(['label', 'title', 'placeholder', 'aria-label', 'body', 'caption', 'hint', 'description', 'alt', 'confirmLabel', 'suffix']);

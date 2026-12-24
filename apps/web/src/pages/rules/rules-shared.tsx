@@ -35,14 +35,14 @@ export function MasterDetail({ list, detail, listLabel, listWidth = 280 }: { lis
   </div>;
 }
 
-/** One row in a master list: a small card, selected = stronger hairline and a 3px green edge. */
+/** One row in a master list, selected = a grey fill, as in Settings. */
 export function MasterItem({ selected, onSelect, title, meta, badge, lead, testId }: {
   selected: boolean; onSelect(): void; title: ReactNode; meta?: ReactNode; badge?: ReactNode; lead?: ReactNode; testId?: string;
 }) {
   return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined} data-testid={testId}
-    className={cn('flex w-full flex-col gap-1.5 rounded-md border bg-card px-4 py-3 text-left transition-colors duration-fast hover:bg-hover',
+    className={cn('flex w-full flex-col gap-0.5 rounded-sm px-3 py-2 text-left transition-colors duration-fast',
       'focus-visible:shadow-focus focus-visible:outline-none',
-      selected ? 'border-hairline-strong shadow-[inset_3px_0_0_var(--brand-advance)]' : 'border-hairline')}>
+      selected ? 'bg-subtle' : 'hover:bg-hover')}>
     <span className="flex w-full min-w-0 items-center gap-2">
       {lead}
       <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">{title}</span>
@@ -59,7 +59,7 @@ export function PhraseList({ items, onChange, readOnly, placeholder, label }: {
   const text = items.map((item) => item.replace(/\s*\n\s*/g, ' ')).join('\n');
   const rows = items.reduce((total, item) => total + Math.max(1, Math.ceil(item.length / 60)), 0);
   return <Textarea value={text} rows={Math.min(14, Math.max(3, rows + (readOnly ? 0 : 1)))} disabled={readOnly} placeholder={placeholder}
-    className="[field-sizing:content] min-h-24" aria-label={t('{0}, one per line', label)} onChange={(event) => onChange(event.target.value ? event.target.value.split('\n') : [])} />;
+    className="[field-sizing:content] min-h-24 max-h-80" aria-label={t('{0}, one per line', label)} onChange={(event) => onChange(event.target.value ? event.target.value.split('\n') : [])} />;
 }
 
 /** Worked examples with a language and a reason each, edited inline (used for similar-category pairs). */

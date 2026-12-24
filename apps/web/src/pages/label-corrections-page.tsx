@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Ban, Check, MessagesSquare, RefreshCw, RotateCcw, Tags, X, type LucideIcon } from 'lucide-react';
 import {
-  Button, Card, Empty, IconButton, Locked, Pager, Segmented, StatusPill, Tabs, Toggle, categoryTone, formatDateTime,
+  Button, Card, Empty, IconButton, Locked, PageBar, Pager, Segmented, StatusPill, Tabs, Toggle, formatDateTime,
 } from '../components';
 import { useAuth } from '../auth';
 import { api, cn } from '../lib';
@@ -73,10 +73,9 @@ function CorrectionsQueue() {
   const rows = loading ? [] : query.data?.data ?? [];
 
   return <div className="flex flex-col gap-4">
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="m-0 min-w-0 flex-1 text-body text-muted">{t('Approved corrections teach the AI how to sort similar messages.')}</p>
-      <IconButton icon={RefreshCw} label={t('Refresh')} loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
-    </div>
+    <PageBar actions={<IconButton icon={RefreshCw} label={t('Refresh')} loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>}>
+      <p className="m-0 text-body text-muted">{t('Approved corrections teach the AI how to sort similar messages.')}</p>
+    </PageBar>
 
     <Card padding={0}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline px-5 py-4">
@@ -114,7 +113,7 @@ function CorrectionsQueue() {
 function LabelPill({ label }: { label: { category: string; others_reason: string | null; product_category: string | null } }) {
   const detail = label.others_reason ? othersReasonName(label.others_reason) : label.product_category;
   return <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-    <StatusPill tone={categoryTone(label.category)}>{label.category}</StatusPill>
+    <StatusPill>{label.category}</StatusPill>
     {detail && <span className="text-small text-muted">{detail}</span>}
   </span>;
 }

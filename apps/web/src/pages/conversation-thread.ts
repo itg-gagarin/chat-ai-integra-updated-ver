@@ -1,9 +1,8 @@
 /**
  * Types and presentation decisions for the conversation list and thread views, kept free of React
- * so they can be tested under Node (see conversation-thread.test.ts). The two foundation helpers it
+ * so they can be tested under Node (see conversation-thread.test.ts). The date helpers it
  * uses are plain TypeScript too, imported with their `.ts` extension so Node can load them.
  */
-import { categoryTone as sharedCategoryTone } from '../ui/category.ts';
 import { formatDateTime, formatRecent } from '../ui/format.ts';
 import { t } from '../i18n/t.ts';
 
@@ -346,14 +345,6 @@ const PIPELINE_LABELS: Record<string, string> = {
 export function pipelineLabel(status: string | null | undefined): string {
   if (!status) return '—';
   return PIPELINE_LABELS[status] ?? status;
-}
-
-/**
- * The pill colour of each desk, from the dashboard-wide category map (src/ui/category.ts). Unknown
- * categories stay neutral. Kept under this name for the inbox and Overview.
- */
-export function categoryTone(category: string | null | undefined): Tone {
-  return sharedCategoryTone(category);
 }
 
 /**

@@ -4,7 +4,7 @@ import { Avatar, Empty, IconButton, Input, StatusPill } from '../../components';
 import { useAuth } from '../../auth';
 import { inScope } from '../../departments';
 import { cn } from '../../lib';
-import { categoryTone, channelMark, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
+import { channelMark, formatTime, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import type { ListState } from './list-state';
 import { mailSnippet, mailSubject } from './mail';
 import { t } from '../../i18n/t.ts';
@@ -68,7 +68,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
   return <Link to={to} aria-current={selected ? 'true' : undefined}
     className={cn('flex gap-3 border-b border-hairline px-4 py-3.5 text-ink no-underline transition-colors duration-fast ease-standard',
       'hover:bg-hover hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none',
-      selected && 'bg-hover shadow-[inset_3px_0_0_var(--brand-advance)]')}>
+      selected && 'bg-subtle hover:bg-subtle')}>
     <Avatar name={conversation.display_name} id={conversation.external_id} channel={channelMark(conversation.channel)}/>
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
@@ -77,7 +77,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
       </div>
       <span className="truncate text-small text-muted">{preview ?? conversation.external_id ?? t('No messages')}</span>
       <div className="flex flex-wrap items-center gap-1">
-        {conversation.category && <StatusPill tone={categoryTone(conversation.category)}>{conversation.category}</StatusPill>}
+        {conversation.category && <StatusPill>{conversation.category}</StatusPill>}
         <StatusPill tone={session.tone} dot>{session.label}</StatusPill>
         {conversation.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
         {conversation.manually_labelled && <span className="text-caption text-muted" title={t('A super admin corrected the label of at least one message')}>{t('Manual label')}</span>}

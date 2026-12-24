@@ -2,11 +2,11 @@ import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../lib';
 import { t } from '../i18n/t.ts';
 
-/** State colours for pills. `advance` is the green ink-on-tint pill, `sales` is rose (ownership). */
+/** What a pill's dot means. `neutral` has no dot: a category, a language, a plain fact. */
 export type PillTone = 'neutral' | 'advance' | 'commit' | 'sales' | 'amber' | 'emerald' | 'red';
 
 const PILL_COLOR: Record<PillTone, [hue: string, onHue: string]> = {
-  neutral: ['var(--slate-500)', 'var(--white)'],
+  neutral: ['var(--slate-500)', 'var(--surface-card)'],
   advance: ['var(--brand-advance)', 'var(--on-color-advance)'],
   commit: ['var(--brand-commit)', 'var(--on-color-commit)'],
   sales: ['var(--brand-sales)', 'var(--on-color-sales)'],
@@ -15,30 +15,17 @@ const PILL_COLOR: Record<PillTone, [hue: string, onHue: string]> = {
   red: ['var(--status-red)', 'var(--on-color-red)'],
 };
 
-/**
- * How much of the hue goes into a pill's text colour (the rest is ink). The design system uses 78%;
- * amber gets 70% because 78% amber on its own tint is only 4.4:1 in the light theme (WCAG AA needs
- * 4.5; 70% gives 5.1). User decision, 2026-10-23.
- */
-const TEXT_HUE_SHARE: Partial<Record<PillTone, number>> = { amber: 70 };
-
-/** The soft 10% tint and the text colour the design system derives for a state hue. */
-export function toneStyle(tone: PillTone): CSSProperties {
-  const [hue] = PILL_COLOR[tone];
-  return {
-    background: `color-mix(in oklch, ${hue} 10%, var(--surface-card))`,
-    color: tone === 'advance' ? 'var(--text-on-tint)' : `color-mix(in oklch, ${hue} ${TEXT_HUE_SHARE[tone] ?? 78}%, var(--text-default))`,
-  };
-}
+/** The full hue of a tone, for an icon or a line. */
+export const toneColor = (tone: PillTone) => PILL_COLOR[tone][0];
 
 export interface StatusPillProps {
   /** Default `neutral`. */
   tone?: PillTone;
-  /** Prefixes a 5px dot in the full hue. */
+  /** Kept for a neutral pill that is a state ("Off"); every other tone has its dot anyway. */
   dot?: boolean;
-  /** Full-colour fill instead of the soft tint. Rarely needed. */
+  /** Full-colour fill. Rarely needed. */
   solid?: boolean;
-  /** Coloured text without the tint, for a status column where a pill in every row is too much. */
+  /** The dot and the word without the border, for a status column in a table. */
   plain?: boolean;
   children?: ReactNode;
   className?: string;
@@ -46,13 +33,14 @@ export interface StatusPillProps {
   title?: string;
 }
 
-/** A 20px state pill: 11px / 500, soft tint, no visible border. Short nouns: "Sent", "Failed", "Waiting agent". */
+/** shadcn's outline badge, 20px. A state is a coloured dot and a word; the word is always ink. */
 export function StatusPill({ tone = 'neutral', dot, solid, plain, children, className, title }: StatusPillProps) {
   const [hue, onHue] = PILL_COLOR[tone] ?? PILL_COLOR.neutral;
-  const style: CSSProperties = solid ? { background: hue, color: onHue } : plain ? { color: toneStyle(tone).color } : toneStyle(tone);
+  const style: CSSProperties | undefined = solid ? { background: hue, color: onHue, borderColor: hue } : undefined;
   return <span title={title} style={style}
-    className={cn('inline-flex h-5 shrink-0 items-center gap-[5px] whitespace-nowrap rounded-pill px-2 text-[11px] font-medium leading-none', plain && 'px-0 text-[13px]', className)}>
-    {dot && <span aria-hidden="true" className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: solid ? onHue : hue }}/>}
+    className={cn('inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-hairline bg-card px-1.5 text-[11px] font-medium leading-none text-ink',
+      plain && 'border-0 bg-transparent px-0 text-[13px] font-normal', className)}>
+    {(dot || tone !== 'neutral') && !solid && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: hue }}/>}
     {children}
   </span>;
 }

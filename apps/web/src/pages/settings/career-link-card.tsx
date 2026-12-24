@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Link2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Button, Card, Input, Locked, StatusPill, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
@@ -48,7 +48,7 @@ export function CareerLinkCard() {
   const invalid = value.length > 0 && !HTTPS_URL.test(value);
   const changed = Boolean(saved) && value !== saved?.url;
 
-  return <Card title={t('Career link')} subtitle={t('Sent to job applicants')} icon={Link2}
+  return <Card title={t('Career link')} subtitle={t('Sent to job applicants')}
     actions={saved ? (saved.is_default ? <StatusPill>{t('System default')}</StatusPill> : <StatusPill tone="commit">{t('Custom')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
       <Input label={t('Career page address')} wrapperClassName="max-w-xl" value={url}

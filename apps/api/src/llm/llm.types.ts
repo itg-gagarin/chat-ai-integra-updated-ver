@@ -22,6 +22,8 @@ export const LLM_PURPOSES = [
   // The clarifying question for a message nobody could place (2026-10-30).
   'unclear_reply',
   'rag_contextualize', 'rag_answer',
+  // The knowledge base's own embeddings: a document being indexed, a question being searched.
+  'knowledge_index', 'knowledge_search',
   // Labelled examples (2026-11-04): embedding the message to find approved corrections like it,
   // and embedding a correction once when a super admin approves it.
   'label_example_lookup', 'label_example_index',

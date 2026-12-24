@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Circle, Inbox, ListChecks, MailX, Plus, X } from 'lucide-react';
+import { CheckCircle2, Circle, Plus, X } from 'lucide-react';
 import {
   Alert, Button, Card, ConfirmDialog, DataTable, IconButton, Input, Locked, Segmented, Select, StatusPill, formatDateTime,
 } from '../../components';
@@ -43,7 +43,7 @@ export function EmailChannelTab() {
   const [part, setPart] = useState<'setup' | 'rules' | 'try' | 'ignored'>('setup');
   const channel = query.data?.data;
   const canEdit = user?.role === 'SUPER_ADMIN';
-  if (query.isPending) return <Card title={t('Email channel')} icon={Inbox}><div className="text-body text-muted" role="status">{t('Loading…')}</div></Card>;
+  if (query.isPending) return <Card title={t('Email channel')}><div className="text-body text-muted" role="status">{t('Loading…')}</div></Card>;
   if (!channel) return <Alert tone="critical" title={t('The email channel could not be loaded')}>{problem(query.error)}</Alert>;
   return <>
     <Segmented label={t('Part of the email channel')} value={part} onChange={setPart} className="self-start" options={[
@@ -70,7 +70,7 @@ function SetupCard({ channel }: { channel: EmailChannel }) {
   const steps = emailSetup({ channel, sender: sender.data.data, pics: pics.data });
   const done = steps.filter((step) => step.done).length;
   if (done === steps.length) return null;
-  return <Card title={t('Before email can go live')} icon={ListChecks} actions={<span className="text-small text-muted tabular-nums">{done}{' '}{t('of')}{' '}{steps.length}{' '}{t('done')}</span>}>
+  return <Card title={t('Before email can go live')} actions={<span className="text-small text-muted tabular-nums">{done}{' '}{t('of')}{' '}{steps.length}{' '}{t('done')}</span>}>
     <ol className="m-0 flex list-none flex-col gap-3 p-0">
       {steps.map((step) => <li key={step.id} className="flex items-start gap-3 text-body">
         {step.done ? <CheckCircle2 size={16} aria-label={t('Done')} className="mt-0.5 shrink-0 text-status-emerald"/> : <Circle size={16} aria-label={t('To do')} className="mt-0.5 shrink-0 text-muted"/>}
@@ -118,7 +118,7 @@ function MailboxCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
   });
   const busy = connect.isPending || disconnect.isPending;
 
-  return <Card title={t('Customer mailbox')} subtitle={t('The Gmail account customers write to')} icon={Inbox}
+  return <Card title={t('Customer mailbox')} subtitle={t('The Gmail account customers write to')}
     actions={!mailbox.connected ? <StatusPill dot>{t('Not connected')}</StatusPill>
       : mailbox.last_error ? <StatusPill tone="amber" dot>{t('Needs reconnecting')}</StatusPill> : <StatusPill tone="emerald" dot>{t('Connected')}</StatusPill>}>
     <div className="flex flex-col gap-4">
@@ -181,7 +181,7 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
   };
   const live = channel.mode === 'live';
 
-  return <Card title={t('Sending')} icon={Inbox}
+  return <Card title={t('Sending')}
     actions={<StatusPill tone={live ? 'emerald' : channel.mode === 'read_only' ? 'amber' : 'neutral'} dot>{EMAIL_MODES.find((mode) => mode.id === channel.mode)!.label}</StatusPill>}>
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-start gap-1.5">
@@ -234,7 +234,7 @@ function SendingCard({ channel, canEdit }: { channel: EmailChannel; canEdit: boo
 function IgnoredCard() {
   const query = useQuery({ queryKey: ['email-channel', 'ignored'], queryFn: () => api<{ data: IgnoredMail[] }>('/settings/email-channel/ignored') });
   const rows = query.data?.data ?? [];
-  return <Card title={t('Mail left alone')} subtitle={t('The newest 50')} icon={MailX} padding={rows.length ? 0 : undefined}>
+  return <Card title={t('Mail left alone')} subtitle={t('The newest 50')} padding={rows.length ? 0 : undefined}>
     {query.isPending ? <div className="text-body text-muted" role="status">{t('Loading…')}</div>
       : query.isError ? <Alert tone="critical" title={t('The list could not be loaded')}>{problem(query.error)}</Alert>
       : !rows.length ? <p className="m-0 text-body text-muted">{t('Nothing yet.')}</p>

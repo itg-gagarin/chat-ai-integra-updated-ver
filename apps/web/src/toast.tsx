@@ -68,13 +68,13 @@ function ToastCard({ toast, onDismiss }: { toast: ToastEntry; onDismiss(): void 
 
   const { icon: Icon, color } = TONE[toast.tone];
   return <div role={toast.tone === 'error' ? 'alert' : 'status'} aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
-    className="pointer-events-auto flex items-start gap-2.5 rounded-md border border-hairline bg-card p-3 text-ink shadow-floating">
+    className="pointer-events-auto flex items-start gap-2.5 rounded-md border border-hairline bg-popover p-3 text-ink shadow-floating">
     <Icon size={16} aria-hidden="true" className="mt-px shrink-0" style={{ color }}/>
     <div className="min-w-0 flex-1">
       <div className="text-body font-semibold">{toast.title}</div>
       {toast.body && <div className="mt-0.5 text-small text-muted">{toast.body}</div>}
       {toast.action && <button type="button" onClick={() => { toast.action!.run(); onDismiss(); }}
-        className="mt-1.5 rounded-xs text-small font-medium text-commit hover:text-commit-hover hover:underline focus-visible:shadow-focus focus-visible:outline-none">{toast.action.label}</button>}
+        className="mt-1.5 rounded-xs text-small font-medium text-ink underline underline-offset-2 focus-visible:shadow-focus focus-visible:outline-none">{toast.action.label}</button>}
     </div>
     <IconButton icon={X} label={t('Dismiss notification')} variant="ghost" size={24} className="-mr-1 -mt-1" onClick={onDismiss}/>
   </div>;

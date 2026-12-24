@@ -24,7 +24,7 @@ export function Resolution({ thread, canAct }: { thread: ConversationThread; can
   const { resolved } = thread;
   if (!thread.resolvable && !resolved) return null;
 
-  return <PanelSection icon={CircleCheck} title={t('Resolution')}>
+  return <PanelSection title={t('Resolution')}>
     {resolved
       ? <Facts>
           <Fact label={t('Resolved by')}>{resolved.by_name ?? '—'}</Fact>
@@ -36,7 +36,7 @@ export function Resolution({ thread, canAct }: { thread: ConversationThread; can
       ? <div className="mt-1 flex gap-2">
           {resolved
             ? <Button variant="outline" size="sm" icon={Undo2} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('unresolve')}>{t('Undo resolved')}</Button>
-            : <Button variant="commit" size="sm" icon={CircleCheck} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('resolve')}>{t('Mark resolved')}</Button>}
+            : <Button variant="outline" size="sm" icon={CircleCheck} loading={change.isPending} disabled={change.isPending} onClick={() => change.mutate('resolve')}>{t('Mark resolved')}</Button>}
         </div>
       : <Locked>{t('Your role can view conversations only.')}</Locked>}
   </PanelSection>;

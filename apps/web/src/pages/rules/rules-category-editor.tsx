@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Archive, ArchiveRestore, ListChecks, Plus, SlidersHorizontal, Tag, Trash2 } from 'lucide-react';
-import { Alert, Button, Card, Collapsible, CountBadge, Dialog, Empty, Field, IconButton, Input, Segmented, Select, StatusPill, Textarea, categoryTone } from '../../components';
+import { Archive, ArchiveRestore, ListChecks, Plus, Tag, Trash2 } from 'lucide-react';
+import { Alert, Button, Card, Collapsible, CountBadge, Dialog, Empty, Field, IconButton, Input, Segmented, Select, StatusPill, Textarea } from '../../components';
 import { useCategories } from '../../use-categories';
 import { CORE_CATEGORIES, type Category, type Language } from '../rules-policy.types';
 import { ExampleChips, ExampleRows, MasterDetail, MasterItem, PhraseList, Problem, SubHeading, matcher } from './rules-shared';
@@ -60,14 +60,13 @@ export function RulesCategoryView({ state, category: selected, onCategory, langu
       : policy.routing.behaviour[code]?.forward === false ? t('Not forwarded')
         : chain === null ? undefined : chain[0] ? chain[0].name : t('No PIC');
     return <MasterItem key={code} selected={category === code} onSelect={() => onCategory(code)}
-      testId={`rules-category-${code}`} title={definitions[code]!.label} meta={meta}
-      badge={count ? <CountBadge count={count} label={t('{0} to fix', count)} />
-        : <StatusPill tone={categoryTone(code)} className="max-w-[120px]"><span className="truncate leading-[1.3]">{code}</span></StatusPill>} />;
+      testId={`rules-category-${code}`} title={definitions[code]!.label} meta={meta ? `${code} · ${meta}` : code}
+      badge={count ? <CountBadge count={count} label={t('{0} to fix', count)} /> : undefined} />;
   };
 
   return <><MasterDetail
     listLabel={t('Categories')}
-    list={<div className="flex flex-col gap-2">
+    list={<div className="flex flex-col gap-1">
       {active.map(item)}
       {archived.length > 0 && <div className="px-1 pb-1 pt-3 text-label text-muted">{t('Archived')}</div>}
       {archived.map(item)}
@@ -163,7 +162,7 @@ export function DefinitionCard({ state, category, department = false }: {
   const setDefinition = (part: Partial<typeof definition>) =>
     update((next) => { next.categories.definitions[category] = { ...next.categories.definitions[category]!, ...part }; });
 
-  return <Card title={department ? t('What belongs here') : definition.label} icon={Tag}
+  return <Card title={department ? t('What belongs here') : definition.label}
     subtitle={department ? t('How the AI recognises your messages') : undefined}
     actions={readOnly || department || CORE_CATEGORIES.includes(category) ? undefined
       : removable
@@ -215,7 +214,7 @@ export function EveryCategoryCard({ state }: { state: RulesPolicy }) {
   if (!policy) return null;
   const categories = policy.categories;
 
-  return <Card title={t('Every category')} icon={SlidersHorizontal}>
+  return <Card title={t('Every category')}>
     <div className="flex flex-col gap-3">
       <Collapsible id="rules-advanced-guidance"
         title={t('How the AI decides')}>
@@ -299,10 +298,10 @@ function DiscriminatorList({ state, readOnly }: { state: RulesPolicy; readOnly: 
   return <div className="flex flex-col gap-4">
     {discriminators.map((discriminator, index) => <div key={index} className="flex flex-col gap-3 rounded-md border border-hairline p-4">
       <div className="flex flex-wrap items-center gap-2 text-body">
-        <StatusPill tone={categoryTone(discriminator.pair[0])}>{discriminator.pair[0]}</StatusPill>
+        <StatusPill>{discriminator.pair[0]}</StatusPill>
         <span className="font-medium text-ink">{labelled(discriminator.pair[0]).label}</span>
         <span className="text-muted">{t('compared with')}</span>
-        <StatusPill tone={categoryTone(discriminator.pair[1])}>{discriminator.pair[1]}</StatusPill>
+        <StatusPill>{discriminator.pair[1]}</StatusPill>
         <span className="font-medium text-ink">{labelled(discriminator.pair[1]).label}</span>
         {!readOnly && discriminators.length > 1 && <span className="ml-auto inline-flex">
           <IconButton icon={Trash2} variant="ghost" size={28} label={t('Remove the rule for {0}', discriminator.pair.join(t(' and ')))}

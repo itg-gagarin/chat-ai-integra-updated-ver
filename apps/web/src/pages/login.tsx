@@ -1,27 +1,36 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Alert, Button, Input } from '../components';
+import picture from '../assets/login.webp';
 import { useAuth } from '../auth';
 import { LanguageToggle } from '../language';
 import { ThemeToggle } from '../theme';
 import { t } from '../i18n/t.ts';
 
+/** A name, the same in both languages. */
+const COMPANY = 'PT Integra Group';
+
 export function Login() {
   const { login } = useAuth(); const navigate = useNavigate(); const location = useLocation();
-  const [email, setEmail] = useState('admin@integra.local'); const [password, setPassword] = useState(''); const [show, setShow] = useState(false); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [show, setShow] = useState(false); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   const submit = async (event: FormEvent) => { event.preventDefault(); setLoading(true); setError(''); try { await login(email, password); navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true }); } catch (reason) { setError(reason instanceof Error ? reason.message : t('Sign-in failed')); } finally { setLoading(false); } };
 
-  return <main className="relative grid min-h-screen place-items-center bg-page px-4 py-10">
+  return <main className="relative grid min-h-screen place-items-center bg-subtle px-4 py-16 sm:px-8">
     <div className="absolute right-4 top-4 flex items-center gap-2"><LanguageToggle/><ThemeToggle size={32}/></div>
-    <div className="w-full max-w-[400px]">
-      <div className="mb-6 flex items-center justify-center gap-2">
-        <span className="font-display text-[20px] font-bold leading-none tracking-[-0.02em] text-ink">AI ITG</span>
-        <span className="text-[13px] font-medium leading-none text-muted">WA Assistant</span>
+    <div className="grid w-full max-w-[420px] overflow-hidden rounded-xl border border-hairline bg-card p-2 shadow-floating md:max-w-[940px] md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      {/* The picture is dark in both themes, so its words are always light; the fade keeps them readable over the dots. */}
+      <div className="flex min-h-[260px] flex-col justify-between gap-10 overflow-hidden rounded-lg bg-cover bg-center p-5 text-[var(--photo-ink)] md:min-h-[560px] md:p-8" style={{ backgroundImage: `var(--photo-fade), url(${picture})` }}>
+        <span className="font-display text-[20px] font-bold leading-none tracking-[-0.02em]">ITG-Assistant</span>
+        <div>
+          <p className="m-0 text-small font-medium text-[var(--photo-accent)]">{COMPANY}</p>
+          <p className="m-0 mt-2 max-w-[380px] text-[20px] font-semibold leading-[1.25] tracking-[-0.02em] md:text-[26px]">{t('Centralized message pipeline from Integra’s communication channels.')}</p>
+          <p className="m-0 mt-3 max-w-[380px] text-body text-[var(--photo-muted)]">{t('One system for all departments to receive correspondence from Integra’s official contacts.')}</p>
+        </div>
       </div>
-      <form onSubmit={submit} className="rounded-lg border border-hairline bg-card p-6 sm:p-8">
-        <h1 className="m-0 text-h2 text-ink">{t('Sign in')}</h1>
-        <p className="mb-0 mt-1 text-body text-muted">{t('Use the admin account configured for this workspace.')}</p>
+      <form onSubmit={submit} className="flex flex-col justify-center px-4 py-8 sm:px-10">
+        <h1 className="m-0 text-h1 text-ink">{t('Sign in')}</h1>
+        <p className="mb-0 mt-1 text-body text-muted">{t('Use your ITG-Assistant account.')}</p>
         <div className="mt-6 flex flex-col gap-4">
           <Input label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus/>
           <Input label={t('Password')} type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required
@@ -31,10 +40,10 @@ export function Login() {
             </button>}/>
         </div>
         {error && <Alert tone="critical" title={t('Could not sign in')} className="mt-4">{error}</Alert>}
-        <Button type="submit" variant="advance" size="lg" fullWidth iconRight={loading ? undefined : ArrowRight} className="mt-6" disabled={loading}>
+        <Button type="submit" variant="advance" size="lg" fullWidth className="mt-6" disabled={loading}>
           {loading ? t('Signing in…') : t('Sign in')}
         </Button>
-        <p className="mb-0 mt-6 border-t border-hairline pt-4 text-center text-caption text-muted">{t('Sign-ins are logged for security and audit. Ask a super admin if your account has been disabled.')}</p>
+        <p className="mb-0 mt-6 text-small text-muted">{t('No account, or it was disabled? Ask a super admin.')}</p>
       </form>
     </div>
   </main>;

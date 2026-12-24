@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ListTree } from 'lucide-react';
 import { Card, DataTable, Select, type DataTableColumn } from '../components';
 import { t } from '../i18n/t.ts';
 
@@ -26,7 +25,7 @@ export function TopicsCard({ categories }: { categories: TopicCategory[] }) {
     ...(shown.topics.some((row) => row.group) ? [{ key: 'group', label: t('Report type'), muted: true, render: (row: TopicRow) => row.group ?? '—' }] : []),
   ];
 
-  return <Card title={t('What conversations were about')} icon={ListTree} padding={0} data-testid="reporting-topics"
+  return <Card title={t('What conversations were about')} padding={0} data-testid="reporting-topics"
     actions={listed.length > 1 && <Select compact className="w-auto" aria-label={t('Category')} value={shown.category}
       options={listed.map((entry) => ({ value: entry.category, label: entry.category }))} onChange={(event) => setPicked(event.target.value)} />}>
     <div className="mt-4 border-t border-hairline">

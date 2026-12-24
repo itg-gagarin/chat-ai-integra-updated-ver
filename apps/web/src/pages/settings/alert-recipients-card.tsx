@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellRing } from 'lucide-react';
 import { Alert, Button, Card, Locked, StatusPill, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api } from '../../lib';
@@ -60,7 +59,7 @@ export function AlertRecipientsCard() {
 
   const changed = Boolean(saved) && !sameAddresses(list, saved?.recipients ?? []);
 
-  return <Card title={t('Alert recipients')} subtitle={t('Emailed when the system has a problem')} icon={BellRing}
+  return <Card title={t('Alert recipients')} subtitle={t('Emailed when the system has a problem')}
     actions={saved ? (saved.alerts_enabled
       ? <StatusPill tone="emerald" dot>{t('Alert emails on')}</StatusPill>
       : <StatusPill dot>{t('Alert emails off')}</StatusPill>) : undefined}>

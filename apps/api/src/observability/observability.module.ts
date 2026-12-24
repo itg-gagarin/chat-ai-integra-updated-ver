@@ -6,6 +6,7 @@ import { AdminGuard } from '../rules/admin.guard';
 import { AlertRecipientsController } from './alert-recipients.controller';
 import { AlertsService } from './alerts.service';
 import { ConversationAlertsModule } from './conversation-alerts.module';
+import { LangfuseService } from './langfuse.service';
 import { LlmCallsService } from './llm-calls.service';
 import { ObservabilityController } from './observability.controller';
 
@@ -17,6 +18,7 @@ import { ObservabilityController } from './observability.controller';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUES.incoming }), MailModule, ConversationAlertsModule],
   controllers: [ObservabilityController, AlertRecipientsController],
-  providers: [LlmCallsService, AlertsService, AdminGuard],
+  providers: [LangfuseService, LlmCallsService, AlertsService, AdminGuard],
+  exports: [LangfuseService],
 })
 export class ObservabilityModule {}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Hourglass } from 'lucide-react';
 import { Alert, Button, Card, Input, Locked, StatusPill, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
@@ -44,7 +43,7 @@ export function SessionWindowsCard() {
   const { values, problems } = parseWindows(text);
   const isDefault = saved && sameWindows(saved, saved.defaults);
 
-  return <Card title={t('Conversation windows')} subtitle={t('Hours before an open conversation closes by itself')} icon={Hourglass}
+  return <Card title={t('Conversation windows')} subtitle={t('Hours before an open conversation closes by itself')}
     actions={saved ? (isDefault ? <StatusPill>{t('System default')}</StatusPill> : <StatusPill tone="commit">{t('Custom')}</StatusPill>) : undefined}>
     <div className="flex flex-col gap-4">
       {query.isError && <Alert tone="critical" title={t('Could not load the windows')}>{query.error.message}</Alert>}

@@ -164,6 +164,10 @@ salah: kembali ke langkah 3.4 / 4.
 - `LLM_CALLS_RETENTION_DAYS` (opsional, default 90): umur maksimum baris `llm_calls` (catatan token per panggilan
   model); yang lebih tua dihapus harian oleh worker. Migrasi `022_llm_calls.sql` berjalan otomatis lewat
   `make build-prod`.
+- `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (opsional): biaya AI di halaman Biaya AI. Buat proyek
+  di Langfuse (Cloud, atau server sendiri versi 4 ke atas), lalu ambil kuncinya di Settings, API keys. Kosong = halaman
+  itu hanya menampilkan jumlah panggilan dan token. Worker mengirim panggilan baru setiap menit: tujuan, model, token,
+  waktu, dan ID percakapan. Isi pesan, nama, dan nomor tidak dikirim. Migrasi `040_langfuse_sent.sql` berjalan otomatis.
 
 Perubahan `.env` baru aktif setelah proses di-restart: deploy berikutnya, atau manual
 `pm2 startOrReload ecosystem.config.js --update-env` di `/opt/chat-ai-integra`.

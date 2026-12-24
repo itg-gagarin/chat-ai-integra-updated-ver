@@ -1,4 +1,3 @@
-import { Forward, MessageSquareReply } from 'lucide-react';
 import { Card, Collapsible, StatusPill, Toggle } from '../../components';
 import { EveryCategoryCard } from './rules-category-editor';
 import { Problem, matcher } from './rules-shared';
@@ -50,7 +49,7 @@ export function RulesAdvanced({ policy: state }: { policy: RulesPolicy }) {
   return <div className="flex flex-col gap-6">
     <EveryCategoryCard state={state} />
     <div className="grid gap-6 xl:grid-cols-2">
-      <Card title={t('Reply to Others messages')} icon={MessageSquareReply}>
+      <Card title={t('Reply to Others messages')}>
         <div className="flex flex-col gap-4">
           <div>
             <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly}
@@ -74,7 +73,7 @@ export function RulesAdvanced({ policy: state }: { policy: RulesPolicy }) {
         </div>
       </Card>
 
-      <Card title={t('Forward Others messages')} icon={Forward} subtitle={t('The rest stays in Conversations')}>
+      <Card title={t('Forward Others messages')} subtitle={t('The rest stays in Conversations')}>
         <div className="flex flex-col gap-4">
           {OTHERS_FORWARD_SWITCHES.map(([reason, label, hint]) => <div key={reason}>
             <Toggle checked={policy.routing.others_forwards[reason] !== false} disabled={readOnly} label={label} hint={hint || undefined}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Users } from 'lucide-react';
 import { Alert, Button, Card, Locked, StatusPill, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { ApiError, api } from '../../lib';
@@ -78,7 +77,7 @@ export function ForwardRecipientsCard() {
   const changed = Boolean(saved) && !sameRecipients(lists, { cc: saved?.cc ?? [], bcc: saved?.bcc ?? [] });
   const copies = saved ? saved.cc.length + saved.bcc.length : 0;
 
-  return <Card title={t('Forward copies')} subtitle={t('On every forward to a PIC, except misconduct reports')} icon={Users}
+  return <Card title={t('Forward copies')} subtitle={t('On every forward to a PIC, except misconduct reports')}
     actions={saved ? (copies
       ? <StatusPill tone="commit"><span className="tabular-nums">{copies}</span> {copies === 1 ? t('copy') : t('copies')}</StatusPill>
       : <StatusPill>{t('No copies')}</StatusPill>) : undefined}>

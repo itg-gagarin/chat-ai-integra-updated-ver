@@ -24,34 +24,34 @@ version. Imports: components from `'../components'`, icons from `'lucide-react'`
 ## 1. Standard page body — `pages/overview.tsx`, `pages/knowledge.tsx`
 
 The shell's top bar shows the title (`pageTitle()` in `shell.tsx`), so a page has **no `<h1>`,
-no eyebrow, no big description**. It starts with one optional muted caption line, with the page
-actions on the right, then a `gap-6` stack. A new route gets its title by adding it to
-`NAV_GROUPS` (or `EXTRA_TITLES` for routes outside the nav) in `shell.tsx`.
+no eyebrow, no big description**. It starts with a `PageBar` (filters or one muted
+line on the left, actions on the right), then a `gap-6` stack. A new route gets its title by adding it to
+`NAV_GROUPS` in `shell.tsx`.
 
 ```tsx
 return <div className="flex flex-col gap-6">
-  <div className="flex flex-wrap items-center gap-3">
-    <p className="m-0 min-w-0 flex-1 text-body text-muted">Today since 00:00 WIB. Problems cover the last 24 hours.</p>
-    <Input compact icon={Search} type="search" value={search} onChange={…} placeholder="Search documents" aria-label="Search documents" className="w-60"/>
+  <PageBar actions={<>
     <IconButton icon={RefreshCw} label="Refresh" loading={query.isFetching} disabled={query.isFetching} onClick={() => query.refetch()}/>
-    <Button variant="advance" icon={Upload} onClick={openUpload}>Upload file</Button>  {/* the one green action */}
-  </div>
+    <Button variant="advance" icon={Upload} onClick={openUpload}>Upload file</Button>  {/* the one filled action */}
+  </>}>
+    <p className="m-0 text-body text-muted">Documents the assistant reads before it answers</p>
+  </PageBar>
   {/* notices, stat row, cards … */}
 </div>;
 ```
 
 ## 2. Stat tile row — `pages/overview.tsx`, `pages/reporting.tsx`
 
-Auto-fit grid so it wraps from 4 across to 1 without breakpoints. Values formatted
-(`value.toLocaleString()` for counts), captions explain the number, accent is a quiet signal.
+One bordered row split by hairlines, wrapping on a phone. Values formatted
+(`value.toLocaleString()` for counts), captions explain the number; `attention` is a dot.
 
 ```tsx
-<section className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
-  <StatTile label="New conversations" value={count(t.new_conversations)} accent="advance"
+<StatRow>
+  <StatTile label="New conversations" value={count(t.new_conversations)}
     caption={`${count(t.inbound_messages)} messages from ${count(t.customers)} customers`}/>
   <StatTile label="Needs manual review" value={count(t.needs_manual_review)}
-    accent={t.needs_manual_review > 0 ? 'amber' : 'none'} caption="…"/>
-</section>
+    attention={t.needs_manual_review > 0 ? 'amber' : undefined} caption="…"/>
+</StatRow>
 ```
 Only metrics the API returns. No invented deltas, no "Median first reply" without data.
 
@@ -59,12 +59,12 @@ Only metrics the API returns. No invented deltas, no "Median first reply" withou
 
 ```tsx
 <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-  <Card title="Messages by hour" subtitle="Today, WIB · per message" icon={Activity}>
+  <Card title="Messages by hour" subtitle="Today, WIB · per message">
     <LineChart height={220} series={SERIES} data={rows} ariaLabel="Messages by hour today"/>
   </Card>
-  <Card title="Categories today" subtitle="…" icon={PieChart}
+  <Card title="Categories today" subtitle="…"
     actions={<ButtonLink to="/reporting" variant="ghost" size="sm" iconRight={ArrowRight}>Reporting</ButtonLink>}>
-    <DonutChart size={150} data={cats.map((c) => ({ label: c.category, value: c.total, color: categoryColor(c.category) }))} ariaLabel="…"/>
+    <BarList data={cats.map((c) => ({ label: c.category, value: c.total }))} ariaLabel="…"/>
   </Card>
 </section>
 ```
@@ -237,7 +237,7 @@ Things that change what the numbers mean go above them:
 <Alert tone="warning" title="You have unsaved changes"
   action={<Button variant="outline" size="sm" onClick={back}>Back to the editor</Button>}>…</Alert>
 ```
-Tones: `info` (indigo), `success`, `warning` (amber), `critical` (red, `role="alert"`).
+Tones: `info`, `success`, `warning` (amber), `critical` (red, `role="alert"`).
 Role restriction: `<Locked>Your role can view the rules only. Ask a rule editor or a super admin to make changes.</Locked>`.
 
 ## 12. Row menus and row actions — `pages/knowledge.tsx`, `settings/pic-directory.tsx`, `inbox/conversation-table.tsx`
@@ -256,7 +256,7 @@ clickable, stop the event so the buttons do not open the row:
   </div> }
 ```
 Dimmed archived rows: `rowClassName={(doc) => isArchived(doc) ? '[&>td:not(:last-child)]:opacity-60' : undefined}`.
-Highlight a just-saved row briefly: `[&>td]:!bg-tint` for ~2.6s.
+Highlight a just-saved row briefly: `[&>td]:!bg-subtle` for ~2.6s.
 Selected item in a list: `bg-hover shadow-[inset_3px_0_0_var(--brand-advance)]` + `aria-current`.
 
 ## 13. Toasts after a save — `settings/pic-directory.tsx`
@@ -313,7 +313,7 @@ connection card on Settings → General (741–749). The web app no longer calls
   a `Toggle` where a row can be switched, and one `DropdownMenu` (⋮) last, sticky, with delete in red. No group header rows:
   the group is a column and a filter. The table must fit at 1280 without scrolling sideways past a control.
 - A column shows what differs between rows. "Sent" on every row is noise: show what needs attention, or "—".
-- Chat: customer left (white), assistant right (indigo tint), colleague right (green tint). The name stands above the first
+- Chat: customer left (white), assistant right (grey), colleague right (green tint). The name stands above the first
   message of a run, time and delivery inside the bubble, a day divider between days.
 - What happened to a message goes under it in `MessageNotes`, one `Note` per thing, as a sentence. A failure is said once, in red,
   with its button; the full explanation is in the tooltip and in Details.

@@ -212,7 +212,7 @@ describe('simulation wording', () => {
     assert.equal(wouldLabel('SENT', 'reply').label, 'Would send');
     assert.equal(wouldLabel('SENT', 'forward').label, 'Would forward');
     assert.equal(wouldLabel('UNROUTED', 'forward').tone, 'red');
-    assert.equal(SIMULATION_NOTICE, 'Simulation — nothing is sent or stored on the server');
+    assert.equal(SIMULATION_NOTICE, 'Simulation, nothing is sent or stored on the server');
     assert.match(eventLabel({ code: 'intake_handed_over', reason: 'idle_timeout', status: 'SENT', pic_name: 'Sales PIC', pic_email: 's@example.test', conversation_id: null, by: null }),
       /stopped replying: would forward to Sales PIC \(s@example\.test\) by email/);
     assert.match(eventLabel({ code: 'closed', reason: 'quiet_window', status: null, pic_name: null, pic_email: null, conversation_id: null, by: null }), /quiet window/);

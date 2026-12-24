@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import {
   ArrowLeft, ChevronRight, Clock, FlaskConical, Forward, Headset, Info, MessagesSquare, PanelRight, TriangleAlert, Play, SendHorizontal,
 } from 'lucide-react';
-import { Avatar, Alert, Button, Empty, IconButton, StatusPill, Textarea, categoryTone, formatDateTime } from '../../components';
+import { Avatar, Alert, Button, Empty, IconButton, StatusPill, Textarea, formatDateTime } from '../../components';
 import { cn } from '../../lib';
 import { clarifiedBy, escalatedBy, flagLabel, sessionPresentation } from '../conversation-thread';
 import { sessionBanner } from '../inbox/thread-pane';
@@ -182,7 +182,7 @@ function CustomerMessage({ message, stamp, name, clock, pending, clarified, esca
     {note && <MessageNotes><Note icon={Info}>{note}</Note></MessageNotes>}
     {result && <MessageNotes>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-small text-muted">
-        <StatusPill tone={categoryTone(result.category)}>{result.category}</StatusPill>
+        <StatusPill>{result.category}</StatusPill>
         <span>{MODE_LABEL[result.mode]}</span>
         {clarified && <ClarifiedMarker from={clarified.from} to={clarified.to}/>}
         {escalated && <EscalatedMarker label={escalated}/>}

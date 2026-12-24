@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Check, CircleX, FileSpreadsheet, Search } from 'lucide-react';
 import { Avatar, Alert, Card, DataTable, DropdownMenu, Empty, Input, Pager, StatusPill, TableToolbar, type DataTableColumn } from '../../components';
 import {
-  categoryTone, attentionNotes, channelMark, formatTime, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
+  attentionNotes, channelMark, formatTime, languageLabel, lastMessagePreview, sessionPresentation, shortTime, type ConversationSummary,
 } from '../conversation-thread';
 import { useConversationExport } from '../conversation-export-button';
 import { EmptyList } from './conversation-list';
@@ -37,8 +37,8 @@ export function ConversationTable({ list, linkTo, onRequestClose, canClose, clos
         <div className="max-w-60 truncate text-small text-muted tabular-nums">{conversation.display_name ? conversation.external_id ?? '—' : ''}</div>
       </div>
     </div> },
-    { key: 'category', label: t('Category'), render: (conversation) => conversation.category
-      ? <StatusPill tone={categoryTone(conversation.category)} title={[t('{0} confidence', t(conversation.confidence ?? 'unknown')), languageLabel(conversation.language),
+    { key: 'category', label: t('Category'), width: 160, render: (conversation) => conversation.category
+      ? <StatusPill title={[t('{0} confidence', t(conversation.confidence ?? 'unknown')), languageLabel(conversation.language),
           conversation.has_cv && t('with a CV'), conversation.manually_labelled && t('label corrected by hand')].filter(Boolean).join(' · ')}>{conversation.category}</StatusPill>
       : <span className="text-muted">{t('Not sorted')}</span> },
     { key: 'pic', label: 'PIC', render: (conversation) => conversation.pic_name ?? <span className="text-muted">—</span> },

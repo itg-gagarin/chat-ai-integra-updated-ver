@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { IdCard, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { Alert, Button, Card, IconButton, Input, Locked, formatDateTime } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
@@ -40,7 +40,7 @@ export function StaffNumbersCard() {
   };
   const busy = save.isPending || !saved;
 
-  return <Card title={t('Staff numbers')} subtitle={t('Answered, but not counted in the reports and not forwarded. Messages to HR and reports of misconduct are still forwarded.')} icon={IdCard}>
+  return <Card title={t('Staff numbers')} subtitle={t('Answered, but not counted in the reports and not forwarded. Messages to HR and reports of misconduct are still forwarded.')}>
     <div className="flex flex-col gap-4">
       {query.isError && <Alert tone="critical" title={t('Could not load the staff numbers')}>{query.error.message}</Alert>}
       <div className="flex flex-col gap-2">

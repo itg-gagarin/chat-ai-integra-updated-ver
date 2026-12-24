@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { ChevronRight, Cpu, TriangleAlert } from 'lucide-react';
+
 import { StatusPill, formatClock } from '../../components';
 import { ApiError, api, cn } from '../../lib';
 import {
@@ -106,7 +106,7 @@ export function ModelUsageSummary({ query }: { query: ModelCallsQuery }) {
     line = t('{0} {1} · {2} in · {3} out', formatTokens(data.totals.calls), data.totals.calls === 1 ? t('call') : t('calls'), formatTokens(data.totals.input_tokens), formatTokens(data.totals.output_tokens));
     if (data.truncated) line += t(' (first calls only)');
   }
-  return <PanelSection icon={Cpu} title={t('Model usage')}>
+  return <PanelSection title={t('Model usage')}>
     <p className="m-0 text-body text-muted tabular-nums" role={data ? undefined : 'status'}>
       {line}
       {data && data.totals.failed > 0 && <> · <span className="text-status-red">{formatTokens(data.totals.failed)}{' '}{t('failed')}</span></>}

@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity, AlertTriangle, ArrowRight, BookCheck, Clock3, Hourglass, MessagesSquare, Network, PieChart,
-  RefreshCw, Server, ShieldAlert, Users, type LucideIcon,
+  ArrowRight, RefreshCw,
 } from 'lucide-react';
 import {
-  Alert, Avatar, Badge, Button, ButtonLink, Card, DonutChart, Empty, LineChart, StatTile, StatusPill,
-  categoryColor, categoryTone, formatClock, formatDate, type PillTone,
+  Alert, Avatar, BarList, Button, ButtonLink, Card, Empty, LineChart, PageBar, Skeleton, StatRow, StatTile, StatusPill,
+  formatClock, formatDate, type PillTone,
 } from '../components';
 import { api, cn } from '../lib';
 import { useAuth } from '../auth';
@@ -89,71 +88,57 @@ export function Overview() {
   const refresh = () => Promise.all([overview.refetch(), conversations.refetch(), ...(admin ? [rules.refetch(), pics.refetch(), knowledge.refetch(), testing.refetch()] : [])]);
 
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="flex-1"/>
-      <span className="flex items-center gap-2 text-small text-muted" role="status">
-        <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', overview.isError ? 'bg-status-red' : 'bg-status-emerald')}/>
-        {overview.isError ? t('Not updating') : t('Updated {0}', formatClock(data?.generated_at))}
-      </span>
-      <Button variant="outline" icon={RefreshCw} loading={overview.isFetching} onClick={() => void refresh()} disabled={overview.isFetching} aria-label={t('Refresh overview')}>{t('Refresh')}</Button>
-    </div>
+    <PageBar note={<span role="status">{overview.isError ? t('Not updating') : t('Updated {0}', formatClock(data?.generated_at))}</span>}
+      actions={<Button variant="outline" icon={RefreshCw} loading={overview.isFetching} onClick={() => void refresh()} disabled={overview.isFetching} aria-label={t('Refresh overview')}>{t('Refresh')}</Button>}/>
 
     <Notices testing={testing.data?.data} policy={policy} waiting={data?.attention.replies_waiting ?? 0}/>
 
     {overview.isError
       ? <Card><Empty title={t('Overview unavailable')} body={overview.error.message}/></Card>
       : !data
-        ? <Card className="p-6 text-body text-muted" role="status">{t('Loading today’s figures…')}</Card>
+        ? <Card padding={20}><Skeleton label={t('Loading today’s figures…')} lines={5}/></Card>
         : <>
-          <section className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
-            <StatTile label={t('New conversations')} value={count(data.today.new_conversations)} accent="advance" caption={t('{0} messages', count(data.today.inbound_messages))}/>
-            <StatTile label={t('Auto-replied')} value={count(data.today.auto_replied)} accent="commit" caption={data.today.reply_seconds_avg == null ? undefined : t('in {0}', duration(data.today.reply_seconds_avg))}/>
-            <StatTile label={t('Reached a PIC')} value={count(data.today.forwarded)} accent="emerald" caption={data.today.forward_seconds_avg == null ? undefined : t('in {0}', duration(data.today.forward_seconds_avg))}/>
-            <StatTile label={t('Needs review')} value={count(data.today.needs_manual_review)} accent={data.today.needs_manual_review > 0 ? 'amber' : 'none'}/>
-          </section>
+          <StatRow>
+            <StatTile label={t('New conversations')} value={count(data.today.new_conversations)} caption={t('{0} messages', count(data.today.inbound_messages))}/>
+            <StatTile label={t('Auto-replied')} value={count(data.today.auto_replied)} caption={data.today.reply_seconds_avg == null ? undefined : t('in {0}', duration(data.today.reply_seconds_avg))}/>
+            <StatTile label={t('Reached a PIC')} value={count(data.today.forwarded)} caption={data.today.forward_seconds_avg == null ? undefined : t('in {0}', duration(data.today.forward_seconds_avg))}/>
+            <StatTile label={t('Needs review')} value={count(data.today.needs_manual_review)} attention={data.today.needs_manual_review > 0 ? 'amber' : undefined}/>
+          </StatRow>
 
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <Card title={t('Messages by hour')} subtitle="WIB" icon={Activity}>
-              {data.today.inbound_messages === 0 && data.today.forwarded === 0
-                ? <Empty title={t('No messages yet today')}/>
-                : <LineChart height={220} series={SERIES}
-                  data={data.hourly.map((row) => ({ ...row, label: `${String(row.hour).padStart(2, '0')}:00` }))}
-                  ariaLabel={t('Messages by hour today: {0} inbound', count(data.today.inbound_messages))}/>}
-            </Card>
-
-            <Card title={t('Categories today')} icon={PieChart}
-              actions={<ButtonLink to="/reporting" variant="ghost" size="sm" iconRight={ArrowRight}>{t('Reporting')}</ButtonLink>}>
-              {data.today.new_conversations === 0
-                ? <Empty title={t('No conversations yet today')}/>
-                : <div className="flex h-full items-center">
-                  <DonutChart size={132} centerLabel={t('Total')}
-                    data={data.categories_today.filter((entry) => entry.total > 0).map((entry) => ({ label: entry.category, value: entry.total, color: categoryColor(entry.category) }))}
-                    ariaLabel={t('Conversations started today by category')}/>
-                </div>}
-            </Card>
-          </section>
-
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-            <Attention attention={data.attention}/>
-            <LatestConversations query={conversations}/>
-          </section>
-
-          <section className="grid gap-6 lg:grid-cols-2">
-            <Card title={t('Open conversations')} icon={Hourglass}>
-              <div className="-my-1 divide-y divide-hairline">
-                <Row label={t('Collecting details')} value={data.sessions.collecting} tone="commit"/>
-                <Row label={t('With the PIC')} value={data.sessions.with_pic} tone="emerald"/>
-                <Row label={t('Quiet after contact')} title={t('The customer has the PIC contact and wrote in the last {0} hours', data.sessions.quiet_window_hours)} value={data.sessions.quiet_after_contact} tone="neutral"/>
-                <Row label={t('Taken over by staff')} value={data.sessions.taken_over ?? 0} tone={(data.sessions.taken_over ?? 0) > 0 ? 'advance' : 'neutral'}/>
-                <Row label={t('Waiting')} title={t('Open and not handed over yet')} value={data.sessions.active} tone={data.sessions.active > 0 ? 'amber' : 'neutral'}/>
-              </div>
-            </Card>
-
-            <OpenEnquiries/>
-
-            {admin && <SystemStatus data={data} policy={policy} rulesError={rules.isError} pics={pics.data} picsError={pics.isError}
-              knowledge={knowledge.data?.data} knowledgeError={knowledge.isError} testing={testing.data?.data}/>}
-          </section>
+          {/* Two columns that each fill up on their own, so a short card leaves no gap beside a tall one. */}
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-6">
+              <Card title={t('Messages by hour')} subtitle="WIB">
+                {data.today.inbound_messages === 0 && data.today.forwarded === 0
+                  ? <Empty title={t('No messages yet today')}/>
+                  : <LineChart height={220} series={SERIES}
+                    data={data.hourly.map((row) => ({ ...row, label: `${String(row.hour).padStart(2, '0')}:00` }))}
+                    ariaLabel={t('Messages by hour today: {0} inbound', count(data.today.inbound_messages))}/>}
+              </Card>
+              <LatestConversations query={conversations}/>
+              <OpenEnquiries/>
+            </div>
+            <div className="flex min-w-0 flex-col gap-6">
+              <Attention attention={data.attention}/>
+              <Card title={t('Categories today')} actions={<ButtonLink to="/reporting" variant="ghost" size="sm" iconRight={ArrowRight}>{t('Reporting')}</ButtonLink>}>
+                {data.today.new_conversations === 0
+                  ? <p className="m-0 text-body text-muted">{t('No conversations yet today')}</p>
+                  : <BarList data={data.categories_today.filter((entry) => entry.total > 0).map((entry) => ({ label: entry.category, value: entry.total }))}
+                    ariaLabel={t('Conversations started today by category')}/>}
+              </Card>
+              <Card title={t('Open conversations')}>
+                <div className="-my-1 divide-y divide-hairline">
+                  <Row label={t('Collecting details')} value={data.sessions.collecting}/>
+                  <Row label={t('With the PIC')} value={data.sessions.with_pic}/>
+                  <Row label={t('Quiet after contact')} title={t('The customer has the PIC contact and wrote in the last {0} hours', data.sessions.quiet_window_hours)} value={data.sessions.quiet_after_contact}/>
+                  <Row label={t('Taken over by staff')} value={data.sessions.taken_over ?? 0}/>
+                  <Row label={t('Waiting')} title={t('Open and not handed over yet')} value={data.sessions.active} tone="amber"/>
+                </div>
+              </Card>
+              {admin && <SystemStatus data={data} policy={policy} rulesError={rules.isError} pics={pics.data} picsError={pics.isError}
+                knowledge={knowledge.data?.data} knowledgeError={knowledge.isError} testing={testing.data?.data}/>}
+            </div>
+          </div>
         </>}
 
     {/* Without today's figures the latest conversations are still worth showing on their own. */}
@@ -192,8 +177,8 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
   ];
   const open = items.filter((item) => item.value > 0);
   const total = items.reduce((sum, item) => sum + item.value, 0);
-  return <Card title={t('Needs attention')} subtitle={t('Last 24 hours')} icon={AlertTriangle}
-    actions={total === 0 ? <StatusPill tone="emerald" dot>{t('All clear')}</StatusPill> : <StatusPill tone="amber" dot>{count(total)}{' '}{t('open')}</StatusPill>}>
+  return <Card title={t('Needs attention')} subtitle={t('Last 24 hours')}
+    actions={total > 0 ? <span className="text-small text-muted tabular-nums">{count(total)}{' '}{t('open')}</span> : undefined}>
     {open.length === 0
       ? <p className="m-0 text-body text-muted">{t('Nothing needs a person right now.')}</p>
       : <div className="-my-1 divide-y divide-hairline">{open.map((item) =>
@@ -205,7 +190,7 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
         <Link to={`/conversations/${alert.conversation_id}`}
           className="-mx-2 flex min-h-9 items-center gap-2 rounded-md px-2 text-small text-ink transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none">
           <span className="min-w-0 flex-1 truncate leading-[1.3]">{alertReasonLabel(alert.reason)}</span>
-          {alert.category && <StatusPill tone={categoryTone(alert.category)}>{alert.category}</StatusPill>}
+          {alert.category && <StatusPill>{alert.category}</StatusPill>}
           <span className="shrink-0 text-muted tabular-nums" title={formatTime(alert.at)}>{shortTime(alert.at)}</span>
         </Link>
       </li>)}</ul>
@@ -216,7 +201,7 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
 function LatestConversations({ query }: {
   query: { data?: { data: ConversationSummary[] }; isError: boolean; error: Error | null };
 }) {
-  return <Card title={t('Latest conversations')} icon={MessagesSquare} padding={0}
+  return <Card title={t('Latest conversations')} padding={0}
     actions={<ButtonLink to="/conversations" variant="ghost" size="sm" iconRight={ArrowRight}>{t('All conversations')}</ButtonLink>}>
     <div className="mt-4 border-t border-hairline">
       {query.isError ? <Empty title={t('Conversations unavailable')} body={query.error?.message}/>
@@ -227,7 +212,7 @@ function LatestConversations({ query }: {
           const preview = lastMessagePreview(conversation.last_message);
           return <li key={conversation.id} className="border-b border-hairline last:border-b-0">
             <Link to={`/conversations/${conversation.id}`}
-              className="flex min-h-14 items-center gap-3 px-5 py-2.5 text-ink transition-colors duration-fast hover:bg-hover focus-visible:bg-hover focus-visible:shadow-[inset_3px_0_0_var(--brand-advance)] focus-visible:outline-none">
+              className="flex min-h-14 items-center gap-3 px-5 py-2.5 text-ink transition-colors duration-fast hover:bg-hover focus-visible:bg-hover focus-visible:shadow-[inset_0_0_0_2px_var(--focus-ring-color)] focus-visible:outline-none">
               <Avatar name={conversation.display_name} id={conversation.external_id} size={28} channel={channelMark(conversation.channel)}/>
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-baseline gap-2">
@@ -236,9 +221,8 @@ function LatestConversations({ query }: {
                 <span className="block truncate text-small text-muted">{preview ?? '—'}</span>
               </span>
               <span className="hidden shrink-0 items-center gap-2 sm:flex">
-                {conversation.category && <StatusPill tone={categoryTone(conversation.category)}>{conversation.category}</StatusPill>}
-                {conversation.needs_manual_review && <StatusPill tone="amber">{t('Review')}</StatusPill>}
-                <Badge tone={session.tone} dot>{session.label}</Badge>
+                {conversation.category && <StatusPill>{conversation.category}</StatusPill>}
+                <StatusPill plain tone={session.tone} className="text-small">{session.label}</StatusPill>
               </span>
               <span className="w-[80px] shrink-0 whitespace-nowrap text-right text-small text-muted tabular-nums" title={formatTime(conversation.last_message_at)}>
                 {shortTime(conversation.last_message_at)}
@@ -257,15 +241,15 @@ function OpenEnquiries() {
   const query = useQuery({ queryKey: ['open-enquiries'], queryFn: () => api<{ data: OpenEnquiryList }>('/reminders/open-enquiries'), refetchInterval: REFRESH_MS });
   const list = query.data?.data;
   if (!list?.departments.length) return null;
-  return <Card title={t('Not resolved yet')} subtitle={t('Forwarded to a PIC since {0}', formatDate(list.since))} icon={Clock3} padding={0}>
+  return <Card title={t('Not resolved yet')} subtitle={t('Forwarded to a PIC since {0}', formatDate(list.since))} padding={0}>
     <div className="scrollbar relative mt-4 overflow-x-auto border-t border-hairline">
       <table className="data-table w-full">
-        <thead><tr><th>{t('Department')}</th><th>{t('Over 3 days')}</th><th>{t('1 to 3 days')}</th><th>{t('Under 1 day')}</th></tr></thead>
+        <thead><tr><th>{t('Department')}</th><th className="text-right">{t('Over 3 days')}</th><th className="text-right">{t('1 to 3 days')}</th><th className="text-right">{t('Under 1 day')}</th></tr></thead>
         <tbody>{list.departments.map((row) => <tr key={row.category}>
-          <td><StatusPill tone={categoryTone(row.category)}>{row.category}</StatusPill></td>
-          <td>{row.over_3_days ? <StatusPill tone="amber" className="tabular-nums">{count(row.over_3_days)}</StatusPill> : count(0)}</td>
-          <td>{count(row.days_1_to_3)}</td>
-          <td>{count(row.under_1_day)}</td>
+          <td><StatusPill>{row.category}</StatusPill></td>
+          <td className="text-right">{row.over_3_days ? <StatusPill plain tone="amber">{count(row.over_3_days)}</StatusPill> : count(0)}</td>
+          <td className="text-right">{count(row.days_1_to_3)}</td>
+          <td className="text-right">{count(row.under_1_day)}</td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -282,41 +266,40 @@ function SystemStatus({ data, policy, rulesError, pics, picsError, knowledge, kn
   const ready = documents.filter((doc) => doc.processing_status === 'READY').length;
   const queueBacklog = data.queue.waiting + data.queue.delayed + data.queue.active;
 
-  return <Card title={t('System')} icon={Server}>
+  return <Card title={t('System')}>
     <div className="-my-1 divide-y divide-hairline">
-      <Status icon={Clock3} name={t('Message queue')}
+      <Status name={t('Message queue')}
         value={data.queue.reachable ? (queueBacklog ? t('{0} in progress', queueBacklog) : t('Idle')) : t('Unreachable')} tone={data.queue.reachable ? 'emerald' : 'red'}/>
-      <Status icon={Network} name={t('Routing policy')} to="/rules"
+      <Status name={t('Routing policy')} to="/rules"
         value={rulesError ? t('Unavailable') : !policy ? '…' : policy.source === 'DATABASE' ? `v${policy.version}` : t('Rule files')}
         tone={rulesError || policy?.degraded_reason ? 'red' : 'emerald'}/>
-      <Status icon={Users} name={t('PICs')} to="/settings?tab=pic"
+      <Status name={t('PICs')} to="/settings?tab=pic"
         value={picsError ? t('Unavailable') : !pics ? '…' : unstaffed.length ? t('None for {0}', unstaffed.length === 1 ? unstaffed[0] : t('{0} teams', unstaffed.length)) : t('{0} active', activePics)}
         tone={picsError ? 'red' : unstaffed.length ? 'amber' : 'emerald'} hint={unstaffed.join(', ')}/>
-      <Status icon={BookCheck} name={t('Knowledge base')} to="/knowledge"
+      <Status name={t('Knowledge base')} to="/knowledge"
         value={knowledgeError ? t('Unavailable') : !knowledge ? '…' : t('{0} of {1} ready', ready, documents.length)}
         tone={knowledgeError ? 'red' : documents.length > ready ? 'amber' : 'emerald'}/>
-      <Status icon={ShieldAlert} name={t('Testing mode')} to="/settings"
+      <Status name={t('Testing mode')} to="/settings"
         value={!testing ? '…' : testing.enabled ? t('On') : t('Off')} tone={testing?.enabled ? 'amber' : 'neutral'}/>
     </div>
   </Card>;
 }
 
-/** One line: a label on the left, the count in a pill on the right. `to` opens the list behind it. */
-function Row({ label, title, value, tone, to }: { label: string; title?: string; value: number; tone: PillTone; to?: string }) {
-  const body = <div className="flex min-h-11 items-center gap-3" title={title}>
-    <span className="min-w-0 flex-1 text-body text-ink">{label}</span>
-    <StatusPill tone={value ? tone : 'neutral'} className="tabular-nums">{count(value)}</StatusPill>
+const LINE = 'block rounded-sm no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none [&:hover_span:first-child]:underline';
+
+/** One line: a label on the left, the count on the right, with a dot when there is something to do. `to` opens the list behind it. */
+function Row({ label, title, value, tone = 'neutral', to }: { label: string; title?: string; value: number; tone?: PillTone; to?: string }) {
+  const body = <div className="flex min-h-10 items-center gap-3" title={title}>
+    <span className="min-w-0 flex-1 text-body text-ink underline-offset-2">{label}</span>
+    <StatusPill plain tone={value ? tone : 'neutral'} className={cn('tabular-nums', value ? 'font-medium' : 'text-muted')}>{count(value)}</StatusPill>
   </div>;
-  return to ? <Link to={to} className="block rounded-sm no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">{body}</Link> : body;
+  return to ? <Link to={to} className={LINE}>{body}</Link> : body;
 }
 
-function Status({ icon: Icon, name, value, tone, hint, to }: {
-  icon: LucideIcon; name: string; value: string; tone: PillTone; hint?: string; to?: string;
-}) {
-  const body = <div title={hint} className="flex min-h-11 items-center gap-3">
-    <Icon size={16} aria-hidden="true" className="shrink-0 text-muted"/>
-    <span className="min-w-0 flex-1 text-body text-ink">{name}</span>
-    <StatusPill tone={tone}>{value}</StatusPill>
+function Status({ name, value, tone, hint, to }: { name: string; value: string; tone: PillTone; hint?: string; to?: string }) {
+  const body = <div title={hint} className="flex min-h-10 items-center gap-3">
+    <span className="min-w-0 flex-1 text-body text-ink underline-offset-2">{name}</span>
+    <StatusPill plain tone={tone}>{value}</StatusPill>
   </div>;
-  return to ? <Link to={to} className="block rounded-sm no-underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">{body}</Link> : body;
+  return to ? <Link to={to} className={LINE}>{body}</Link> : body;
 }

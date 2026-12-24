@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { QUEUES } from '@integra/shared';
 import { LlmModule } from '../llm/llm.module';
+import { ObservabilityModule } from '../observability/observability.module';
 import { AdminGuard } from '../rules/admin.guard';
 import { RulesModule } from '../rules/rules.module';
 import { ModelUsageService } from './model-usage.service';
@@ -11,7 +12,7 @@ import { ReportingService } from './reporting.service';
 import { TopicSorterService } from './topic-sorter.service';
 
 @Module({
-  imports: [RulesModule, LlmModule, BullModule.registerQueue({ name: QUEUES.incoming })],
+  imports: [RulesModule, LlmModule, ObservabilityModule, BullModule.registerQueue({ name: QUEUES.incoming })],
   controllers: [ReportingController],
   providers: [ReportingService, OperationsOverviewService, ModelUsageService, TopicSorterService, AdminGuard],
   exports: [ReportingService],

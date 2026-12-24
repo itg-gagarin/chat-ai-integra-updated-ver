@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Search, Trash2, UserPlus, Users, UserX } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../auth';
 import { canManagePics } from '../../departments';
 import {
@@ -153,12 +153,12 @@ export function PicDirectory({ department }: {
         : query.isError ? <Empty title={t('The PIC list could not be loaded')} body={message(query.error)}/>
         : <DataTable columns={columns} rows={rows} rowKey={(pic) => pic.id} rowHeight={56} minWidth={720} paginate revealKey={highlight}
             caption={t('PICs by team, in the order a message tries them')}
-            rowClassName={(pic) => cn('transition-opacity', highlight === pic.id && '[&>td]:!bg-tint', busy(pic) && 'opacity-60')}
+            rowClassName={(pic) => cn('transition-opacity', highlight === pic.id && '[&>td]:!bg-subtle', busy(pic) && 'opacity-60')}
             empty={<Empty icon={Users} title={pics.length ? filter === 'attention' && !needle && !category ? t('Every PIC is in order') : t('No PIC matches') : t('No PICs yet')}/>}/>}
       {!canEdit && <div className="border-t border-hairline px-5 py-4"><Locked>{t('Only a super admin can change PICs.')}</Locked></div>}
     </Card>
 
-    {!query.isLoading && !query.isError && vacant.length > 0 && <Card title={t('Teams without an active PIC')} icon={UserX} padding={0}>
+    {!query.isLoading && !query.isError && vacant.length > 0 && <Card title={t('Teams without an active PIC')} padding={0}>
       <ul className="m-0 mt-3 list-none border-t border-hairline p-0">
         {vacant.filter((desk) => desk.kind !== 'product').map((desk) => <li key={desk.routing_key} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-5 py-2.5 last:border-b-0">
           <span className="w-52 text-body font-medium text-ink">{desk.label}</span>

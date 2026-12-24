@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Inbox as InboxIcon, Paperclip, RefreshCw, Search } from 'lucide-react';
 import { Avatar, Empty, FileIcon, IconButton, Input, StatusPill, fileKind } from '../../components';
 import { cn } from '../../lib';
-import { categoryTone, formatTime, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
+import { formatTime, sessionPresentation, shortTime, type ConversationSummary } from '../conversation-thread';
 import { EmptyList } from './conversation-list';
 import type { ListState } from './list-state';
 import { awaitingAnswer, mailSnippet, mailSubject } from './mail';
@@ -52,7 +52,7 @@ function Row({ conversation, to }: { conversation: ConversationSummary; to: stri
   const count = conversation.mail?.count ?? 0;
   const strong = waiting ? 'font-semibold text-ink' : 'text-ink';
   const labels = <>
-    {conversation.category && <StatusPill tone={categoryTone(conversation.category)}>{conversation.category}</StatusPill>}
+    {conversation.category && <StatusPill>{conversation.category}</StatusPill>}
     {conversation.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
   </>;
   const time = <span className={cn('shrink-0 whitespace-nowrap text-small tabular-nums', waiting ? 'font-semibold text-ink' : 'text-muted')}

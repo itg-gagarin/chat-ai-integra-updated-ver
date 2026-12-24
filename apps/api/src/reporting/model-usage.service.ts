@@ -17,7 +17,7 @@ export interface UsageFigures {
 
 /**
  * Every model call in the window (llm_calls, migration 022), WhatsApp and Playground alike, in
- * tokens only — there is deliberately no price table (decided 2026-10-29).
+ * tokens. The money is Langfuse's to work out (observability/langfuse.service.ts).
  */
 export interface ModelUsage {
   window_days: number;

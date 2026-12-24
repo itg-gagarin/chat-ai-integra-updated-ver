@@ -4,6 +4,7 @@ import { scopeOf } from '../auth/departments';
 import { ServiceTokenOnlyGuard } from '../auth/service-token-only.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { AlertsService } from './alerts.service';
+import { LangfuseService } from './langfuse.service';
 import { LlmCallsService } from './llm-calls.service';
 
 @UseGuards(AdminGuard)
@@ -12,6 +13,7 @@ export class ObservabilityController {
   constructor(
     private readonly calls: LlmCallsService,
     private readonly alerts: AlertsService,
+    private readonly langfuse: LangfuseService,
   ) {}
 
   /**
@@ -30,6 +32,14 @@ export class ObservabilityController {
   @UseGuards(ServiceTokenOnlyGuard)
   checkAlerts() {
     return this.alerts.check();
+  }
+
+  /** Model calls not sent to Langfuse yet, once a minute from the worker. Does nothing without its keys. */
+  @Post('internal/langfuse/sync')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  syncLangfuse() {
+    return this.langfuse.sync();
   }
 
   /** Daily retention of llm_calls (LLM_CALLS_RETENTION_DAYS, default 90). */

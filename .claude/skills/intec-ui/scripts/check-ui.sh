@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only INTEC UI check for apps/web/src. Greps for patterns the redesign banned and prints
+# Read-only UI check for apps/web/src. Greps for patterns the redesign banned and prints
 # every hit with file:line. Exit 0 = clean, 1 = findings, 2 = setup problem. Changes nothing.
 #
 #   bash .claude/skills/intec-ui/scripts/check-ui.sh            # whole of apps/web/src
@@ -8,8 +8,7 @@
 # Intentional exceptions are built into the checks below (and listed in SKILL.md):
 #   - raw hex: src/index.css (the token definitions) and src/theme.tsx (the <meta theme-color>);
 #   - <h1>: src/shell.tsx (the top-bar title) and src/pages/login.tsx (outside the shell);
-#   - font-bold: the "AI ITG" wordmark lines;
-#   - category colour maps: src/ui/category.ts.
+#   - font-bold: the "ITG-Assistant" wordmark lines;
 
 set -u
 
@@ -37,7 +36,7 @@ hits=$(grep -rnE "(^|[^a-zA-Z0-9-])(text|bg|border|ring|fill|stroke|from|via|to|
 report "Tailwind palette colours" "Palette colours do not follow the theme. Use status-red/amber/emerald, advance, commit, sales, ink, muted." "$hits"
 
 hits=$(grep -rnE "\-\[(#|rgb|rgba|hsl|hsla|oklch)\(?" "${inc[@]}" "$target")
-report "Arbitrary colour values" "Arbitrary values may only wrap a token: bg-[var(--overlay)], shadow-[inset_3px_0_0_var(--brand-advance)]." "$hits"
+report "Arbitrary colour values" "Arbitrary values may only wrap a token: bg-[var(--overlay)], text-[var(--on-color-red)]." "$hits"
 
 hits=$(grep -rnE "#[0-9a-fA-F]{3}([0-9a-fA-F]{3}([0-9a-fA-F]{2})?)?([^0-9a-zA-Z_-]|$)" "${inc[@]}" "$target" | grep -v "/theme.tsx:.*theme-color")
 report "Raw hex colours in TS/TSX" "Hex values live only in src/index.css. Use var(--token) or a Tailwind token class." "$hits"
@@ -54,17 +53,20 @@ report "<h1> in a page" "The top bar already shows the page title (shell.tsx pag
 hits=$(grep -rnoE "(^|[^a-zA-Z0-9-])shadow(-(sm|md|lg|xl|2xl|inner))?([\"' \`]|$)" "${inc[@]}" "$target")
 report "Default Tailwind shadows" "Depth is a 1px hairline. Only shadow-menu (menus) and shadow-floating (dialogs, toasts, tooltips) exist." "$hits"
 
-hits=$(grep -rnE "font-(bold|extrabold|black)([^a-zA-Z0-9-]|$)" "${inc[@]}" "$target" | grep -v "AI ITG")
-report "Weights above 600" "Nothing is bolder than font-semibold except the AI ITG wordmark." "$hits"
+hits=$(grep -rnE "font-(bold|extrabold|black)([^a-zA-Z0-9-]|$)" "${inc[@]}" "$target" | grep -v "ITG-Assistant")
+report "Weights above 600" "Nothing is bolder than font-semibold except the ITG-Assistant wordmark." "$hits"
 
 hits=$(grep -rnE "(^|[\"' \`])uppercase([\"' \`]|$)" "${inc[@]}" "$target")
-report "Uppercase labels" "INTEC has no uppercase labels: 12px / 500 muted, sentence case." "$hits"
+report "Uppercase labels" "There are no uppercase labels: 12px / 500 muted, sentence case." "$hits"
 
 hits=$(grep -rnE "from ['\"](react-icons|@heroicons|@mui/icons|@fortawesome|@tabler/icons|@radix-ui/react-icons)" "${inc[@]}" "$target")
 report "Icon libraries other than Lucide" "lucide-react is the single icon source." "$hits"
 
-hits=$(grep -rnE "(^|[^A-Z_])SALES['\"]?[[:space:]]*:[[:space:]]*['\"](sales|commit|amber|emerald|advance|neutral|red|var\(|#)" "${inc[@]}" "$target" | grep -v "/ui/category.ts:")
-report "Local category colour maps" "Use categoryTone(code) / categoryColor(code) from src/ui/category.ts." "$hits"
+hits=$(grep -rnE "categoryTone|categoryColor|(^|[^A-Z_])SALES['\"]?[[:space:]]*:[[:space:]]*['\"](sales|commit|amber|emerald|advance|neutral|red|var\\(|#)" "${inc[@]}" "$target")
+report "Category colours" "Categories are neutral badges; colour marks a state only." "$hits"
+
+hits=$(grep -rnE "inset_[0-9]+px_0_0|bg-gradient|<StatTile[^>]*accent=|<Card [^>]*(icon|spine)=" "${inc[@]}" "$target")
+report "Coloured edges, gradients, icons on card titles" "Selected = bg-subtle. Cards have a title and nothing else; figures sit in a StatRow." "$hits"
 
 hits=$(grep -rnE "leading-none[^\"'\`]*(truncate|overflow-hidden|line-clamp|text-ellipsis)|(truncate|overflow-hidden|line-clamp|text-ellipsis)[^\"'\`]*leading-none" "${inc[@]}" "$target")
 report "leading-none on clipped text" "A 1.0 line box cuts off descenders (g, y, p) once overflow is hidden. Use leading-[1.3] or the type token's line-height." "$hits"

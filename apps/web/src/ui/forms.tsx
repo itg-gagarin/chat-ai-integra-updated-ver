@@ -1,5 +1,6 @@
-import { useId, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { Children, Fragment, isValidElement, useId, type ChangeEvent, type ComponentProps, type ReactNode } from 'react';
+import { Select as RadixSelect, Switch, Tabs as RadixTabs, ToggleGroup } from 'radix-ui';
+import { Check, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react';
 import { cn } from '../lib';
 
 // Shared by every form in the dashboard. The rule-policy editor in particular depends on them: its
@@ -81,10 +82,10 @@ export function Input({ label, hint, error, mono, compact, wrapperClassName, ico
   if (Icon || suffix) {
     control = <div className={cn(
       'flex min-w-0 items-center gap-2 rounded-sm border border-hairline bg-card px-3 text-muted transition-colors duration-fast',
-      'focus-within:border-advance focus-within:shadow-focus-input',
+      'focus-within:border-hairline-strong focus-within:shadow-focus-input',
       compact ? 'h-8' : 'h-9',
       invalid && 'border-status-red focus-within:border-status-red',
-      props.disabled && 'cursor-not-allowed opacity-50',
+      props.disabled && 'cursor-not-allowed bg-hover text-muted',
       className,
     )}>
       {Icon && <Icon size={15} aria-hidden="true" className="shrink-0"/>}
@@ -113,29 +114,62 @@ export function Textarea({ label, hint, error, mono, wrapperClassName, className
 
 export type SelectOption = string | { value: string; label: string; disabled?: boolean };
 
-export interface SelectProps extends ComponentProps<'select'>, Omit<ControlExtras, 'mono'> {
-  /** Options as data. `children` (`<option>` elements) still work and are rendered after these. */
+export interface SelectProps extends Omit<ComponentProps<'button'>, 'onChange' | 'value' | 'defaultValue'>, Omit<ControlExtras, 'mono'> {
+  value: string;
+  /** Called like a native select's: `event.target.value` is the choice. */
+  onChange?(event: ChangeEvent<HTMLSelectElement>): void;
+  /** Options as data. `children` (`<option>` elements) still work and are listed after these. */
   options?: ReadonlyArray<SelectOption>;
-  /** Adds a first, empty, disabled option with this text. */
+  /** Shown while nothing is chosen. */
   placeholder?: string;
 }
 
-/**
- * A native `<select>` styled as an INTEC field (36px, chevron, ellipsis). Native on purpose: the
- * OS draws the list, keyboard and screen readers work, and the list is never clipped by a card.
- * `max-w-full` keeps a long option label inside its column instead of forcing a table to scroll.
- */
-export function Select({ label, hint, error, compact, wrapperClassName, options, placeholder, className, children, id, ...props }: SelectProps) {
+interface Choice { value: string; label: ReactNode; disabled?: boolean }
+
+/** `<option>` children as data, through fragments and lists. */
+function choicesOf(children: ReactNode): Choice[] {
+  return Children.toArray(children).flatMap((child): Choice[] => {
+    if (!isValidElement<ComponentProps<'option'>>(child)) return [];
+    if (child.type === Fragment) return choicesOf(child.props.children);
+    const text = Children.toArray(child.props.children).join('');
+    return [{ value: String(child.props.value ?? text), label: text, disabled: child.props.disabled }];
+  });
+}
+
+/** Radix keeps '' for "nothing chosen", and several lists here have '' as a real choice ("All"). */
+const NOTHING = '__none__';
+
+/** shadcn's Select (Radix): a 36px field that opens a list. Arrow keys, typing to find, Escape. */
+export function Select({ label, hint, error, compact, wrapperClassName, options = [], placeholder, className, children, id, value, onChange, disabled, ...props }: SelectProps) {
   const autoId = useId();
   const selectId = id ?? autoId;
-  const control = <select id={selectId} aria-invalid={Boolean(error) || undefined}
-    className={cn('field max-w-full truncate', compact && 'min-h-8 py-[6px] text-small', className)} {...props}>
-    {placeholder !== undefined && <option value="" disabled>{placeholder}</option>}
-    {options?.map((option) => typeof option === 'string'
-      ? <option key={option} value={option}>{option}</option>
-      : <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
-    {children}
-  </select>;
+  const choices: Choice[] = [...options.map((option) => typeof option === 'string' ? { value: option, label: option } : option), ...choicesOf(children)];
+  const known = choices.some((choice) => choice.value === value);
+  const control = <RadixSelect.Root value={known ? value || NOTHING : ''} disabled={disabled}
+    onValueChange={(next) => {
+      const chosen = next === NOTHING ? '' : next;
+      onChange?.({ target: { value: chosen }, currentTarget: { value: chosen } } as ChangeEvent<HTMLSelectElement>);
+    }}>
+    <RadixSelect.Trigger id={selectId} aria-invalid={Boolean(error) || undefined}
+      className={cn('field flex max-w-full items-center gap-2 text-left data-[placeholder]:text-muted', compact && 'min-h-8 py-[6px] text-small', className)} {...props}>
+      <span className="min-w-0 flex-1 truncate"><RadixSelect.Value placeholder={known ? undefined : placeholder ?? value}/></span>
+      <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-muted"/>
+    </RadixSelect.Trigger>
+    <RadixSelect.Portal>
+      <RadixSelect.Content position="popper" sideOffset={4} collisionPadding={8}
+        className="animate-pop z-[60] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(420px,calc(100vw-16px))] overflow-hidden rounded-md border border-hairline bg-popover text-ink shadow-menu">
+        <RadixSelect.ScrollUpButton className="grid h-6 place-items-center text-muted"><ChevronUp size={14} aria-hidden="true"/></RadixSelect.ScrollUpButton>
+        <RadixSelect.Viewport className="p-1">
+          {choices.map((choice) => <RadixSelect.Item key={choice.value} value={choice.value || NOTHING} disabled={choice.disabled}
+            className="relative flex min-h-8 cursor-default select-none items-center rounded-xs py-1 pl-2 pr-8 text-body leading-[1.4] outline-none focus-visible:shadow-none data-[disabled]:pointer-events-none data-[highlighted]:bg-subtle data-[disabled]:text-muted">
+            <RadixSelect.ItemText>{choice.label}</RadixSelect.ItemText>
+            <RadixSelect.ItemIndicator className="absolute right-2 grid place-items-center"><Check size={14} aria-hidden="true"/></RadixSelect.ItemIndicator>
+          </RadixSelect.Item>)}
+        </RadixSelect.Viewport>
+        <RadixSelect.ScrollDownButton className="grid h-6 place-items-center text-muted"><ChevronDown size={14} aria-hidden="true"/></RadixSelect.ScrollDownButton>
+      </RadixSelect.Content>
+    </RadixSelect.Portal>
+  </RadixSelect.Root>;
   return withField(control, selectId, { label, hint, error, wrapperClassName });
 }
 
@@ -153,21 +187,17 @@ export interface ToggleProps {
   className?: string;
 }
 
-/** A 36×20 switch, green when on. A real checkbox underneath (`role="switch"`), so Space toggles it. */
+/** shadcn's Switch (Radix), 32×18, ink when on. The label beside it toggles it too. */
 export function Toggle({ checked, onChange, label, hint, disabled, ariaLabel, id, className }: ToggleProps) {
-  return <label className={cn('flex gap-3', hint ? 'items-start' : 'items-center', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer', className)}>
-    <input id={id} type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled}
-      aria-label={ariaLabel} onChange={(event) => onChange(event.target.checked)}/>
-    <span aria-hidden="true" className={cn(
-      'relative h-5 w-9 shrink-0 rounded-pill transition-colors duration-fast ease-standard peer-focus-visible:shadow-focus',
-      checked ? 'bg-advance' : 'bg-hairline-strong',
-    )}>
-      <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-[var(--white)] shadow-[0_1px_2px_rgb(0_0_0/.2)] transition-[left] duration-fast ease-standard',
-        checked ? 'left-[18px]' : 'left-0.5')}/>
-    </span>
+  return <label className={cn('flex gap-3', hint ? 'items-start' : 'items-center', disabled ? 'cursor-not-allowed' : 'cursor-pointer', className)}>
+    <Switch.Root id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={ariaLabel}
+      className={cn('inline-flex h-[18px] w-8 shrink-0 items-center rounded-pill p-0.5 transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none',
+        'bg-hairline-strong data-[state=checked]:bg-primary disabled:cursor-not-allowed disabled:opacity-50', hint ? 'mt-px' : '')}>
+      <Switch.Thumb className="h-3.5 w-3.5 rounded-full bg-card transition-transform duration-fast data-[state=checked]:translate-x-3.5"/>
+    </Switch.Root>
     {(label || hint) && <span className="min-w-0">
-      {label && <span className="block text-body text-ink">{label}</span>}
-      {hint && <span className="mt-0.5 block text-caption text-muted">{hint}</span>}
+      {label && <span className={cn('block text-body', disabled ? 'text-muted' : 'text-ink')}>{label}</span>}
+      {hint && <span className="mt-0.5 block text-small text-muted">{hint}</span>}
     </span>}
   </label>;
 }
@@ -175,8 +205,8 @@ export function Toggle({ checked, onChange, label, hint, disabled, ariaLabel, id
 export interface SegmentedOption<T extends string> { id: T; label: ReactNode; count?: number }
 
 /**
- * A small set of mutually exclusive views (time range, filter, layout). A radio group: Tab lands on
- * the selected option and the arrow keys move between options. Selected = subtle fill, 600 weight.
+ * shadcn's toggle group (Radix) for a small set of views: time range, filter, layout. Tab lands on
+ * the chosen one and the arrow keys move between them; pressing the chosen one again keeps it.
  */
 // `NoInfer` keeps the option-id union coming from `value` alone: an inline array literal would
 // otherwise widen it to `string`, and a setState handler would widen it to SetStateAction.
@@ -189,45 +219,33 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
   size?: 'sm' | 'md';
   className?: string;
 }) {
-  const group = useRef<HTMLDivElement>(null);
-  const move = (event: KeyboardEvent, index: number) => {
-    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const next = (index + step + options.length) % options.length;
-    onChange(options[next].id);
-    group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
-  };
-  return <div ref={group} role="radiogroup" aria-label={label}
-    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-sm border border-hairline bg-card p-0.5', className)}>
-    {options.map((option, index) => {
-      const on = value === option.id;
-      return <button key={option.id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
-        onClick={() => onChange(option.id)} onKeyDown={(event) => move(event, index)}
-        className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-xs px-2 text-small leading-none transition-colors duration-fast ease-standard',
-          size === 'sm' ? 'h-6 min-w-8' : 'h-7 min-w-9',
-          on ? 'bg-subtle font-semibold text-ink' : 'font-medium text-muted hover:text-ink')}>
-        {option.label}
-        {option.count !== undefined && <span className="ml-1.5 tabular-nums opacity-70">{option.count}</span>}
-      </button>;
-    })}
-  </div>;
+  return <ToggleGroup.Root type="single" value={value} onValueChange={(next) => { if (next) onChange(next as T); }} aria-label={label}
+    className={cn('inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md bg-subtle p-0.5', className)}>
+    {options.map((option) => <ToggleGroup.Item key={option.id} value={option.id}
+      className={cn('inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-2.5 text-small font-medium leading-none text-muted transition-colors duration-fast',
+        'hover:text-ink focus-visible:shadow-focus focus-visible:outline-none data-[state=on]:border-hairline data-[state=on]:bg-card data-[state=on]:text-ink',
+        size === 'sm' ? 'h-6 min-w-8' : 'h-7 min-w-9')}>
+      {option.label}
+      {option.count !== undefined && <span className="ml-1.5 tabular-nums text-muted">{option.count}</span>}
+    </ToggleGroup.Item>)}
+  </ToggleGroup.Root>;
 }
 
 /**
- * Underlined tabs for switching panels inside a page. The active tab is ink with a 2px ink rule;
- * the others are muted. `badge` sits after the label (a CountBadge or StatusPill).
+ * Underlined tabs (Radix) for switching panels inside a page. The panel is the caller's, so the tab
+ * does not claim one. `badge` sits after the label (a CountBadge or StatusPill).
  */
 export function Tabs<T extends string>({ value, onChange, tabs, className }: {
   value: T; onChange(next: NoInfer<T>): void;
   tabs: ReadonlyArray<{ id: NoInfer<T>; label: string; badge?: ReactNode }>;
   className?: string;
 }) {
-  return <div role="tablist" className={cn('scrollbar flex gap-1 overflow-x-auto border-b border-hairline', className)}>
-    {tabs.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={value === tab.id} onClick={() => onChange(tab.id)}
-      className={cn('-mb-px flex h-9 shrink-0 items-center gap-2 border-b-2 px-3 text-body transition-colors duration-fast',
-        value === tab.id ? 'border-ink font-semibold text-ink' : 'border-transparent font-medium text-muted hover:text-ink')}>
-      {tab.label}{tab.badge}
-    </button>)}
-  </div>;
+  return <RadixTabs.Root value={value} onValueChange={(next) => onChange(next as T)} activationMode="manual" className={className}>
+    <RadixTabs.List className="scrollbar flex gap-5 overflow-x-auto border-b border-hairline">
+      {tabs.map((tab) => <RadixTabs.Trigger key={tab.id} value={tab.id} aria-controls={undefined}
+        className="flex h-9 shrink-0 items-center gap-2 border-b-2 border-transparent text-body font-medium text-muted transition-colors duration-fast hover:text-ink focus-visible:text-ink focus-visible:shadow-[inset_0_-2px_0_var(--focus-ring-color)] focus-visible:outline-none data-[state=active]:border-ink data-[state=active]:text-ink">
+        {tab.label}{tab.badge}
+      </RadixTabs.Trigger>)}
+    </RadixTabs.List>
+  </RadixTabs.Root>;
 }

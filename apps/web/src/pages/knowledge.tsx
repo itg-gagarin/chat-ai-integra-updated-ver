@@ -4,7 +4,7 @@ import {
   Archive, ArchiveRestore, CloudUpload, FileText, RefreshCw, RotateCcw, Search, Tags, Trash2, Upload,
 } from 'lucide-react';
 import {
-  Alert, Button, Card, ConfirmDialog, DataTable, Dialog, DropdownMenu, Empty, Field, IconButton, Input, Locked, Select, StatTile,
+  Alert, Button, Card, ConfirmDialog, DataTable, Dialog, DropdownMenu, Empty, Field, IconButton, Input, Locked, Select, PageBar, StatRow, StatTile,
   StatusPill, TableToolbar, formatDate, type DataTableColumn, type MenuItem, type PillTone,
 } from '../components';
 import { useAuth } from '../auth';
@@ -245,20 +245,21 @@ export function Knowledge() {
   ];
 
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="m-0 min-w-60 flex-1 text-body text-muted">{t('Documents the assistant reads before it answers')}</p>
+    <PageBar actions={<>
       <IconButton icon={RefreshCw} label={t('Refresh')} loading={query.isFetching} onClick={() => query.refetch()} disabled={query.isFetching}/>
-      {canWrite && <Button variant="advance" icon={Upload} onClick={openUpload}>{t('Upload file')}</Button>}
-    </div>
+      {canWrite && docs.length > 0 && <Button variant="advance" icon={Upload} onClick={openUpload}>{t('Upload file')}</Button>}
+    </>}>
+      <p className="m-0 text-body text-muted">{t('Documents the assistant reads before it answers')}</p>
+    </PageBar>
 
-    {query.data && <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
-      <StatTile label={t('Documents in use')} value={counts.active.toLocaleString()} accent="advance"
+    {docs.length > 0 && <StatRow>
+      <StatTile label={t('Documents in use')} value={counts.active.toLocaleString()}
         caption={counts.archived ? t('{0} archived', counts.archived.toLocaleString()) : undefined}/>
-      <StatTile label={t('Product routing evidence')} value={counts.evidence.toLocaleString()} accent="commit" />
-      <StatTile label={t('Processing')} value={counts.processing.length.toLocaleString()} accent="amber"
+      <StatTile label={t('Product routing evidence')} value={counts.evidence.toLocaleString()} />
+      <StatTile label={t('Processing')} value={counts.processing.length.toLocaleString()}
         caption={counts.processing.length === 1 ? counts.processing[0]!.title : undefined}/>
-      <StatTile label={t('Failed')} value={counts.failed.toLocaleString()} accent="red" caption={counts.failed ? t('Retry or relabel') : undefined}/>
-    </div>}
+      <StatTile label={t('Failed')} value={counts.failed.toLocaleString()} attention={counts.failed ? 'red' : undefined} caption={counts.failed ? t('Retry or relabel') : undefined}/>
+    </StatRow>}
 
     {notice && !uploadOpen && <Alert tone="success" title={notice}/>}
     {error && !uploadOpen && <Alert tone="critical" title={t('Something went wrong')}>{error}</Alert>}
@@ -274,7 +275,7 @@ export function Knowledge() {
               body={canWrite
                 ? t('Upload the first one.')
                 : undefined}
-              action={canWrite ? <Button variant="outline" icon={Upload} onClick={openUpload}>{t('Upload file')}</Button> : undefined}/>
+              action={canWrite ? <Button variant="advance" icon={Upload} onClick={openUpload}>{t('Upload file')}</Button> : undefined}/>
           : <><TableToolbar><div className="w-full sm:w-72"><Input compact icon={Search} type="search" value={search} placeholder={t('Search')} aria-label={t('Search documents')}
               onChange={(event) => setSearch(event.target.value)}/></div></TableToolbar>
             <DataTable rows={visible} rowKey={(doc) => doc.id} columns={columns} rowHeight={56} paginate minWidth={880}

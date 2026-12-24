@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { cn } from '../lib';
 import { IconButton } from './button';
+import { Select } from './forms';
 import { pageWindow } from './pages';
 import { t } from '../i18n/t.ts';
 
@@ -31,7 +32,7 @@ export interface DataTableProps<T> {
   rowKey(row: T, index: number): string;
   /** Makes rows clickable (and focusable; Enter opens). */
   onRowClick?(row: T): void;
-  /** Highlights one row (hover fill + 3px green edge). */
+  /** Highlights one row (hover fill). */
   selectedKey?: string | null;
   /** Shown in a single full-width row when `rows` is empty. Say what the table is for. */
   empty?: ReactNode;
@@ -62,7 +63,7 @@ export interface DataTableProps<T> {
 }
 
 /**
- * The INTEC table: frozen header, sentence-case muted headers, 40px rows with a hairline between,
+ * The table: frozen header, sentence-case muted headers, 40px rows with a hairline between,
  * row hover fill, tabular figures. Put it inside `<Card padding={0}>` for the standard frame.
  * The same look is available as plain CSS: `<table className="data-table">`.
  */
@@ -102,7 +103,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, selectedKey, e
               onKeyDown={onRowClick ? (event) => { if (event.key === 'Enter') onRowClick(row); } : undefined}
               tabIndex={onRowClick ? 0 : undefined}
               aria-selected={selectedKey !== undefined ? selected : undefined}
-              className={cn(onRowClick && 'cursor-pointer', selected && '[&>td]:bg-hover [&>td:first-child]:shadow-[inset_3px_0_0_var(--brand-advance)]', rowClassName?.(row, index))}>
+              className={cn(onRowClick && 'cursor-pointer', selected && '[&>td]:bg-subtle', rowClassName?.(row, index))}>
               {columns.map((column) => <td key={column.key}
                 className={cn(align(column.align), !column.wrap && 'whitespace-nowrap', column.mono && 'font-medium', column.muted && 'text-muted',
                   column.sticky === 'right' && 'sticky right-0 bg-card', column.className)}>
@@ -153,12 +154,10 @@ export function Pager({ page, pageSize, total, onPageChange, onPageSizeChange, p
   const step = (icon: typeof ChevronLeft, label: string, to: number) =>
     <IconButton icon={icon} label={label} variant="ghost" size={28} disabled={busy || to < 1 || to > pages || to === page} onClick={() => onPageChange(to)}/>;
   return <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-small text-muted', className)}>
-    {onPageSizeChange && <label className="flex items-center gap-2">
+    {onPageSizeChange && <div className="flex items-center gap-2">
       <span>{t('Rows per page')}</span>
-      <select className="field min-h-7 w-16 py-[4px] pl-2 text-small" value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}>
-        {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
-      </select>
-    </label>}
+      <Select compact className="min-h-7 w-16 py-[4px] pl-2" aria-label={t('Rows per page')} value={String(pageSize)} options={pageSizes.map(String)} onChange={(event) => onPageSizeChange(Number(event.target.value))}/>
+    </div>}
     <span className="flex-1 tabular-nums">{from}–{to}{' '}{t('of')}{' '}{total.toLocaleString()}</span>
     <nav aria-label={t('Pages')} className="flex items-center gap-0.5">
       {step(ChevronsLeft, t('First page'), 1)}

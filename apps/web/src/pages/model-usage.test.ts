@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  OTHER_SERIES_KEY, callSummary, callTotals, compactTokens, dailyTokenSeries, formatLatency, formatTokens, placeModelCalls, purposeLabel, shortModelName,
+  OTHER_SERIES_KEY, callSummary, callTotals, compactTokens, dailyTokenSeries, formatLatency, formatTokens, formatUsd, placeModelCalls, purposeLabel, shortModelName,
   type ModelCall, type ModelCallGroup, type ModelUsage, type UsageFigures,
 } from './model-usage.ts';
 
@@ -125,5 +125,16 @@ describe('model calls in the thread', () => {
     });
     assert.equal(callSummary(totals), '3 calls · 16.9k tokens');
     assert.equal(callSummary({ calls: 1, total_tokens: 950 }), '1 call · 950 tokens');
+  });
+});
+
+describe('money', () => {
+  it('keeps a cost below a cent readable and an unknown one a dash', () => {
+    assert.equal(formatUsd(1234.5), '$1,234.50');
+    assert.equal(formatUsd(0.1234), '$0.123');
+    assert.equal(formatUsd(0.0042), '$0.0042');
+    assert.equal(formatUsd(0.00001), '<$0.0001');
+    assert.equal(formatUsd(0), '$0.00');
+    assert.equal(formatUsd(null), '—');
   });
 });

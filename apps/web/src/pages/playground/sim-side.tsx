@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeftRight, CircleX, Clock, Contact, FastForward, GitFork, Pencil, ScanSearch, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { CircleX, Clock, FastForward, Pencil, Trash2, UserPlus, Users, X } from 'lucide-react';
 import {
-  Alert, Avatar, Button, Dialog, DropdownMenu, Empty, IconButton, Input, Select, StatusPill, categoryTone, formatDateTime, formatRecent,
+  Alert, Avatar, Button, Dialog, DropdownMenu, Empty, IconButton, Input, Select, StatusPill, formatDateTime, formatRecent,
 } from '../../components';
 import { cn } from '../../lib';
 import {
@@ -35,7 +35,7 @@ export function ContactList({ entries, selectedContact, selectedConversation, bu
   return <div className={cn('w-full flex-none flex-col border-hairline bg-card lg:w-[280px] lg:border-r xl:w-[320px]', className)}>
     <div className="flex flex-none items-center gap-2 p-3">
       <span className="min-w-0 flex-1 text-label text-muted">{t('Simulated contacts')}</span>
-      <Button variant="outline" size="sm" icon={UserPlus} onClick={onAdd}>{t('Add contact')}</Button>
+      {entries.length > 0 && <Button variant="outline" size="sm" icon={UserPlus} onClick={onAdd}>{t('Add contact')}</Button>}
     </div>
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto border-t border-hairline">
       {entries.length === 0
@@ -82,7 +82,7 @@ function ConversationRow({ conversation, selected, onSelect }: { conversation: S
   const last = lastSaid(conversation);
   return <button type="button" onClick={onSelect} aria-current={selected ? 'true' : undefined}
     className={cn('flex w-full flex-col gap-1 py-2 pl-[54px] pr-3 text-left transition-colors duration-fast hover:bg-hover focus-visible:shadow-focus focus-visible:outline-none',
-      selected && 'bg-hover shadow-[inset_3px_0_0_var(--brand-advance)]')}>
+      selected && 'bg-subtle hover:bg-subtle')}>
     <span className="flex items-center gap-1.5">
       <span className="min-w-0 flex-1 truncate text-small text-muted">{last?.text ?? t('No messages')}</span>
       <span className="shrink-0 text-caption text-muted tabular-nums" title={formatDateTime(conversation.last_message_at ?? conversation.started_at)}>
@@ -90,7 +90,7 @@ function ConversationRow({ conversation, selected, onSelect }: { conversation: S
       </span>
     </span>
     <span className="flex flex-wrap items-center gap-1">
-      {category && <StatusPill tone={categoryTone(category)}>{category}</StatusPill>}
+      {category && <StatusPill>{category}</StatusPill>}
       <StatusPill tone={session.tone} dot>{session.label}</StatusPill>
     </span>
   </button>;
@@ -121,11 +121,11 @@ export function SimContext({
       <IconButton icon={X} label={t('Hide details')} variant="ghost" onClick={onHide}/>
     </div>
 
-    <PanelSection icon={ScanSearch} title={t('AI classification')}
+    <PanelSection title={t('AI classification')}
       caption={newest ? t('Newest classified message, {0}', formatDateTime(newest.classified_at)) : undefined}>
       {newest ? <>
         <Facts>
-          <Fact label={t('Category')}><StatusPill tone={categoryTone(newest.category)}>{newest.category}</StatusPill></Fact>
+          <Fact label={t('Category')}><StatusPill>{newest.category}</StatusPill></Fact>
           <Fact label={t('Confidence')}><span className="capitalize">{t(newest.confidence)}</span></Fact>
           <Fact label={t('Language')}>{languageLabel(newest.language)}</Fact>
           {newest.product_category && <Fact label={t('Product')}>{newest.product_category}</Fact>}
@@ -142,7 +142,7 @@ export function SimContext({
       </> : <p className="m-0 text-small text-muted">{t('No message in this conversation has been processed yet.')}</p>}
     </PanelSection>
 
-    <PanelSection icon={GitFork} title={t('Routing and delivery')} caption={t('What would be sent. Nothing is.')}>
+    <PanelSection title={t('Routing and delivery')} caption={t('What would be sent. Nothing is.')}>
       {newest ? <Facts>
         <Fact label={t('Routing key')}><span className="font-mono text-[12px] font-medium">{newest.routing_key}</span></Fact>
         <Fact label="PIC">{newest.pic_name ?? t('None recorded')}</Fact>
@@ -160,13 +160,13 @@ export function SimContext({
       </Facts> : <p className="m-0 text-small text-muted">{t('Nothing routed yet.')}</p>}
     </PanelSection>
 
-    <PanelSection icon={ArrowLeftRight} title={t('Handover')}>
+    <PanelSection title={t('Handover')}>
       {conversation ? <Handover conversation={conversation} quietHours={quietHours}/> : <p className="m-0 text-small text-muted">{t('No conversation yet.')}</p>}
     </PanelSection>
 
     {conversation?.carried && <LastConversation carried={conversation.carried}/>}
 
-    <PanelSection icon={Contact} title={t('Contact and clock')}>
+    <PanelSection title={t('Contact and clock')}>
       <Facts>
         <Fact label={t('Number')}><span className="tabular-nums">{entry.contact.number}</span></Fact>
         <Fact label={t('Clock')}><span className="tabular-nums">{formatDateTime(clock)}</span>
@@ -191,7 +191,7 @@ function Handover({ conversation, quietHours }: { conversation: SimConversation;
     <Facts>
       <Fact label={t('Session')}><StatusPill tone={session.tone} dot>{session.label}</StatusPill></Fact>
       {matter && <>
-        <Fact label={t('Matter')}><StatusPill tone={categoryTone(matter.category)}>{matter.category}</StatusPill></Fact>
+        <Fact label={t('Matter')}><StatusPill>{matter.category}</StatusPill></Fact>
         <Fact label="PIC">{matter.pic_name ?? t('None recorded')}</Fact>
         <Fact label={t('Handed over')}><span className="tabular-nums">{formatDateTime(matter.handed_over_at)}</span></Fact>
       </>}

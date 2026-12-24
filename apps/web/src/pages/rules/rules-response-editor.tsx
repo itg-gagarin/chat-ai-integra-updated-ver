@@ -1,4 +1,3 @@
-import { BadgeCheck, MessageSquareReply, MessageSquareText, ShieldAlert } from 'lucide-react';
 import { Alert, Card, Field, Input, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { LANGUAGES, LANGUAGE_LABEL, type Category, type Language } from '../rules-policy.types';
 import { PhraseList, Placeholder, Problem, ReplyBubble, SubHeading, matcher } from './rules-shared';
@@ -46,7 +45,7 @@ export function AutoReplyCard({ state, category, language, onLanguage }: {
     ? asks ? t('Used when the questions are skipped, such as for a complaint') : t('Used when the Sales questions are skipped, such as for a complaint')
     : isOthers ? undefined : t('Sent once, before forwarding');
 
-  return <Card title={t('Auto-reply')} subtitle={status} icon={MessageSquareReply}
+  return <Card title={t('Auto-reply')} subtitle={status}
     actions={isOthers
       ? <Toggle checked={policy.fallback.others_auto_ack} disabled={readOnly} ariaLabel={t('Send a short reply to Others messages')}
         onChange={(next) => update((draftPolicy) => { draftPolicy.fallback.others_auto_ack = next; })} />
@@ -110,7 +109,7 @@ export function OthersRepliesCard({ state, language, onLanguage }: {
   if (!policy) return null;
   const response = policy.response_policy;
 
-  return <Card title={t('Replies for Others messages')} icon={MessageSquareText}
+  return <Card title={t('Replies for Others messages')}
     actions={<Segmented size="sm" label={t('Language of the Others replies')} value={language} onChange={onLanguage} options={languageOptions} />}>
     <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-2">
@@ -142,7 +141,7 @@ export function MisconductReplyCard({ state, language, onLanguage }: {
   const audit = reportsGoToAudit(policy.categories.definitions);
   const confidential = policy.routing.behaviour.INTERNAL_AUDIT?.confidential === true;
 
-  return <Card title={t('Reply to a misconduct report')} subtitle={audit ? t('Used for every report. HR has work, safety and conduct reports, Internal audit has fraud and leaked data') : t('Reports go to the HR misconduct team')} icon={ShieldAlert}
+  return <Card title={t('Reply to a misconduct report')} subtitle={audit ? t('Used for every report. HR has work, safety and conduct reports, Internal audit has fraud and leaked data') : t('Reports go to the HR misconduct team')}
     actions={<Segmented size="sm" label={t('Language of the misconduct report reply')} value={language} onChange={onLanguage} options={languageOptions} />}>
     <div className="space-y-4">
       {audit && !confidential && <Alert tone="warning" title={t('Internal audit is not confidential: other accounts can read these reports')} />}
@@ -222,7 +221,7 @@ export function ApprovedFactsCard({ state, category }: { state: CategoryState; c
   const facts = policy?.response_policy.categories[category]?.facts;
   if (!facts) return null;
   const problem = matcher(issues, 'response_policy');
-  return <Card title={t('Approved facts')} subtitle={t('The AI may state these when a customer asks. No prices, stock or delivery times.')} icon={BadgeCheck}>
+  return <Card title={t('Approved facts')} subtitle={t('The AI may state these when a customer asks. No prices, stock or delivery times.')}>
     <Field label={t('One fact per line')} hint={<span className="tabular-nums">{facts.filter((line) => line.trim()).length} / 30</span>}>
       <Textarea rows={6} value={facts.join('\n')} disabled={!capabilities.edit || !draft} data-testid={`rules-facts-${category}`}
         placeholder={t('For example: The showroom is open Monday to Friday, 08:00 to 16:00.')}
