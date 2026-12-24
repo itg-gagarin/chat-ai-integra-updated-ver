@@ -19,7 +19,7 @@ import {
   OthersReasonKeySchema,
   DEFAULT_COMPLAINT_TONE,
   DEFAULT_OTHERS_FORWARDS,
-  DEFAULT_OTHERS_MESSAGES,
+  DEFAULT_OTHERS_MESSAGES, MAX_FACTS,
   DEFAULT_UNCLEAR_HANDOVER_VARIANTS,
   DEFAULT_UNCLEAR_VARIANTS,
   LocalizedMessagesSchema,
@@ -215,6 +215,7 @@ export const EditableResponsePolicySchema = z.object({
   categories: z.record(CategorySchema, z.object({
     tone: Text(300),
     messages: LocalizedMessagesSchema.extend({ id: Text(1200), en: Text(1200), zh: Text(1200) }).partial(),
+    facts: z.array(Text(300)).max(MAX_FACTS),
   }).partial()),
 }).partial();
 
@@ -335,7 +336,7 @@ export interface EditablePolicyView {
     };
     /** Sent when the generated reply to a report of misconduct fails its checks. */
     misconduct_report: { id: string; en: string; zh: string };
-    categories: Record<string, { tone: string; messages: { id: string; en: string; zh: string } }>;
+    categories: Record<string, { tone: string; messages: { id: string; en: string; zh: string }; facts: string[] }>;
   };
   fallback: { others_auto_ack: boolean };
   /** Null when this version predates the document; the committed YAML runs instead. */
@@ -433,7 +434,7 @@ export function toEditableView(snapshot: RulePolicySnapshot): EditablePolicyView
       misconduct_report: { ...DEFAULT_MISCONDUCT_REPORT_MESSAGES, ...response.misconduct_report },
       categories: Object.fromEntries(list.map(({ code }) => {
         const entry = response.categories[code]!;
-        return [code, { tone: entry.tone, messages: { ...entry.messages } }];
+        return [code, { tone: entry.tone, messages: { ...entry.messages }, facts: [...entry.facts ?? []] }];
       })),
     },
     fallback: { others_auto_ack: snapshot.fallback.fallback.others_auto_ack },
@@ -593,6 +594,8 @@ export function applyEditablePatch(snapshot: RulePolicySnapshot, patch: Editable
       target.categories[category] = {
         tone: entry.tone ?? existing.tone,
         messages: { ...existing.messages, ...entry.messages },
+        // Written only when there is or was one, so saving an untouched form changes nothing.
+        ...(entry.facts?.length ? { facts: [...entry.facts] } : existing.facts && !entry.facts ? { facts: existing.facts } : {}),
       };
     }
   }

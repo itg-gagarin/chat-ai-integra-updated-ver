@@ -437,8 +437,9 @@ export function forwardAction(plan: PlannedDelivery, held: boolean): 'send' | 'w
 }
 
 /** A forward's outcome as recorded: delivered (or already delivered), nobody to deliver to, or failed. */
-export function deliveryStatus(result: { sent: boolean; duplicate?: boolean; unrouted?: boolean }): DeliveryStatus {
+export function deliveryStatus(result: { sent: boolean; duplicate?: boolean; unrouted?: boolean; withheld?: boolean }): DeliveryStatus {
   if (result.sent || result.duplicate) return 'SENT';
+  if (result.withheld) return 'WITHHELD';
   return result.unrouted ? 'UNROUTED' : 'FAILED';
 }
 
@@ -460,6 +461,7 @@ export function forwardMessage(input: {
   route?: { routing_key?: string; product_group?: { label: string } | null } | null;
   pic_id: string | null;
   intake_summary?: string | null;
+  alert?: ConversationAlertReason | null;
   /**
    * Every file the forward carries, oldest first, in place of the burst's one attachment: set when
    * the conversation was clarified from OTHERS, so the new desk also receives what the customer
@@ -470,6 +472,7 @@ export function forwardMessage(input: {
   const { message, classification } = input;
   return {
     ...(input.attachments ? { attachments: input.attachments } : {}),
+    ...(input.alert === 'not_contacted' ? { urgent: true } : {}),
     inbound_message_id: input.inbound_message_id,
     conversation_id: input.conversation_id,
     category: classification.category,

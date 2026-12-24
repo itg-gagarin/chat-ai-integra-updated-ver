@@ -1,3 +1,4 @@
+import { conversationLanguage } from './conversation-language';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   CategoryClassificationSchema,
@@ -210,6 +211,13 @@ const DEFAULT_LANGUAGE = 'id';
 const CV_FILENAME = /(^|[^a-z])(cv|resume|resum[eé]|curriculum[\s_-]*vitae|riwayat[\s_-]*hidup|daftar[\s_-]*riwayat|lamaran|portofolio|portfolio|简历)([^a-z]|$)/i;
 
 /**
+ * A file sent without a word whose name says it is somebody's CV (2026-12-24): an application. "CV"
+ * is also the form of a company, so a name that reads like a business paper stays a file to ask about.
+ */
+const APPLICATION_FILE = /(^|[^a-z])(cv|resume|resum[eé]|curriculum[\s_-]*vitae|riwayat[\s_-]*hidup|daftar[\s_-]*riwayat|lamaran|简历)([^a-z]|$)/i;
+const BUSINESS_PAPER = /compro|company|profil|penawaran|quot|katalog|catalog|brosur|brochure|price|harga|invoice|faktur|kwitansi|npwp|\bnib\b|siup|legal|purchase|\bpo\b|sertifikat|spesifikasi|product|produk/i;
+
+/**
  * A bubble that carries only media reaches the pipeline as a marker such as `[document]` or
  * `[image: po-4471.pdf]`, because that is how InboundBurstService renders a caption-less bubble
  * when it merges a burst. Strip the markers; whatever is left is what the sender actually wrote.
@@ -265,7 +273,8 @@ export class ClassifierService {
     // turned every purchase order into a job application.
     if (isBareSticker(input.message, input.attachment)) return this.bareSticker();
     if (isMediaWithoutCaption(input.message, input.attachment)) {
-      return this.mediaWithoutCaption(hasCv);
+      const jobs = activeCategoryCodes(input.policy_override ?? this.rules?.getPolicy<CategoryPolicyDocument>('CATEGORY_POLICY')).includes('JOB');
+      return jobs && this.namesApplication(input.attachment) ? this.applicationWithoutCaption(input.history) : this.mediaWithoutCaption(hasCv, input.history);
     }
 
     let category: SettledClassification;
@@ -537,11 +546,19 @@ export class ClassifierService {
    * A file or photo with nothing said about it. It is still forwarded like everything else; the
    * only difference is that the sender is asked what it is for instead of being guessed at.
    */
-  private mediaWithoutCaption(hasCv: boolean): CategoryClassification {
+  private applicationWithoutCaption(history?: string[]): CategoryClassification {
+    return {
+      ...this.mediaWithoutCaption(true, history),
+      category: 'JOB', others_reason: null, needs_manual_review: false,
+      summary: this.clamp('CV diterima tanpa keterangan.'),
+    };
+  }
+
+  private mediaWithoutCaption(hasCv: boolean, history?: string[]): CategoryClassification {
     return {
       category: 'OTHERS',
       others_reason: 'media_no_caption',
-      language: DEFAULT_LANGUAGE,
+      language: conversationLanguage(history) ?? DEFAULT_LANGUAGE,
       // High, because this is a fact about the message rather than a reading of it.
       confidence: 'high',
       has_cv: hasCv,
@@ -605,6 +622,11 @@ export class ClassifierService {
     if (!attachment) return false;
     const filename = attachment.filename ?? this.filenameFromUrl(attachment.media_url);
     return Boolean(filename && CV_FILENAME.test(filename));
+  }
+
+  private namesApplication(attachment?: MessageAttachment | null): boolean {
+    const filename = attachment?.filename ?? this.filenameFromUrl(attachment?.media_url) ?? '';
+    return APPLICATION_FILE.test(filename) && !BUSINESS_PAPER.test(filename);
   }
 
   private filenameFromUrl(url?: string | null): string | null {

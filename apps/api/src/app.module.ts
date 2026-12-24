@@ -20,6 +20,7 @@ import { HealthController } from './health.controller';
 import { AuthModule } from './auth/auth.module';
 import { AdminUsersModule } from './admin-users/admin-users.module';
 import { CorrelationMiddleware } from './observability/correlation.middleware';
+import { RemindersModule } from './reminders/reminders.module';
 import { ObservabilityModule } from './observability/observability.module';
 
 @Module({
@@ -49,6 +50,7 @@ import { ObservabilityModule } from './observability/observability.module';
     LabelCorrectionsModule,
     SettingsModule,
     ObservabilityModule,
+    RemindersModule,
     AdminUsersModule,
   ],
   controllers: [HealthController],

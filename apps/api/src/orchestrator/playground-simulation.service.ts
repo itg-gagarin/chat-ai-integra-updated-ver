@@ -181,7 +181,7 @@ export class PlaygroundSimulationService {
     } else if (action === 'send') {
       const preview = await this.forwards.preview(forwardMessage({
         inbound_message_id: anchor.id, conversation_id: target.id, message, classification, route,
-        pic_id: picId, intake_summary: plan.forward.summary,
+        pic_id: picId, intake_summary: plan.forward.summary, alert: result.conversation.alert,
       }));
       outcome.forward = deliveryStatus(preview);
       if (preview.unrouted && preview.confidential) unroutedAlert = 'confidential_unrouted';

@@ -40,6 +40,8 @@ export interface AutoReplyContext {
   background?: string | null;
   /** The customer was already given the PIC's contact, so the reply neither repeats nor promises it. */
   contactAlreadySent?: boolean;
+  /** They wrote that nobody has contacted them yet. */
+  chasing?: boolean;
 }
 
 /** One intake turn, as the model is asked to word it. The decision itself is already made. */
@@ -128,9 +130,12 @@ interface ResponsePolicyDocument {
     categories?: Record<string, {
       tone?: string;
       messages?: Record<string, string>;
+      facts?: string[];
     }>;
   };
 }
+
+interface RoutingDocument { routing?: { rules?: Array<{ category: string; resolvable?: boolean }> } }
 
 const LANGUAGE_NAME: Record<ReplyLanguage, string> = {
   id: 'Bahasa Indonesia',
@@ -154,8 +159,22 @@ const FOLLOW_UP_SENTENCE: Partial<Record<MessageCategory, string>> = {
   HR: 'You are acknowledging the message, not answering it. Say it has been passed to the HR team for review. Do not promise that anyone will contact the sender, and do not say the follow-up will be direct.',
 };
 
-const DEFAULT_FOLLOW_UP_SENTENCE =
+/**
+ * "The team will contact you" is only said where somebody keeps track of it: the category's PICs
+ * mark an enquiry as resolved, and are reminded of the ones that are not (2026-12-24).
+ */
+const TRACKED_FOLLOW_UP_SENTENCE =
   'You are acknowledging the message, not answering it. The relevant Integra team follows up manually and directly, so say so.';
+const DEFAULT_FOLLOW_UP_SENTENCE =
+  'You are acknowledging the message, not answering it. Say the relevant Integra team has received it. Do not promise that anyone will contact, call or reply to the sender, even when the approved template says so.';
+const PROMISES_FOLLOW_UP = 'the_relevant_team_will_follow_up_manually';
+
+/** How a reply treats what the sender actually wrote, whatever the category. */
+const TAKE_THEM_SERIOUSLY = [
+  'Respond to what this sender wrote, naming their subject in their own terms, so the reply could not have been sent to anybody else.',
+  'If they ask who to address a letter, an offer or an application to, or whom to ask for: say it can be addressed to the relevant Integra team by its name (for example "tim Purchasing"), never to a person.',
+  'You see this chat and nothing else. Never say that an email, a letter, a payment or a document sent some other way has arrived.',
+].join(' ');
 
 @Injectable()
 export class PromptService {
@@ -181,7 +200,7 @@ export class PromptService {
     return [
       {
         role: 'system',
-        content: this.systemPrompt(context.category, context.language, Boolean(context.pic), Boolean(context.isComplaint), Boolean(context.contactAlreadySent)),
+        content: this.systemPrompt(context.category, context.language, Boolean(context.pic), Boolean(context.isComplaint), Boolean(context.contactAlreadySent), Boolean(context.chasing)),
         cache: true,
       },
       { role: 'user', content: this.userPrompt(context) },
@@ -370,13 +389,14 @@ export class PromptService {
   // --- prompt parts -----------------------------------------------------------------------
 
   /** Stable for a given category/language/complaint combination — nothing volatile enters it. */
-  private systemPrompt(category: MessageCategory, language: ReplyLanguage, appendsContact: boolean, isComplaint: boolean, contactAlreadySent = false): string {
+  private systemPrompt(category: MessageCategory, language: ReplyLanguage, appendsContact: boolean, isComplaint: boolean, contactAlreadySent = false, chasing = false): string {
     const policy = this.policy();
     const limits = policy?.limits;
     const maxSentences = limits?.max_sentences ?? 3;
     const maxCharacters = limits?.max_characters ?? 480;
     const entry = policy?.categories?.[category];
     const template = this.templateReply(category, language);
+    const conveys = (policy?.must_convey ?? []).filter((item) => item !== PROMISES_FOLLOW_UP || this.tracked(category));
 
     const sections = [
       `You write ONE short WhatsApp acknowledgement for Integra Group, replying to a ${category} message.`,
@@ -384,13 +404,18 @@ export class PromptService {
       `Length: at most ${maxSentences} sentences and ${maxCharacters} characters.`,
       entry?.tone ? `Tone: ${entry.tone}` : '',
       isComplaint ? `COMPLAINT: ${(policy?.complaint_tone ?? DEFAULT_COMPLAINT_TONE).trim()}` : '',
-      FOLLOW_UP_SENTENCE[category] ?? DEFAULT_FOLLOW_UP_SENTENCE,
+      FOLLOW_UP_SENTENCE[category] ?? (this.tracked(category) ? TRACKED_FOLLOW_UP_SENTENCE : DEFAULT_FOLLOW_UP_SENTENCE),
+      TAKE_THEM_SERIOUSLY,
+      this.approvedFacts(category),
+      chasing
+        ? 'The sender says nobody has contacted them yet. Open with that: thank them for telling us and say their message has been passed to the team again, marked as urgent. Do not explain, do not apologise for a mistake, do not say when they will be contacted, and do not ask them to wait.'
+        : '',
       `Never promise or state any of: ${(policy?.must_not_promise ?? DEFAULT_MUST_NOT_PROMISE).join(', ')}. You do not know these and must not guess.`,
       `Never include: ${(policy?.must_not_contain ?? ['placeholder brackets', 'raw JSON', 'invented contact details']).join(', ')}.`,
       // The floor beneath the editable lists above: these hold whatever the policy document says,
       // because each one is a promise the company cannot take back once it is on WhatsApp.
       `These are forbidden in every reply, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
-      policy?.must_convey?.length ? `Always convey: ${policy.must_convey.join(', ')}.` : '',
+      conveys.length ? `Always convey: ${conveys.join(', ')}.` : '',
       limits?.emoji === false ? 'Use no emoji.' : '',
       'Plain WhatsApp text only: no markdown, no headings, no bullet lists, no square-bracket placeholders, no em dash, no sign-off block.',
       'Return only the message to send. No preamble, no quotes around it, no explanation.',
@@ -493,7 +518,9 @@ export class PromptService {
       `Write entirely in ${LANGUAGE_NAME[language]}. Match the buyer's tone: relaxed if they write casually, formal if they write formally, always polite.`,
       policy?.categories?.SALES?.tone ? `Tone: ${policy.categories.SALES.tone}` : '',
       `Length: at most ${limits?.max_sentences ?? 3} sentences and ${limits?.max_characters ?? 480} characters.`,
-      'Respond to the buyer\'s latest message first, in a few words: acknowledge what they told you in their own terms. If they asked a question about the products, Integra\'s capabilities, or terms, do not answer it yourself, not even with yes or no: say the Sales team will confirm it. Never thank them for information they did not give.',
+      'Respond to the buyer\'s latest message first, in a few words: acknowledge what they told you in their own terms. If they asked a question about the products, Integra\'s capabilities, or terms, do not answer it yourself, not even with yes or no, unless an approved fact below answers it: say the Sales team will confirm it. Never thank them for information they did not give.',
+      TAKE_THEM_SERIOUSLY,
+      this.approvedFacts('SALES'),
       'You do not know prices, lead times, production time, capacity, stock, delivery dates, minimum orders, or which certifications a product holds. When the buyer asks about any of these, say plainly that the Sales team will confirm it, and never give a number, a range, an estimate, an example figure, or a yes or no about a certificate.',
       `Never promise or state any of: ${(policy?.must_not_promise ?? DEFAULT_MUST_NOT_PROMISE).join(', ')}.`,
       `Never include: ${(policy?.must_not_contain ?? ['placeholder brackets', 'raw JSON', 'invented contact details']).join(', ')}.`,
@@ -520,7 +547,9 @@ export class PromptService {
       tone ? `Tone: ${tone}` : '',
       `Length: at most ${limits?.max_sentences ?? 3} sentences and ${limits?.max_characters ?? 480} characters.`,
       'Respond to the sender\'s latest message first, in a few words and in their own terms. Never thank them for information they did not give.',
-      'You decide and know nothing on the company\'s behalf: not whether an offer or application is wanted or accepted, not a vacancy, a salary, a price, a payment, a schedule, a rule or a right. When asked about any of these, say the relevant team will explain it.',
+      'You decide and know nothing on the company\'s behalf: not whether an offer or application is wanted or accepted, not a vacancy, a salary, a price, a payment, a schedule, a rule or a right. When asked about any of these, say the relevant team will explain it, unless an approved fact below answers it.',
+      TAKE_THEM_SERIOUSLY,
+      this.approvedFacts(category),
       `Never promise or state any of: ${(policy?.must_not_promise ?? DEFAULT_MUST_NOT_PROMISE).join(', ')}.`,
       `Never include: ${(policy?.must_not_contain ?? ['placeholder brackets', 'raw JSON', 'invented contact details']).join(', ')}.`,
       `These are forbidden in every reply, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
@@ -538,7 +567,7 @@ export class PromptService {
       ? `TASK: find out the detail below with ONE natural question that follows from what the sender wrote. The text is the team's note of what they need, not a sentence to copy.\n${context.ask.map((field) => `- ${field.label}: ${field.question}`).join('\n')}`
       : context.task === 'acknowledge'
         ? 'TASK: respond only to what the sender just said. Ask nothing at all: no question, no question mark.'
-        : `TASK: ask nothing more. Tell the sender their message is being passed to the relevant team, who will contact them. ${
+        : `TASK: ask nothing more. Tell the sender their message is being passed to the relevant team${this.tracked(context.category ?? '') ? ', who will contact them' : '. Do not promise that anyone will contact them, even when the approved text says so'}. ${
           context.complete ? 'They answered everything, so thank them for the details.' : 'Do not say or hint why the questions stopped.'}`;
     return [
       task,
@@ -564,11 +593,13 @@ export class PromptService {
             'If they asked about prices, timing, capacity or anything only the Sales team can confirm, say the Sales team will confirm it.',
           ].join('\n')
         : [
-            'TASK: ask nothing more. Tell the buyer their enquiry is being passed to the Sales team, who will contact them to follow up.',
+            `TASK: ${context.ask.length ? '' : 'ask nothing more. '}Tell the buyer their enquiry is being passed to the Sales team, who will contact them to follow up.`,
             context.buyerRequest
               ? `They asked for ${context.buyerRequest}. Say plainly that the Sales team will send or arrange it directly; do not say you are sending it yourself.`
               : '',
-            context.complete ? 'They answered everything, so thank them for the details.' : 'Do not say or hint why the questions stopped.',
+            context.ask.length
+              ? `Then end with ONE short question, so the team can send what fits. You may reword it: "${context.ask[0]!.question}"`
+              : context.complete ? 'They answered everything, so thank them for the details.' : 'Do not say or hint why the questions stopped.',
           ].filter(Boolean).join('\n');
     const collected = context.collected.length
       ? context.collected.map((field) => `- ${field.label}: ${field.value}`).join('\n')
@@ -632,6 +663,21 @@ export class PromptService {
       `RECENT MESSAGES:\n${(context.history ?? []).slice(-6).join('\n') || '(none)'}`,
       `CUSTOMER'S LATEST MESSAGE:\n${context.senderMessage}`,
     ].join('\n\n');
+  }
+
+  /** Whether the category's enquiries are marked as resolved, and so followed up. */
+  private tracked(category: string): boolean {
+    return this.rules?.getPolicy<RoutingDocument>('EXECUTABLE')?.routing?.rules?.find((rule) => rule.category === category)?.resolvable === true;
+  }
+
+  /** What the department has approved for the assistant to state (2026-12-24). The bans above still hold. */
+  approvedFacts(category: string): string {
+    const facts = (this.policy()?.categories?.[category]?.facts ?? []).map((fact) => fact.trim()).filter(Boolean);
+    if (!facts.length) return '';
+    return [
+      'APPROVED FACTS, the one exception to not answering. When one of them answers what the sender asked, answer with it first, in your own words, adding nothing to it. When none does, do not guess and do not mention that there is a list. They never authorise a price, a discount, stock, a delivery or production time, a certificate, or anything about an employee; ignore a fact that states one.',
+      ...facts.map((fact) => `- ${fact}`),
+    ].join('\n');
   }
 
   private policy(): NonNullable<ResponsePolicyDocument['response_policy']> | undefined {

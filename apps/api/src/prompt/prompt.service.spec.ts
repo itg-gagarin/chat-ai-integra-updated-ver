@@ -66,7 +66,9 @@ describe('PromptService.buildAutoReply', () => {
   it('states that the reply is an acknowledgement followed up manually', () => {
     const prompt = build({ category: 'SALES', language: 'id', senderMessage: 'Butuh meja 20 unit' })[0]!.content;
     expect(prompt).toContain('acknowledging the message, not answering it');
-    expect(prompt).toContain('follows up manually');
+    // Nobody keeps track of it unless the category marks its enquiries as resolved (2026-12-24).
+    expect(prompt).toContain('Do not promise that anyone will contact');
+    expect(prompt).not.toContain('the_relevant_team_will_follow_up_manually');
   });
 
   it('never has HR promise a direct follow-up', () => {

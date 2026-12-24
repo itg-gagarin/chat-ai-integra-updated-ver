@@ -36,7 +36,7 @@ describe('the HR and Internal Audit set-up', () => {
 
   it('is published once, with its own line in the history', async () => {
     await withAudit();
-    await service.onApplicationBootstrap();
+    await service.applyReportSetup();
 
     const view = await live();
     const { HR, INTERNAL_AUDIT } = view.categories.definitions;
@@ -61,7 +61,7 @@ describe('the HR and Internal Audit set-up', () => {
     // A later edit is never written over.
     const count = store.rows.length;
     await publish({ sales_intake: { checklists: { INTERNAL_AUDIT: { ...AUDIT_CHECKLIST, enabled: false } } } });
-    await service.onApplicationBootstrap();
+    await service.applyReportSetup();
     expect(store.rows).toHaveLength(count + 1);
     expect((await live()).sales_intake!.checklists.INTERNAL_AUDIT!.enabled).toBe(false);
   });
@@ -91,11 +91,10 @@ describe('the HR and Internal Audit set-up', () => {
 
   it('waits for Internal Audit, and a failure leaves the running policy alone', async () => {
     await service.onApplicationBootstrap();
-    expect(store.rows).toHaveLength(0);
+    expect(store.setups.has(REPORT_SETUP_KEY)).toBe(false);
     await publish({ categories: { complaint_policy: 'A complaint.' } });
     await service.onApplicationBootstrap();
-    expect(store.rows).toHaveLength(1);
-    expect(store.setups.size).toBe(0);
+    expect(store.setups.has(REPORT_SETUP_KEY)).toBe(false);
 
     await withAudit();
     const running = registry.activePolicy().version;
@@ -103,7 +102,7 @@ describe('the HR and Internal Audit set-up', () => {
     await service.onApplicationBootstrap();
     expect(registry.activePolicy().version).toBe(running);
     expect(await store.latestDraft()).toBeNull();
-    expect(store.setups.size).toBe(0);
+    expect(store.setups.has(REPORT_SETUP_KEY)).toBe(false);
   });
 
   describe('topics', () => {

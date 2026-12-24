@@ -59,6 +59,9 @@ export const BUYER_REQUEST_LABEL: Record<BuyerRequest, string> = {
 /** The checklist key that holds what the buyer wants; fixed by the system, as all field keys are. */
 const PRODUCT_FIELD = 'items';
 
+/** What helps Sales most when the enquiry leaves early, in this order: what, how much, where to. */
+const HANDOVER_QUESTIONS: readonly string[] = [PRODUCT_FIELD, 'quantity', 'volume_containers', 'export_market'];
+
 /** A question is asked at most this often; after that the intake moves past it. */
 const MAX_ASKS_PER_FIELD = 2;
 /** This many replies in a row that answer nothing, and the enquiry goes to a person. */
@@ -189,7 +192,8 @@ export type IntakeDecision =
   | { action: 'ask'; state: IntakeState; text: string; asked: IntakeField[] }
   /** Answer what the buyer said and ask nothing this turn; the checklist waits for the next one. */
   | { action: 'acknowledge'; state: IntakeState; text: string }
-  | { action: 'handover'; state: IntakeState; text: string; reason: IntakeHandoverReason; summary: string };
+  /** `asked`: one question sent along with it, whose answer reaches the PIC as a follow-up. */
+  | { action: 'handover'; state: IntakeState; text: string; reason: IntakeHandoverReason; summary: string; asked?: IntakeField };
 
 const DEFAULT_LIMITS = {
   max_ask_turns: 3,
@@ -465,14 +469,20 @@ export class SalesIntakeService {
 
   private handover(state: IntakeState, reason: IntakeHandoverReason, language: ReplyLanguage, now: Date): IntakeDecision {
     const next: IntakeState = { ...state, handover_reason: reason, handed_over_at: now.toISOString(), updated_at: now.toISOString() };
+    // Who only asks for a catalogue has it on the way, and is asked the one thing Sales needs to send
+    // the right one (2026-12-24): whatever they answer goes to the same PIC.
+    const asked = reason === 'buyer_request' && intakeCategory(state) === SALES && state.channel !== 'email'
+      ? this.missing(state).find((field) => HANDOVER_QUESTIONS.includes(field.key)) : undefined;
+    const text = this.message(reason === 'complete' ? 'handover' : 'handover_early', language, intakeCategory(state));
     return {
       action: 'handover',
       state: next,
       reason,
       // "complete" is the only ending the customer is told about in those terms; the rest use the
       // shorter line, because "you did not answer my questions" is not something to say to a buyer.
-      text: this.message(reason === 'complete' ? 'handover' : 'handover_early', language, intakeCategory(state)),
+      text: asked ? `${text} ${questionIn(asked, language)}` : text,
       summary: this.summary(next),
+      ...(asked ? { asked } : {}),
     };
   }
 
@@ -544,12 +554,15 @@ export class SalesIntakeService {
       // "Tidak ada" to the certification question was being read as "the message says nothing",
       // so the field stayed empty and the intake never completed (2026-10-16).
       'A plain no is an answer, not silence. When the buyer replies to the assistant\'s last question with "tidak ada", "tidak perlu", "belum ada", "no", "none", "not needed" or the like, put that answer in the field the question asked about, in their words (for example "Tidak ada"). null means the message did not address the field at all.',
+      // Somebody who has not decided yet is still a buyer (2026-12-24): take the answer and ask the next thing.
+      'Not knowing yet is an answer too: when the buyer says they are not sure, have not decided or do not know what the assistant\'s last question asked ("belum tahu", "nanti dikabari", "not sure yet"), put "Belum pasti" in that field and leave buyer_cannot_answer false.',
+      'Put an amount in whichever volume or quantity entry the list has, in the buyer\'s own unit: pieces, sets, m2, m3, pallets or containers, per order or per month. Never convert it.',
       // A returning customer is asked "is it still for the 200 doors?" (item 16); their yes confirms it.
       'A plain yes to an assistant question that named a specific detail ("masih untuk 200 pintu?") confirms that detail: record the detail the assistant named.',
       this.policy()?.scope_policy?.trim()
         ? `scope is full or short. ${this.policy()!.scope_policy!.trim()}`
         : 'scope is full for export or wholesale enquiries and short for ordinary domestic orders. When unsure, answer short.',
-      'buyer_cannot_answer is true when the buyer says they do not know, cannot say yet, would rather not answer, asks to speak to a person, or answers something other than what was asked twice over. It is the signal that questioning should stop.',
+      'buyer_cannot_answer is true when the buyer does not want any more questions, asks to speak to a person, or answers something other than what was asked twice over. It is the signal that questioning should stop.',
       // The buyer who asked for the catalogue three times while being asked about containers
       // (2026-10-18) is why this exists: a request only Sales can meet ends the questions.
       `buyer_request names what the buyer asks Integra to send or arrange, if anything: catalog (a catalogue, product list, product photos, "produk apa saja"), price (a price list or "harganya berapa"), quotation (a quotation or offer), sample, company_profile, factory_visit (a visit, meeting or call), or other (any other material only a salesperson can provide). Also set it when the buyer says they are waiting for such material from us ("kami tunggu katalognya", "kami tunggu informasinya"). null when the message asks for nothing of the kind. Questions the assistant can simply acknowledge, such as "bisa kirim ke Jerman?", are not requests.`,

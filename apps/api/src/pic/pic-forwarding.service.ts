@@ -56,6 +56,10 @@ export interface ForwardMessage {
   routing_label?: string | null;
   /** The PIC the orchestrator already named in the auto-reply; tried first when it is still on the desk. */
   preferred_pic_id?: string | null;
+  /** The customer says nobody contacted them: marked in the subject, so it starts a mail of its own. */
+  urgent?: boolean;
+  /** Somebody pressed Resend, so it goes out whoever wrote it. */
+  by_person?: boolean;
 }
 
 export interface DeliveryOutcome {
@@ -63,6 +67,8 @@ export interface DeliveryOutcome {
   duplicate?: boolean;
   /** No desk in the chain had an active PIC. Retrying cannot help until someone is assigned. */
   unrouted?: boolean;
+  /** Written by a colleague (Settings, staff numbers): it stays on the dashboard. */
+  withheld?: boolean;
   pic?: PicContactRecord;
   idempotency_key: string;
   kind: DeliveryKind;
@@ -179,8 +185,8 @@ export async function resolveForwardChain(
  * message's own labels: a follow-up the conversation relays to the same PIC ("ini fotonya") carries
  * no label of its own, and the subject must stay the same for Gmail to keep the thread together.
  */
-export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routing_key'>, from: string, byEmail = false): string {
-  const subject = `[${message.category}] ${byEmail ? 'Email' : 'WhatsApp'} dari ${from}`;
+export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routing_key' | 'urgent'>, from: string, byEmail = false): string {
+  const subject = `${message.urgent ? '[MENDESAK] ' : ''}[${message.category}] ${byEmail ? 'Email' : 'WhatsApp'} dari ${from}`;
   return isMisconductDesk(message.routing_key) ? `${MISCONDUCT_SUBJECT_MARKER} ${subject}` : subject;
 }
 
@@ -246,6 +252,9 @@ export class PicForwardingService {
    */
   async forwardToCategory(message: ForwardMessage, sender: ForwardSender): Promise<DeliveryOutcome> {
     const { chain, skipped, error, confidential } = await resolveForwardChain(this.registry, message);
+    if (!message.by_person && !confidential && message.category !== 'HR' && !isMisconductDesk(message.routing_key) && await this.fromStaff(message.conversation_id)) {
+      return { sent: false, withheld: true, idempotency_key: deliveryKeys.forward(message.inbound_message_id, 'staff'), kind: 'PIC_FORWARD' };
+    }
     if (skipped.length) logEvent(this.logger, 'warn', 'forward_pic_skipped', { reason: 'no_email', pics: skipped.map((pic) => `${pic.name} (${pic.routing_key})`) });
     if (!chain.length) {
       // Every desk in the chain is empty, General PIC included. That is a configuration gap, not
@@ -291,6 +300,13 @@ export class PicForwardingService {
       logEvent(this.logger, 'error', 'forward_delivery_failed', { kind, idempotency_key: key, error: detail });
       return { sent: false, pic, idempotency_key: key, kind, error: detail };
     }
+  }
+
+  private async fromStaff(conversationId: string | null | undefined): Promise<boolean> {
+    if (!conversationId) return false;
+    const row = (await this.database.query<{ is_staff: boolean }>(
+      'SELECT ct.is_staff FROM conversations c JOIN contacts ct ON ct.id = c.contact_id WHERE c.id = $1', [conversationId])).rows[0];
+    return row?.is_staff === true;
   }
 
   // --- delivery bookkeeping ----------------------------------------------------------------

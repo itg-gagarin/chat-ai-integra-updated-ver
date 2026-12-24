@@ -10,6 +10,8 @@
  *   bulk-export-expiry   removes bulk export files past their day, once an hour
  *   email-fetch          reads the customer mailbox (EMAIL_FETCH_INTERVAL_MS); does nothing while the
  *                        email channel is off
+ *   enquiry-reminders    asks PICs about enquiries nobody marked Resolved; asked every quarter of an
+ *                        hour, the API does it once each working morning
  */
 export const MAINTENANCE_PATHS = {
   'intake-sweep': '/channels/internal/intake/sweep',
@@ -18,6 +20,7 @@ export const MAINTENANCE_PATHS = {
   'monthly-review': '/monthly-reviews/internal/check',
   'bulk-export-expiry': '/bulk-exports/internal/expire',
   'email-fetch': '/settings/email-channel/internal/sync',
+  'enquiry-reminders': '/reminders/internal/run',
 } as const;
 export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
 
@@ -39,5 +42,6 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'monthly-review': 6 * 60 * 60_000,
     'bulk-export-expiry': 60 * 60_000,
     'email-fetch': interval(env.EMAIL_FETCH_INTERVAL_MS, 60_000),
+    'enquiry-reminders': 15 * 60_000,
   };
 }

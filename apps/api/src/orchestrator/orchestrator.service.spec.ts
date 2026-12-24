@@ -1381,7 +1381,7 @@ describe('OrchestratorService (single shot)', () => {
       expect(result.classification.category).toBe('SALES');
       expect(result.plan.auto_reply.send).toBe(true);
       expect(result.plan.forward.send).toBe(true);
-      expect(result.conversation.alert).toBe('quiet_complaint');
+      expect(result.conversation.alert).toBe('not_contacted');
     });
 
     it('forwards what the classifier could not read, without answering it', async () => {

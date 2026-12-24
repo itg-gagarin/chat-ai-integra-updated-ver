@@ -1,3 +1,4 @@
+import { isStaffNumberSql } from '../settings/staff-numbers.service';
 import { BadGatewayException, BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { randomUUID } from 'node:crypto';
@@ -277,7 +278,7 @@ export class ChannelMessageService {
     try {
       const stored = await this.database.transaction(async (client) => {
         const chatbot = await client.query<{ id: string }>(`SELECT id FROM chatbots WHERE code='INTEGRA_DEFAULT'`);
-        const contact = await client.query<{ id: string }>(`INSERT INTO contacts(channel,external_id,display_name) VALUES($1,$2,$3)
+        const contact = await client.query<{ id: string }>(`INSERT INTO contacts(channel,external_id,display_name,is_staff) VALUES($1,$2,$3,$1='whatsapp' AND ${isStaffNumberSql('$2')})
           ON CONFLICT(channel,external_id) DO UPDATE SET display_name=COALESCE(EXCLUDED.display_name,contacts.display_name),updated_at=now() RETURNING id`,
           [message.channel, message.sender.id, message.sender.name ?? null]);
         // The open conversation, if there is one, chosen by pickOpenConversation — the rule the
@@ -686,7 +687,7 @@ export class ChannelMessageService {
         const files = await this.filesToForward(input.payload.channel, conversationId, input.inbound_message_id, Boolean(session.earlier_attachments));
         const delivery = await this.forwarding.forwardToCategory(forwardMessage({
           inbound_message_id: input.inbound_message_id, conversation_id: conversationId, message: input.payload.message,
-          classification, route, pic_id: picId, intake_summary: plan.forward!.summary, attachments: files,
+          classification, route, pic_id: picId, intake_summary: plan.forward!.summary, attachments: files, alert: session.alert,
         }), sender);
         outcome.forward = deliveryStatus(delivery);
         if (outcome.forward === 'SENT') {
@@ -910,6 +911,7 @@ export class ChannelMessageService {
       conversation_id: conversationId,
       category: row.category,
       routing_key: row.routing_key ?? row.category,
+      by_person: true,
       text: content.text ?? `[${content.type}]`,
       summary: row.summary,
       needs_manual_review: row.needs_manual_review,

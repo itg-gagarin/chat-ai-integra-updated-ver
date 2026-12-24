@@ -144,7 +144,7 @@ export interface EditablePolicy {
     others_messages: { out_of_scope: Localized; media_no_caption: Localized; unclear: Localized; unclear_handover: Localized; salutation: Localized };
     /** Sent when the AI's own reply to a misconduct report does not pass the checks. */
     misconduct_report: Localized;
-    categories: Record<Category, { tone: string; messages: Localized }>;
+    categories: Record<Category, { tone: string; messages: Localized; facts: string[] }>;
   };
   fallback: { others_auto_ack: boolean };
   /** Null on a version published before the intake joined the policy snapshot. */

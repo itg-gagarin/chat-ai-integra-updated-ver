@@ -220,7 +220,7 @@ export class EmailTurnService {
       const rules = emailRules();
       const response = await this.llm.chat(emailReplyPrompt({
         language, task, team: team.signature, message: turn.input.message, history: turn.input.history, ask, first, link,
-        collected: this.intake.collected(state),
+        collected: this.intake.collected(state), facts: this.prompts.approvedFacts(category),
         guidance: [rules.guidance, task === 'complaint' ? rules.complaint.guidance : team.guidance],
       }), { purpose: 'reply', max_tokens: EMAIL_REPLY_MAX_TOKENS, thinking: true, effort: 'low' });
       const checked = this.output.process(bareReply(response.content), {

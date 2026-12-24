@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { AUDIT_CATEGORY } from '../orchestrator/misconduct-report';
+import { QUALITY_SETUP_CODES, QUALITY_SETUP_KEY, withQualitySetup } from './quality-setup';
 import { REPORT_SETUP_KEY, withReportSetup } from './report-setup';
 import { RuleRegistryService, type ActivePolicyState } from './rule-registry.service';
 import {
@@ -364,23 +365,36 @@ export class RulePolicyService implements OnApplicationBootstrap {
    */
   async onApplicationBootstrap(): Promise<void> {
     if (this.registry.activePolicy().source !== 'DATABASE') return;
-    try {
-      await this.applyReportSetup();
-    } catch (error) {
-      this.logger.error(`The HR and Internal Audit set-up was not applied: ${error instanceof Error ? error.message : String(error)}`);
+    // One after the other: each builds on the policy the one before it published.
+    for (const [name, apply] of [['HR and Internal Audit', () => this.applyReportSetup()], ['answer quality', () => this.applyQualitySetup()]] as const) {
+      try {
+        await apply();
+      } catch (error) {
+        this.logger.error(`The ${name} set-up was not applied: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
 
   applyReportSetup(): Promise<number | null> {
+    return this.applyOnce(REPORT_SETUP_KEY, withReportSetup, 'Penyiapan HR dan Internal Audit', ['HR', AUDIT_CATEGORY]);
+  }
+
+  /** What the reading of all conversations changed (quality-setup.ts). */
+  applyQualitySetup(): Promise<number | null> {
+    return this.applyOnce(QUALITY_SETUP_KEY, withQualitySetup, 'Perbaikan mutu jawaban', QUALITY_SETUP_CODES);
+  }
+
+  private applyOnce(
+    key: string, change: (live: RulePolicySnapshot) => RulePolicySnapshot | null, note: string, codes: readonly string[],
+  ): Promise<number | null> {
     return this.inTurn(async () => {
-      if (await this.store.setupDone(REPORT_SETUP_KEY)) return null;
+      if (await this.store.setupDone(key)) return null;
       const live = this.effectiveSnapshot();
-      const changed = withReportSetup(live);
+      const changed = change(live);
       if (!changed) return null;
-      const next = this.normalise(changed, 'HR, INTERNAL_AUDIT', 0);
-      const version = this.hash(next) === this.hash(live) ? null
-        : await this.publishDirectly(next, live, SETUP_ACTOR, 'Penyiapan HR dan Internal Audit', { setup: REPORT_SETUP_KEY }, ['HR', AUDIT_CATEGORY]);
-      await this.store.recordSetup(REPORT_SETUP_KEY, version);
+      const next = this.normalise(changed, codes.join(', '), 0);
+      const version = this.hash(next) === this.hash(live) ? null : await this.publishDirectly(next, live, SETUP_ACTOR, note, { setup: key }, codes);
+      await this.store.recordSetup(key, version);
       return version;
     });
   }

@@ -26,6 +26,8 @@ export function conversationFactsCte(start: string): string {
     SELECT c.id, c.status, c.conversation_state, c.channel = 'email' AS by_email
     FROM conversations c
     WHERE c.started_at >= ${start}
+      -- Colleagues testing the number are not customers (Settings, staff numbers).
+      AND NOT EXISTS (SELECT 1 FROM contacts ct WHERE ct.id = c.contact_id AND ct.is_staff)
   ),
   facts AS (
     SELECT

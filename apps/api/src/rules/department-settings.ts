@@ -33,7 +33,7 @@ export function departmentPatch(patch: EditablePolicyPatch, code: string, ownsMi
       reply_mode: behaviour.reply_mode, resolvable: behaviour.resolvable,
     } } } }),
     ...((reply || misconduct) && { response_policy: {
-      ...(reply && { categories: { [code]: { tone: reply.tone, messages: reply.messages } } }),
+      ...(reply && { categories: { [code]: { tone: reply.tone, messages: reply.messages, ...(reply.facts && { facts: reply.facts }) } } }),
       ...(misconduct && { misconduct_report: misconduct }),
     } }),
     ...(code === 'SALES' && intake
@@ -108,8 +108,14 @@ function merge(before: unknown, after: unknown, draft: unknown): unknown {
  */
 export function mergeIntoDraft(before: RulePolicySnapshot, after: RulePolicySnapshot, draft: RulePolicySnapshot, code: string): RulePolicySnapshot | null {
   const views = [before, after, draft].map(toEditableView) as [EditablePolicyView, EditablePolicyView, EditablePolicyView];
-  if (!views[2].categories.definitions[code]) return null;
   const owns = misconductOwner(views[1]) === code;
+  if (!views[2].categories.definitions[code]) {
+    const added = views[1].categories.definitions[code];
+    if (!added || views[0].categories.definitions[code]) return null;
+    // A category that is new in the published policy (quality-setup.ts): the draft gets it whole.
+    const whole = departmentPatch(views[1] as EditablePolicyPatch, code, owns);
+    return applyEditablePatch(draft, { ...whole, categories: { definitions: { [code]: added } } } as EditablePolicyPatch);
+  }
   const [was, is, drafted] = views.map((view) => departmentPatch(view as EditablePolicyPatch, code, owns));
   // The draft may have no checklist yet: then the published one is taken as it is.
   return applyEditablePatch(draft, merge(was, is, drafted) as EditablePolicyPatch);

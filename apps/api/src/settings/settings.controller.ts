@@ -8,6 +8,7 @@ import { ZodBody } from '../rules/zod-body.pipe';
 import { CareerLinkService, MAX_CAREER_LINK_LENGTH } from './career-link.service';
 import { DEFAULT_UNCLEAR_HOURS, MAX_WINDOW_HOURS } from './session-windows';
 import { SessionWindowsService } from './session-windows.service';
+import { StaffNumbersSchema, StaffNumbersService } from './staff-numbers.service';
 import { TestingModeService } from './testing-mode.service';
 
 /** An https address and nothing else: it is sent to every job applicant exactly as written. */
@@ -46,6 +47,7 @@ interface PrincipalRequest { user?: AuthPrincipal }
 export class SettingsController {
   constructor(
     private readonly testing: TestingModeService,
+    private readonly staff: StaffNumbersService,
     private readonly careerLink: CareerLinkService,
     private readonly windows: SessionWindowsService,
   ) {}
@@ -64,6 +66,17 @@ export class SettingsController {
     @Body(new ZodBody(TestingModeSchema)) body: z.infer<typeof TestingModeSchema>,
   ) {
     return { data: await this.testing.save(body, request.user?.sub ?? null) };
+  }
+
+  @Get('staff-numbers')
+  async staffNumbers() {
+    return { data: await this.staff.get() };
+  }
+
+  @Post('staff-numbers')
+  @Roles('SUPER_ADMIN')
+  async saveStaffNumbers(@Req() request: PrincipalRequest, @Body(new ZodBody(StaffNumbersSchema)) body: z.infer<typeof StaffNumbersSchema>) {
+    return { data: await this.staff.save(body, request.user?.sub ?? null) };
   }
 
   /** The link sent with every JOB reply. Read by any admin; changed by SUPER_ADMIN, like testing mode. */

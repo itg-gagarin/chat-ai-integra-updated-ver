@@ -365,6 +365,9 @@ export const CategoryDefinitionSchema = z.object({
   topics: TopicsSchema.optional(),
 });
 
+/** Short enough for one person to keep right. */
+export const MAX_FACTS = 30;
+
 export const CategoryPolicySchema = VersionSchema.extend({
   categories: z.object({
     id: z.string().min(1),
@@ -675,6 +678,8 @@ export const ResponsePolicySchema = VersionSchema.extend({
     categories: z.record(z.object({
       tone: z.string().min(1),
       messages: LocalizedMessagesSchema,
+      /** What the department approved for the assistant to state (2026-12-24). Absent means nothing. */
+      facts: z.array(z.string().min(1)).max(MAX_FACTS).optional(),
     })),
   }).superRefine((value, ctx) => {
     coversEveryCategory(Object.keys(value.categories), ctx, 'categories');

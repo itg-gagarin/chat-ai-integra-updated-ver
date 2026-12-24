@@ -82,6 +82,9 @@ routing:
         enabled: true
         pic_category: SALES
       special_action: null
+      # PICs mark an enquiry as resolved, and are reminded of the ones that are not (2026-12-24).
+      # Only where this is on does a reply say the team will contact the customer.
+      resolvable: true
 
     - id: "category-hr"
       category: HR

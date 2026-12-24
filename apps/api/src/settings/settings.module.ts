@@ -4,6 +4,7 @@ import { EmailChannelService } from './email-channel.service';
 import { CareerLinkService } from './career-link.service';
 import { SettingsController } from './settings.controller';
 import { SessionWindowsService } from './session-windows.service';
+import { StaffNumbersService } from './staff-numbers.service';
 import { TestingModeService } from './testing-mode.service';
 
 /**
@@ -13,7 +14,7 @@ import { TestingModeService } from './testing-mode.service';
  */
 @Module({
   controllers: [SettingsController],
-  providers: [TestingModeService, CareerLinkService, SessionWindowsService, EmailChannelService, AdminGuard],
+  providers: [TestingModeService, StaffNumbersService, CareerLinkService, SessionWindowsService, EmailChannelService, AdminGuard],
   exports: [TestingModeService, CareerLinkService, SessionWindowsService, EmailChannelService],
 })
 export class SettingsModule {}

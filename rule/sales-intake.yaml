@@ -71,8 +71,8 @@ sales_intake:
         en: "Do you have a material in mind, a particular wood or finish perhaps?"
         zh: "您有特别想要的材料吗，比如某种木材或表面处理？"
 
-    # Volume and quantity hold the same place in the order: an export buyer is asked containers per
-    # shipment, a local buyer the number of units.
+    # Volume and quantity hold the same place in the order: an export buyer is asked the volume in
+    # whatever unit they use (2026-12-24, it used to be containers), a local buyer the number of units.
     - key: quantity
       label: "Jumlah"
       scope: short
@@ -85,9 +85,9 @@ sales_intake:
       label: "Volume per pengiriman"
       scope: full
       questions:
-        id: "Untuk volumenya, kira-kira berapa kontainer per pengiriman?"
-        en: "And the volume, roughly how many containers per shipment?"
-        zh: "出货量方面，每批大概几个集装箱呢？"
+        id: "Untuk volumenya, kira-kira berapa banyak per pesanan atau per bulan? Boleh dalam satuan apa saja."
+        en: "And the volume, roughly how much per order or per month? Any unit is fine."
+        zh: "数量方面，每次订单或每月大概需要多少？用什么单位都可以。"
 
     - key: export_market
       label: "Negara tujuan"

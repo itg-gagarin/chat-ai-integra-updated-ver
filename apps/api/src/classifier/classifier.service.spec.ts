@@ -461,8 +461,18 @@ describe('ClassifierService', () => {
         message: '[document: CV_Andi_2026.pdf]',
         attachment: { type: 'document', mime_type: 'application/pdf', filename: 'CV_Andi_2026.pdf', media_url: 'https://chat.api.co.id/uploads/media/d1.pdf' },
       });
-      expect(result).toMatchObject({ has_cv: true, others_reason: 'media_no_caption' });
+      expect(result).toMatchObject({ category: 'JOB', has_cv: true, others_reason: null, language: 'id' });
       expect(llm.structuredChat).not.toHaveBeenCalled();
+    });
+
+    it('asks about a company paper and a portfolio, and keeps the language of the conversation (2026-12-24)', async () => {
+      const read = (filename: string, history?: string[]) => service(llmReturning(reply())).classifyMessage({
+        message: `[document: ${filename}]`, attachment: { type: 'document', filename }, history,
+      });
+      expect(await read('Company Profile CV Maju.pdf')).toMatchObject({ category: 'OTHERS', others_reason: 'media_no_caption' });
+      expect(await read('Portfolio 2026.pdf')).toMatchObject({ category: 'OTHERS', others_reason: 'media_no_caption' });
+      expect(await read('drawing.pdf', ['CUSTOMER: Hello, we need doors for our hotel', 'ASSISTANT: Thank you for your message'])).toMatchObject({ category: 'OTHERS', language: 'en' });
+      expect(await read('Resume.pdf', ['CUSTOMER: 请问贵公司有实习岗位吗'])).toMatchObject({ category: 'JOB', language: 'zh' });
     });
 
     it('falls back to the URL for the file name, and survives a malformed escape in it', async () => {

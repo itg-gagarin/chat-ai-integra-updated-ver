@@ -20,7 +20,8 @@ import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
 import { EmailTurnService } from './email-turn.service';
-import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, misconductReplyProblems, reportQuestionProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
+import { chasesUs, notContacted, notContactedNote } from './not-contacted';
+import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, isMisconductDesk, misconductReplyProblems, reportQuestionProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
 export interface ProcessInput {
@@ -252,19 +253,27 @@ export class OrchestratorService {
       result.plan.forward.summary = withCarriedNote(
         result.plan.forward.summary ?? null, session.carried, result.classification.category, (key) => this.intake!.fieldLabel(key, session.carried!.category));
     }
+    // Nobody called them back: whoever has it now is told so before anything else.
+    if (result.plan.forward.send && notContacted(input.message, result.classification, session)) {
+      result.plan.forward.summary = [notContactedNote(session), result.plan.forward.summary].filter(Boolean).join('\n');
+      result.conversation.alert = 'not_contacted';
+    }
     return result;
   }
 
   private async decide(input: ProcessInput, session: SessionSnapshot | null, started: number): Promise<ProcessResult> {
     const background = this.background(session);
     const knowledge = await this.knowledgeContext(input.message);
-    const read = await this.classifier.classifyMessage({
+    const plain = await this.classifier.classifyMessage({
       message: input.message,
       attachment: input.attachment,
       history: input.history,
       ...(background ? { background } : {}),
       knowledge_context: knowledge.context,
     });
+    // "Belum ada yang menghubungi saya" is for a person, whatever the model made of it.
+    const chasing = chasesUs(input.message, plain.category, session);
+    const read = chasing && !plain.flags?.includes('repeated_chasing') ? { ...plain, flags: [...(plain.flags ?? []), 'repeated_chasing' as const] } : plain;
     const classified = filedAsReport(read, this.router.reportDesk(read.category));
 
     const newMatter = changesMatter(session, classified);
@@ -304,8 +313,11 @@ export class OrchestratorService {
       const deskOfRecord: CategoryRoute = session.matter
         ? { ...matterRoute, routing_key: session.matter.routing_key }
         : matterRoute;
+      // The one message here that is answered: they wrote because nobody did. Email is left to the PIC's own mail.
+      const answer = chasing && !isMisconductDesk(deskOfRecord.routing_key) && !reportsMisconduct(labelled.flags) && requestContext()?.channel !== 'email'
+        ? await this.autoReply(labelled, { ...deskOfRecord, include_pic_contact: false }, input.message, knowledge.context, { chasing: true }) : null;
       return this.assemble(input, labelled, deskOfRecord, started, knowledge.hits, {
-        auto_reply: { send: false, text: null, language: labelled.language, includes_pic_contact: false, reason: 'handed_over_relay' },
+        auto_reply: answer ?? { send: false, text: null, language: labelled.language, includes_pic_contact: false, reason: 'handed_over_relay' },
         forward: {
           send: true,
           pic_id: session.matter?.pic_id ?? matterRoute.pic?.id ?? null,
@@ -315,7 +327,7 @@ export class OrchestratorService {
       }, {
         mode: 'relay', new_matter: false, intake_state: session.intake ?? null,
         ...(session.matter ? { label_source: 'conversation' as const } : {}),
-      });
+      }, answer?.validation, answer ? { model: answer.model, usage: answer.usage } : {});
     }
 
     // Email has rules of its own (Settings, Email rules). A report of misconduct and a question about
@@ -361,7 +373,7 @@ export class OrchestratorService {
         followUp.conversation, followUp.validation, followUp.trace);
     }
 
-    const reply = salutation ?? await this.autoReply(classification, route, input.message, knowledge.context, newMatter ? {} : { background });
+    const reply = salutation ?? await this.autoReply(classification, route, input.message, knowledge.context, { chasing, ...(newMatter ? {} : { background }) });
 
     const plan: DeliveryPlan = {
       auto_reply: reply,
@@ -613,7 +625,7 @@ export class OrchestratorService {
     }
 
     const reply = step.action === 'answer'
-      ? await this.autoReply(labelled, { ...desk, include_pic_contact: false }, input.message, knowledge.context, { contactAlreadySent: true })
+      ? await this.autoReply(labelled, { ...desk, include_pic_contact: false }, input.message, knowledge.context, { contactAlreadySent: true, chasing: chasesUs(input.message, matter.category, session) })
       : null;
     return this.assemble(input, labelled, desk, started, knowledge.hits, {
       auto_reply: reply ?? silent,
@@ -980,7 +992,9 @@ export class OrchestratorService {
       .filter((field) => field.value);
     const ask = decision.action === 'ask'
       ? decision.asked.map((field) => ({ label: field.label, question: contextOf(field, language, category) }))
-      : [];
+      : decision.action === 'handover' && decision.asked
+        ? [{ label: decision.asked.label, question: contextOf(decision.asked, language, category) }]
+        : [];
 
     try {
       const response = await this.llm.chat(
@@ -1137,7 +1151,7 @@ export class OrchestratorService {
     route: CategoryRoute,
     senderMessage: string,
     knowledge: string,
-    options: { contactAlreadySent?: boolean; background?: string | null } = {},
+    options: { contactAlreadySent?: boolean; background?: string | null; chasing?: boolean } = {},
   ): Promise<DeliveryPlan['auto_reply'] & { validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const language = classification.language;
     const empty = { valid: true, errors: [], warnings: [] };
@@ -1187,6 +1201,7 @@ export class OrchestratorService {
           category: classification.category, language, senderMessage, knowledgeContext: knowledge, pic,
           isComplaint: classification.is_complaint,
           ...(options.contactAlreadySent ? { contactAlreadySent: true } : {}),
+          ...(options.chasing ? { chasing: true } : {}),
           ...(options.background ? { background: options.background } : {}),
         }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },

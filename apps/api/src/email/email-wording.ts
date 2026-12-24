@@ -27,6 +27,8 @@ export interface EmailReplyContext {
   /** Text the answer has to contain word for word. */
   link?: string | null;
   knowledge?: string | null;
+  /** What the department approved for the assistant to state (PromptService.approvedFacts). */
+  facts?: string | null;
 }
 
 /** An email may be longer than a chat message, but three short paragraphs are enough. */
@@ -50,6 +52,7 @@ export function emailReplyPrompt(context: EmailReplyContext): ChatMessage[] {
     'One to three short paragraphs of plain text. No greeting line and no closing or signature: the system adds both. No lists, no headings, no markdown, no brackets or placeholders, no emoji, no em dash.',
     'Read the earlier mail in the thread. Never ask for something the sender already gave there, in an attachment or in this mail, and never thank them for something they did not give.',
     'You know no prices, stock, lead times, capacity, delivery dates, minimum orders or certificates. When they ask, say the team will confirm it. Give no number, estimate, yes or no.',
+    context.facts ?? '',
     'Do not say or suggest that a message was cut off, incomplete or unclear. Do not admit fault.',
     `Never, without exception:\n${ALWAYS_FORBIDDEN_IN_REPLIES.map((ban) => `- ${ban}`).join('\n')}`,
     'Never write a phone number, an email address or the name of a member of staff.',

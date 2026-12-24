@@ -258,6 +258,11 @@ categories:
         - >
           OEM, ODM, private-label, or contract-manufacturing inquiry: a brand or retailer looking
           for a factory to make its own designs, even when it calls this a manufacturing partnership
+        - >
+          A purchasing or procurement department, trading company, reseller, importer or contractor
+          LOOKING FOR a supplier or vendor of plywood, doors, furniture or other Integra products: it
+          wants to buy from Integra, whatever it calls Integra
+        - A trader or distributor naming the volume it needs, once or every month
         - Order placement, order status, delivery, installation
         - Customer complaint about damaged goods, wrong item, defect, or replacement
         - Invoice or price dispute raised by a customer
@@ -275,6 +280,12 @@ categories:
         - text: "Butuh plywood albasia 18mm sebanyak 5 kontainer untuk ekspor."
           language: id
           why: "Processed panel, which is an Integra line. Raw wood would not be."
+        - text: "Kami perusahaan trading, butuh supplier plywood sekitar 800 m3 per bulan. Apakah bisa?"
+          language: id
+          why: "They need plywood and Integra makes it, so Integra is the supplier. A buyer: SALES, not SUPPLIER."
+        - text: "I am from the purchasing department and we are looking for a plywood vendor in Indonesia."
+          language: en
+          why: "A purchasing department looking for a vendor buys. The word vendor means Integra here. SALES."
         - text: "Need 120 m3 of balsa core for sandwich panels. Can you supply?"
           language: en
           why: "Balsa block is an Integra product even when ordered by the cubic metre. Not raw wood."
@@ -370,6 +381,9 @@ categories:
           Offers to move cargo or clear customs — freight forwarding, shipping rates, customs
           clearance, trucking, warehousing (that is EXIM)
         - A customer asking Integra to supply material to them (that is SALES)
+        - >
+          A purchasing department, trader or contractor that NEEDS or is LOOKING FOR a supplier of
+          Integra's products (that is SALES)
         - >
           A brand or buyer looking for a manufacturer to produce its products, even when worded as a
           partnership or a supplier qualification (that is SALES)

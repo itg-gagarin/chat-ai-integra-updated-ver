@@ -274,8 +274,8 @@ describe('the classifier with labelled examples', () => {
     const examples = { lookup: vi.fn() };
     const model = llm();
     const service = new ClassifierService(model as never, rules(policy()) as never, undefined, undefined, examples as never);
-    const result = await service.classifyMessage({ message: '[document]', attachment: { type: 'document', filename: 'cv-budi.pdf' } });
-    expect(result).toMatchObject({ category: 'OTHERS', others_reason: 'media_no_caption', has_cv: true });
+    const result = await service.classifyMessage({ message: '[document]', attachment: { type: 'document', filename: 'scan-001.pdf' } });
+    expect(result).toMatchObject({ category: 'OTHERS', others_reason: 'media_no_caption' });
     expect(examples.lookup).not.toHaveBeenCalled();
     expect(model.structuredChat).not.toHaveBeenCalled();
   });
