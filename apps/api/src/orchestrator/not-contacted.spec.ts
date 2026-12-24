@@ -9,6 +9,7 @@ describe('a customer nobody contacted', () => {
     'Sampai sekarang belum ada yang menghubungi saya', 'Pak, saya blm dihubungi', 'tim sales belum menghubungi kami', 'Belum ada kabar ya kak?',
     'tidak ada respon sama sekali', 'Belum ada balasan dari tim Integra', 'No one has contacted me yet', 'Nobody from your team called back',
     'I have not been contacted', "I haven't heard back from you", 'We did not get any response yet', '还没有人联系我', '一直没有回复',
+    'kok ngak ada yang menjawab?', 'sales blm telpon saya', 'sampai hari ini masih blm ada feed back', 'Nobody answered me.',
   ])('hears it in "%s"', (text) => expect(saysNobodyContacted(text)).toBe(true));
 
   it.each([

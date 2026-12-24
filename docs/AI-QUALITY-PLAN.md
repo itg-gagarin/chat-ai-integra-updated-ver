@@ -153,3 +153,16 @@ Not built: a shared Sales WhatsApp number (decision 4), because nobody has named
   gives that address out. Send a test mail from outside the company.
 - Set `ALERTS_ENABLED=true` on the server and add recipients under Settings -> Email sender.
 - Passwords and keys were typed into some chats. Change them if that has not been done.
+
+## Replay of the real conversations (2026-12-24)
+
+The exported conversations were answered again by this version, outside production. What it changed:
+
+- The "we do not supply that item" line is only for people who want to buy something else. Students, clinics,
+  vendors and long proposals reach a department or the General PIC (`quality-setup.ts`, `explainsItself`).
+- In the quiet window after the PIC's contact (`channels/quiet-follow-up.ts`): "baik pak" is filed, a series of
+  files is acknowledged once an hour, and a customer who asks for a number is given the same PIC's contact again.
+- "Loker", used heavy equipment, fuel, rented photocopiers and messages for a named employee have examples.
+- Replies no longer say "secara manual", refuse a contact, or promise confidentiality.
+- When the classifier is down, the reply is in the customer's language.
+

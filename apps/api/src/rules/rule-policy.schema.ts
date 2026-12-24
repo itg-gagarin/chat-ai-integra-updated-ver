@@ -133,6 +133,7 @@ export const ALWAYS_FORBIDDEN_IN_REPLIES = [
   // Added 2026-10-14: asked "do you have FSC certified balsa?", the intake reply answered yes. It
   // is not. Which certificates a product holds is for Sales to state, never the assistant.
   'stating or implying that any product holds a certification (FSC, SVLK, ISO, or any other), or that one can be provided',
+  'promising that a message, a document or a name is kept confidential or secret',
 ] as const;
 
 /**

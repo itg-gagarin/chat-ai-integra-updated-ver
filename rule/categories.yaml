@@ -129,13 +129,12 @@ categories:
   # --- Why a message landed in OTHERS. Answered: out_of_scope, media_no_caption, unclear. ---
   others_reasons:
     out_of_scope: >
-      A real request from a real person for something Integra does not supply — a mattress, a ton
-      of sweets, a service outside the business domains. Use this only when you are certain; a
-      wrongly declined enquiry is a lost customer. Doors, plywood, flooring, millwork, upholstery,
-      and balsa block are Integra lines, never out of scope. Raw wood runs the other way: asking to
-      BUY logs, sawn beams or timber by the cubic metre is out of scope in any species — Integra
-      buys raw wood, never sells it. Never for an offer: anyone OFFERING anything TO Integra, raw
-      wood and balsa included, is not out of scope.
+      Only for a sender who wants to BUY or OBTAIN an item that Integra does not make: a mattress,
+      sweets, medical tools. Raw wood counts: asking to BUY logs, sawn beams or timber by the cubic
+      metre is out of scope in any species. Use it only when certain. Never for an offer to
+      Integra, raw wood and balsa included, furniture of any kind, a proposal, a visit, a student, an interview or research request, a sponsorship, or
+      a question about a company site or facility: the answer sent is "we do not supply that item",
+      which makes no sense to them. Without a department, those are unclear.
     spam: >
       Broadcasts, promotions, mass marketing, wrong numbers, and vendor pitches for intangible
       services: software, marketing agencies, consultants, loans, insurance for the company

@@ -300,17 +300,27 @@ export type UnclearStep =
  * assistant holds the conversation. Not TAKEN_OVER, not the quiet window after a contact, not a
  * HANDED_OVER relay, not an intake — and none of those reach an unclear reply anyway; this says so.
  */
+/** Somebody who wrote this much has said what they want: "tell us more" would only show it was not read. */
+const EXPLAINED_WORDS = 35;
+
+export function explainsItself(message: string): boolean {
+  return message.replace(/\[[^\]]*\]|https?:\/\/\S+/g, ' ').split(/\s+/).filter((word) => /\p{L}/u.test(word)).length >= EXPLAINED_WORDS;
+}
+
 export function unclearStep(input: {
   session: Pick<SessionSnapshot, 'status'> | null | undefined;
   earlier: readonly TurnLabel[];
   max_asks: number;
   /** The routing already forwards this turn (anything but the policy keeping it on the dashboard). */
   forwarded?: boolean;
+  /** The message says enough for a person (explainsItself): it goes to the General PIC at once. */
+  explained?: boolean;
 }): UnclearStep | null {
   if (input.session && input.session.status !== SESSION_STATUS.active) return null;
   const before = unclearTurnsSince(input.earlier).length;
   const turn = before + 1;
-  if (turn <= input.max_asks) return input.forwarded ? { action: 'forwarded', turn } : { action: 'ask', turn };
+  if (turn <= input.max_asks) return input.forwarded ? { action: 'forwarded', turn }
+    : input.explained ? { action: 'escalate', turn, asked: before } : { action: 'ask', turn };
   return { action: 'escalate', turn, asked: Math.min(before, input.max_asks) };
 }
 
@@ -371,7 +381,9 @@ export function escalationSummary(input: { asked: number; earlier: readonly Turn
   };
   const before = unclearTurnsSince(input.earlier).map((turn) => quote(turn.text)).filter(Boolean);
   return [
-    `Diteruskan otomatis: setelah ${input.asked} pertanyaan klarifikasi, kebutuhan pelanggan belum bisa ditentukan.`,
+    input.asked
+      ? `Diteruskan otomatis: setelah ${input.asked} pertanyaan klarifikasi, kebutuhan pelanggan belum bisa ditentukan.`
+      : 'Diteruskan otomatis: keperluan ini tidak termasuk kategori mana pun.',
     ...(before.length ? ['Pesan pelanggan sebelumnya:', ...before.map((text, index) => `${index + 1}. "${text}"`)] : []),
     `Pesan terakhir: "${quote(input.current)}"`,
   ].join('\n');

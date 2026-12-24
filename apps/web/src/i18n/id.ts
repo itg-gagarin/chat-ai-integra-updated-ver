@@ -1005,6 +1005,7 @@ export const ID: Readonly<Record<string, string>> = {
   'the customer already has the PIC contact': 'pelanggan sudah punya kontak PIC',
   'a new detail after the PIC contact, for the same PIC': 'ada detail baru setelah kontak PIC, untuk PIC yang sama',
   'the AI could not read the message': 'AI tidak bisa membaca pesan',
+  'already acknowledged a moment ago': 'baru saja sudah dibalas',
   'a complaint or a warning after the PIC contact': 'keluhan atau peringatan setelah kontak PIC',
   'the take over ended before anyone answered': 'pengambilalihan berakhir sebelum ada yang menjawab',
   'this category is confidential and has no active PIC, so nobody was sent it': 'kategori ini rahasia dan tidak punya PIC aktif, jadi tidak dikirim ke siapa pun',

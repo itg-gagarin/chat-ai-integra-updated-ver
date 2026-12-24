@@ -77,3 +77,18 @@ describe('the answer quality set-up', () => {
     expect('facts' in stored()).toBe(false);
   });
 });
+
+it('keeps the decline for people who want to buy something else', async () => {
+  const store = new InMemoryPolicyStore();
+  const registry = buildRegistry(store);
+  await registry.reload(true);
+  const service = new RulePolicyService(store as never, registry, new RuleSourceAdapterService(), {} as never);
+  const { version } = await service.createDraft(ACTORS.editor);
+  await service.publish(version, ACTORS.admin);
+  await service.onApplicationBootstrap();
+  const { categories } = registry.policySnapshot()!.categories;
+  expect(categories.others_reasons!.out_of_scope).toMatch(/^Only for a sender who wants to BUY/);
+  expect(categories.others_reasons!.out_of_scope!.length).toBeLessThanOrEqual(600);
+  expect(categories.definitions.JOB!.includes.join(' ')).toMatch(/Loker/);
+  expect(categories.definitions.HR!.examples.map((example) => example.why).join(' ')).toMatch(/employee_inquiry/);
+});

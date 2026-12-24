@@ -601,7 +601,7 @@ export class ClassifierService {
       classification_failed: true,
       category: 'OTHERS',
       others_reason: 'unclear',
-      language: DEFAULT_LANGUAGE,
+      language: conversationLanguage([message]) ?? DEFAULT_LANGUAGE,
       confidence: 'low',
       has_cv: hasCv,
       needs_manual_review: true,

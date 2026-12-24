@@ -62,9 +62,11 @@ describe('PromptService.buildAutoReply', () => {
       : { routing: { rules: [{ category: 'SALES', resolvable: true }, { category: 'SUPPLIER' }] } })) } as never);
     const prompt = (category: 'SALES' | 'SUPPLIER') => prompts.buildAutoReply({ category, language: 'id', senderMessage: 'Halo' })[0]!.content;
     expect(prompt('SALES')).toContain('Showroom buka Senin sampai Jumat.');
-    expect(prompt('SALES')).toContain('the_relevant_team_will_follow_up_manually');
+    expect(prompt('SALES')).toContain('contacts the sender directly, so say so');
+    // "secara manual" was in one reply out of eleven (2026-12-24).
+    expect(prompt('SALES')).not.toContain('follow_up_manually');
     expect(prompt('SUPPLIER')).not.toContain('Showroom');
-    expect(prompt('SUPPLIER')).not.toContain('the_relevant_team_will_follow_up_manually');
+    expect(prompt('SUPPLIER')).not.toContain('contacts the sender directly');
   });
 
   it('forbids promising price, stock, schedule and order confirmation', () => {
@@ -89,7 +91,7 @@ describe('PromptService.buildAutoReply', () => {
     const prompt = build({ category: 'HR', language: 'id', senderMessage: 'Cuti saya?' })[0]!.content;
     expect(prompt).toContain('acknowledging the message, not answering it');
     expect(prompt).toContain('passed to the HR team for review');
-    expect(prompt).not.toContain('follows up manually and directly');
+    expect(prompt).not.toContain('contacts the sender directly');
   });
 
   it('adds the complaint tone only when the sender is complaining', () => {

@@ -164,7 +164,7 @@ const FOLLOW_UP_SENTENCE: Partial<Record<MessageCategory, string>> = {
  * mark an enquiry as resolved, and are reminded of the ones that are not (2026-12-24).
  */
 const TRACKED_FOLLOW_UP_SENTENCE =
-  'You are acknowledging the message, not answering it. The relevant Integra team follows up manually and directly, so say so.';
+  'You are acknowledging the message, not answering it. The relevant Integra team contacts the sender directly, so say so. Never write "manual", "manually" or "secara manual".';
 const DEFAULT_FOLLOW_UP_SENTENCE =
   'You are acknowledging the message, not answering it. Say the relevant Integra team has received it. Do not promise that anyone will contact, call or reply to the sender, even when the approved template says so.';
 const PROMISES_FOLLOW_UP = 'the_relevant_team_will_follow_up_manually';
@@ -172,7 +172,7 @@ const PROMISES_FOLLOW_UP = 'the_relevant_team_will_follow_up_manually';
 /** How a reply treats what the sender actually wrote, whatever the category. */
 const TAKE_THEM_SERIOUSLY = [
   'Respond to what this sender wrote, naming their subject in their own terms, so the reply could not have been sent to anybody else.',
-  'If they ask who to address a letter, an offer or an application to, or whom to ask for: say it can be addressed to the relevant Integra team by its name (for example "tim Purchasing"), never to a person.',
+  'Only when they ask who to address a letter, an offer or an application to, or whom to ask for: name the relevant Integra team in the language of the reply ("tim Purchasing", "our Purchasing team"), never a person. Do not explain that you name no person, and leave this out when they did not ask.',
   'You see this chat and nothing else. Never say that an email, a letter, a payment or a document sent some other way has arrived.',
 ].join(' ');
 
@@ -396,7 +396,7 @@ export class PromptService {
     const maxCharacters = limits?.max_characters ?? 480;
     const entry = policy?.categories?.[category];
     const template = this.templateReply(category, language);
-    const conveys = (policy?.must_convey ?? []).filter((item) => item !== PROMISES_FOLLOW_UP || this.tracked(category));
+    const conveys = (policy?.must_convey ?? []).filter((item) => item !== PROMISES_FOLLOW_UP);
 
     const sections = [
       `You write ONE short WhatsApp acknowledgement for Integra Group, replying to a ${category} message.`,
@@ -424,7 +424,8 @@ export class PromptService {
         ? 'Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name. The system appends the correct contact details after your message; anything you write yourself would be wrong.'
         : '',
       contactAlreadySent
-        ? 'This customer already wrote earlier in this conversation and was given the contact of the person handling it. Respond to what they say now; do not greet them as a new customer. Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name, and do not say that a contact will follow.'
+        ? 'This customer already wrote earlier in this conversation and was given the contact of the person handling it. Respond to what they say now; do not greet them as a new customer. Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name, and do not say that a contact will follow. When they ask who to write to or how to reach us, never say that a contact cannot be given.'
+          + (appendsContact ? ' They ask how to reach that person: the system adds the contact again below your message, so say in a few words that it is below.' : '')
         : '',
       category === 'JOB'
         ? 'Do not promise an interview or assess the sender\'s suitability. A CV is not required to be forwarded.'
@@ -528,7 +529,7 @@ export class PromptService {
       'Never ask for a detail the buyer has already given, and never ask about anything other than the details named in the task.',
       limits?.emoji === false ? 'Use no emoji.' : '',
       'Plain WhatsApp text only: no markdown, no bullet lists, no square-bracket placeholders, no em dash, no sign-off block.',
-      'Never write a phone number, an email address, or the name of a member of staff.'
+      'Never write a phone number, an email address, or the name of a member of staff. If they ask for a number or a contact, never say that it cannot be given: say the relevant team will be in touch with them.'
         + (appendsContact ? ' The system appends the correct contact details after your message.' : ''),
       template ? `The approved SALES reply, for its wording and style only. Do not send it, and do not announce the handover it may describe unless the task says so:\n"""\n${template}\n"""` : '',
       'Return only the message to send. No preamble, no quotes around it, no explanation.',
@@ -556,7 +557,7 @@ export class PromptService {
       'Never ask for a detail already given, and never ask about anything other than the detail named in the task.',
       limits?.emoji === false ? 'Use no emoji.' : '',
       'Plain WhatsApp text only: no markdown, no lists, no square-bracket placeholders, no em dash, no sign-off block.',
-      'Never write a phone number, an email address, a link, or the name of a member of staff.'
+      'Never write a phone number, an email address, a link, or the name of a member of staff. If they ask for a number or a contact, never say that it cannot be given: say the relevant team will be in touch with them.'
         + (appendsContact ? ' The system appends the correct contact details after your message.' : ''),
       'Return only the message to send. No preamble, no quotes around it, no explanation.',
     ].filter(Boolean).join('\n\n');

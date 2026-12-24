@@ -1334,6 +1334,15 @@ describe('OrchestratorService (single shot)', () => {
       expect(result.plan.forward).toMatchObject({ send: true, pic_id: 'pic-1', reason: 'quiet_follow_up' });
     });
 
+    it('files "baik pak" whatever the model made of it, and says "received" once to a series', async () => {
+      const ack = await harness({ classification: classification({ category: 'SALES' }), session: closed() }).service.process({ message: 'Baik Pak/Bu', conversation_id: 'c-1' });
+      expect(ack.plan).toMatchObject({ auto_reply: { send: false, reason: 'closed_follow_up_silent' }, forward: { send: false } });
+
+      const earlier = { turns: [{ inbound_message_id: 'm-1', category: 'SALES', others_reason: null, label_source: 'conversation', text: '[document]', at: new Date(Date.now() - 60_000) }], replies: [] };
+      const series = await harness({ classification: classification({ category: 'SALES' }), session: closed(), earlier }).service.process({ message: '[document]', conversation_id: 'c-1' });
+      expect(series.plan).toMatchObject({ auto_reply: { send: false, reason: 'closed_follow_up_acknowledged' }, forward: { send: true, pic_id: 'pic-1' } });
+    });
+
     it('says nothing and forwards nothing after a thank-you, and starts no intake', async () => {
       const { service, llm } = harness({ classification: classification({ category: 'OTHERS', others_reason: 'greeting' }), session: closed() });
       const result = await service.process({ message: 'Baik, terima kasih', conversation_id: 'c-1' });

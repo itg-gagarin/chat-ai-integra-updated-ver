@@ -291,6 +291,11 @@ export class CategoryRouterService {
     return { ...route, pic, routing_key: pic.routing_key };
   }
 
+  /** The PIC a conversation is with, while they are still active. */
+  async activePic(id: string | null | undefined): Promise<PicContactRecord | null> {
+    return id ? this.picRegistry.findById(id) : null;
+  }
+
   /** Where a report filed under this category goes under the live policy (misconductDeskFor). */
   reportDesk(category: MessageCategory): MisconductDesk {
     return misconductDeskFor(this.rules.getPolicy('CATEGORY_POLICY'), category);

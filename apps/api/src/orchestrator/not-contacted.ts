@@ -5,13 +5,13 @@ import type { SessionSnapshot } from '../intake/conversation-session.service';
  * matched here, because the model filed most of these as a new, ordinary message. The model's own
  * label `repeated_chasing` counts only once there was something to chase.
  */
-const NOT = '\\b(?:belum|blm|blum|tidak|tdk|ga|gak|nggak|ngga)\\s+(?:(?:pernah|juga|ada|adanya|dapat|mendapat(?:kan)?|terima|menerima|yang|yg|satu|pun|tim|sales|orang|pihak|integra|dari|kami|saya|di)\\s+){0,4}';
+const NOT = '\\b(?:belum|blm|blum|tidak|tdk|ga|gak|gk|nggak|nggk|ngga|ngak)\\s+(?:(?:pernah|juga|ada|adanya|dapat|mendapat(?:kan)?|terima|menerima|yang|yg|satu|pun|tim|sales|orang|pihak|integra|dari|kami|saya|di)\\s+){0,4}';
 const SAYS_NOBODY = [
   // "belum dihubungi", "tidak ada kabar", "belum ada balasan", "belum direspon".
-  new RegExp(`${NOT}(?:di\\s?hubungi|kabar(?:nya)?|respon(?:s|nya)?|di\\s?respon|balasan(?:nya)?|di\\s?balas|(?:di\\s?)?follow\\s?up|tindak\\s?lanjut(?:nya)?|ditindaklanjuti)\\b`, 'i'),
+  new RegExp(`${NOT}(?:di\\s?hubungi|kabar(?:nya)?|respon(?:s|nya)?|di\\s?respon|balasan(?:nya)?|jawaban(?:nya)?|feed\\s?back|di\\s?balas|(?:di\\s?)?follow\\s?up|tindak\\s?lanjut(?:nya)?|ditindaklanjuti)\\b`, 'i'),
   // "belum ada yang menghubungi saya", but not "saya belum menghubungi".
-  new RegExp(`(?<!\\b(?:saya|kami|aku)\\s+)${NOT}(?:menghubungi|hubungi|merespon|membalas)\\b`, 'i'),
-  /\b(?:nobody|no\s?one|none of you)\b[^.?!\n]{0,40}\b(?:contact(?:ed)?|call(?:ed)?|repl(?:y|ied)|respond(?:ed)?|follow(?:ed)?|got(?:ten)? back|reached)\b/i,
+  new RegExp(`(?<!\\b(?:saya|kami|aku)\\s+)${NOT}(?:menghubungi|hubungi|merespon|membalas|menjawab|jawab|menelepon|menelpon|telepon|telpon|telp)\\b`, 'i'),
+  /\b(?:nobody|no\s?one|none of you)\b[^.?!\n]{0,40}\b(?:contact(?:ed)?|call(?:ed)?|repl(?:y|ied)|respond(?:ed)?|follow(?:ed)?|got(?:ten)? back|reached|answer(?:ed)?)\b/i,
   /\b(?:haven'?t|have not|hasn'?t|has not|never|not|wasn'?t|was not)\s+(?:yet\s+)?(?:been|being)\s+(?:contacted|called|answered|followed up)\b/i,
   /\b(?:haven'?t|have not|never|not|didn'?t|did not|no)\s+(?:(?:yet|ever|get|gotten|got|received?|had|any|a|an)\s+){0,4}(?:heard (?:back|from|anything)|(?:reply|response|answer|follow[- ]?up|call back)\s+(?:yet|so far|from|back|until))\b/i,
   /(?:还没|没有|没|一直没)(?:有)?(?:任何)?(?:人)?(?:来)?(?:联系|回复|答复|消息)/,

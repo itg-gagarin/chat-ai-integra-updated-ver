@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { CategoryClassification, MessageCategory } from '@integra/shared';
 import {
-  changesMatter, clarifiesMatter, collectsReport, escalationSummary, pickVariant, quietStep, repeatsReply, unclearStep,
+  changesMatter, clarifiesMatter, collectsReport, escalationSummary, pickVariant, quietStep, explainsItself, repeatsReply, unclearStep,
   type ConversationAlertReason, type EarlierTurns,
 } from '../channels/conversation-rules';
 import { ClassifierService, type MessageAttachment } from '../classifier/classifier.service';
@@ -21,6 +21,7 @@ import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
 import { EmailTurnService } from './email-turn.service';
 import { chasesUs, notContacted, notContactedNote } from './not-contacted';
+import { alreadyAcknowledged, asksForContact, isBareAcknowledgement } from '../channels/quiet-follow-up';
 import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, isMisconductDesk, misconductReplyProblems, reportQuestionProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
@@ -274,7 +275,10 @@ export class OrchestratorService {
     // "Belum ada yang menghubungi saya" is for a person, whatever the model made of it.
     const chasing = chasesUs(input.message, plain.category, session);
     const read = chasing && !plain.flags?.includes('repeated_chasing') ? { ...plain, flags: [...(plain.flags ?? []), 'repeated_chasing' as const] } : plain;
-    const classified = filedAsReport(read, this.router.reportDesk(read.category));
+    // The decline is one line about an item we do not sell. Who wrote a whole proposal gets a person instead.
+    const placed = read.category === 'OTHERS' && read.others_reason === 'out_of_scope' && explainsItself(input.message)
+      ? { ...read, others_reason: 'unclear' as const } : read;
+    const classified = filedAsReport(placed, this.router.reportDesk(placed.category));
 
     const newMatter = changesMatter(session, classified);
     // The customer explained what an OTHERS conversation was about: no relay, no new conversation,
@@ -314,8 +318,10 @@ export class OrchestratorService {
         ? { ...matterRoute, routing_key: session.matter.routing_key }
         : matterRoute;
       // The one message here that is answered: they wrote because nobody did. Email is left to the PIC's own mail.
-      const answer = chasing && !isMisconductDesk(deskOfRecord.routing_key) && !reportsMisconduct(labelled.flags) && requestContext()?.channel !== 'email'
-        ? await this.autoReply(labelled, { ...deskOfRecord, include_pic_contact: false }, input.message, knowledge.context, { chasing: true }) : null;
+      const report = isMisconductDesk(deskOfRecord.routing_key) || reportsMisconduct(labelled.flags);
+      const answer = !chasing || requestContext()?.channel === 'email' ? null
+        : report ? await this.misconductReply(labelled, input.message)
+          : await this.autoReply(labelled, { ...deskOfRecord, include_pic_contact: false }, input.message, knowledge.context, { chasing: true });
       return this.assemble(input, labelled, deskOfRecord, started, knowledge.hits, {
         auto_reply: answer ?? { send: false, text: null, language: labelled.language, includes_pic_contact: false, reason: 'handed_over_relay' },
         forward: {
@@ -432,7 +438,7 @@ export class OrchestratorService {
     if (classification.category !== 'OTHERS' || route.others_reply !== 'unclear') return null;
     const config = this.router.unclearFollowUp();
     const earlier = await this.earlierTurns(input);
-    const step = unclearStep({ session, earlier: earlier.turns, max_asks: config.max_asks, forwarded: route.forward });
+    const step = unclearStep({ session, earlier: earlier.turns, max_asks: config.max_asks, forwarded: route.forward, explained: explainsItself(input.message) });
     if (!step) return null;
     const language = classification.language;
     logEvent(this.logger, 'info', 'unclear_follow_up', {
@@ -602,7 +608,12 @@ export class OrchestratorService {
     session: SessionSnapshot, started: number, knowledge: { context: string; hits: number },
   ): Promise<ProcessResult> {
     const matter = session.matter!;
-    const step = quietStep(classified);
+    const chasing = chasesUs(input.message, matter.category, session);
+    const read = quietStep(classified);
+    const calm = read.action === 'answer' && !read.alert && !chasing;
+    const step = calm && isBareAcknowledgement(input.message) ? { action: 'file' as const } : read;
+    // Told "received" a moment ago, and asking nothing now: it still reaches the PIC.
+    const acknowledged = calm && step.action === 'answer' && alreadyAcknowledged(input.message, (await this.earlierTurns(input)).turns, input.now ?? new Date());
     const labelled = this.labelFromConversation(classified, matter);
     const route = await this.router.route(matter.category, undefined, {
       flags: labelled.flags, is_complaint: labelled.is_complaint, others_reason: labelled.others_reason,
@@ -613,7 +624,7 @@ export class OrchestratorService {
     };
     const silent = {
       send: false, text: null, language: labelled.language, includes_pic_contact: false,
-      reason: step.action === 'forward' ? 'closed_follow_up_unread' : 'closed_follow_up_silent',
+      reason: step.action === 'forward' ? 'closed_follow_up_unread' : acknowledged ? 'closed_follow_up_acknowledged' : 'closed_follow_up_silent',
     };
     // Filed, nobody is sent it, so no PIC is named on the record.
     const desk: CategoryRoute = { ...route, routing_key: matter.routing_key, ...(step.action === 'file' ? { pic: null } : {}) };
@@ -624,8 +635,11 @@ export class OrchestratorService {
       }, conversation);
     }
 
-    const reply = step.action === 'answer'
-      ? await this.autoReply(labelled, { ...desk, include_pic_contact: false }, input.message, knowledge.context, { contactAlreadySent: true, chasing: chasesUs(input.message, matter.category, session) })
+    // They ask how to reach somebody: the contact they were given goes out again, the same PIC's.
+    const contact = step.action === 'answer' && desk.include_pic_contact && !desk.misconduct_reply && !desk.privacy_reply && asksForContact(input.message)
+      ? await this.router.activePic(matter.pic_id) : null;
+    const reply = step.action === 'answer' && !acknowledged
+      ? await this.autoReply(labelled, { ...desk, pic: contact ?? desk.pic, include_pic_contact: Boolean(contact) }, input.message, knowledge.context, { contactAlreadySent: true, chasing })
       : null;
     return this.assemble(input, labelled, desk, started, knowledge.hits, {
       auto_reply: reply ?? silent,

@@ -562,7 +562,7 @@ describe('ClassifierService', () => {
       // Sold by the cubic metre like raw timber, so without these lines it reads as raw wood.
       expect(prompt).toContain('balsa_block_core_material');
       expect(prompt).toContain('plywood, LVL, veneer, FJEG, balsa block');
-      expect(prompt).toContain('anyone OFFERING anything TO Integra, raw wood and balsa included, is not out of scope.');
+      expect(prompt).toContain('Never for an offer to Integra, raw wood and balsa included,');
       expect(prompt).toContain('"Kami supplier kayu balsa log dari Sulawesi, ingin menawarkan ke perusahaan Bapak." -> SUPPLIER');
       expect(prompt).toContain('"Need 120 m3 of balsa core for sandwich panels. Can you supply?" -> SALES');
     });

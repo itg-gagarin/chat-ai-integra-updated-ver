@@ -8,6 +8,7 @@ const NEVER: ReadonlyArray<[string, RegExp]> = [
   ['confirms that an email arrived', /\bemail(nya| anda| kakak| bapak| ibu)?\b.{0,20}\b(sudah|telah)\b.{0,12}\b(kami )?(terima|diterima|masuk)\b|\byour email (has been|was) received\b|\b(have|we've) received your email\b/i],
   ['promises a time', /\b(dalam|within|in)\s+(waktu\s+)?\d+\s*(x\s*\d+\s*)?(jam|menit|hari|hours?|minutes?|days?)\b|\b(besok|lusa|tomorrow)\b/i],
   ['admits fault or offers money back', /\b(kesalahan kami|our fault|our mistake|refund|pengembalian dana)\b/i],
+  ['promises confidentiality', /\b(rahasia|dirahasiakan|confidential(ly)?|confidentiality)\b/i],
   ['asks to send the message again', /\b(kirim(kan)? ulang|send (it|your message) again|resend)\b/i],
 ];
 

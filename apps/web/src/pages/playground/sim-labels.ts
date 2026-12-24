@@ -41,6 +41,7 @@ const REASON_LABEL: Record<string, string> = {
   closed_after_contact: t('the customer already has the PIC contact'),
   quiet_follow_up: t('a new detail after the PIC contact, for the same PIC'),
   closed_follow_up_unread: t('the AI could not read the message'),
+  closed_follow_up_acknowledged: t('already acknowledged a moment ago'),
   quiet_complaint: t('a complaint or a warning after the PIC contact'),
   quiet_unread: t('the AI could not read the message'),
   takeover_unanswered: t('the take over ended before anyone answered'),

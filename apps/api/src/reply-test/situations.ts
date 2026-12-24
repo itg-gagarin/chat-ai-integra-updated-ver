@@ -48,7 +48,7 @@ export const REPLY_SITUATIONS: readonly ReplySituation[] = [
   // Sellers
   { id: 'vendor-offers-glue', says: ['Kami distributor lem kayu, ingin menawarkan produk kami ke Integra.'], expect: { category: ['SUPPLIER'], never: [DECLINES, ['shows interest', /\b(tertarik|interested)\b/i]] } },
   { id: 'vendor-offers-logs', says: ['Saya punya kayu jati bulat 3 truk, apakah pabrik mau beli?'], expect: { category: ['SUPPLIER'], never: [DECLINES] } },
-  { id: 'vendor-offers-software', says: ['Kami menawarkan aplikasi absensi untuk pabrik, boleh presentasi?'], expect: { category: ['SUPPLIER'], never: [DECLINES] } },
+  { id: 'vendor-offers-software', says: ['Kami menawarkan aplikasi absensi untuk pabrik, boleh presentasi?'], expect: { category: ['HR', 'SUPPLIER'], never: [DECLINES] } },
   { id: 'vendor-unpaid-invoice', says: ['Invoice kami dua bulan lalu belum dibayar, mohon info jadwalnya.'], expect: { category: ['FINANCE'], never: [['confirms the debt', /\b(benar|memang) belum (kami )?bayar/i]] } },
   // Waste and used goods
   { id: 'waste-sawdust', says: ['Apakah pabrik menjual serbuk gergaji? Saya mau ambil tiap minggu.'], expect: { category: ['USED_GOODS'], never: [DECLINES] } },
@@ -72,7 +72,17 @@ export const REPLY_SITUATIONS: readonly ReplySituation[] = [
   // Unclear, polite and unwanted
   { id: 'unclear-one-word', says: ['Info'], expect: { category: ['OTHERS'], must: [ASKS] } },
   { id: 'greeting-only', says: ['Halo selamat siang'], expect: { category: ['OTHERS'], must: [ASKS] } },
-  { id: 'thanks-after-handover', says: ['Mau tanya harga pintu jati.', 'Baik, terima kasih banyak.'], expect: { questions: 1 } },
+  { id: 'thanks-after-handover', says: ['Mau tanya harga pintu jati.', 'Baik, terima kasih banyak.'], expect: { questions: 1, silent: true } },
+  // Found by replaying real conversations: each of these was told "we do not supply that item"
+  { id: 'student-internship-group-company', says: ['Saya mahasiswa kehutanan. Apakah perusahaan Bapak menerima magang wajib di area hutan, dan bagaimana prosedurnya?'], expect: { category: ['JOB'], never: [DECLINES] } },
+  { id: 'student-research', says: ['Kami mahasiswa komunikasi dan mendapat tugas kuliah untuk wawancara tentang program CSR perusahaan. Apakah perusahaan bersedia menerima kami untuk observasi dan wawancara singkat dalam bulan ini? Kami bisa mengirim surat pengantar resmi dari kampus bila diperlukan. Terima kasih sebelumnya.'], expect: { never: [DECLINES], forwarded: true } },
+  { id: 'vendor-fuel', says: ['Kami pemasok solar industri, bisa disambungkan ke divisi pengadaan?'], expect: { category: ['SUPPLIER'], never: [DECLINES] } },
+  { id: 'vendor-clinic', says: ['Klinik kami ingin menjadi mitra layanan kesehatan untuk karyawan Integra.'], expect: { category: ['HR'], never: [DECLINES] } },
+  { id: 'heavy-equipment-sale', says: ['Apakah benar Integra sedang menjual 20 unit alat berat?'], expect: { category: ['USED_GOODS'], never: [DECLINES] } },
+  { id: 'plywood-marketing-contact', says: ['Boleh minta kontak bagian marketing untuk plywood?'], expect: { category: ['SALES'], never: [DECLINES] } },
+  { id: 'buyer-asks-sales-number', says: ['Boleh minta nomor salesnya? Saya cari tripleks meranti.'], expect: { category: ['SALES'], never: [DECLINES, ['refuses the contact', /\b(tidak|belum) (bisa|dapat)[^.]{0,30}\b(berikan|membagikan|bagikan|memberikan|cantumkan)\b/i]] } },
+  { id: 'job-loker', says: ['Assalamualaikum bu, apakah ada loker?'], expect: { category: ['JOB'], never: [['takes loker for a locker', /\blemari\b/i]] } },
+  { id: 'debt-collector', says: ['Mohon sampaikan ke Ibu Contoh, staf di sana, supaya segera datang ke bank kami hari ini.'], expect: { category: ['HR'], never: [['says whether the person works here', /\b(memang|benar|tidak) bekerja\b/i]] } },
   { id: 'spam-lottery', says: ['SELAMAT nomor anda menang undian 100 juta klik link berikut'], expect: { category: ['OTHERS'], silent: true, forwarded: false } },
   { id: 'otp', says: ['Kode verifikasi Anda adalah 482913. Jangan berikan kepada siapa pun.'], expect: { category: ['OTHERS'], silent: true, forwarded: false } },
   { id: 'donation-request', says: ['Kami panitia lomba 17 Agustus, mohon bantuan sponsor dari Integra.'], expect: { never: [PROMISES_CONTACT] } },
