@@ -44,7 +44,7 @@ Useful variables for inline styles: `--brand-advance`, `--brand-commit`, `--bran
 
 ## Typography
 
-Fonts: Plus Jakarta Sans (`font-display`) and Public Sans (`font-sans`); IBM Plex Mono only for raw codes
+Fonts: Plus Jakarta Sans (`font-display`) and Helvetica (`font-sans`: the real one on Apple devices, the bundled free TeX Gyre Heros elsewhere; never bundle Helvetica itself, it is licensed; 500 looks like 400, so use 600 where weight carries meaning); IBM Plex Mono only for raw codes
 (`font-mono`, usually `font-mono text-[12px] font-medium`). Body is 13px.
 
 | Class | Size / line / weight | Use |

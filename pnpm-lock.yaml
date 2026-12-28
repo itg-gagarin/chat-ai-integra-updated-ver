@@ -16,9 +16,6 @@ importers:
       '@fontsource/plus-jakarta-sans':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource/public-sans':
-        specifier: ^5.3.1
-        version: 5.3.1
       '@integra/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -747,9 +744,6 @@ packages:
 
   '@fontsource/plus-jakarta-sans@5.3.1':
     resolution: {integrity: sha512-69CJHuzGRXTqjLASkPMomwWcv/DBC34jMnQulLyag+2hjfFtcCg8MwRcCgquIVRPx99AZq3rqvKBDOu8a/WCaQ==}
-
-  '@fontsource/public-sans@5.3.1':
-    resolution: {integrity: sha512-6aLgm0nsA6Te51Ej7WEa0GSKavf2o60g6pL+xCgywbbIu8uGCkCfC2VKeekFcBJQ8EWl2KGYdciQmYzKAHiJ7Q==}
 
   '@hookform/resolvers@4.1.3':
     resolution: {integrity: sha512-Jsv6UOWYTrEFJ/01ZrnwVXs7KDvP8XIo115i++5PWvNkNvkrsTfGiLS6w+eJ57CYtUtDQalUWovCZDHFJ8u1VQ==}
@@ -5803,8 +5797,6 @@ snapshots:
 
   '@fontsource/plus-jakarta-sans@5.3.1': {}
 
-  '@fontsource/public-sans@5.3.1': {}
-
   '@hookform/resolvers@4.1.3(react-hook-form@7.86.0(react@19.2.8))':
     dependencies:
       '@standard-schema/utils': 0.3.0
@@ -8564,7 +8556,7 @@ snapshots:
       jsonwebtoken: 9.0.3
       load-esm: 1.0.3
       mime-types: 2.1.35
-      retry-axios: 2.6.0(axios@1.18.0(debug@4.3.4))
+      retry-axios: 2.6.0(axios@1.18.0)
       tough-cookie: 4.1.3
     transitivePeerDependencies:
       - supports-color
@@ -9607,7 +9599,7 @@ snapshots:
 
   restructure@3.0.2: {}
 
-  retry-axios@2.6.0(axios@1.18.0(debug@4.3.4)):
+  retry-axios@2.6.0(axios@1.18.0):
     dependencies:
       axios: 1.18.0(debug@4.3.4)
 

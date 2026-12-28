@@ -52,7 +52,7 @@ Reference files (read the one you need):
 4. **Hairline, not shadow.** Cards, panels and nested boxes use `border border-hairline`; nested
    panels are `rounded-md border border-hairline` with no fill. Shadows only on floating layers:
    `shadow-menu`, `shadow-floating`. *Why:* depth from a 1px line keeps dense screens calm.
-5. **Type scale** (Plus Jakarta Sans for titles, buttons, tabs, navigation and labels, `font-display`; Public Sans for text and figures). `text-body` (13px) by default; `text-small` 12, `text-label` 12/500,
+5. **Type scale** (Plus Jakarta Sans for titles, buttons, tabs, navigation and labels, `font-display`; Helvetica for text and figures). `text-body` (13px) by default; `text-small` 12, `text-label` 12/500,
    `text-caption` 11, `text-h4` 14 card titles, `text-h3` 16 dialog/top-bar titles, `text-stat`
    24. Weights 400/500/600 only (700 is the "ITG-Assistant" wordmark). No `uppercase`; labels and headers
    are sentence case, 12px, muted. Text that clips (`truncate`, `overflow-hidden`, `line-clamp`)

@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { reportText, type ReportContent, type ReportTable, type ReportUnit, type ReportValue } from './report-content';
@@ -101,8 +102,8 @@ export async function reportPdf(content: ReportContent, now: Date): Promise<Buff
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
-  doc.registerFont('text', font('public-sans/files/public-sans-latin-400-normal.woff'));
-  doc.registerFont('strong', font('public-sans/files/public-sans-latin-600-normal.woff'));
+  doc.registerFont('text', join(__dirname, 'fonts/TeXGyreHeros-400.otf'));
+  doc.registerFont('strong', join(__dirname, 'fonts/TeXGyreHeros-700.otf'));
   doc.registerFont('title', font('plus-jakarta-sans/files/plus-jakarta-sans-latin-700-normal.woff'));
 
   const width = doc.page.width - MARGIN * 2;
@@ -151,7 +152,8 @@ export async function reportPdf(content: ReportContent, now: Date): Promise<Buff
         doc.fontSize(size);
         const wide = doc.widthOfString(value);
         if (wide > room - 9) doc.fontSize(Math.max(6.5, (size * (room - 9)) / wide));
-        line(value, x + 5, top + 6, room - 8, isWord ? 'left' : 'right');
+        // The typeface stands tall above its capitals: this puts them in the middle of the row.
+        line(value, x + 5, top + ROW / 2 - size * 0.78, room - 8, isWord ? 'left' : 'right');
         x += room;
       });
     };
