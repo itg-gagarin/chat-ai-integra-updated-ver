@@ -2281,6 +2281,8 @@ export const ID: Readonly<Record<string, string>> = {
   'The total leaves it out. The server administrator adds it to the price list.': 'Totalnya belum termasuk itu. Administrator server menambahkannya ke daftar harga.',
   'Prices used': 'Harga yang dipakai',
   'US dollars per million tokens, checked {0}': 'Dolar AS per satu juta token, dicek {0}',
+  'All time': 'Sejak awal',
+  'US dollars since {0}': 'Dolar AS sejak {0}',
   'US dollars, {0} a day': 'Dolar AS, {0} per hari',
   '95% within {0}': '95% dalam {0}',
   'Cost per day': 'Biaya per hari',

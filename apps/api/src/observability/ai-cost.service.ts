@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { OVERVIEW_TIMEZONE } from '../reporting/operations-overview.service';
+import { usageDays } from '../reporting/usage-window';
 import list from './ai-prices.json';
 
 /** US dollars per million tokens. */
 export interface Price { input: number; output: number; cache_read: number; cache_write_5m: number }
 type ListedPrice = Price & { over_100k?: Price };
 const PRICES: Record<string, ListedPrice> = list.models;
-const LONG_PROMPT_TOKENS = 100_000;
 
 export interface AiCost {
   window_days: number;
@@ -38,25 +38,24 @@ export function costOf(tokens: TokenRow, listed: ListedPrice, long = false): num
 }
 
 const SQL = `
-  SELECT to_char((created_at AT TIME ZONE $2::text)::date, 'YYYY-MM-DD') AS day, purpose, model,
-    COALESCE(input_tokens, 0) + COALESCE(cache_read_input_tokens, 0) + COALESCE(cache_creation_input_tokens, 0) > ${LONG_PROMPT_TOKENS} AS long,
+  SELECT to_char(day, 'YYYY-MM-DD') AS day, purpose, model, long_prompt AS long,
     COALESCE(sum(input_tokens), 0)::text AS input, COALESCE(sum(output_tokens), 0)::text AS output,
     COALESCE(sum(cache_read_input_tokens), 0)::text AS cache_read, COALESCE(sum(cache_creation_input_tokens), 0)::text AS cache_write
-  FROM llm_calls WHERE created_at >= now() - make_interval(days => $1)
+  FROM llm_usage WHERE at >= now() - make_interval(days => $1)
   GROUP BY 1, 2, 3, 4`;
 const DAYS_SQL = `
   SELECT to_char(day, 'YYYY-MM-DD') AS day
   FROM generate_series(((now() - make_interval(days => $1)) AT TIME ZONE $2::text)::date, (now() AT TIME ZONE $2::text)::date, interval '1 day') AS day`;
 
-/** What the model calls cost, worked out here from `llm_calls` and the price list. Nothing leaves the server. */
+/** What the model calls cost, worked out here from the recorded calls (the view llm_usage) and the price list. Nothing leaves the server. */
 @Injectable()
 export class AiCostService {
   constructor(private readonly database: DatabaseService) {}
 
-  async cost(windowDays = 30): Promise<AiCost> {
-    const days = Number.isFinite(windowDays) && windowDays > 0 ? Math.min(Math.trunc(windowDays), 365) : 30;
+  async cost(windowDays: number | 'all' = 30): Promise<AiCost> {
+    const days = await usageDays(this.database, windowDays);
     const [calls, calendar] = await Promise.all([
-      this.database.query<{ day: string; purpose: string; model: string | null; long: boolean } & Record<keyof TokenRow, string>>(SQL, [days, OVERVIEW_TIMEZONE]),
+      this.database.query<{ day: string; purpose: string; model: string | null; long: boolean } & Record<keyof TokenRow, string>>(SQL, [days]),
       this.database.query<{ day: string }>(DAYS_SQL, [days, OVERVIEW_TIMEZONE]),
     ]);
     const perDay = new Map<string, number>();

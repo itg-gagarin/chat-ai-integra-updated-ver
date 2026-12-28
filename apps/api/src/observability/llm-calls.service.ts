@@ -4,13 +4,14 @@ import { assertConversationVisible } from '../channels/conversation-scope';
 import { DatabaseService } from '../database/database.service';
 import { logEvent } from './structured-log';
 
-export const DEFAULT_LLM_CALLS_RETENTION_DAYS = 90;
+/** The least and the default: a call's record is never deleted within a year, whatever the setting says. */
+export const MIN_LLM_CALLS_RETENTION_DAYS = 365;
 /** A conversation rarely makes more than a few calls per message; this only bounds a runaway one. */
 const CONVERSATION_CALL_LIMIT = 500;
 
 export function retentionDays(env: Record<string, string | undefined> = process.env): number {
   const configured = Number(env.LLM_CALLS_RETENTION_DAYS);
-  return Number.isFinite(configured) && configured >= 1 ? Math.trunc(configured) : DEFAULT_LLM_CALLS_RETENTION_DAYS;
+  return Number.isFinite(configured) ? Math.max(Math.trunc(configured), MIN_LLM_CALLS_RETENTION_DAYS) : MIN_LLM_CALLS_RETENTION_DAYS;
 }
 
 export interface ModelCall {
@@ -80,6 +81,27 @@ const CONVERSATION_CALLS_SQL = `
   ORDER BY lc.created_at ASC, lc.id ASC
   LIMIT $2`;
 
+/** One statement, so a call is always in exactly one of the two tables. */
+const PURGE_SQL = `
+  WITH gone AS (
+    DELETE FROM llm_calls WHERE created_at < now() - make_interval(days => $1) RETURNING id
+  ), kept AS (
+    INSERT INTO llm_usage_daily AS d (day, purpose, model, long_prompt, calls, failed, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens)
+    SELECT day, purpose, COALESCE(model, ''), long_prompt, sum(calls), sum(failed), sum(input_tokens), sum(output_tokens), sum(cache_read_input_tokens), sum(cache_creation_input_tokens)
+    FROM (SELECT (created_at AT TIME ZONE 'Asia/Jakarta')::date AS day, purpose, model, 1 AS calls, (status = 'error')::int AS failed,
+            COALESCE(input_tokens, 0)::bigint + COALESCE(cache_read_input_tokens, 0) + COALESCE(cache_creation_input_tokens, 0) > 100000 AS long_prompt,
+            COALESCE(input_tokens, 0) AS input_tokens, COALESCE(output_tokens, 0) AS output_tokens,
+            COALESCE(cache_read_input_tokens, 0) AS cache_read_input_tokens, COALESCE(cache_creation_input_tokens, 0) AS cache_creation_input_tokens
+          FROM llm_calls WHERE id IN (SELECT id FROM gone)) calls
+    GROUP BY 1, 2, 3, 4
+    ON CONFLICT (day, purpose, model, long_prompt) DO UPDATE SET
+      calls = d.calls + excluded.calls, failed = d.failed + excluded.failed,
+      input_tokens = d.input_tokens + excluded.input_tokens, output_tokens = d.output_tokens + excluded.output_tokens,
+      cache_read_input_tokens = d.cache_read_input_tokens + excluded.cache_read_input_tokens,
+      cache_creation_input_tokens = d.cache_creation_input_tokens + excluded.cache_creation_input_tokens
+  )
+  SELECT count(*)::int AS deleted FROM gone`;
+
 /** Reads and purges `llm_calls` (migration 022). Writing is LlmCallRecorder's job. */
 @Injectable()
 export class LlmCallsService {
@@ -106,10 +128,10 @@ export class LlmCallsService {
     };
   }
 
-  /** Daily, from the worker's maintenance queue: rows older than LLM_CALLS_RETENTION_DAYS go. */
+  /** Daily, from the worker's maintenance queue: rows older than LLM_CALLS_RETENTION_DAYS go, and their tokens stay in llm_usage_daily. */
   async purge(days = retentionDays()) {
-    const result = await this.database.query('DELETE FROM llm_calls WHERE created_at < now() - make_interval(days => $1)', [days]);
-    const deleted = result.rowCount ?? 0;
+    const result = await this.database.query<{ deleted: number }>(PURGE_SQL, [days]);
+    const deleted = result.rows[0]?.deleted ?? 0;
     if (deleted) logEvent(this.logger, 'info', 'llm_calls_purged', { deleted, retention_days: days });
     return { deleted, retention_days: days };
   }

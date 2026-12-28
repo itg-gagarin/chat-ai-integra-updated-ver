@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { REPLY_MODELS } from '../llm/reply-models.service';
+import { ModelUsageService } from '../reporting/model-usage.service';
+import { LlmCallsService } from './llm-calls.service';
 import { AiCostService, costOf, priceOf } from './ai-cost.service';
 
 const M = 1_000_000;
@@ -51,6 +53,21 @@ describe('AiCostService', () => {
       const cost = await new AiCostService({ query: (sql: string, values: unknown[]) => client.query(sql, values) } as never).cost(7);
       expect(cost.by_purpose[purpose]).toBeCloseTo(0.012 + 0.0325, 6);
       expect(cost.daily).toHaveLength(8);
+
+      // Purged calls leave their tokens behind: the cost from the beginning does not change, in two rounds or one.
+      await client.query(`UPDATE llm_calls SET created_at = now() - interval '4000 days' WHERE purpose = $1 AND cache_read_input_tokens IS NULL`, [purpose]);
+      await client.query(`UPDATE llm_calls SET created_at = now() - interval '3990 days' WHERE purpose = $1 AND cache_read_input_tokens IS NOT NULL`, [purpose]);
+      const database = { query: (sql: string, values: unknown[]) => client.query(sql, values) } as never;
+      const purge = new LlmCallsService(database);
+      expect((await purge.purge(3995)).deleted).toBe(2);
+      await add(60_000, null);
+      await client.query(`UPDATE llm_calls SET created_at = now() - interval '4000 days' WHERE purpose = $1 AND cache_read_input_tokens IS NULL`, [purpose]);
+      expect((await purge.purge(3980)).deleted).toBe(2);
+      const all = await new AiCostService(database).cost('all');
+      expect(all.window_days).toBeGreaterThanOrEqual(4000);
+      expect(all.by_purpose[purpose]).toBeCloseTo(0.018 + 0.0325, 6);
+      const usage = (await new ModelUsageService(database).usage('all')).by_purpose.find((entry) => entry.purpose === purpose);
+      expect(usage).toMatchObject({ calls: 4, input_tokens: 240_000, cache_read_input_tokens: 50_000 });
     } finally {
       await client.query('ROLLBACK'); client.release(); await pool.end();
     }

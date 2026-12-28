@@ -34,11 +34,11 @@ describe('conversation model calls', () => {
     expect(result.truncated).toBe(false);
   });
 
-  it('purges rows older than the retention, 90 days by default', async () => {
-    expect(retentionDays({})).toBe(90);
-    expect(retentionDays({ LLM_CALLS_RETENTION_DAYS: '30' })).toBe(30);
-    expect(retentionDays({ LLM_CALLS_RETENTION_DAYS: '0' })).toBe(90);
-    const query = vi.fn().mockResolvedValue({ rowCount: 7 });
+  it('purges rows older than the retention, a year at the least', async () => {
+    expect(retentionDays({})).toBe(365);
+    expect(retentionDays({ LLM_CALLS_RETENTION_DAYS: '90' })).toBe(365);
+    expect(retentionDays({ LLM_CALLS_RETENTION_DAYS: '730' })).toBe(730);
+    const query = vi.fn().mockResolvedValue({ rows: [{ deleted: 7 }] });
     expect(await new LlmCallsService({ query } as never).purge(90)).toEqual({ deleted: 7, retention_days: 90 });
     expect(query.mock.calls[0]![0]).toContain('DELETE FROM llm_calls WHERE created_at < now() - make_interval(days => $1)');
   });

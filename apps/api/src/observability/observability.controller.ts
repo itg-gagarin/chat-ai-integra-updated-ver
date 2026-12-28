@@ -32,7 +32,7 @@ export class ObservabilityController {
     return this.alerts.check();
   }
 
-  /** Daily retention of llm_calls (LLM_CALLS_RETENTION_DAYS, default 90). */
+  /** Daily retention of llm_calls (LLM_CALLS_RETENTION_DAYS, a year at the least). */
   @Post('internal/llm-calls/purge')
   @HttpCode(200)
   @UseGuards(ServiceTokenOnlyGuard)

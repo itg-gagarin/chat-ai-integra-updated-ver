@@ -10,7 +10,7 @@ import {
 } from './model-usage';
 import { t } from '../i18n/t.ts';
 
-const WINDOWS = ['7', '30', '90'] as const;
+const WINDOWS = ['7', '30', '90', 'all'] as const;
 type Breakdown = 'purpose' | 'model';
 const BREAKDOWNS: ReadonlyArray<{ id: Breakdown; label: string }> = [{ id: 'purpose', label: t('By purpose') }, { id: 'model', label: t('By model') }];
 
@@ -38,8 +38,8 @@ const PRICE_COLUMNS: ReadonlyArray<DataTableColumn<ModelPrice>> = [
 export function AiCosts() {
   const [days, setDays] = useState<typeof WINDOWS[number]>('30');
   const [breakdown, setBreakdown] = useState<Breakdown>('purpose');
-  const usageQuery = useQuery({ queryKey: ['reporting', 'model-usage', Number(days)], queryFn: () => api<{ data: ModelUsage }>(`/reporting/model-usage?days=${days}`) });
-  const costQuery = useQuery({ queryKey: ['reporting', 'ai-cost', Number(days)], queryFn: () => api<{ data: AiCost }>(`/reporting/ai-cost?days=${days}`) });
+  const usageQuery = useQuery({ queryKey: ['reporting', 'model-usage', days], queryFn: () => api<{ data: ModelUsage }>(`/reporting/model-usage?days=${days}`) });
+  const costQuery = useQuery({ queryKey: ['reporting', 'ai-cost', days], queryFn: () => api<{ data: AiCost }>(`/reporting/ai-cost?days=${days}`) });
   const usage = usageQuery.data?.data;
   const money = costQuery.data?.data;
 
@@ -51,7 +51,7 @@ export function AiCosts() {
 
   return <div className="flex flex-col gap-6">
     <PageBar>
-      <Segmented label={t('Date range')} value={days} onChange={setDays} options={WINDOWS.map((window) => ({ id: window, label: t('{0} days', window) }))}/>
+      <Segmented label={t('Date range')} value={days} onChange={setDays} options={WINDOWS.map((window) => ({ id: window, label: window === 'all' ? t('All time') : t('{0} days', window) }))}/>
     </PageBar>
 
     {costQuery.isError && <Alert tone="critical" title={t('The cost could not be worked out')}>{costQuery.error.message}</Alert>}
@@ -65,7 +65,7 @@ export function AiCosts() {
       : <>
         <StatRow>
           {money && <StatTile label={t('Cost')} value={formatUsd(money.total)}
-            caption={t('US dollars, {0} a day', formatUsd(money.total / money.window_days))}/>}
+            caption={days === 'all' && money.daily[0] ? t('US dollars since {0}', (money.daily.find((day) => day.cost > 0) ?? money.daily[0]).day) : t('US dollars, {0} a day', formatUsd(money.total / money.window_days))}/>}
           <StatTile label={t('Calls')} value={formatTokens(usage.totals.calls)} caption={usage.totals.failed ? t('{0} failed', formatTokens(usage.totals.failed)) : t('None failed')}/>
           <StatTile label={t('Tokens')} value={compactTokens(usage.totals.total_tokens)} caption={t('{0} in · {1} out', compactTokens(usage.totals.input_tokens), compactTokens(usage.totals.output_tokens))}/>
           <StatTile label={t('Cached input')} value={compactTokens(usage.totals.cache_read_input_tokens + usage.totals.cache_creation_input_tokens)}

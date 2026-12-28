@@ -42,7 +42,7 @@ Tugas PM: memantau dan meninjau, bukan mengeksekusi.
   Gagal mencatat ≠ gagal membalas.
 - **Tidak menyimpan isi prompt atau jawaban** (privasi; nomor dan pesan pelanggan sudah ada di tabel percakapan).
 - Kolom `token_input`/`token_output` di `conversation_messages` tetap diisi seperti sekarang (kompatibel).
-- **Retensi**: hapus baris `llm_calls` lebih tua dari `LLM_CALLS_RETENTION_DAYS` (default 90) lewat sweep harian
+- **Retensi**: hapus baris `llm_calls` lebih tua dari `LLM_CALLS_RETENTION_DAYS` (default dan minimum 365; total token per hari tetap disimpan) lewat sweep harian
   yang sudah ada polanya (maintenance queue), atau job baru yang sederhana.
 - Embedding (`embed`) tidak wajib dicatat tokennya di tahap ini (OpenRouter tidak selalu memberi usage); boleh dicatat
   jumlah teks + latensi bila mudah.

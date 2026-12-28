@@ -8,6 +8,7 @@ import { ModelUsageService } from './model-usage.service';
 import { OperationsOverviewService } from './operations-overview.service';
 import { ReportExportService } from './report-export.service';
 import { ReportingService } from './reporting.service';
+import { askedDays } from './usage-window';
 import { TopicSorterService } from './topic-sorter.service';
 
 @UseGuards(AdminGuard)
@@ -49,14 +50,14 @@ export class ReportingController {
   @Get('model-usage')
   async modelUsage(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
     if (!scopeOf(request.user).all) throw new ForbiddenException('Model usage is only for accounts without a department limit');
-    return { data: await this.models.usage(days ? Number(days) : 30) };
+    return { data: await this.models.usage(askedDays(days)) };
   }
 
   /** What those calls cost: our token counts times ai-prices.json. */
   @Get('ai-cost')
   async aiCost(@Req() request: { user?: AuthPrincipal }, @Query('days') days?: string) {
     if (!scopeOf(request.user).all) throw new ForbiddenException('Model usage is only for accounts without a department limit');
-    return { data: await this.costs.cost(days ? Number(days) : 30) };
+    return { data: await this.costs.cost(askedDays(days)) };
   }
 
   /** Conversations without a topic, a few at a time, from the worker's maintenance queue. */

@@ -165,8 +165,8 @@ salah: kembali ke langkah 3.4 / 4.
   `ALERT_FAILED_JOBS` / `ALERT_FAILED_JOBS_WINDOW_MINUTES` (3 / 15), `ALERT_QUEUE_STUCK_MINUTES` (10),
   `ALERT_FORWARD_FAILED` / `ALERT_FORWARD_FAILED_WINDOW_MINUTES` (3 / 60), `ALERT_DAILY_TOKEN_LIMIT` (kosong = mati).
   Penjelasan tiap variabel ada di `.env.example`.
-- `LLM_CALLS_RETENTION_DAYS` (opsional, default 90): umur maksimum baris `llm_calls` (catatan token per panggilan
-  model); yang lebih tua dihapus harian oleh worker. Migrasi `022_llm_calls.sql` berjalan otomatis lewat
+- `LLM_CALLS_RETENTION_DAYS` (opsional, default dan minimum 365; angka lebih kecil dianggap 365): umur maksimum baris `llm_calls` (catatan token per panggilan
+  model); yang lebih tua dihapus harian oleh worker, tetapi total token per hari tetap disimpan. Migrasi `022_llm_calls.sql` berjalan otomatis lewat
   `make build-prod`.
 - Biaya AI di halaman Biaya AI dihitung sendiri: token di `llm_calls` dikali harga di
   `apps/api/src/observability/ai-prices.json`. Kalau harga berubah atau ada model baru, ubah file itu lalu deploy.
