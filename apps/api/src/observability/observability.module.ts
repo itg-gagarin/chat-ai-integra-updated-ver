@@ -4,9 +4,9 @@ import { QUEUES } from '@integra/shared';
 import { MailModule } from '../mail/mail.module';
 import { AdminGuard } from '../rules/admin.guard';
 import { AlertRecipientsController } from './alert-recipients.controller';
+import { AiCostService } from './ai-cost.service';
 import { AlertsService } from './alerts.service';
 import { ConversationAlertsModule } from './conversation-alerts.module';
-import { LangfuseService } from './langfuse.service';
 import { LlmCallsService } from './llm-calls.service';
 import { ObservabilityController } from './observability.controller';
 
@@ -18,7 +18,7 @@ import { ObservabilityController } from './observability.controller';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUES.incoming }), MailModule, ConversationAlertsModule],
   controllers: [ObservabilityController, AlertRecipientsController],
-  providers: [LangfuseService, LlmCallsService, AlertsService, AdminGuard],
-  exports: [LangfuseService],
+  providers: [AiCostService, LlmCallsService, AlertsService, AdminGuard],
+  exports: [AiCostService],
 })
 export class ObservabilityModule {}

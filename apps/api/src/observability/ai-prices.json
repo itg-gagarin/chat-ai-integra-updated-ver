@@ -1,0 +1,20 @@
+{
+  "_about": "What the AI models cost, in US dollars per million tokens; the AI costs page multiplies our own token counts by these. Claude: https://platform.claude.com/docs/en/about-claude/pricing. Embeddings: https://openrouter.ai/api/v1/embeddings/models. When a price changes or a model is added, change it here together with checked_at. over_100k: the price of a call whose whole prompt, cache included, is over 100,000 tokens.",
+  "checked_at": "2026-12-28",
+  "models": {
+    "claude-opus-5-6": { "input": 4, "output": 20, "cache_read": 0.2, "cache_write_5m": 5 },
+    "claude-opus-5-5": { "input": 4, "output": 20, "cache_read": 0.2, "cache_write_5m": 5 },
+    "claude-opus-5": { "input": 5, "output": 25, "cache_read": 0.5, "cache_write_5m": 6.25 },
+    "claude-opus-4-8": { "input": 5, "output": 25, "cache_read": 0.5, "cache_write_5m": 6.25 },
+    "claude-sonnet-5-6": { "input": 2, "output": 10, "cache_read": 0.1, "cache_write_5m": 2.5 },
+    "claude-sonnet-5-5": { "input": 2, "output": 10, "cache_read": 0.1, "cache_write_5m": 2.5 },
+    "claude-sonnet-5": { "input": 2, "output": 10, "cache_read": 0.2, "cache_write_5m": 2.5 },
+    "claude-sonnet-4-6": { "input": 3, "output": 15, "cache_read": 0.3, "cache_write_5m": 3.75 },
+    "claude-haiku-5-5": {
+      "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write_5m": 0.125,
+      "over_100k": { "input": 0.5, "output": 2.5, "cache_read": 0.05, "cache_write_5m": 0.625 }
+    },
+    "claude-haiku-4-5": { "input": 1, "output": 5, "cache_read": 0.1, "cache_write_5m": 1.25 },
+    "text-embedding-3-small": { "input": 0.02, "output": 0, "cache_read": 0.02, "cache_write_5m": 0.02 }
+  }
+}

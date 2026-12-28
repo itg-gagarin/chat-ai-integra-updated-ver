@@ -17,7 +17,7 @@ export interface UsageFigures {
 
 /**
  * Every model call in the window (llm_calls, migration 022), WhatsApp and Playground alike, in
- * tokens. The money is Langfuse's to work out (observability/langfuse.service.ts).
+ * tokens. The money is observability/ai-cost.service.ts.
  */
 export interface ModelUsage {
   window_days: number;

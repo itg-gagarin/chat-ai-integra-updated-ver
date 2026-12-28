@@ -73,9 +73,14 @@ const MAINTENANCE_QUEUE = 'maintenance';
 
 async function scheduleMaintenance(): Promise<Queue> {
   const queue = new Queue(MAINTENANCE_QUEUE, { connection, prefix: 'integra' });
+  // A job that is gone, or runs at another interval now, stays in Redis until it is taken out.
+  const schedule = maintenanceSchedule();
+  for (const job of await queue.getRepeatableJobs()) {
+    if (schedule[job.name as keyof typeof schedule] !== Number(job.every)) await queue.removeRepeatableByKey(job.key);
+  }
   // A fixed name and repeat interval means a restart re-registers the same schedule rather than
   // stacking a second one on top of it.
-  for (const [name, every] of Object.entries(maintenanceSchedule())) {
+  for (const [name, every] of Object.entries(schedule)) {
     await queue.add(name, {}, { repeat: { every }, removeOnComplete: 50, removeOnFail: 100 });
   }
   return queue;

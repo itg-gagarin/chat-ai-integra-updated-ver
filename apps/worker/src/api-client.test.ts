@@ -69,7 +69,6 @@ describe('maintenance queue', () => {
     assert.equal(maintenancePath('enquiry-reminders'), '/reminders/internal/run');
     assert.equal(maintenancePath('contact-names'), '/channels/internal/names');
     assert.equal(maintenancePath('topic-sorting'), '/reporting/internal/topics');
-    assert.equal(maintenancePath('langfuse'), '/observability/internal/langfuse/sync');
     assert.equal(maintenancePath('something-old'), '/channels/internal/intake/sweep');
   });
 

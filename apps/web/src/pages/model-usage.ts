@@ -26,19 +26,19 @@ export interface ModelUsage {
   by_model: Array<UsageFigures & { model: string | null }>;
 }
 
-/** What those calls cost, from /reporting/ai-cost (Langfuse's prices, US dollars). */
+/** What those calls cost in US dollars, from /reporting/ai-cost: our token counts times the server's price list. */
 export interface AiCost {
-  status: 'ok' | 'not_connected' | 'unavailable';
-  error: string | null;
   window_days: number;
-  total: number | null;
+  total: number;
   daily: Array<{ day: string; cost: number }>;
   by_purpose: Record<string, number>;
   by_model: Record<string, number>;
   unpriced_models: string[];
-  waiting: number;
-  url: string | null;
+  /** Dollars per million tokens, for the models used in this window. */
+  prices: ModelPrice[];
+  prices_checked_at: string;
 }
+export interface ModelPrice { model: string; input: number; output: number; cache_read: number; cache_write_5m: number }
 
 export interface ModelCall {
   id: string;
@@ -108,6 +108,9 @@ export function formatUsd(value: number | null | undefined): string {
   if (value > 0 && value < 0.0001) return '<$0.0001';
   return `$${value > 0 && value < 1 ? value.toFixed(value < 0.01 ? 4 : 3) : value.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
 }
+
+/** A list price: "$4.00", "$0.125". */
+export const formatPrice = (value: number) => `$${value.toFixed(Math.max(2, (String(value).split('.')[1] ?? '').length))}`;
 
 /** Chart axis: "950", "12.3k", "4.5M". */
 export function compactTokens(value: number): string {

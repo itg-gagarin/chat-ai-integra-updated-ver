@@ -82,8 +82,8 @@ describe('reporting endpoints', () => {
     const reporting = { summary: vi.fn().mockResolvedValue({}) };
     const operations = { overview: vi.fn().mockResolvedValue({}) };
     const models = { usage: vi.fn().mockResolvedValue({}) };
-    const langfuse = { cost: vi.fn().mockResolvedValue({}) };
-    return { target: new ReportingController(reporting as never, operations as never, models as never, langfuse as never), reporting, operations, models, langfuse };
+    const costs = { cost: vi.fn().mockResolvedValue({}) };
+    return { target: new ReportingController(reporting as never, operations as never, models as never, costs as never), reporting, operations, models, costs };
   };
 
   it('pass the caller\'s departments to the summary and the overview', async () => {
@@ -101,11 +101,11 @@ describe('reporting endpoints', () => {
   });
 
   it('refuse the AI cost to an account limited to departments', async () => {
-    const { target, langfuse } = controller();
+    const { target, costs } = controller();
     await expect(target.aiCost(person(['SALES']), '30')).rejects.toBeInstanceOf(ForbiddenException);
-    expect(langfuse.cost).not.toHaveBeenCalled();
+    expect(costs.cost).not.toHaveBeenCalled();
     await target.aiCost(person([], 'SUPER_ADMIN'), '30');
-    expect(langfuse.cost).toHaveBeenCalledWith(30);
+    expect(costs.cost).toHaveBeenCalledWith(30);
   });
 
   it.each([

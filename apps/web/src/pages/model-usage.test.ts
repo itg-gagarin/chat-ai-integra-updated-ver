@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  OTHER_SERIES_KEY, callSummary, callTotals, compactTokens, dailyTokenSeries, formatLatency, formatTokens, formatUsd, placeModelCalls, purposeLabel, shortModelName,
+  OTHER_SERIES_KEY, callSummary, callTotals, compactTokens, dailyTokenSeries, formatLatency, formatPrice, formatTokens, formatUsd, placeModelCalls, purposeLabel, shortModelName,
   type ModelCall, type ModelCallGroup, type ModelUsage, type UsageFigures,
 } from './model-usage.ts';
 
@@ -31,6 +31,10 @@ describe('model usage helpers', () => {
     assert.equal(formatLatency(null), '—');
     assert.equal(formatLatency(850.4), '850 ms');
     assert.equal(formatLatency(1440), '1.4 s');
+  });
+
+  it('writes a price in full, never rounded', () => {
+    assert.deepEqual([4, 0.5, 0.125, 0.01].map(formatPrice), ['$4.00', '$0.50', '$0.125', '$0.01']);
   });
 
   it('drops the date suffix from a model name, and only that', () => {
