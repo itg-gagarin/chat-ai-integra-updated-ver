@@ -77,7 +77,7 @@ export function UsersCard() {
       key: 'departments', label: <span title={t('Whose customers this account sees')}>{t('Departments')}</span>, phone: 'wide',
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
         ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : t('Except confidential categories')}>{t('All departments')}</span>
-        : <AccessPills access={account} desks={desks}/>,
+        : <div className="py-2"><AccessPills access={account} desks={desks}/></div>,
     },
     {
       key: 'status', label: t('Status'), render: (account) => <span className="flex flex-col">
