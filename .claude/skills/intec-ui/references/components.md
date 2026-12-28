@@ -179,7 +179,8 @@ wrapper with a `min-w-[…]` on the table (see `pages/settings/pic-directory.tsx
 
 - **`LineChart`** — `data` (rows), `xKey` (default `label`), `series: { key, label, color? }[]`
   (default one series on `value`; several get CATEGORICAL + a legend), `height` (200),
-  `area`, `format`, `labelFormat`, `legend`, `ariaLabel`, lines are straight between points.
+  `area`, `format`, `labelFormat`, `legend`, `ariaLabel`, lines curve (`monotone`: through every point, never past it)
+  with a fading fill under the first series.
 - **`BarChart`** — `data: { label, value, color? }[]`, `height`, `categorical`, `horizontal`,
   `format`, `valueLabel` (what a bar counts; tooltip reads "SALES / Conversations: 25"; without it
   the bare number), `ariaLabel`.

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   Area, AreaChart, Bar, BarChart as RechartsBarChart, CartesianGrid, Cell, ResponsiveContainer,
   Tooltip as RechartsTooltip, XAxis, YAxis, type TooltipProps,
@@ -51,7 +51,7 @@ export interface LineChartProps {
   series?: ReadonlyArray<ChartSeries>;
   /** Default 200. */
   height?: number;
-  /** 12% fill under the line. Default on for one series, off for several. */
+  /** A fill under the line that fades out downwards. Default: under the first series only; true for all, false for none. */
   area?: boolean;
   format?(value: number): string;
   /** Formats x labels on the axis and in the tooltip. */
@@ -62,23 +62,30 @@ export interface LineChartProps {
   ariaLabel?: string;
 }
 
-/** Straight lines over time, so nothing is drawn between two counts that was not counted. */
+/**
+ * Curved lines over time. `monotone` still goes through every count and never above or below its two
+ * neighbours, so a curve cannot dip under zero or invent a peak.
+ */
 export function LineChart({ data, xKey = 'label', series = [{ key: 'value', label: t('Value') }], height = 200, area, format = defaultFormat, labelFormat, legend = true, ariaLabel }: LineChartProps) {
   const lines = series.map((entry, index) => ({ ...entry, color: entry.color ?? CATEGORICAL[index % CATEGORICAL.length] }));
-  const filled = area ?? lines.length === 1;
+  const filled = (index: number) => area ?? index === 0;
+  const fade = useId().replace(/:/g, '');
   return <div role="img" aria-label={ariaLabel} className="w-full min-w-0">
     {lines.length > 1 && legend && <ChartLegend className="mb-3" items={lines.map((line) => ({ label: line.label, color: line.color }))}/>}
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data as Record<string, unknown>[]} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+        <defs>{lines.map((line) => <linearGradient key={line.key} id={`${fade}-${line.key}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={line.color} stopOpacity={0.24}/><stop offset="100%" stopColor={line.color} stopOpacity={0.02}/>
+        </linearGradient>)}</defs>
         <CartesianGrid vertical={false} stroke="var(--chart-grid)"/>
         <XAxis dataKey={xKey} tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} minTickGap={12}
           tickFormatter={labelFormat ? (value) => labelFormat(String(value)) : undefined}/>
         <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={36} allowDecimals={false} tickFormatter={(value: number) => format(value)}/>
         <RechartsTooltip cursor={{ stroke: 'var(--border-strong)' }} isAnimationActive={false}
           content={<ChartTooltip format={format} labelFormat={labelFormat}/>}/>
-        {lines.map((line) => <Area key={line.key} type="linear" dataKey={line.key} name={line.label}
-          stroke={line.color} strokeWidth={2} strokeLinejoin="round"
-          fill={line.color} fillOpacity={filled ? 0.1 : 0}
+        {lines.map((line, index) => <Area key={line.key} type="monotone" dataKey={line.key} name={line.label}
+          stroke={line.color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
+          fill={filled(index) ? `url(#${fade}-${line.key})` : 'none'} fillOpacity={1}
           dot={false} activeDot={{ r: 4, fill: 'var(--surface-card)', stroke: line.color, strokeWidth: 2 }}
           isAnimationActive={false}/>)}
       </AreaChart>
