@@ -25,6 +25,8 @@ export interface AdminAccount {
   teams: string[];
   /** How it follows its PIC's teams; null when set by hand. */
   pic_access: PicAccess | null;
+  /** False: signs in with Google only. */
+  has_password: boolean;
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
@@ -71,12 +73,13 @@ export function passwordProblem(password: string): string | undefined {
 }
 
 /** What is wrong with the form, per field. `editing`: email and password are not part of an edit. */
-export function accountFormProblems(form: AccountForm, editing: boolean): Partial<Record<AccountField, string>> {
+export function accountFormProblems(form: AccountForm, editing: boolean, google = false): Partial<Record<AccountField, string>> {
   const problems: Partial<Record<AccountField, string>> = {};
   if (!editing) {
     if (!form.email.trim()) problems.email = t('Enter the email this person signs in with.');
     else if (!EMAIL.test(form.email.trim())) problems.email = t('This email does not look right, for example name@integragroup.co.id');
-    const password = passwordProblem(form.password);
+    // Left empty where Google can sign this person in instead.
+    const password = google && !form.password ? undefined : passwordProblem(form.password);
     if (password) problems.password = password;
   }
   if (!form.display_name.trim()) problems.display_name = t('Enter a name.');
@@ -126,7 +129,7 @@ export function createPayload(form: AccountForm) {
     role: form.role,
     departments: form.role === 'SUPER_ADMIN' ? [] : form.departments,
     teams: teamsFor(form),
-    password: form.password,
+    ...(form.password ? { password: form.password } : {}),
   };
 }
 

@@ -146,6 +146,10 @@ salah: kembali ke langkah 3.4 / 4.
 - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` (alamat publik API +
   `/api/v1/settings/gmail/callback`, harus terdaftar di OAuth client Google) untuk forward email ke PIC. Setelah
   deploy pertama, hubungkan Gmail di dashboard **Settings → Email pengirim forward**.
+  Tiga nilai yang sama juga menyalakan **Masuk dengan Google** di halaman login, lewat redirect URI yang sama:
+  tidak ada yang perlu didaftarkan lagi di Google. Yang bisa masuk hanya email yang aktif di Settings → Users.
+- `TRUST_PROXY=loopback` kalau ada reverse proxy di server yang sama yang meneruskan `X-Forwarded-For`, supaya
+  riwayat masuk dan batas percobaan login melihat alamat tiap orang, bukan alamat proxy.
 - Email sebagai kanal pelanggan (opsional, default mati) memakai OAuth client yang sama. Mailbox dihubungkan dan dinyalakan
   di **Settings → Email channel**, bukan di `.env`. `EMAIL_FETCH_INTERVAL_MS` dan `EMAIL_REPLY_NAME` opsional. Mulai
   dari "Read only", isi alamat CC dan domain staf di kartu **Email rules** dan **What email may do**, dan pastikan tidak ada sistem lain (n8n) yang membalas mailbox yang sama sebelum "Live".

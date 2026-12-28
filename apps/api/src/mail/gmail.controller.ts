@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, Logger, Post, Query, Redirect, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthPrincipal } from '../auth/auth-token.service';
+import { sourceOf, type SourceRequest } from '../auth/auth.service';
+import { GoogleLoginService } from '../auth/google-login.service';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
@@ -30,6 +32,7 @@ export class GmailController {
     private readonly gmail: GmailConnectionService,
     private readonly mailer: MailerService,
     private readonly inbox: GmailInboxConnection,
+    private readonly login: GoogleLoginService,
   ) {}
 
   @Get()
@@ -47,10 +50,15 @@ export class GmailController {
     return { data: { url: this.gmail.authorizationUrl(request.user?.sub ?? null) } };
   }
 
-  /** One redirect URI for both accounts: the signed state says which of them the consent was for. */
+  /** One redirect URI for both accounts and for signing in: the signed state says what the consent was for. */
   @Get('callback')
   @Redirect()
-  async callback(@Query('code') code?: string, @Query('state') state?: string, @Query('error') error?: string) {
+  async callback(@Req() request: SourceRequest, @Query('code') code?: string, @Query('state') state?: string, @Query('error') error?: string) {
+    if (this.login.owns(state)) {
+      const outcome = await this.login.complete({ code, state, error }, sourceOf(request));
+      // After the '#', which a browser never sends to a server, so it reaches no access log.
+      return { url: `${this.frontend()}/login#${new URLSearchParams({ google: 'ticket' in outcome ? outcome.ticket : '', ...('error' in outcome ? { error: outcome.error, ...(outcome.email ? { email: outcome.email } : {}) } : {}) })}` };
+    }
     const forInbox = this.inbox.owns(state);
     const back = (params: Record<string, string>) => ({
       url: `${this.settingsUrl()}?${new URLSearchParams({ ...params, ...(forInbox ? { tab: 'inbox', account: 'inbox' } : {}) })}`,
@@ -95,7 +103,11 @@ export class GmailController {
     return { data: { to: body.to, message_id: sent.message_id } };
   }
 
+  private frontend(): string {
+    return (process.env.FRONTEND_URL?.trim() || 'http://localhost:5173').replace(/\/+$/, '');
+  }
+
   private settingsUrl(): string {
-    return `${(process.env.FRONTEND_URL?.trim() || 'http://localhost:5173').replace(/\/+$/, '')}/settings`;
+    return `${this.frontend()}/settings`;
   }
 }

@@ -1,20 +1,40 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { Alert, Button, Input } from '../components';
+import google from '../assets/google.svg';
 import picture from '../assets/login.webp';
 import { useAuth } from '../auth';
+import { startGoogle, takeGoogleAnswer, useGoogleSignIn } from '../google-sign-in';
 import { LanguageToggle } from '../language';
 import { ThemeToggle } from '../theme';
 import { isTouch } from '../lib';
 import { t } from '../i18n/t.ts';
+import { googleProblem } from './settings/sign-ins';
 
 /** A name, the same in both languages. */
 const COMPANY = 'PT Integra Group';
 
 export function Login() {
-  const { login } = useAuth(); const navigate = useNavigate(); const location = useLocation();
+  const { login, loginWithGoogle } = useAuth(); const navigate = useNavigate(); const location = useLocation();
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [show, setShow] = useState(false); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const withGoogle = useGoogleSignIn();
+  const asked = useRef(false);
+  // Back from Google: the ticket works once, so it is taken once even when React runs this twice.
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    const answer = takeGoogleAnswer();
+    if (!answer) return;
+    if (!answer.ticket) { setError(googleProblem(answer.error, answer.email)); return; }
+    setLoading(true);
+    loginWithGoogle(answer.ticket, answer.nonce).then(() => navigate(answer.from, { replace: true }))
+      .catch((reason: unknown) => { setError(reason instanceof Error ? reason.message : String(reason)); setLoading(false); });
+  }, [loginWithGoogle, navigate]);
+  const openGoogle = async () => {
+    setLoading(true); setError('');
+    try { await startGoogle((location.state as { from?: string } | null)?.from ?? '/'); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); setLoading(false); }
+  };
   const submit = async (event: FormEvent) => { event.preventDefault(); setLoading(true); setError(''); try { await login(email, password); navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true }); } catch (reason) { setError(reason instanceof Error ? reason.message : t('Sign-in failed')); } finally { setLoading(false); } };
 
   return <main className="relative grid min-h-dvh place-items-center bg-subtle max-md:items-start max-md:bg-card sm:px-8 md:py-16">
@@ -32,7 +52,14 @@ export function Login() {
       <form onSubmit={submit} className="flex flex-col justify-center px-5 py-8 sm:px-10">
         <h1 className="m-0 text-h1 text-ink">{t('Sign in')}</h1>
         <p className="mb-0 mt-1 text-body text-muted">{t('Use your ITG-Assistant account.')}</p>
-        <div className="mt-6 flex flex-col gap-4">
+        {error && <Alert tone="critical" title={t('Could not sign in')} className="mt-4">{error}</Alert>}
+        {withGoogle && <>
+          <Button variant="outline" size="lg" fullWidth className="mt-6" disabled={loading} onClick={() => void openGoogle()}>
+            <img src={google} alt="" width={16} height={16}/>{t('Sign in with Google')}
+          </Button>
+          <div className="mt-5 flex items-center gap-3 text-small text-muted before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">{t('or with a password')}</div>
+        </>}
+        <div className={withGoogle ? 'mt-4 flex flex-col gap-4' : 'mt-6 flex flex-col gap-4'}>
           <Input label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!isTouch()}/>
           <Input label={t('Password')} type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required
             suffix={<button type="button" onClick={() => setShow(!show)} aria-label={show ? t('Hide password') : t('Show password')} title={show ? t('Hide password') : t('Show password')}
@@ -40,7 +67,6 @@ export function Login() {
               {show ? <EyeOff size={15} aria-hidden="true"/> : <Eye size={15} aria-hidden="true"/>}
             </button>}/>
         </div>
-        {error && <Alert tone="critical" title={t('Could not sign in')} className="mt-4">{error}</Alert>}
         <Button type="submit" variant="advance" size="lg" fullWidth className="mt-6" disabled={loading}>
           {loading ? t('Signing in…') : t('Sign in')}
         </Button>

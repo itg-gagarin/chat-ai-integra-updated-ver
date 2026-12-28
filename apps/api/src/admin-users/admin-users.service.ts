@@ -3,6 +3,8 @@ import type { PoolClient } from 'pg';
 import { ROUTING_KEY_PATTERN } from '@integra/shared';
 import { z } from 'zod';
 import type { AuthPrincipal } from '../auth/auth-token.service';
+import { MIN_PASSWORD_LENGTH, NO_PASSWORD, passwordRule as password, type SignInMethod, type SignInOutcome } from '../auth/auth.service';
+import { googleClient } from '../auth/google-client';
 import { teamsWithin, type AdminDepartment } from '../auth/departments';
 import { PasswordService } from '../auth/password.service';
 import { DatabaseService } from '../database/database.service';
@@ -18,11 +20,8 @@ import { CATEGORY_CODE } from '../rules/category-list';
  */
 
 export const ADMIN_ROLES = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'] as const;
-export const MIN_PASSWORD_LENGTH = 12;
+export { MIN_PASSWORD_LENGTH };
 
-const password = z.string()
-  .min(MIN_PASSWORD_LENGTH, `Password minimal ${MIN_PASSWORD_LENGTH} karakter`)
-  .max(256, 'Password maksimal 256 karakter');
 const departments = z.array(z.string().regex(CATEGORY_CODE, 'Department tidak dikenal').refine((code) => code !== 'OTHERS', 'OTHERS bukan department'))
   .max(40)
   .refine((list) => new Set(list).size === list.length, 'Department tidak boleh dobel');
@@ -38,7 +37,8 @@ export const CreateAdminUserSchema = z.object({
   role: z.enum(ADMIN_ROLES),
   departments: departments.default([]),
   teams: teams.optional(),
-  password,
+  /** Left out: the person signs in with Google. */
+  password: password.optional(),
 });
 export const UpdateAdminUserSchema = z.object({
   display_name: displayName.optional(),
@@ -73,12 +73,14 @@ export interface AdminUserView {
   teams: string[];
   /** How it follows its PIC's teams, or null when set by hand. */
   pic_access: PicAccess | null;
+  /** False: signs in with Google only. */
+  has_password: boolean;
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
 }
 
-const COLUMNS = 'id, email, display_name, role, status, departments, teams, pic_access, last_login_at, created_at, updated_at';
+const COLUMNS = `id, email, display_name, role, status, departments, teams, pic_access, password_hash <> '${NO_PASSWORD}' AS has_password, last_login_at, created_at, updated_at`;
 type AuditAction = 'CREATE' | 'UPDATE' | 'DISABLE' | 'ENABLE' | 'RESET_PASSWORD' | 'DELETE';
 type Actor = Pick<AuthPrincipal, 'sub' | 'email'>;
 
@@ -93,6 +95,11 @@ function departmentError(error: unknown): unknown {
     ? new BadRequestException('Department tidak dikenal. Muat ulang halaman lalu pilih lagi.')
     : error;
 }
+
+const PASSWORD_NEEDED = 'Isi password awal untuk akun baru.';
+
+/** One line of the sign-in history. */
+export interface SignIn { id: string; email: string; display_name: string | null; method: SignInMethod; outcome: SignInOutcome; address: string | null; device: string | null; created_at: string }
 
 const PIC_ON_OTHERS_ONLY = 'PIC ini hanya di tim Umum / Lain-lain, yang tidak punya department. Tambahkan tim lain dulu, atau buat akun biasa.';
 
@@ -123,9 +130,23 @@ export class AdminUsersService {
     return result.rows;
   }
 
+  /** The latest sign-ins and refusals. The name is of the account that has the email now. */
+  async signIns(): Promise<SignIn[]> {
+    return (await this.database.query<SignIn>(
+      `SELECT e.id, e.email, a.display_name, e.method, e.outcome, e.address, e.device, e.created_at
+         FROM sign_in_events e LEFT JOIN admin_users a ON lower(a.email) = e.email ORDER BY e.created_at DESC, e.id DESC LIMIT 200`)).rows;
+  }
+
+  /** No password only where Google can stand in for it. */
+  private async firstHash(value: string | undefined): Promise<string> {
+    if (value) return this.passwords.hash(value);
+    if (!googleClient()) throw new BadRequestException(PASSWORD_NEEDED);
+    return NO_PASSWORD;
+  }
+
   async create(input: CreateAdminUser, actor: Actor): Promise<AdminUserView> {
     const access = limits(input.role, input.departments, input.teams ?? []);
-    const hash = await this.passwords.hash(input.password);
+    const hash = await this.firstHash(input.password);
     return this.database.transaction((client) => this.insert(client, { ...input, ...access }, hash, null, actor));
   }
 
@@ -135,8 +156,8 @@ export class AdminUsersService {
       let created: AdminUserView;
       try {
         created = (await client.query<AdminUserView>(
-          `INSERT INTO admin_users(email, display_name, password_hash, role, departments, teams, pic_access)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
+          `INSERT INTO admin_users(email, display_name, password_hash, role, departments, teams, pic_access, must_change_password)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $3 <> '${NO_PASSWORD}') RETURNING ${COLUMNS}`,
           [input.email, input.display_name, hash, input.role, input.departments, input.teams, picAccess],
         )).rows[0]!;
       } catch (error) {
@@ -187,7 +208,6 @@ export class AdminUsersService {
    * has it. From then on it sees what the PIC receives, and follows when their teams change.
    */
   async linkPic(input: PicLogin, actor: Actor): Promise<AdminUserView> {
-    const hash = input.password ? await this.passwords.hash(input.password) : null;
     return this.database.transaction(async (client) => {
       const rows = (await client.query<{ name: string; email: string | null; category: string; routing_key: string; login_id: string | null }>(
         'SELECT name, lower(trim(email)) AS email, category, routing_key, login_id FROM pic_contacts WHERE id = ANY($1::uuid[]) AND removed_at IS NULL FOR UPDATE', [input.ids])).rows;
@@ -198,7 +218,7 @@ export class AdminUsersService {
       const found = (await client.query<{ id: string }>('SELECT id FROM admin_users WHERE lower(email) = $1', [email])).rows[0];
       let account: AdminUserView;
       if (!found) {
-        if (!hash) throw new BadRequestException('Isi password awal untuk akun baru.');
+        const hash = await this.firstHash(input.password);
         account = await this.insert(client, { email, display_name: rows[0]!.name, role: input.role, ...access }, hash, input.access, actor);
       } else {
         const before = await this.load(client, found.id);
@@ -289,6 +309,7 @@ export class AdminUsersService {
   }
 
   /**
+   * Set for someone else, it is only good for choosing their own at the next sign-in.
    * Sets a new password and ends the account's current sessions: AdminGuard refuses a token
    * issued before password_changed_at. A super admin resetting their own password is signed
    * out too, and signs in again with the new one.
@@ -302,8 +323,8 @@ export class AdminUsersService {
     return this.database.transaction(async (client) => {
       await this.load(client, id);
       await client.query(
-        'UPDATE admin_users SET password_hash = $2, password_changed_at = to_timestamp($3), updated_at = now() WHERE id = $1',
-        [id, hash, Date.now() / 1000],
+        'UPDATE admin_users SET password_hash = $2, password_changed_at = to_timestamp($3), must_change_password = $4, updated_at = now() WHERE id = $1',
+        [id, hash, Date.now() / 1000, id !== actor.sub],
       );
       await this.audit(client, actor, id, 'RESET_PASSWORD', null, null);
       return { id, password_reset: true as const };
@@ -337,9 +358,10 @@ export class AdminUsersService {
   }
 
   private async audit(client: PoolClient, actor: Actor, targetId: string, action: AuditAction, before: AdminUserView | null, after: AdminUserView | null) {
+    const of = (view: AdminUserView | null) => view && JSON.stringify({ ...view, has_password: undefined });
     await client.query(
       `INSERT INTO admin_user_audit(actor_id, actor_email, target_id, action, before, after) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [actor.sub, actor.email, targetId, action, before && JSON.stringify(before), after && JSON.stringify(after)],
+      [actor.sub, actor.email, targetId, action, of(before), of(after)],
     );
   }
 }

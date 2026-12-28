@@ -1,10 +1,12 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, CategoryPill, type PillTone, Select, StatusPill } from '../components';
+import { Button, Card, CategoryPill, type PillTone, Select, StatusPill } from '../components';
 import { useAuth } from '../auth';
 import { canOpen, limitOf, type AdminRole } from '../departments';
 import { ROLE_OPTIONS, roleLabel } from './settings/admin-users';
+import { ChangePasswordDialog } from '../change-password';
 import { cn } from '../lib';
+import { useToast } from '../toast';
 import { AlertRecipientsCard } from './settings/alert-recipients-card';
 import { BulkExportsCard } from './settings/bulk-exports-card';
 import { CareerLinkCard } from './settings/career-link-card';
@@ -115,9 +117,12 @@ export function SettingsPage() {
 
 function AccountCard() {
   const { user } = useAuth();
+  const toast = useToast();
+  const [changing, setChanging] = useState(false);
   const departments = limitOf(user);
   if (!user) return null;
-  return <Card title={user.display_name} subtitle={user.email}>
+  return <Card title={user.display_name} subtitle={user.email} actions={user.has_password === false ? undefined : <Button variant="outline" onClick={() => setChanging(true)}>{t('Change password')}</Button>}>
+    {changing && <ChangePasswordDialog onClose={() => setChanging(false)} onSaved={() => { setChanging(false); toast({ title: t('Password changed'), body: t('Your other devices are signed out.') }); }}/>}
     <dl className="m-0 grid gap-x-6 gap-y-4 text-body sm:grid-cols-[120px_minmax(0,1fr)]">
       <dt className="text-muted">{t('Role')}</dt>
       <dd className="m-0 flex flex-col items-start gap-1.5">

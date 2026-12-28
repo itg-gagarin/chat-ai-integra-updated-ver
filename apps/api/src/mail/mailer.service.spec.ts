@@ -164,7 +164,7 @@ describe('MailerService', () => {
     it('goes only to the address typed, never with the forward CC or BCC copies', async () => {
       sendMail.mockResolvedValue(accepted);
       const gmail = gmailConnected();
-      const controller = new GmailController(gmail as never, new MailerService(gmail as never));
+      const controller = new GmailController(gmail as never, new MailerService(gmail as never), { owns: () => false } as never, { owns: () => false } as never);
       await controller.test({ to: 'someone@integra.test' });
       expect(sendMail).toHaveBeenCalledTimes(1);
       const sent = sendMail.mock.calls[0]![0];

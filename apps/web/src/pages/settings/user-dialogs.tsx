@@ -10,6 +10,7 @@ import {
 } from './admin-users';
 import { AccessPicker, AccessPills, usePics } from './access-parts';
 import { canHaveLogin, loginOf, peopleOf, type Person } from './pic-types';
+import { useGoogleSignIn } from '../../google-sign-in';
 import { t } from '../../i18n/t.ts';
 
 /** `person`: a login for this PIC. Without it the form first asks whose login it is. */
@@ -61,12 +62,13 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
   const person = editing ? people.find((entry) => entry.rows.some((row) => row.login_id === editing.id)) : people.find((entry) => entry.rows.some((row) => row.id === personId));
   /** The account that already has this PIC's email: connecting it needs no new password. */
   const existing = !editing && person ? loginOf(person, accounts)?.account : undefined;
+  const google = useGoogleSignIn();
   const problems = useMemo(() => {
-    if (!fromPic) return accountFormProblems(form, Boolean(editing));
+    if (!fromPic) return accountFormProblems(form, Boolean(editing), google);
     if (editing) return form.display_name.trim() ? {} : { display_name: t('Enter a name.') };
-    const password = existing ? undefined : passwordProblem(form.password);
+    const password = existing || (google && !form.password) ? undefined : passwordProblem(form.password);
     return password ? { password } : {};
-  }, [form, editing, fromPic, existing]);
+  }, [form, editing, fromPic, existing, google]);
   const shown = (field: AccountField) => serverFields[field] ?? (submitted ? problems[field] : undefined);
   const ownAccount = editing?.id === myId;
   const superAdmin = form.role === 'SUPER_ADMIN';
@@ -94,7 +96,7 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
       if (!editing && person && fromPic) {
         const { data } = await api<{ data: AdminAccount }>('/admin-users/from-pic', {
           method: 'POST',
-          body: JSON.stringify({ ids: person.rows.map((row) => row.id), role: form.role, access, ...(existing ? {} : { password: form.password }) }),
+          body: JSON.stringify({ ids: person.rows.map((row) => row.id), role: form.role, access, ...(existing || !form.password ? {} : { password: form.password }) }),
         });
         onSaved({ title: existing ? t('Login connected') : t('User added'), body: data.status === 'ACTIVE' ? t('{0} can now sign in with {1}.', data.display_name, data.email) : t('{0} is disabled. Enable it in Users.', data.email) });
         return;
@@ -178,8 +180,9 @@ export function UserFormDialog({ state, myId, onClose, onSaved }: {
                 : t('None selected: sees every department except confidential ones.')}</span>}
       </fieldset>}
 
-      {!editing && !(fromPic && (existing || !person)) && <Input label={t('Initial password')} type="password" autoComplete="new-password" value={form.password} disabled={busy}
-        error={shown('password')} hint={t('At least {0} characters. Share it with the person privately.', MIN_PASSWORD_LENGTH)}
+      {!editing && !(fromPic && (existing || !person)) && <Input label={google ? t('First password (optional)') : t('Initial password')} type="password" autoComplete="new-password" value={form.password} disabled={busy}
+        error={shown('password')} hint={google ? t('Leave it empty when they sign in with Google. Otherwise at least {0} characters; they choose their own at the first sign-in.', MIN_PASSWORD_LENGTH)
+          : t('At least {0} characters. They choose their own at the first sign-in.', MIN_PASSWORD_LENGTH)}
         onChange={(event) => set('password', event.target.value)}/>}
     </form>
   </Dialog>;
@@ -227,7 +230,7 @@ export function ResetPasswordDialog({ account, myId, onClose, onSaved }: {
   return <Dialog width={440} busy={busy} onClose={onClose} title={t('Reset password for {0}', account.display_name)}
     description={own
       ? t('You are signed out straight away and sign in again with the new password.')
-      : t('Every session of this account ends now. Share the new password with the person privately.')}
+      : t('Every session of this account ends now. They choose their own password when they sign in with this one.')}
     footer={<>
       <Button variant="outline" onClick={onClose} disabled={busy}>{t('Cancel')}</Button>
       <Button type="submit" form="reset-password-form" variant="commit" disabled={busy}>{busy ? t('Resetting…') : t('Reset password')}</Button>

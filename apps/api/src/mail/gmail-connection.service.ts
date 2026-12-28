@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { googleClient } from '../auth/google-client';
 import { knownAdmin } from '../auth/known-admin.sql';
 import { DatabaseService } from '../database/database.service';
 
@@ -197,11 +198,8 @@ export class GmailConnectionService {
 
   // --- internals ---------------------------------------------------------------------------
 
-  private client(): { client_id: string; client_secret: string; redirect_uri: string } | null {
-    const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
-    const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
-    const redirectUri = process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim();
-    return clientId && clientSecret && redirectUri ? { client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri } : null;
+  private client() {
+    return googleClient();
   }
 
   private requireClient() {

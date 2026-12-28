@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthTokenService } from '../auth/auth-token.service';
 import { AuthService } from '../auth/auth.service';
 import { LoginThrottle } from '../auth/login-throttle';
@@ -68,8 +68,10 @@ describe.skipIf(!DATABASE_URL)('admin accounts in Postgres', () => {
   });
 
   const newEmail = () => `user-${randomUUID()}@integra.test`;
+  /** The person has chosen their own password since the super admin set one. */
+  const ownPassword = (id: string) => client.query('UPDATE admin_users SET must_change_password = false WHERE id = $1', [id]);
   const auditOf = async (id: string) => (await client.query<{ action: string; actor_id: string; before: unknown; after: unknown }>(
-    'SELECT action, actor_id, before, after FROM admin_user_audit WHERE target_id = $1 ORDER BY created_at, action', [id],
+    'SELECT action, actor_id, before, after FROM admin_user_audit WHERE target_id = $1 ORDER BY created_at, cmin::text::bigint', [id],
   )).rows;
 
   it('creates an account that can sign in, and records it without the password', async () => {
@@ -84,6 +86,46 @@ describe.skipIf(!DATABASE_URL)('admin accounts in Postgres', () => {
     const audit = await auditOf(created.id);
     expect(audit).toEqual([{ action: 'CREATE', actor_id: actor.sub, before: null, after: expect.objectContaining({ email }) }]);
     expect(JSON.stringify(audit)).not.toMatch(/password|scrypt/);
+  });
+
+  it('lets a first password open nothing but choosing another', async () => {
+    const email = newEmail();
+    const made = await users.create({ email, display_name: 'New', role: 'VIEWER', departments: [], password: PASSWORD }, actor);
+    const first = await auth.login({ email, password: PASSWORD });
+    expect(first.user).toMatchObject({ must_change_password: true, has_password: true });
+    const claims = tokens.verify(first.access_token);
+    await expect(auth.activePrincipal(claims)).rejects.toMatchObject({ status: 403, response: expect.objectContaining({ code: 'PASSWORD_CHANGE_REQUIRED' }) });
+    await expect(auth.changePassword(claims, { current_password: 'not-the-password', new_password: 'my-own-password' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(auth.changePassword(claims, { current_password: PASSWORD, new_password: PASSWORD })).rejects.toBeInstanceOf(BadRequestException);
+    const own = await auth.changePassword(claims, { current_password: PASSWORD, new_password: 'my-own-password' });
+    await expect(auth.activePrincipal(tokens.verify(own.access_token))).resolves.toMatchObject({ sub: made.id });
+    // A device signed in earlier is out.
+    await expect(auth.activePrincipal({ ...claims, iat: claims.iat - 5 })).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(auth.login({ email, password: PASSWORD })).rejects.toBeInstanceOf(UnauthorizedException);
+    expect((await auditOf(made.id)).map((row) => row.action).sort()).toEqual(['CHANGE_PASSWORD', 'CREATE']);
+  });
+
+  it('signs in with Google only who is listed and active, and keeps the history', async () => {
+    const email = newEmail();
+    vi.stubEnv('GOOGLE_OAUTH_CLIENT_ID', '');
+    await expect(users.create({ email, display_name: 'G', role: 'VIEWER', departments: [] }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    vi.stubEnv('GOOGLE_OAUTH_CLIENT_ID', 'c'); vi.stubEnv('GOOGLE_OAUTH_CLIENT_SECRET', 's'); vi.stubEnv('GOOGLE_OAUTH_REDIRECT_URI', 'https://x.test/cb');
+    const made = await users.create({ email, display_name: 'G', role: 'VIEWER', departments: ['HR'] }, actor);
+    vi.unstubAllEnvs();
+    expect(made.has_password).toBe(false);
+    await expect(auth.login({ email, password: '!' })).rejects.toBeInstanceOf(UnauthorizedException);
+
+    const id = await auth.listedForGoogle(email, {});
+    const session = await auth.loginWithGoogle(id!, { address: '10.0.0.9', device: 'Test' });
+    await expect(auth.activePrincipal(tokens.verify(session.access_token))).resolves.toMatchObject({ sub: made.id, departments: ['HR'] });
+
+    const stranger = newEmail();
+    await expect(auth.listedForGoogle(stranger, {})).resolves.toBeNull();
+    await users.disable(made.id, actor);
+    await expect(auth.listedForGoogle(email, {})).resolves.toBeNull();
+    await expect(auth.loginWithGoogle(id!, {})).rejects.toBeInstanceOf(UnauthorizedException);
+    const history = (await users.signIns()).filter((row) => row.email === email || row.email === stranger).map((row) => `${row.method} ${row.outcome}`);
+    expect(history).toEqual(['google disabled', 'google not_listed', 'google ok', 'password wrong_password']);
   });
 
   it('gives a department admin at least one department, in the service and in the database', async () => {
@@ -144,6 +186,7 @@ describe.skipIf(!DATABASE_URL)('admin accounts in Postgres', () => {
 
   it('disables and enables an account, which AdminGuard sees on the next request', async () => {
     const created = await users.create({ email: newEmail(), display_name: 'A', role: 'ANALYST', departments: [], password: PASSWORD }, actor);
+    await ownPassword(created.id);
     const { access_token } = await auth.login({ email: created.email, password: PASSWORD });
     const claims = tokens.verify(access_token);
     await users.disable(created.id, actor);
@@ -156,6 +199,7 @@ describe.skipIf(!DATABASE_URL)('admin accounts in Postgres', () => {
 
   it('resets a password: the old one stops working and so do the sessions signed in with it', async () => {
     const created = await users.create({ email: newEmail(), display_name: 'A', role: 'ANALYST', departments: [], password: PASSWORD }, actor);
+    await ownPassword(created.id);
     const { access_token } = await auth.login({ email: created.email, password: PASSWORD });
     // Signed in just now, so in the same second as the reset below, or the one before.
     const old = tokens.verify(access_token);
@@ -169,6 +213,9 @@ describe.skipIf(!DATABASE_URL)('admin accounts in Postgres', () => {
     // the token, so the database's clock cannot make it look older.
     await new Promise((resolve) => setTimeout(resolve, 1000 - (Date.now() % 1000) + 10));
     const fresh = await auth.login({ email: created.email, password: 'another-long-password' });
+    // Not refused as old: it is asked for a password of the person's own.
+    await expect(auth.activePrincipal(tokens.verify(fresh.access_token))).rejects.toMatchObject({ status: 403 });
+    await ownPassword(created.id);
     await expect(auth.activePrincipal(tokens.verify(fresh.access_token))).resolves.toMatchObject({ sub: created.id });
 
     const audit = await auditOf(created.id);

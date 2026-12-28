@@ -15,6 +15,8 @@ export interface AuthPrincipal {
   departments?: readonly AdminDepartment[];
   /** Read with `departments`, and narrows them: see DataScope. */
   teams?: readonly string[];
+  /** How the person signed in. Absent on tokens from before Google sign-in: a password. */
+  amr?: 'password' | 'google';
   iat: number;
   exp: number;
   iss: 'integra-ai';
@@ -24,11 +26,11 @@ export interface AuthPrincipal {
 @Injectable()
 export class AuthTokenService {
   constructor(private readonly config: ConfigService) {}
-  sign(user: { id: string; email: string; display_name: string; role: AuthPrincipal['role'] }): { access_token: string; expires_in: number } {
+  sign(user: { id: string; email: string; display_name: string; role: AuthPrincipal['role'] }, method: 'password' | 'google' = 'password'): { access_token: string; expires_in: number } {
     const now = Math.floor(Date.now() / 1000);
     const expiresIn = this.config.get<number>('JWT_EXPIRES_IN_SECONDS', 28800);
     const header = this.encode({ alg: 'HS256', typ: 'JWT' });
-    const payload = this.encode({ sub: user.id, email: user.email, name: user.display_name, role: user.role, iat: now, exp: now + expiresIn, iss: 'integra-ai', aud: 'integra-dashboard' });
+    const payload = this.encode({ sub: user.id, email: user.email, name: user.display_name, role: user.role, amr: method, iat: now, exp: now + expiresIn, iss: 'integra-ai', aud: 'integra-dashboard' });
     return { access_token: `${header}.${payload}.${this.signature(`${header}.${payload}`)}`, expires_in: expiresIn };
   }
 

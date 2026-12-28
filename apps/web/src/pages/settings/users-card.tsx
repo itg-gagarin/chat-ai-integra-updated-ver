@@ -7,6 +7,7 @@ import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { AccessPills, usePics } from './access-parts';
 import { disableBlocked, roleLabel, rolesFor, type AdminAccount } from './admin-users';
+import { SignInsCard } from './sign-ins-card';
 import { ResetPasswordDialog, UserFormDialog, type UserDialogState } from './user-dialogs';
 import { t } from '../../i18n/t.ts';
 
@@ -119,6 +120,8 @@ export function UsersCard() {
                 empty={<Empty icon={UsersRound} title={needle ? t('No user matches') : t('No users yet')}/>}/>}
       </div>
     </Card>
+
+    <SignInsCard/>
 
     <Card title={t('What each role can do')}>
       <dl className="m-0 grid gap-x-6 gap-y-3 text-body sm:grid-cols-[160px_minmax(0,1fr)]">

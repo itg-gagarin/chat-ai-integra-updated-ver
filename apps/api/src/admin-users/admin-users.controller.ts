@@ -32,6 +32,9 @@ export class AdminUsersController {
   @Get()
   async list() { return { data: await this.users.list() }; }
 
+  @Get('sign-ins')
+  async signIns() { return { data: await this.users.signIns() }; }
+
   @Post()
   async create(@Body(new ZodBody(CreateAdminUserSchema)) body: CreateAdminUser, @Req() request: SuperAdminRequest) {
     return { data: await this.users.create(body, request.user) };

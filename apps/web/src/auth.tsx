@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AdminRole } from './departments';
 import { api, clearAccessToken, publicApi } from './lib';
+import { FirstPassword } from './change-password';
 import { t } from './i18n/t.ts';
 
 /**
@@ -10,8 +11,9 @@ import { t } from './i18n/t.ts';
  * docs/DEPARTMENT-SCOPING-PLAN.md). Optional because a session saved before it existed lacks it
  * until /auth/me answers. Read it through `departments.ts`.
  */
-export interface AdminUser { id: string; email: string; display_name: string; role: AdminRole; departments?: string[]; }
-interface AuthContextValue { user: AdminUser | null; loading: boolean; login(email: string, password: string): Promise<void>; logout(): void; }
+export interface AdminUser { id: string; email: string; display_name: string; role: AdminRole; departments?: string[]; must_change_password?: boolean; has_password?: boolean; }
+interface AuthContextValue { user: AdminUser | null; loading: boolean; login(email: string, password: string): Promise<void>; loginWithGoogle(ticket: string, nonce: string): Promise<void>; changePassword(current: string, next: string): Promise<void>; logout(): void; }
+interface Session { access_token: string; user: AdminUser }
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -30,13 +32,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('integra:unauthorized', unauthorized);
   }, [queryClient]);
 
+  const keep = (session: Session) => {
+    localStorage.setItem('integra_access_token', session.access_token);
+    localStorage.setItem('integra_user', JSON.stringify(session.user));
+    setUser(session.user);
+  };
+
   const value = useMemo<AuthContextValue>(() => ({
     user, loading,
     async login(email, password) {
-      const result = await publicApi<{ access_token: string; user: AdminUser }>('/auth/login', { email, password });
-      localStorage.setItem('integra_access_token', result.access_token);
-      localStorage.setItem('integra_user', JSON.stringify(result.user));
-      setUser(result.user);
+      keep(await publicApi<Session>('/auth/login', { email, password }));
+    },
+    async loginWithGoogle(ticket, nonce) { keep(await publicApi<Session>('/auth/google/finish', { ticket, nonce })); },
+    async changePassword(current, next) {
+      keep(await api<Session>('/auth/password', { method: 'POST', body: JSON.stringify({ current_password: current, new_password: next }) }));
     },
     logout() { clearAccessToken(); queryClient.clear(); setUser(null); },
   }), [user, loading, queryClient]);
@@ -58,5 +67,6 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     </div>
   </div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }}/>;
+  if (user.must_change_password) return <FirstPassword/>;
   return children;
 }

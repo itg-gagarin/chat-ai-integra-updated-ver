@@ -81,7 +81,7 @@ describe('the departments an account may hold', () => {
     const row = { id: USER_ID, email: 'hr@integra.test', display_name: 'HR', password_hash: 'x', role: 'ANALYST', status: 'ACTIVE', departments: ['HR'], teams: ['HR'] };
     const service = new AuthService({ query: vi.fn().mockResolvedValue({ rows: [row] }) } as never, {} as never, tokens, config as never);
     await expect(service.getActiveUser(USER_ID, 0)).resolves.toEqual({
-      id: USER_ID, email: 'hr@integra.test', display_name: 'HR', role: 'ANALYST', departments: ['HR'], teams: ['HR'],
+      id: USER_ID, email: 'hr@integra.test', display_name: 'HR', role: 'ANALYST', departments: ['HR'], teams: ['HR'], has_password: true, must_change_password: false,
     });
   });
 });
