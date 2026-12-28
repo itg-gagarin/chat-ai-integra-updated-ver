@@ -9,9 +9,12 @@ import {
 import { api, cn } from '../../lib';
 import { useCategories } from '../../use-categories';
 import { useToast } from '../../toast';
+import { usePics } from './access-parts';
+import { roleLabel, type AdminAccount } from './admin-users';
+import { UserFormDialog } from './user-dialogs';
 import { PicFormDialog, type PicDialogState } from './pic-form-dialog';
 import {
-  CONTACT_SHARE_LABEL, deskOrder, looksUsable, peopleOf, roleOf, ROLE_LABEL, type Destination, type Person, type Pic, type PicResponse, type PicRole,
+  canHaveLogin, CONTACT_SHARE_LABEL, deskOrder, loginOf, looksUsable, peopleOf, roleOf, ROLE_LABEL, type Destination, type Person, type Pic, type PicRole,
 } from './pic-types';
 import { t } from '../../i18n/t.ts';
 
@@ -36,7 +39,12 @@ export function PicDirectory({ department }: {
   const client = useQueryClient();
   const toast = useToast();
   const categories = useCategories();
-  const query = useQuery({ queryKey: ['pic'], queryFn: () => api<PicResponse>('/pic') });
+  const query = usePics();
+  // Accounts are a super admin's; a department admin sees no logins here.
+  const superAdmin = user?.role === 'SUPER_ADMIN';
+  const accounts = useQuery({ enabled: superAdmin, queryKey: ['admin-users'], queryFn: () => api<{ data: AdminAccount[] }>('/admin-users') }).data?.data;
+  /** A row of the PIC who gets a login. */
+  const [loginFor, setLoginFor] = useState<string | null>(null);
   const pics = query.data?.data ?? [];
   const destinations = query.data?.destinations ?? [];
 
@@ -47,7 +55,7 @@ export function PicDirectory({ department }: {
   const [filter, setFilter] = useState<Filter>('all');
   const [category, setCategory] = useState('');
 
-  const refresh = () => client.invalidateQueries({ queryKey: ['pic'] });
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['pic'] }), client.invalidateQueries({ queryKey: ['admin-users'] })]);
 
   const order = [...new Set([...categories.map((entry) => entry.code), ...destinations.map((desk) => desk.category)])];
   const desks = [...destinations].sort((left, right) => order.indexOf(left.category) - order.indexOf(right.category)
@@ -58,6 +66,7 @@ export function PicDirectory({ department }: {
     .filter((person) => !department || person.rows.some((pic) => pic.category === department));
   const changed = highlight ? people.find((person) => person.rows.some((pic) => pic.id === highlight)) : undefined;
   const highlighted = changed?.key;
+  const loginPerson = loginFor ? people.find((person) => person.rows.some((pic) => pic.id === loginFor)) : undefined;
   const anchor = changed && `pic-${changed.rows[0]!.id}`;
 
   useEffect(() => {
@@ -111,21 +120,27 @@ export function PicDirectory({ department }: {
   const busy = (person: Person) => (setActive.isPending && setActive.variables?.person.key === person.key) || (remove.isPending && remove.variables?.key === person.key);
 
   const columns: ReadonlyArray<DataTableColumn<Person>> = [
-    { key: 'name', label: t('Name'), render: (person) => <div id={`pic-${person.rows[0]!.id}`} className="flex items-center gap-3">
+    { key: 'name', label: t('Name'), render: (person) => <div id={`pic-${person.rows[0]!.id}`} className="flex items-center gap-3 py-2.5">
       <Avatar name={person.name}/>
       <div className="min-w-0" title={t('Customers get: {0}', sharedWithCustomer(person))}>
         <div className="max-w-60 truncate font-medium leading-[1.4] text-ink">{person.name}</div>
         <div className={cn('max-w-60 truncate text-small', person.email ? 'text-muted' : 'text-status-amber-text')}>{person.email ?? t('No email: gets no forwards')}</div>
+        <div className={cn('text-small tabular-nums', looksUsable(person.wa_number) ? 'text-muted' : 'text-status-amber-text')}>{person.wa_number}{!looksUsable(person.wa_number) && ` · ${t('Number not valid')}`}</div>
       </div>
     </div> },
     { key: 'team', wrap: true, label: <span title={t('The main PIC gets a team’s messages. A backup takes over when the main PIC is off.')}>{t('Teams')}</span>, render: (person) =>
       <span className="flex flex-wrap gap-1.5 py-2">{person.rows.map((pic) => <TeamPill key={pic.id} label={label(pic.routing_key)} code={pic.category}
         archived={destinations.find((desk) => desk.routing_key === pic.routing_key)?.kind === 'archived'}
         role={roleOf(pic, pics.filter((candidate) => candidate.routing_key === pic.routing_key))}/>)}</span> },
-    { key: 'wa_number', label: 'WhatsApp', phone: 'wide', render: (person) => <span className="flex flex-col gap-0.5">
-      <span className="tabular-nums text-muted">{person.wa_number}</span>
-      {!looksUsable(person.wa_number) && <span className="text-small text-status-amber-text">{t('Number not valid')}</span>}
-    </span> },
+    ...(superAdmin && accounts ? [{ key: 'login', phone: 'wide', label: <span title={t('Whether this PIC can sign in here')}>{t('Login')}</span>, render: (person: Person) => {
+      const login = loginOf(person, accounts);
+      if (login && (login.connected || login.account.role === 'SUPER_ADMIN')) return <span title={login.account.email} className="flex flex-col gap-0.5">
+        <StatusPill plain dot tone={login.account.status === 'ACTIVE' ? 'emerald' : 'neutral'}>{login.account.status === 'ACTIVE' ? roleLabel(login.account.role) : t('Disabled')}</StatusPill>
+      </span>;
+      return <Button variant="outline" size="sm" disabled={!canHaveLogin(person)} onClick={() => setLoginFor(person.rows[0]!.id)}
+        title={canHaveLogin(person) ? undefined : t('Needs an email and a team other than OTHERS')}
+        aria-label={login ? t('Connect the login of {0}', person.name) : t('Create a login for {0}', person.name)}>{login ? t('Connect login') : t('Create login')}</Button>;
+    } } satisfies DataTableColumn<Person>] : []),
     { key: 'active', label: t('Active'), render: (person) => {
       const on = person.rows.filter((pic) => pic.active);
       return <Toggle checked={on.length > 0} disabled={busy(person) || !canEdit}
@@ -154,7 +169,7 @@ export function PicDirectory({ department }: {
       </TableToolbar>
       {query.isLoading ? <div className="px-5 py-6 text-body text-muted" role="status">{t('Loading PICs…')}</div>
         : query.isError ? <Empty title={t('The PIC list could not be loaded')} body={message(query.error)}/>
-        : <DataTable columns={columns} rows={rows} rowKey={(person) => person.key} rowHeight={56} minWidth={760} paginate revealKey={highlighted ?? null}
+        : <DataTable columns={columns} rows={rows} rowKey={(person) => person.key} rowHeight={56} minWidth={720} paginate revealKey={highlighted ?? null}
             caption={t('PICs and the teams they are on')}
             rowClassName={(person) => cn('transition-opacity', highlighted === person.key && '[&>td]:!bg-tint', busy(person) && 'opacity-60')}
             empty={<Empty icon={Users} title={people.length ? filter === 'attention' && !needle && !category ? t('Every PIC is in order') : t('No PIC matches') : t('No PICs yet')}/>}/>}
@@ -184,14 +199,19 @@ export function PicDirectory({ department }: {
         setDialog(null);
         await refresh();
         setHighlight(result.id);
-        toast({ title: result.title, body: result.body });
+        toast({ title: result.title, body: result.body,
+          ...(superAdmin && dialog.mode === 'create' ? { action: { label: t('Create login'), run: () => setLoginFor(result.id) } } : {}) });
       }}/>}
+
+    {loginPerson && <UserFormDialog state={{ mode: 'create', person: loginPerson }} myId={user?.id} onClose={() => setLoginFor(null)}
+      onSaved={async (result) => { setLoginFor(null); await refresh(); toast({ title: result.title, body: result.body }); }}/>}
 
     {deleting && <ConfirmDialog
       title={t('Delete {0}?', deleting.name)}
       body={<div className="flex flex-col gap-2">
         <span className="text-ink">{t('This cannot be undone. For leave, switch the PIC off instead.')}</span>
         <span className="text-small">{t('Taken off: {0}.', teamsOf(deleting.rows))}</span>
+        {deleting.rows.some((pic) => pic.login_id) && <span className="text-small">{t('Their login loses access to these teams.')}</span>}
         {orphaned(deleting).length > 0 && <span className="text-small text-status-amber-text">{t('Left without an active PIC: {0}.', teamsOf(orphaned(deleting)))}</span>}
       </div>}
       confirmLabel={t('Delete PIC')}

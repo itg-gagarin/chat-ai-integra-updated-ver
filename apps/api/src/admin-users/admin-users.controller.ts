@@ -7,9 +7,11 @@ import { ZodBody } from '../rules/zod-body.pipe';
 import {
   AdminUsersService,
   CreateAdminUserSchema,
+  PicLoginSchema,
   ResetPasswordSchema,
   UpdateAdminUserSchema,
   type CreateAdminUser,
+  type PicLogin,
   type UpdateAdminUser,
 } from './admin-users.service';
 
@@ -33,6 +35,12 @@ export class AdminUsersController {
   @Post()
   async create(@Body(new ZodBody(CreateAdminUserSchema)) body: CreateAdminUser, @Req() request: SuperAdminRequest) {
     return { data: await this.users.create(body, request.user) };
+  }
+
+  /** Before `:id/…`: a login for a PIC, new or the account that already has their email. */
+  @Post('from-pic')
+  async fromPic(@Body(new ZodBody(PicLoginSchema)) body: PicLogin, @Req() request: SuperAdminRequest) {
+    return { data: await this.users.linkPic(body, request.user) };
   }
 
   @Post(':id/update')

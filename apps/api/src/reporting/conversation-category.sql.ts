@@ -20,6 +20,28 @@
  * (it needs `id`, `status` and `conversation_state`). The fragment adds three laterals named
  * `labels`, `business` and `labelled`; `labelled.category` is the answer.
  */
+/**
+ * SQL: the team a conversation of `category` is with, as a routing key (SALES_DOORS), or the category
+ * itself for the general team. It is the team its message went to, so an enquiry about a product
+ * nobody is on is with the general team, like one whose product is not known yet. As with the
+ * category, the matter decides unless a person labelled a message here, and a label a person gave
+ * counts by its product. A scalar subquery, so it costs only the callers who are limited to teams.
+ */
+export function conversationTeamSql(idExpr: string, category: string): string {
+  return `(SELECT COALESCE(
+      CASE WHEN tc.conversation_state->'matter'->>'category' = ${category} AND NOT EXISTS (
+        SELECT 1 FROM message_categorizations tl WHERE tl.conversation_id = tc.id AND tl.label_source = 'manual')
+        THEN tc.conversation_state->'matter'->>'routing_key' END,
+      (SELECT team.key FROM message_categorizations tx
+        JOIN conversation_messages tm ON tm.id = tx.inbound_message_id
+        CROSS JOIN LATERAL (SELECT CASE WHEN tx.label_source = 'manual' THEN tx.category || COALESCE('_' || tx.product_category, '')
+          ELSE COALESCE(tx.routing_key, tx.category) END AS key) team
+        WHERE tx.conversation_id = tc.id AND tx.category = ${category}
+        ORDER BY (team.key = tx.category) ASC, tm.created_at DESC, tm.id DESC LIMIT 1),
+      ${category})
+    FROM conversations tc WHERE tc.id = ${idExpr})`;
+}
+
 export function conversationCategoryJoins(conversation: string): string {
   return `
     LEFT JOIN LATERAL (

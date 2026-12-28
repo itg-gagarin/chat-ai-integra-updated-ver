@@ -9,6 +9,10 @@ import { t } from '../../i18n/t.ts';
 
 export const MIN_PASSWORD_LENGTH = 12;
 
+export type PicAccess = 'teams' | 'departments';
+/** What an account sees. Within a department that has no team named, everything. */
+export interface Access { departments: string[]; teams: string[] }
+
 /** One account as `GET /admin-users` returns it. Never a password. */
 export interface AdminAccount {
   id: string;
@@ -17,6 +21,10 @@ export interface AdminAccount {
   role: AdminRole;
   status: 'ACTIVE' | 'DISABLED';
   departments: string[];
+  /** Within a department that has teams here, only those teams. */
+  teams: string[];
+  /** How it follows its PIC's teams; null when set by hand. */
+  pic_access: PicAccess | null;
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
@@ -42,15 +50,16 @@ export interface AccountForm {
   display_name: string;
   role: AdminRole;
   departments: string[];
+  teams: string[];
   password: string;
 }
 
 export type AccountField = keyof AccountForm;
 
-export const emptyAccountForm = (): AccountForm => ({ email: '', display_name: '', role: 'DEPARTMENT_ADMIN', departments: [], password: '' });
+export const emptyAccountForm = (): AccountForm => ({ email: '', display_name: '', role: 'DEPARTMENT_ADMIN', departments: [], teams: [], password: '' });
 
 export const formFromAccount = (account: AdminAccount): AccountForm => ({
-  email: account.email, display_name: account.display_name, role: account.role, departments: [...account.departments], password: '',
+  email: account.email, display_name: account.display_name, role: account.role, departments: [...account.departments], teams: [...account.teams], password: '',
 });
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -85,6 +94,30 @@ export function toggleDepartment(offered: readonly string[], current: readonly s
   return offered.filter((code) => next.has(code));
 }
 
+/** The teams named within one department (the server's `teamsWithin`). */
+export const teamsWithin = (teams: readonly string[], department: string) => teams.filter((team) => team === department || team.startsWith(`${department}_`));
+
+/** On is the whole department; off takes its teams with it. */
+export function toggleDepartmentAccess(offered: readonly string[], access: Access, department: string, on: boolean): Access {
+  const own = teamsWithin(access.teams, department);
+  return { departments: toggleDepartment(offered, access.departments, department, on), teams: access.teams.filter((team) => !own.includes(team)) };
+}
+
+/**
+ * From the whole department a team narrows it to that one. All teams chosen is the whole department
+ * again, so a team added later is included; none left is not the department, never all of it.
+ */
+export function toggleTeam(offered: readonly string[], access: Access, department: string, all: readonly string[], team: string): Access {
+  const before = access.departments.includes(department) ? teamsWithin(access.teams, department) : [];
+  const chosen = before.includes(team) ? before.filter((key) => key !== team) : all.filter((key) => key === team || before.includes(key));
+  const next = toggleDepartmentAccess(offered, access, department, chosen.length > 0);
+  return chosen.length && chosen.length < all.length ? { ...next, teams: [...next.teams, ...chosen] } : next;
+}
+
+/** These two roles see whole departments, or everything. */
+export const seesTeams = (role: AdminRole) => role !== 'SUPER_ADMIN' && role !== 'DEPARTMENT_ADMIN';
+const teamsFor = (form: AccountForm) => (seesTeams(form.role) ? form.teams : []);
+
 /** The body of `POST /admin-users`. A super admin is sent with no departments. */
 export function createPayload(form: AccountForm) {
   return {
@@ -92,6 +125,7 @@ export function createPayload(form: AccountForm) {
     display_name: form.display_name.trim(),
     role: form.role,
     departments: form.role === 'SUPER_ADMIN' ? [] : form.departments,
+    teams: teamsFor(form),
     password: form.password,
   };
 }
@@ -103,6 +137,16 @@ export function updatePatch(before: AdminAccount, form: AccountForm): Record<str
   if (form.display_name.trim() !== before.display_name) patch.display_name = form.display_name.trim();
   if (form.role !== before.role) patch.role = form.role;
   if (departments.join() !== before.departments.join()) patch.departments = departments;
+  if (teamsFor(form).join() !== before.teams.join()) patch.teams = teamsFor(form);
+  return Object.keys(patch).length ? patch : null;
+}
+
+/** The same for an account that follows its PIC: its departments are the PIC's, so they are not sent. */
+export function picLoginPatch(before: AdminAccount, form: AccountForm, access: PicAccess): Record<string, unknown> | null {
+  const patch: Record<string, unknown> = {};
+  if (form.display_name.trim() !== before.display_name) patch.display_name = form.display_name.trim();
+  if (form.role !== before.role) patch.role = form.role;
+  if (access !== before.pic_access) patch.pic_access = access;
   return Object.keys(patch).length ? patch : null;
 }
 

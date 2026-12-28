@@ -2,6 +2,8 @@ import { t } from '../../i18n/t.ts';
 export type Pic = {
   id: string; category: string; routing_key: string; name: string;
   wa_number: string; email: string | null; contact_share: ContactShare; priority: number; active: boolean; usable: boolean;
+  /** The account they sign in with. */
+  login_id?: string | null;
 };
 
 /** Which of a PIC's details the customer is given in the auto-reply. */
@@ -87,6 +89,18 @@ export function peopleOf(pics: readonly Pic[]): Person[] {
   }
   return [...people.values()];
 }
+
+/** The account of a PIC: the one they are connected to, or one that only has the same email. */
+export function loginOf<A extends { id: string; email: string }>(person: Person, accounts: readonly A[]): { account: A; connected: boolean } | null {
+  const linked = accounts.find((account) => person.rows.some((row) => row.login_id === account.id));
+  if (linked) return { account: linked, connected: true };
+  const email = person.email?.trim().toLowerCase();
+  const same = email ? accounts.find((account) => account.email.toLowerCase() === email) : undefined;
+  return same ? { account: same, connected: false } : null;
+}
+
+/** OTHERS is no department, so a PIC only there has nothing a login could be limited to. */
+export const canHaveLogin = (person: Person) => Boolean(person.email) && person.rows.some((row) => row.category !== 'OTHERS');
 
 export const ROLE_LABEL: Record<PicRole, string> = {
   primary: t('Main'), backup: t('Backup'), inactive: t('Inactive'), invalid: t('Number not valid'),

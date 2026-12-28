@@ -2,9 +2,10 @@ import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Pencil, Plus, Search, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useAuth } from '../../auth';
-import { Avatar, Button, Card, CategoryPill, ConfirmDialog, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, type MenuItem, StatusPill, TableToolbar, formatDateTime, formatRecent } from '../../components';
+import { Avatar, Button, Card, ConfirmDialog, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, type MenuItem, StatusPill, TableToolbar, formatDateTime, formatRecent } from '../../components';
 import { api } from '../../lib';
 import { useToast } from '../../toast';
+import { AccessPills, usePics } from './access-parts';
 import { disableBlocked, roleLabel, rolesFor, type AdminAccount } from './admin-users';
 import { ResetPasswordDialog, UserFormDialog, type UserDialogState } from './user-dialogs';
 import { t } from '../../i18n/t.ts';
@@ -23,14 +24,15 @@ export function UsersCard() {
   const toast = useToast();
   const query = useQuery({ queryKey: ['admin-users'], queryFn: () => api<{ data: AdminAccount[] }>('/admin-users') });
   const accounts = query.data?.data ?? [];
+  const desks = usePics().data?.destinations ?? [];
   const [search, setSearch] = useState('');
   const needle = search.trim().toLowerCase();
-  const shown = accounts.filter((account) => !needle || [account.display_name, account.email, roleLabel(account.role), ...account.departments].some((value) => value.toLowerCase().includes(needle)));
+  const shown = accounts.filter((account) => !needle || [account.display_name, account.email, roleLabel(account.role), ...account.departments, ...account.teams.map((team) => desks.find((desk) => desk.routing_key === team)?.label ?? team)].some((value) => value.toLowerCase().includes(needle)));
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const [resetting, setResetting] = useState<AdminAccount | null>(null);
   const [disabling, setDisabling] = useState<AdminAccount | null>(null);
 
-  const refresh = () => client.invalidateQueries({ queryKey: ['admin-users'] });
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['admin-users'] }), client.invalidateQueries({ queryKey: ['pic'] })]);
 
   const setStatus = useMutation({
     mutationFn: ({ account, enable }: { account: AdminAccount; enable: boolean }) =>
@@ -69,22 +71,19 @@ export function UsersCard() {
         </div>
       </div>,
     },
-    { key: 'role', label: t('Role'), render: (account) => roleLabel(account.role) },
+    { key: 'role', label: t('Role'), render: (account) => <span className="flex flex-col">{roleLabel(account.role)}
+      {account.pic_access && <span className="text-small text-muted">{t('Follows their PIC teams')}</span>}</span> },
     {
       key: 'departments', label: <span title={t('Whose customers this account sees')}>{t('Departments')}</span>, phone: 'wide',
       render: (account) => account.role === 'SUPER_ADMIN' || account.departments.length === 0
         ? <span className="text-muted" title={account.role === 'SUPER_ADMIN' ? undefined : t('Except confidential categories')}>{t('All departments')}</span>
-        : <div className="flex flex-wrap gap-1">{account.departments.map((department) =>
-            <CategoryPill key={department} code={department}/>)}</div>,
+        : <AccessPills access={account} desks={desks}/>,
     },
     {
-      key: 'status', label: t('Status'), render: (account) => account.status === 'ACTIVE'
-        ? <StatusPill plain tone="emerald" dot>{t('Active')}</StatusPill>
-        : <StatusPill plain dot>{t('Disabled')}</StatusPill>,
-    },
-    {
-      key: 'last_login_at', label: t('Last sign-in'), muted: true,
-      render: (account) => <span title={formatDateTime(account.last_login_at)}>{formatRecent(account.last_login_at)}</span>,
+      key: 'status', label: t('Status'), render: (account) => <span className="flex flex-col">
+        {account.status === 'ACTIVE' ? <StatusPill plain tone="emerald" dot>{t('Active')}</StatusPill> : <StatusPill plain dot>{t('Disabled')}</StatusPill>}
+        <span className="text-small text-muted tabular-nums" title={formatDateTime(account.last_login_at)}>{account.last_login_at ? t('Seen {0}', formatRecent(account.last_login_at)) : t('Never signed in')}</span>
+      </span>,
     },
     {
       key: 'actions', label: <span className="sr-only">{t('Actions')}</span>, align: 'right', sticky: 'right', width: 64, className: '!px-3',

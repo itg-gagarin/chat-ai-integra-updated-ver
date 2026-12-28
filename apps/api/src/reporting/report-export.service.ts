@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { assertDepartment, scopeOf, type DataScope } from '../auth/departments';
+import { assertDepartment, teamsWithin, scopeOf, type DataScope } from '../auth/departments';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { DatabaseService } from '../database/database.service';
 import { reportContent } from './report-content';
@@ -52,6 +52,7 @@ export class ReportExportService {
       if (!found) throw new NotFoundException('No such department');
       if (found.confidential && scope.hide_confidential) throw new ForbiddenException('This department is confidential');
     }
-    return { all: false, categories: [department] };
+    const teams = scope.all ? [] : teamsWithin(scope.teams, department);
+    return { all: false, categories: [department], ...(teams.length ? { teams } : {}) };
   }
 }

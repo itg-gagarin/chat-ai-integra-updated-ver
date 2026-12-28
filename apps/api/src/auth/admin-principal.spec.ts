@@ -78,10 +78,10 @@ describe('AdminGuard reads the account on every request', () => {
 
 describe('the departments an account may hold', () => {
   it('are returned with the signed-in user, so the dashboard can show them', async () => {
-    const row = { id: USER_ID, email: 'hr@integra.test', display_name: 'HR', password_hash: 'x', role: 'ANALYST', status: 'ACTIVE', departments: ['HR'] };
+    const row = { id: USER_ID, email: 'hr@integra.test', display_name: 'HR', password_hash: 'x', role: 'ANALYST', status: 'ACTIVE', departments: ['HR'], teams: ['HR'] };
     const service = new AuthService({ query: vi.fn().mockResolvedValue({ rows: [row] }) } as never, {} as never, tokens, config as never);
     await expect(service.getActiveUser(USER_ID, 0)).resolves.toEqual({
-      id: USER_ID, email: 'hr@integra.test', display_name: 'HR', role: 'ANALYST', departments: ['HR'],
+      id: USER_ID, email: 'hr@integra.test', display_name: 'HR', role: 'ANALYST', departments: ['HR'], teams: ['HR'],
     });
   });
 });

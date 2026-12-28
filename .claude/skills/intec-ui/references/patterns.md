@@ -342,3 +342,12 @@ Colour is never alone: the weight and the `CountBadge` say the same.
 `pic_contacts` has a row per team; the screen shows one row per person (`peopleOf`) with a
 `CategoryPill` per team, and one form saves all teams at once (`POST /pic/people`). Several choices
 out of a short list are pressable pills (`aria-pressed`), grouped by category, not a multi-select.
+
+## Logins and teams (Settings)
+
+- A PIC is not typed in twice. `UserFormDialog` opens on "For a PIC" (or with `person` from the PICs
+  tab): name, email and access come from the PIC, and only a role and a password are asked.
+- What an account sees is always drawn by `AccessPills` and chosen with `AccessPicker`
+  (`settings/access-parts.tsx`). "All teams" is stored as no teams, so a team added later is included.
+- A department admin sees whole departments, so the picker shows the teams as text, not as chips.
+- Teams to choose are `TeamChip` (`aria-pressed`), in the PIC form as in the user form.

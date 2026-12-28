@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { knownAdmin } from '../auth/known-admin.sql';
 import type { DataScope } from '../auth/departments';
-import { categoryInScopeSql, scopeParameter } from '../channels/conversation-scope';
+import { categoryInScopeSql, categoryParameter, scopeParameter } from '../channels/conversation-scope';
 import { DatabaseService } from '../database/database.service';
 import { MailerService } from '../mail/mailer.service';
 import { errorText, logEvent } from '../observability/structured-log';
@@ -116,8 +116,8 @@ export class EnquiryRemindersService {
     const { since } = await this.settings();
     const limit = scopeParameter(scope);
     const [open, categories] = await Promise.all([
-      this.database.query<{ category: string; at: Date | string }>(`${OPEN_SQL}${limit ? ` AND ${categoryInScopeSql('labelled.category', '$2')}` : ''}`, limit ? [since, limit] : [since]),
-      this.database.query<{ code: string; label: string }>(`SELECT code, label FROM message_categories mc WHERE mc.resolvable${limit ? ` AND ${categoryInScopeSql('mc.code', '$1')}` : ''} ORDER BY code`, limit ? [limit] : []),
+      this.database.query<{ category: string; at: Date | string }>(`${OPEN_SQL}${limit ? ` AND ${categoryInScopeSql('labelled.category', '$2', 'c.id')}` : ''}`, limit ? [since, limit] : [since]),
+      this.database.query<{ code: string; label: string }>(`SELECT code, label FROM message_categories mc WHERE mc.resolvable${limit ? ` AND ${categoryInScopeSql('mc.code', '$1')}` : ''} ORDER BY code`, limit ? [categoryParameter(scope)] : []),
     ]);
     const age = (value: Date | string) => (now.getTime() - new Date(value).getTime()) / 86_400_000;
     return {

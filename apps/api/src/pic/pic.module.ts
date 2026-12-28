@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AdminUsersModule } from '../admin-users/admin-users.module';
 import { MailModule } from '../mail/mail.module';
 import { ConversationAlertsModule } from '../observability/conversation-alerts.module';
 import { RulesModule } from '../rules/rules.module';
@@ -10,7 +11,7 @@ import { PicRegistryService } from './pic-registry.service';
 
 /** PIC forwards leave by email (MailModule) since 2026-10-22, no longer from a WhatsApp device. */
 @Module({
-  imports: [RulesModule, MailModule, ConversationAlertsModule],
+  imports: [AdminUsersModule, RulesModule, MailModule, ConversationAlertsModule],
   controllers: [PicController],
   providers: [PicRegistryService, PicForwardingService, PicForwardPreviewService, AdminGuard],
   exports: [PicRegistryService, PicForwardingService, PicForwardPreviewService],

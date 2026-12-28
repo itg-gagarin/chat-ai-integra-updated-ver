@@ -27,7 +27,7 @@ describe('summary', () => {
     const calls = (query.mock.calls as unknown as Array<[string, unknown[]?]>).filter(([sql]) => !sql.includes('WHERE resolvable'));
     expect(calls).toHaveLength(4);
     for (const [sql, params] of calls) {
-      expect(sql).toContain('WHERE (category = ANY($2::text[])');
+      expect(sql).toContain('WHERE (counted.category = ANY($2::text[])');
       expect(params).toEqual([7, ['SALES']]);
     }
     expect(summary.departments).toEqual(['SALES']);

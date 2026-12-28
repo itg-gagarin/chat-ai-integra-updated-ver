@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { ROUTING_KEY_PATTERN } from '@integra/shared';
 import { z } from 'zod';
 import type { AuthPrincipal } from '../auth/auth-token.service';
-import type { AdminDepartment } from '../auth/departments';
+import { teamsWithin, type AdminDepartment } from '../auth/departments';
 import { PasswordService } from '../auth/password.service';
 import { DatabaseService } from '../database/database.service';
 import { CATEGORY_CODE } from '../rules/category-list';
@@ -25,6 +26,10 @@ const password = z.string()
 const departments = z.array(z.string().regex(CATEGORY_CODE, 'Department tidak dikenal').refine((code) => code !== 'OTHERS', 'OTHERS bukan department'))
   .max(40)
   .refine((list) => new Set(list).size === list.length, 'Department tidak boleh dobel');
+const teams = z.array(z.string().max(64).regex(ROUTING_KEY_PATTERN, 'Tim tidak dikenal')).max(100)
+  .refine((list) => new Set(list).size === list.length, 'Tim tidak boleh dobel');
+export const PIC_ACCESS = ['teams', 'departments'] as const;
+export type PicAccess = (typeof PIC_ACCESS)[number];
 const displayName = z.string().trim().min(1, 'Nama wajib diisi').max(120);
 
 export const CreateAdminUserSchema = z.object({
@@ -32,13 +37,25 @@ export const CreateAdminUserSchema = z.object({
   display_name: displayName,
   role: z.enum(ADMIN_ROLES),
   departments: departments.default([]),
+  teams: teams.optional(),
   password,
 });
 export const UpdateAdminUserSchema = z.object({
   display_name: displayName.optional(),
   role: z.enum(ADMIN_ROLES).optional(),
   departments: departments.optional(),
+  /** Departments or teams given by hand end an account's following of its PIC. */
+  teams: teams.optional(),
+  pic_access: z.enum(PIC_ACCESS).optional(),
 }).refine((patch) => Object.values(patch).some((value) => value !== undefined), 'Tidak ada yang diubah');
+/** A login for a PIC. `ids` are the rows of the person; the password is only for a new account. */
+export const PicLoginSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, 'ids must be different'),
+  role: z.enum(['DEPARTMENT_ADMIN', 'ANALYST', 'VIEWER']),
+  access: z.enum(PIC_ACCESS),
+  password: password.optional(),
+});
+export type PicLogin = z.infer<typeof PicLoginSchema>;
 export const ResetPasswordSchema = z.object({ password });
 
 export type CreateAdminUser = z.infer<typeof CreateAdminUserSchema>;
@@ -52,12 +69,16 @@ export interface AdminUserView {
   role: AuthPrincipal['role'];
   status: 'ACTIVE' | 'DISABLED';
   departments: AdminDepartment[];
+  /** Narrows the departments: see DataScope. */
+  teams: string[];
+  /** How it follows its PIC's teams, or null when set by hand. */
+  pic_access: PicAccess | null;
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
 }
 
-const COLUMNS = 'id, email, display_name, role, status, departments, last_login_at, created_at, updated_at';
+const COLUMNS = 'id, email, display_name, role, status, departments, teams, pic_access, last_login_at, created_at, updated_at';
 type AuditAction = 'CREATE' | 'UPDATE' | 'DISABLE' | 'ENABLE' | 'RESET_PASSWORD';
 type Actor = Pick<AuthPrincipal, 'sub' | 'email'>;
 
@@ -73,6 +94,26 @@ function departmentError(error: unknown): unknown {
     : error;
 }
 
+const PIC_ON_OTHERS_ONLY = 'PIC ini hanya di tim Umum / Lain-lain, yang tidak punya department. Tambahkan tim lain dulu, atau buat akun biasa.';
+
+/** What the login of a PIC on these teams sees. */
+function accessOf(rows: ReadonlyArray<{ category: string; routing_key: string }>, role: AdminUserView['role'], access: PicAccess) {
+  const own = rows.filter((row) => row.category !== 'OTHERS');
+  if (!own.length) throw new BadRequestException(PIC_ON_OTHERS_ONLY);
+  return limits(role, [...new Set(own.map((row) => row.category))].sort(), access === 'teams' ? [...new Set(own.map((row) => row.routing_key))].sort() : []);
+}
+
+/** Departments and teams that fit together and the role. Teams of a department admin are dropped: it has whole departments. */
+function limits(role: AdminUserView['role'], departmentList: AdminDepartment[], teamList: string[]) {
+  if (role === 'SUPER_ADMIN' && departmentList.length) throw new BadRequestException(SUPER_ADMIN_UNSCOPED);
+  if (role === 'DEPARTMENT_ADMIN' && !departmentList.length) throw new BadRequestException(DEPARTMENT_ADMIN_SCOPED);
+  if (role === 'SUPER_ADMIN' || role === 'DEPARTMENT_ADMIN') return { departments: departmentList, teams: [] };
+  const known = departmentList.flatMap((department) => teamsWithin(teamList, department));
+  const stray = teamList.find((team) => !known.includes(team));
+  if (stray) throw new BadRequestException(`Tim ${stray} bukan bagian dari department yang dipilih.`);
+  return { departments: departmentList, teams: teamList };
+}
+
 @Injectable()
 export class AdminUsersService {
   constructor(private readonly database: DatabaseService, private readonly passwords: PasswordService) {}
@@ -83,18 +124,20 @@ export class AdminUsersService {
   }
 
   async create(input: CreateAdminUser, actor: Actor): Promise<AdminUserView> {
-    if (input.role === 'SUPER_ADMIN' && input.departments.length) throw new BadRequestException(SUPER_ADMIN_UNSCOPED);
-    if (input.role === 'DEPARTMENT_ADMIN' && !input.departments.length) throw new BadRequestException(DEPARTMENT_ADMIN_SCOPED);
+    const access = limits(input.role, input.departments, input.teams ?? []);
     const hash = await this.passwords.hash(input.password);
-    return this.database.transaction(async (client) => {
+    return this.database.transaction((client) => this.insert(client, { ...input, ...access }, hash, null, actor));
+  }
+
+  private async insert(client: PoolClient, input: Pick<AdminUserView, 'email' | 'display_name' | 'role' | 'departments' | 'teams'>, hash: string, picAccess: PicAccess | null, actor: Actor) {
       const taken = new ConflictException(`Email ${input.email} sudah dipakai akun lain`);
       if ((await client.query('SELECT 1 FROM admin_users WHERE lower(email) = $1', [input.email])).rowCount) throw taken;
       let created: AdminUserView;
       try {
         created = (await client.query<AdminUserView>(
-          `INSERT INTO admin_users(email, display_name, password_hash, role, departments)
-           VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
-          [input.email, input.display_name, hash, input.role, input.departments],
+          `INSERT INTO admin_users(email, display_name, password_hash, role, departments, teams, pic_access)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
+          [input.email, input.display_name, hash, input.role, input.departments, input.teams, picAccess],
         )).rows[0]!;
       } catch (error) {
         // Two creates for the same email at once: the second meets migration 028's unique index.
@@ -103,7 +146,6 @@ export class AdminUsersService {
       }
       await this.audit(client, actor, created.id, 'CREATE', null, created);
       return created;
-    });
   }
 
   async update(id: string, patch: UpdateAdminUser, actor: Actor): Promise<AdminUserView> {
@@ -117,8 +159,14 @@ export class AdminUsersService {
         // is then refused below: a super admin is never limited.
         departments: patch.departments ?? (patch.role === 'SUPER_ADMIN' ? [] : before.departments),
       };
-      if (next.role === 'SUPER_ADMIN' && next.departments.length) throw new BadRequestException(SUPER_ADMIN_UNSCOPED);
-      if (next.role === 'DEPARTMENT_ADMIN' && !next.departments.length) throw new BadRequestException(DEPARTMENT_ADMIN_SCOPED);
+      // Set by hand, or a super admin, who sees everything: no longer following a PIC.
+      const byHand = patch.departments !== undefined || patch.teams !== undefined || next.role === 'SUPER_ADMIN';
+      const picAccess = byHand ? null : before.pic_access && (patch.pic_access ?? before.pic_access);
+      if (patch.pic_access && !picAccess) throw new BadRequestException('Akun ini tidak terhubung ke PIC.');
+      // A department taken away takes its teams with it.
+      const access = picAccess ? await this.picLimits(client, id, next.role, picAccess)
+        : limits(next.role, next.departments, patch.teams ?? before.teams.filter((team) => next.departments.some((department) => teamsWithin([team], department).length)));
+      if (before.pic_access && !picAccess) await client.query('UPDATE pic_contacts SET login_id = NULL WHERE login_id = $1', [id]);
       if (id === actor.sub && next.role !== before.role) {
         throw new BadRequestException('Role akun sendiri tidak bisa diubah. Minta super admin lain.');
       }
@@ -126,12 +174,82 @@ export class AdminUsersService {
         await this.assertAnotherSuperAdmin(client, id);
       }
       const after = (await client.query<AdminUserView>(
-        `UPDATE admin_users SET display_name = $2, role = $3, departments = $4, updated_at = now() WHERE id = $1 RETURNING ${COLUMNS}`,
-        [id, next.display_name, next.role, next.departments],
+        `UPDATE admin_users SET display_name = $2, role = $3, departments = $4, teams = $5, pic_access = $6, updated_at = now() WHERE id = $1 RETURNING ${COLUMNS}`,
+        [id, next.display_name, next.role, access.departments, access.teams, picAccess],
       ).catch((error: unknown) => { throw departmentError(error); })).rows[0]!;
       await this.audit(client, actor, id, 'UPDATE', before, after);
       return after;
     });
+  }
+
+  /**
+   * The login of a PIC (migration 043): a new account under the PIC's email, or the one that already
+   * has it. From then on it sees what the PIC receives, and follows when their teams change.
+   */
+  async linkPic(input: PicLogin, actor: Actor): Promise<AdminUserView> {
+    const hash = input.password ? await this.passwords.hash(input.password) : null;
+    return this.database.transaction(async (client) => {
+      const rows = (await client.query<{ name: string; email: string | null; category: string; routing_key: string; login_id: string | null }>(
+        'SELECT name, lower(trim(email)) AS email, category, routing_key, login_id FROM pic_contacts WHERE id = ANY($1::uuid[]) AND removed_at IS NULL FOR UPDATE', [input.ids])).rows;
+      if (rows.length !== input.ids.length) throw new NotFoundException('PIC ini sudah berubah. Muat ulang halaman.');
+      const email = rows.find((row) => row.email)?.email;
+      if (!email) throw new BadRequestException('Isi email PIC dulu: email itu yang dipakai untuk masuk.');
+      const access = accessOf(rows, input.role, input.access);
+      const found = (await client.query<{ id: string }>('SELECT id FROM admin_users WHERE lower(email) = $1', [email])).rows[0];
+      let account: AdminUserView;
+      if (!found) {
+        if (!hash) throw new BadRequestException('Isi password awal untuk akun baru.');
+        account = await this.insert(client, { email, display_name: rows[0]!.name, role: input.role, ...access }, hash, input.access, actor);
+      } else {
+        const before = await this.load(client, found.id);
+        if (before.role === 'SUPER_ADMIN') throw new BadRequestException('Email ini milik super admin, yang sudah melihat semua department.');
+        const other = await client.query('SELECT 1 FROM pic_contacts WHERE login_id = $1 AND removed_at IS NULL AND NOT id = ANY($2::uuid[]) LIMIT 1', [found.id, input.ids]);
+        if (other.rowCount) throw new ConflictException(`Akun ${email} sudah dipakai PIC lain. Satu akun untuk satu orang.`);
+        account = await this.setLimits(client, before, input.role, access, input.access, actor);
+      }
+      await client.query('UPDATE pic_contacts SET login_id = $2, updated_at = now() WHERE id = ANY($1::uuid[])', [input.ids, account.id]);
+      return account;
+    });
+  }
+
+  /**
+   * Called in the transaction that changed a PIC's teams. Without a team left the login is disabled
+   * rather than emptied: no departments would mean every department.
+   */
+  async followPic(client: PoolClient, id: string, actor: Actor): Promise<void> {
+    const before = await this.load(client, id);
+    if (!before.pic_access) return;
+    const rows = await this.picTeams(client, id);
+    if (rows.length) {
+      await this.setLimits(client, before, before.role, accessOf(rows, before.role, before.pic_access), before.pic_access, actor);
+      return;
+    }
+    if (id === actor.sub) throw new BadRequestException('Ini akun Anda sendiri, dan akan kehilangan semua aksesnya. Minta super admin.');
+    const after = (await client.query<AdminUserView>(
+      `UPDATE admin_users SET status = 'DISABLED', pic_access = NULL, updated_at = now() WHERE id = $1 RETURNING ${COLUMNS}`, [id])).rows[0]!;
+    await this.audit(client, actor, id, 'DISABLE', before, after);
+  }
+
+  /** The teams of a login's PIC that a department has; OTHERS is in none. */
+  private async picTeams(client: PoolClient, id: string) {
+    return (await client.query<{ category: string; routing_key: string }>(
+      `SELECT category, routing_key FROM pic_contacts WHERE login_id = $1 AND removed_at IS NULL AND category <> 'OTHERS'`, [id])).rows;
+  }
+
+  private async picLimits(client: PoolClient, id: string, role: AdminUserView['role'], access: PicAccess) {
+    return accessOf(await this.picTeams(client, id), role, access);
+  }
+
+  private async setLimits(client: PoolClient, before: AdminUserView, role: AdminUserView['role'], access: { departments: string[]; teams: string[] }, picAccess: PicAccess, actor: Actor) {
+    if (before.id === actor.sub && role !== before.role) throw new BadRequestException('Role akun sendiri tidak bisa diubah. Minta super admin lain.');
+    const same = (left: string[], right: string[]) => [...left].sort().join() === [...right].sort().join();
+    if (before.role === role && before.pic_access === picAccess && same(before.departments, access.departments) && same(before.teams, access.teams)) return before;
+    const after = (await client.query<AdminUserView>(
+      `UPDATE admin_users SET role = $2, departments = $3, teams = $4, pic_access = $5, updated_at = now() WHERE id = $1 RETURNING ${COLUMNS}`,
+      [before.id, role, access.departments, access.teams, picAccess],
+    ).catch((error: unknown) => { throw departmentError(error); })).rows[0]!;
+    await this.audit(client, actor, before.id, 'UPDATE', before, after);
+    return after;
   }
 
   /** Takes effect on the account's next request: AdminGuard reads the status every time. */

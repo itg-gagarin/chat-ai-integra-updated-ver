@@ -118,7 +118,7 @@ const todaySql = (scoped: boolean) => `
 
 const FACTS_TODAY = `WITH ${conversationFactsCte(DAY_START)}`;
 /** facts already carries the conversation's one category, so no lookup is needed there. */
-const factsWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('category', '$2')}` : '');
+const factsWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('facts.category', '$2', 'facts.id')}` : '');
 
 /** Conversations started today, counted the way Reporting counts them. */
 const newConversationsSql = (scoped: boolean) => `${FACTS_TODAY}

@@ -27,6 +27,8 @@ export interface PicContactRecord {
   priority: number;
   active: boolean;
   source: 'database' | 'rule';
+  /** The account this PIC signs in with (migration 043). In `list` only. */
+  login_id?: string | null;
 }
 
 /** both: number, plus the email when there is one. whatsapp: number only. email: email only. */
@@ -43,6 +45,9 @@ export interface PersonInput {
   /** Without a role a team stays as it is, and a new one puts the person last in line. */
   teams: Array<{ routing_key: string; role?: TeamRole }>;
 }
+
+/** Told, in the same transaction, which logins' PICs changed teams. */
+export type LoginSync = (client: PoolClient, loginId: string) => Promise<void>;
 
 const REMOVE_SQL = 'UPDATE pic_contacts SET removed_at = now(), active = false, updated_at = now() WHERE id = ANY($1::uuid[]) AND removed_at IS NULL';
 
@@ -117,6 +122,10 @@ export function isUsableWaNumber(waNumber: string | null | undefined): boolean {
  */
 export function categoryOfRoutingKey(routingKey: string, codes: readonly string[] = MESSAGE_CATEGORIES): MessageCategory | null {
   return categoryOfDesk(routingKey, codes);
+}
+
+async function syncLogins(client: PoolClient, rows: ReadonlyArray<{ login_id: string | null }>, sync?: LoginSync) {
+  for (const id of new Set(rows.map((row) => row.login_id))) if (id) await sync?.(client, id);
 }
 
 @Injectable()
@@ -324,8 +333,8 @@ export class PicRegistryService {
 
   /** Every row, including inactive and placeholder ones — the admin has to be able to fix them. */
   async list(): Promise<Array<PicContactRecord & { usable: boolean }>> {
-    const result = await this.database.query<{ id: string; category: MessageCategory; routing_key: string; name: string; wa_number: string; email: string | null; contact_share: ContactShare; priority: number; active: boolean }>(
-      `SELECT id, category, routing_key, name, wa_number, email, contact_share, priority, active FROM pic_contacts WHERE removed_at IS NULL ORDER BY category ASC, routing_key ASC, priority ASC, name ASC`,
+    const result = await this.database.query<{ id: string; category: MessageCategory; routing_key: string; name: string; wa_number: string; email: string | null; contact_share: ContactShare; priority: number; active: boolean; login_id: string | null }>(
+      `SELECT id, category, routing_key, name, wa_number, email, contact_share, priority, active, login_id FROM pic_contacts WHERE removed_at IS NULL ORDER BY category ASC, routing_key ASC, priority ASC, name ASC`,
     );
     return result.rows.map((row) => ({
       ...row, priority: Number(row.priority), source: 'database' as const, usable: row.active && isUsableWaNumber(row.wa_number),
@@ -383,9 +392,11 @@ export class PicRegistryService {
   }
 
   /** A person off every team in `ids`. All or nothing. */
-  async removePerson(ids: string[]) {
+  async removePerson(ids: string[], sync?: LoginSync) {
     await this.database.transaction(async (client) => {
-      if ((await client.query(REMOVE_SQL, [ids])).rowCount !== ids.length) throw new NotFoundException('PIC ini sudah berubah. Muat ulang halaman.');
+      const removed = await client.query<{ login_id: string | null }>(`${REMOVE_SQL} RETURNING login_id`, [ids]);
+      if (removed.rowCount !== ids.length) throw new NotFoundException('PIC ini sudah berubah. Muat ulang halaman.');
+      await syncLogins(client, removed.rows, sync);
     });
     return { ids };
   }
@@ -395,16 +406,17 @@ export class PicRegistryService {
    * which is what routing reads; `ids` are the rows the person has now. A team left out is taken off
    * them, a new one is added, and the name, number and email are the same on every team.
    */
-  async savePerson(input: PersonInput): Promise<{ ids: string[] }> {
+  async savePerson(input: PersonInput, sync?: LoginSync): Promise<{ ids: string[] }> {
     const destinations = new Map((await this.listDestinations()).map((desk) => [desk.routing_key, desk]));
     return this.write(() => this.database.transaction(async (client) => {
-      const current = (await client.query<{ id: string; routing_key: string }>(
-        'SELECT id, routing_key FROM pic_contacts WHERE id = ANY($1::uuid[]) AND removed_at IS NULL FOR UPDATE', [input.ids])).rows;
+      const current = (await client.query<{ id: string; routing_key: string; login_id: string | null }>(
+        'SELECT id, routing_key, login_id FROM pic_contacts WHERE id = ANY($1::uuid[]) AND removed_at IS NULL FOR UPDATE', [input.ids])).rows;
       if (current.length !== input.ids.length) throw new NotFoundException('PIC ini sudah berubah. Muat ulang halaman.');
       const kept = new Map(current.map((row) => [row.routing_key, row.id]));
       const dropped = current.filter((row) => !input.teams.some((team) => team.routing_key === row.routing_key));
       if (dropped.length) await client.query(REMOVE_SQL, [dropped.map((row) => row.id)]);
 
+      const login = current.find((row) => row.login_id)?.login_id ?? null;
       const ids: string[] = [];
       for (const { routing_key: key, role } of input.teams) {
         let id = kept.get(key);
@@ -416,13 +428,14 @@ export class PicRegistryService {
           if (!desk?.assignable) throw new BadRequestException(`Tim ${key} tidak bisa dipilih.`);
           // Last in line; the role below moves it when it should come first.
           id = (await client.query<{ id: string }>(
-            `INSERT INTO pic_contacts(name, wa_number, email, contact_share, category, routing_key, active, priority)
-             VALUES ($1, $2, $3, $4, $5, $6, true, (SELECT COALESCE(max(priority) + 10, 10) FROM pic_contacts WHERE routing_key = $6 AND removed_at IS NULL)) RETURNING id`,
-            [...person, desk.category, key])).rows[0]!.id;
+            `INSERT INTO pic_contacts(name, wa_number, email, contact_share, category, routing_key, login_id, active, priority)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, true, (SELECT COALESCE(max(priority) + 10, 10) FROM pic_contacts WHERE routing_key = $6 AND removed_at IS NULL)) RETURNING id`,
+            [...person, desk.category, key, login])).rows[0]!.id;
         }
         if (role) await this.setRole(client, id, key, role);
         ids.push(id);
       }
+      await syncLogins(client, current, sync);
       return { ids };
     }));
   }

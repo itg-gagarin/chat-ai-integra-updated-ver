@@ -25,6 +25,7 @@ interface AdminUserRow {
   role: AuthPrincipal['role'];
   status: 'ACTIVE' | 'DISABLED';
   departments: AdminDepartment[];
+  teams: string[];
 }
 
 @Injectable()
@@ -59,7 +60,7 @@ export class AuthService implements OnModuleInit {
     const credentials = parsed.data;
     const email = credentials.email.toLowerCase();
     this.throttle.assertAllowed(email, address);
-    const result = await this.database.query<AdminUserRow>('SELECT id,email,display_name,password_hash,role,status,departments FROM admin_users WHERE lower(email)=$1', [email]);
+    const result = await this.database.query<AdminUserRow>('SELECT id,email,display_name,password_hash,role,status,departments,teams FROM admin_users WHERE lower(email)=$1', [email]);
     const user = result.rows[0];
     if (!user || user.status !== 'ACTIVE' || !(await this.passwords.verify(credentials.password, user.password_hash))) {
       this.throttle.recordFailure(email, address);
@@ -73,7 +74,7 @@ export class AuthService implements OnModuleInit {
 
   async getActiveUser(id: string, issuedAt: number) {
     const result = await this.database.query<AdminUserRow>(
-      `SELECT id,email,display_name,password_hash,role,status,departments FROM admin_users WHERE id::text = $1 AND status = 'ACTIVE' AND ${ISSUED_AFTER_PASSWORD}`,
+      `SELECT id,email,display_name,password_hash,role,status,departments,teams FROM admin_users WHERE id::text = $1 AND status = 'ACTIVE' AND ${ISSUED_AFTER_PASSWORD}`,
       [id, issuedAt],
     );
     if (!result.rows[0]) throw new UnauthorizedException('User is disabled or no longer exists');
@@ -91,16 +92,16 @@ export class AuthService implements OnModuleInit {
    * before the password was last reset is refused the same way (ISSUED_AFTER_PASSWORD).
    */
   async activePrincipal(claims: AuthPrincipal): Promise<AuthPrincipal> {
-    const result = await this.database.query<Pick<AdminUserRow, 'email' | 'display_name' | 'role' | 'departments'>>(
-      `SELECT email, display_name, role, departments FROM admin_users WHERE id::text = $1 AND status = 'ACTIVE' AND ${ISSUED_AFTER_PASSWORD}`,
+    const result = await this.database.query<Pick<AdminUserRow, 'email' | 'display_name' | 'role' | 'departments' | 'teams'>>(
+      `SELECT email, display_name, role, departments, teams FROM admin_users WHERE id::text = $1 AND status = 'ACTIVE' AND ${ISSUED_AFTER_PASSWORD}`,
       [claims.sub, claims.iat],
     );
     const user = result.rows[0];
     if (!user) throw new UnauthorizedException('User is disabled or no longer exists');
-    return { ...claims, email: user.email, name: user.display_name, role: user.role, departments: user.departments ?? [] };
+    return { ...claims, email: user.email, name: user.display_name, role: user.role, departments: user.departments ?? [], teams: user.teams ?? [] };
   }
 
   private publicUser(user: AdminUserRow) {
-    return { id: user.id, email: user.email, display_name: user.display_name, role: user.role, departments: user.departments ?? [] };
+    return { id: user.id, email: user.email, display_name: user.display_name, role: user.role, departments: user.departments ?? [], teams: user.teams ?? [] };
   }
 }

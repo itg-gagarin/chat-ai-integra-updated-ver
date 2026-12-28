@@ -15,7 +15,16 @@ export type AdminDepartment = string;
  */
 export type DataScope =
   | { all: true; hide_confidential?: true }
-  | { all: false; categories: readonly AdminDepartment[] };
+  | {
+      all: false; categories: readonly AdminDepartment[];
+      /** Within a category that has teams here, only these teams' conversations (migration 043). */
+      teams?: readonly string[];
+    };
+
+/** The teams a scope names within one category; empty means the whole category. */
+export function teamsWithin(teams: readonly string[] | undefined, category: string): string[] {
+  return (teams ?? []).filter((team) => team === category || team.startsWith(`${category}_`));
+}
 
 /**
  * The data scope of a request.
@@ -35,7 +44,7 @@ export function scopeOf(principal: AuthPrincipal | undefined): DataScope {
   if (!principal.departments) throw new Error('Principal has no departments: the request did not pass AdminGuard');
   if (principal.role === 'SUPER_ADMIN') return { all: true };
   if (principal.departments.length === 0 && principal.role !== 'DEPARTMENT_ADMIN') return { all: true, hide_confidential: true };
-  return { all: false, categories: principal.departments };
+  return { all: false, categories: principal.departments, ...(principal.teams?.length ? { teams: principal.teams } : {}) };
 }
 
 /** Refuses a change to a department that is not one of the caller's. */

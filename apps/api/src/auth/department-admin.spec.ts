@@ -59,7 +59,7 @@ describe('department admin', () => {
       list: vi.fn(async () => [{ id: ID, category: 'HR' }, { id: `${ID.slice(0, -1)}2`, category: 'INTERNAL_AUDIT' }]),
       create: vi.fn(async (body: unknown) => body), update: vi.fn(async () => ({})), remove: vi.fn(async () => ({})),
     };
-    const controller = new PicController(registry as never);
+    const controller = new PicController(registry as never, {} as never);
     const body = { name: 'A', wa_number: '1', email: 'a@integra.test', priority: 1, active: true };
     await expect(controller.create(audit, { ...body, category: 'HR' })).rejects.toBeInstanceOf(ForbiddenException);
     await expect(controller.update(audit, ID, { name: 'B' })).rejects.toBeInstanceOf(ForbiddenException);
@@ -79,7 +79,7 @@ describe('department admin', () => {
       listDestinations: vi.fn(async () => [{ routing_key: 'HR', category: 'HR' }, { routing_key: 'INTERNAL_AUDIT', category: 'INTERNAL_AUDIT' }]),
       savePerson: vi.fn(async () => ({ ids: [own] })), removePerson: vi.fn(async () => ({ ids: [own] })),
     };
-    const controller = new PicController(registry as never);
+    const controller = new PicController(registry as never, {} as never);
     const body = { name: 'A', wa_number: '1', email: 'a@integra.test', contact_share: 'both' as const };
     const mine = [{ routing_key: 'INTERNAL_AUDIT' }];
     await expect(controller.savePerson(audit, { ...body, ids: [], teams: [...mine, { routing_key: 'HR' }] })).rejects.toBeInstanceOf(ForbiddenException);

@@ -8,7 +8,7 @@ import { conversationCategoryJoins } from '../reporting/conversation-category.sq
 import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
 import { markRead, unreadConversations, unreadMessages } from './conversation-reads';
-import { assertConversationVisible, categoryInScopeSql, scopeParameter } from './conversation-scope';
+import { assertConversationVisible, teamInScope, categoryInScopeSql, scopeParameter } from './conversation-scope';
 import { notAnsweredSql } from './reply-recovery';
 import { emailLanguage, emailTeam } from '../email/email-rules';
 import { splitMail } from '../email/mail-split';
@@ -441,7 +441,7 @@ function listCtes(options: ListOptions) {
       AND (NOT $4::boolean OR s.needs_manual_review)
       -- The caller's departments; null is no limit. A conversation with no category yet, or an
       -- OTHERS one, is in no department, so only a caller without a limit sees it.
-      AND ($5::text[] IS NULL OR ${categoryInScopeSql('s.category', '$5')})${options.manualOnly ? `
+      AND ($5::text[] IS NULL OR ${categoryInScopeSql('s.category', '$5', 's.id')})${options.manualOnly ? `
       AND s.manually_labelled` : ''}
   )`;
 }
@@ -646,7 +646,7 @@ export class ConversationHistoryService {
        JOIN conversations c ON c.contact_id = self.contact_id AND c.chatbot_id = self.chatbot_id
          AND (c.started_at, c.id) < (self.started_at, self.id)
        ${conversationCategoryJoins('c')}
-       WHERE self.id = $1 AND ($2::text[] IS NULL OR ${categoryInScopeSql('labelled.category', '$2')})
+       WHERE self.id = $1 AND ($2::text[] IS NULL OR ${categoryInScopeSql('labelled.category', '$2', 'c.id')})
          AND NOT EXISTS (SELECT 1 FROM message_categories hidden WHERE hidden.code = labelled.category AND hidden.confidential)
          AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = c.id)
        ORDER BY c.started_at DESC, c.id DESC LIMIT 1`,
@@ -660,7 +660,7 @@ export interface PreviousConversation { id: string; status: string; started_at: 
 /** The carried context, only for a caller whose departments include the category it came from. */
 function carriedFor(carried: CarriedContext | null | undefined, scope: DataScope, confidential: boolean): CarriedContext | null {
   if (!carried) return null;
-  const visible = scope.all ? !(scope.hide_confidential && confidential) : scope.categories.includes(carried.category);
+  const visible = scope.all ? !(scope.hide_confidential && confidential) : scope.categories.includes(carried.category) && teamInScope(scope, carried.category, carried.routing_key);
   return visible ? carried : null;
 }
 

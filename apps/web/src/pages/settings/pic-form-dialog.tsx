@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Check } from 'lucide-react';
 import { Alert, Button, CategoryPill, Dialog, Input, Segmented } from '../../components';
-import { ApiError, api, cn } from '../../lib';
+import { ApiError, api } from '../../lib';
+import { TeamChip } from './access-parts';
 import {
   CONTACT_SHARE_LABEL, contactPreview, deskOrder, digitsOf, looksLikeEmail, looksUsable, roleOf, ROLE_LABEL,
   type ContactShare, type Destination, type Person, type Pic,
@@ -142,12 +142,9 @@ export function PicFormDialog({ state, pics, destinations, onClose, onSaved }: {
           {groups.map((code) => <div key={code} role="group" aria-label={code} className="flex flex-col gap-1.5 sm:flex-row sm:gap-3">
             <span className="flex shrink-0 items-center self-start sm:h-7 sm:w-32"><CategoryPill code={code}/></span>
             <span className="flex min-w-0 flex-wrap gap-1.5">{offered.filter((desk) => desk.category === code).map((desk) => {
-              const on = desk.routing_key in values.teams;
-              return <button key={desk.routing_key} type="button" aria-pressed={on} disabled={busy} onClick={() => toggleTeam(desk.routing_key)}
-                className={cn('inline-flex min-h-7 items-center gap-1.5 rounded-pill border px-2.5 text-small transition-colors duration-fast focus-visible:shadow-focus focus-visible:outline-none max-lg:min-h-9',
-                  on ? 'border-transparent bg-tint-strong font-medium text-on-tint' : 'border-hairline bg-card text-ink hover:bg-hover')}>
-                {on && <Check size={13} aria-hidden="true"/>}{desk.label}{desk.kind === 'archived' && t(' (archived)')}
-              </button>;
+              return <TeamChip key={desk.routing_key} on={desk.routing_key in values.teams} disabled={busy} onClick={() => toggleTeam(desk.routing_key)}>
+                {desk.label}{desk.kind === 'archived' && t(' (archived)')}
+              </TeamChip>;
             })}</span>
           </div>)}
         </div>

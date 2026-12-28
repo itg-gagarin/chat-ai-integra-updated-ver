@@ -80,7 +80,7 @@ const WINDOW_START = 'now() - make_interval(days => $1)';
 const FACTS = `WITH ${conversationFactsCte(WINDOW_START)}`;
 
 /** Only the caller's departments, by the conversation's one category; nothing for no limit. */
-const scopeWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('category', '$2')}` : '');
+const scopeWhere = (scoped: boolean) => (scoped ? `WHERE ${categoryInScopeSql('counted.category', '$2', 'counted.id')}` : '');
 
 const totalsSql = (scoped: boolean) => `${FACTS}
   SELECT
@@ -98,7 +98,7 @@ const totalsSql = (scoped: boolean) => `${FACTS}
     percentile_cont(0.9) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (first_forward_at - first_inbound_at)))
       FILTER (WHERE first_forward_at IS NOT NULL) AS forward_p90,
     count(*) FILTER (WHERE first_forward_at IS NOT NULL)::int AS forward_measured
-  FROM facts
+  FROM facts counted
   ${scopeWhere(scoped)}
 `;
 
@@ -111,14 +111,14 @@ const categoriesSql = (scoped: boolean) => `${FACTS}
     count(*) FILTER (WHERE replied)::int AS auto_replied,
     count(*) FILTER (WHERE forwarded)::int AS forwarded,
     count(*) FILTER (WHERE needs_review)::int AS needs_manual_review
-  FROM facts
+  FROM facts counted
   ${scopeWhere(scoped)}
   GROUP BY category
 `;
 
 const topicsSql = (scoped: boolean) => `${FACTS}
   SELECT category, topic, count(*)::int AS conversations, count(*) FILTER (WHERE by_email)::int AS email
-  FROM facts
+  FROM facts counted
   ${scopeWhere(scoped)}
   GROUP BY category, topic
 `;
@@ -132,12 +132,12 @@ const SCOPED_TOPICS_SQL = topicsSql(true);
 const settledSql = (scoped: boolean) => `
   SELECT category, count(*) FILTER (WHERE closed)::int AS closed, count(*) FILTER (WHERE resolved)::int AS resolved
   FROM (
-    SELECT labelled.category, c.closed_at >= ${WINDOW_START} AS closed, c.resolved_at >= ${WINDOW_START} AS resolved
+    SELECT c.id, labelled.category, c.closed_at >= ${WINDOW_START} AS closed, c.resolved_at >= ${WINDOW_START} AS resolved
     FROM conversations c
     ${conversationCategoryJoins('c')}
     WHERE (c.closed_at >= ${WINDOW_START} OR c.resolved_at >= ${WINDOW_START})
       AND EXISTS (SELECT 1 FROM message_categorizations x WHERE x.conversation_id = c.id)
-  ) settled
+  ) counted
   ${scopeWhere(scoped)}
   GROUP BY category
 `;

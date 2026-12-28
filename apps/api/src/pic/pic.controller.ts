@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { ROUTING_KEY_PATTERN } from '@integra/shared';
+import { AdminUsersService } from '../admin-users/admin-users.service';
 import type { AuthPrincipal } from '../auth/auth-token.service';
 import { assertDepartment, scopeOf } from '../auth/departments';
 import { DEPARTMENT_SETTINGS_ROLES, Roles } from '../auth/roles.decorator';
@@ -8,7 +9,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AdminGuard } from '../rules/admin.guard';
 import { CategorySchema } from '../rules/rule-policy.schema';
 import { ZodBody } from '../rules/zod-body.pipe';
-import { CONTACT_SHARES, PIC_EMAIL_REQUIRED, PicRegistryService, TEAM_ROLES } from './pic-registry.service';
+import { CONTACT_SHARES, PIC_EMAIL_REQUIRED, PicRegistryService, TEAM_ROLES, type LoginSync } from './pic-registry.service';
 
 interface PrincipalRequest { user?: AuthPrincipal }
 
@@ -59,7 +60,12 @@ const RemovePersonSchema = z.object({ ids: Ids.refine((ids) => ids.length > 0) }
 @UseGuards(AdminGuard, RolesGuard)
 @Controller('api/v1/pic')
 export class PicController {
-  constructor(private readonly registry: PicRegistryService) {}
+  constructor(private readonly registry: PicRegistryService, private readonly users: AdminUsersService) {}
+
+  /** A PIC's login sees the teams they are on, so it changes in the same transaction. */
+  private follow(request: PrincipalRequest): LoginSync {
+    return (client, loginId) => this.users.followPic(client, loginId, request.user!);
+  }
 
   @Get()
   async list(@Req() request: PrincipalRequest) {
@@ -101,14 +107,14 @@ export class PicController {
       if (!category) throw new BadRequestException(`Tim ${key} tidak dikenal.`);
       assertDepartment(request.user, category);
     }
-    return { data: await this.registry.savePerson(body) };
+    return { data: await this.registry.savePerson(body, this.follow(request)) };
   }
 
   @Post('people/delete')
   @Roles(...DEPARTMENT_SETTINGS_ROLES)
   async removePerson(@Req() request: PrincipalRequest, @Body(new ZodBody(RemovePersonSchema)) body: z.infer<typeof RemovePersonSchema>) {
     await this.assertAllOwn(request, body.ids);
-    return { data: await this.registry.removePerson(body.ids) };
+    return { data: await this.registry.removePerson(body.ids, this.follow(request)) };
   }
 
   // Suffixed like `:id/delete` below rather than left as a bare `POST :id`, which reads as
@@ -116,7 +122,8 @@ export class PicController {
   @Post(':id/update')
   @Roles(...DEPARTMENT_SETTINGS_ROLES)
   async update(@Req() request: PrincipalRequest, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodBody(UpdateSchema)) body: z.infer<typeof UpdateSchema>) {
-    await this.assertOwn(request, id);
+    const pic = await this.assertOwn(request, id);
+    if (body.routing_key && pic.login_id) throw new BadRequestException('PIC ini punya akun. Ubah timnya dari formulir PIC.');
     const updated = await this.registry.update(id, body);
     if (!updated) throw new NotFoundException(`PIC ${id} not found`);
     return { data: updated };
@@ -125,23 +132,25 @@ export class PicController {
   @Post(':id/delete')
   @Roles(...DEPARTMENT_SETTINGS_ROLES)
   async remove(@Req() request: PrincipalRequest, @Param('id', new ParseUUIDPipe()) id: string) {
-    await this.assertOwn(request, id);
+    const pic = await this.assertOwn(request, id);
+    if (pic.login_id) return { data: await this.registry.removePerson([id], this.follow(request)) };
     const removed = await this.registry.remove(id);
     if (!removed) throw new NotFoundException(`PIC ${id} not found`);
     return { data: removed };
   }
 
-  private assertOwn(request: PrincipalRequest, id: string): Promise<void> {
-    return this.assertAllOwn(request, [id]);
+  private async assertOwn(request: PrincipalRequest, id: string) {
+    return (await this.assertAllOwn(request, [id]))[0]!;
   }
 
-  private async assertAllOwn(request: PrincipalRequest, ids: readonly string[]): Promise<void> {
-    if (!ids.length) return;
+  private async assertAllOwn(request: PrincipalRequest, ids: readonly string[]) {
+    if (!ids.length) return [];
     const pics = new Map((await this.registry.list()).map((row) => [row.id, row]));
-    for (const id of ids) {
+    return ids.map((id) => {
       const pic = pics.get(id);
       if (!pic) throw new NotFoundException(`PIC ${id} not found`);
       assertDepartment(request.user, pic.category);
-    }
+      return pic;
+    });
   }
 }

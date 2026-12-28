@@ -13,6 +13,8 @@ export interface AuthPrincipal {
    * a change takes effect at once. Absent only on claims that have not passed AdminGuard.
    */
   departments?: readonly AdminDepartment[];
+  /** Read with `departments`, and narrows them: see DataScope. */
+  teams?: readonly string[];
   iat: number;
   exp: number;
   iss: 'integra-ai';
