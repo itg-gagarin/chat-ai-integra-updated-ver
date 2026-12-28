@@ -26,13 +26,10 @@ describe('the email channel form', () => {
 });
 
 describe('the steps before email goes live', () => {
-  const desk = { routing_key: 'SALES', label: 'Sales', kind: 'general', assignable: true };
-  const pic = { routing_key: 'SALES', active: true, usable: true, email: 'dewi@integra.test' };
   const ready = {
     channel: { mode: 'live' as const, staff_domains: null, categories: {}, staff_domains_used: ['integra.test'], staff_domains_missing: [], shared_with_sender: false,
       mailbox: { configured: true, connected: true, last_error: null } },
     sender: { connected: true, last_error: null },
-    pics: { data: [pic], destinations: [desk] },
   };
   const open = (state: typeof ready) => emailSetup(state).filter((step) => !step.done).map((step) => step.id);
 
@@ -41,12 +38,11 @@ describe('the steps before email goes live', () => {
   it('starts with everything open', () => {
     assert.deepEqual(open({
       channel: { ...ready.channel, mode: 'off' as never, staff_domains_used: [], mailbox: { configured: false, connected: false, last_error: null } },
-      sender: { connected: false, last_error: null }, pics: { data: [], destinations: [desk] },
-    }), ['client', 'sender', 'mailbox', 'domains', 'pics', 'read', 'live']);
+      sender: { connected: false, last_error: null },
+    }), ['client', 'sender', 'mailbox', 'domains', 'read', 'live']);
   });
 
-  it('accepts one account as both sender and mailbox, but no PIC without an email', () => {
+  it('accepts one account as both sender and mailbox', () => {
     assert.deepEqual(open({ ...ready, channel: { ...ready.channel, shared_with_sender: true } }), []);
-    assert.deepEqual(open({ ...ready, pics: { data: [{ ...pic, email: null as never }], destinations: [desk] } }), ['pics']);
   });
 });

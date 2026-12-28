@@ -15,7 +15,6 @@ import { ReplyModelCard } from './reply-model-card';
 import {
   EMAIL_LEVELS, EMAIL_MODES, domainProblem, emailSetup, ignoredReason, normalizeDomain, sameForm, withLevel, type EmailChannelForm, type EmailLevel,
 } from './email-channel';
-import type { PicResponse } from './pic-types';
 import { t } from '../../i18n/t.ts';
 
 export type EmailChannel = EmailChannelForm & {
@@ -67,9 +66,8 @@ export function EmailChannelTab() {
 /** What is still missing before email runs by itself. Gone once everything is done. */
 function SetupCard({ channel }: { channel: EmailChannel }) {
   const sender = useQuery({ queryKey: ['gmail-sender'], queryFn: () => api<{ data: { connected: boolean; last_error: string | null } }>('/settings/gmail') });
-  const pics = useQuery({ queryKey: ['pic'], queryFn: () => api<PicResponse>('/pic') });
-  if (!sender.data || !pics.data) return null;
-  const steps = emailSetup({ channel, sender: sender.data.data, pics: pics.data });
+  if (!sender.data) return null;
+  const steps = emailSetup({ channel, sender: sender.data.data });
   const done = steps.filter((step) => step.done).length;
   if (done === steps.length) return null;
   return <Card title={t('Before email can go live')} actions={<span className="text-small text-muted tabular-nums">{done}{' '}{t('of')}{' '}{steps.length}{' '}{t('done')}</span>}>

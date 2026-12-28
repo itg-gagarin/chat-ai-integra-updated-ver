@@ -1762,7 +1762,6 @@ export const ID: Readonly<Record<string, string>> = {
   'Staff domains complete': 'Domain staf lengkap',
   'Missing: {0}': 'Belum ada: {0}',
   'Added below': 'Ditambahkan di bawah',
-  'Every team has a PIC with an email': 'Setiap tim punya PIC dengan email',
   'Read only for a few days': 'Hanya baca selama beberapa hari',
   'Compare its answers with n8n': 'Bandingkan jawabannya dengan n8n',
   'n8n replies off, then Live': 'Matikan balasan n8n, lalu pilih Aktif',

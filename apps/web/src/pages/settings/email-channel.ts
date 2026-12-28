@@ -43,19 +43,19 @@ export function sameForm(a: EmailChannelForm, b: EmailChannelForm): boolean {
   return flat(a) === flat(b);
 }
 
-export type SetupStep = { id: string; label: string; done: boolean; detail?: string; tab?: 'email' | 'pic' };
+export type SetupStep = { id: string; label: string; done: boolean; detail?: string; tab?: 'email' };
 
-/** The steps from nothing to a live email channel, in the order they are done. */
-export function emailSetup({ channel, sender, pics }: {
+/**
+ * The steps from nothing to a live email channel, in the order they are done. A team without a PIC is
+ * no step: its mail goes to the general PIC, and the top of Settings already names it.
+ */
+export function emailSetup({ channel, sender }: {
   channel: EmailChannelForm & {
     staff_domains_used: string[]; staff_domains_missing: string[]; shared_with_sender: boolean;
     mailbox: { configured: boolean; connected: boolean; last_error: string | null };
   };
   sender: { connected: boolean; last_error: string | null };
-  pics: { data: Array<{ routing_key: string; active: boolean; usable: boolean; email: string | null }>; destinations: Array<{ routing_key: string; label: string; kind: string; assignable: boolean }> };
 }): SetupStep[] {
-  const reached = (key: string) => pics.data.some((pic) => pic.routing_key === key && pic.active && pic.email);
-  const empty = pics.destinations.filter((desk) => (desk.kind === 'general' || desk.kind === 'project') && desk.assignable && !reached(desk.routing_key));
   return [
     { id: 'client', label: t('Google client on the server'), done: channel.mailbox.configured, detail: t('Set by the server administrator'), tab: 'email' },
     { id: 'sender', label: t('Email sender connected'), done: sender.connected && !sender.last_error, detail: t('Sends the forwards to PICs'), tab: 'email' },
@@ -63,7 +63,6 @@ export function emailSetup({ channel, sender, pics }: {
       detail: t('The address customers write to, connected below') },
     { id: 'domains', label: t('Staff domains complete'), done: channel.staff_domains_used.length > 0 && !channel.staff_domains_missing.length,
       detail: channel.staff_domains_missing.length ? t('Missing: {0}', channel.staff_domains_missing.join(', ')) : t('Added below') },
-    { id: 'pics', label: t('Every team has a PIC with an email'), done: !empty.length, detail: t('Missing: {0}', empty.map((desk) => desk.label).join(', ')), tab: 'pic' },
     { id: 'read', label: t('Read only for a few days'), done: channel.mode !== 'off', detail: t('Compare its answers with n8n') },
     { id: 'live', label: t('n8n replies off, then Live'), done: channel.mode === 'live' },
   ];
