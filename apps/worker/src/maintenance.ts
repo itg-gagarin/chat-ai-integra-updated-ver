@@ -14,6 +14,7 @@
  *                        hour, the API does it once each working morning
  *   contact-names        asks the WhatsApp gateway for the names of contacts without one
  *   topic-sorting        gives conversations without a topic one, for the reports
+ *   others-recheck       reads conversations left in OTHERS again and moves those that fit a department
  */
 export const MAINTENANCE_PATHS = {
   'intake-sweep': '/channels/internal/intake/sweep',
@@ -25,6 +26,7 @@ export const MAINTENANCE_PATHS = {
   'enquiry-reminders': '/reminders/internal/run',
   'contact-names': '/channels/internal/names',
   'topic-sorting': '/reporting/internal/topics',
+  'others-recheck': '/reporting/internal/others',
 } as const;
 export type MaintenanceJob = keyof typeof MAINTENANCE_PATHS;
 
@@ -49,5 +51,6 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'enquiry-reminders': 15 * 60_000,
     'contact-names': 60_000,
     'topic-sorting': 60_000,
+    'others-recheck': 60_000,
   };
 }

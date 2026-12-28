@@ -9,6 +9,7 @@ import { OperationsOverviewService } from './operations-overview.service';
 import { ReportExportService } from './report-export.service';
 import { ReportingService } from './reporting.service';
 import { askedDays } from './usage-window';
+import { OthersRecheckService } from './others-recheck.service';
 import { TopicSorterService } from './topic-sorter.service';
 
 @UseGuards(AdminGuard)
@@ -21,6 +22,7 @@ export class ReportingController {
     private readonly costs: AiCostService,
     @Optional() private readonly topics?: TopicSorterService,
     @Optional() private readonly files?: ReportExportService,
+    @Optional() private readonly others?: OthersRecheckService,
   ) {}
 
   /** Over the caller's departments only (Tahap 3 of docs/DEPARTMENT-SCOPING-PLAN.md). */
@@ -66,5 +68,13 @@ export class ReportingController {
   @UseGuards(ServiceTokenOnlyGuard)
   sortTopics() {
     return this.topics!.run();
+  }
+
+  /** Conversations left in OTHERS, read again under today's rules; labels only, nothing is sent. */
+  @Post('internal/others')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  recheckOthers() {
+    return this.others!.run();
   }
 }

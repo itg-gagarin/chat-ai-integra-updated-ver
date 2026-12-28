@@ -449,7 +449,7 @@ describe('reports and the list decide the conversation category by one rule', ()
   const rule = (alias: string) => conversationCategoryJoins(alias).replace(/\s+/g, ' ');
 
   it('without a manual label: matter, SALES while in intake, newest business category, OTHERS', () => {
-    expect(rule('wc')).toContain("WHEN NOT COALESCE(labels.manual, false) THEN COALESCE( wc.conversation_state->'matter'->>'category', CASE WHEN wc.status = 'INTAKE' THEN COALESCE(wc.conversation_state->'intake'->>'category', 'SALES') END, business.category, 'OTHERS' )");
+    expect(rule('wc')).toContain("WHEN NOT COALESCE(labels.corrected, false) THEN COALESCE( wc.conversation_state->'matter'->>'category', CASE WHEN wc.status = 'INTAKE' THEN COALESCE(wc.conversation_state->'intake'->>'category', 'SALES') END, business.category, 'OTHERS' )");
   });
 
   it('with a manual label: the matter is not trusted; newest business label, SALES while in intake, OTHERS', () => {

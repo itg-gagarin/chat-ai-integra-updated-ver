@@ -469,6 +469,7 @@ export const ID: Readonly<Record<string, string>> = {
   'Label source': 'Sumber label',
   'Manual · {0}, {1}': 'Manual · {0}, {1}',
   'From the conversation': 'Dari percakapan',
+  'Read again, was OTHERS': 'Dibaca ulang, sebelumnya OTHERS',
   'Classifier': 'Pengklasifikasi',
   ' · from the conversation': ' · dari percakapan',
   'Correction': 'Koreksi',

@@ -46,7 +46,7 @@ export type ThreadCategorization = {
    * `conversation`: the category was taken from the conversation, not read from this message.
    * `manual`: a super admin corrected it; `manual_label` then says what the AI had said.
    */
-  label_source?: 'classifier' | 'conversation' | 'manual';
+  label_source?: 'classifier' | 'conversation' | 'manual' | 'recheck';
   manual_label?: ManualLabel | null;
   /** Approved corrections the classifier was shown as examples for this message, closest first. */
   labelled_examples?: Array<{ id: string; similarity: number }>;

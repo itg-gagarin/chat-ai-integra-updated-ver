@@ -285,7 +285,7 @@ export interface ThreadMessage {
      * rather than read from the message: a relayed follow-up, or one in the quiet window after
      * the PIC's contact was sent. `manual` when a super admin corrected it (2026-11-04).
      */
-    label_source: 'classifier' | 'conversation' | 'manual';
+    label_source: 'classifier' | 'conversation' | 'manual' | 'recheck';
     /** For a manual label: the AI's own label, who corrected it and when, and its review status. */
     manual_label: ManualLabel | null;
     /** Approved corrections the classifier was shown as examples for this message, closest first. */
@@ -793,7 +793,7 @@ function toThreadMessage(row: MessageRow): ThreadMessage {
       others_reason: row.others_reason,
       flags: row.flags ?? [],
       is_complaint: Boolean(row.is_complaint),
-      label_source: row.label_source === 'manual' ? 'manual' : row.label_source === 'conversation' ? 'conversation' : 'classifier',
+      label_source: row.label_source === 'manual' ? 'manual' : row.label_source === 'conversation' || row.label_source === 'recheck' ? row.label_source : 'classifier',
       manual_label: row.label_source === 'manual' ? toManualLabel({ ...row, correction_id: row.correction_id ?? null }) : null,
       labelled_examples: storedExamples({ labelled_examples: row.labelled_examples }),
       routing_key: row.routing_key,

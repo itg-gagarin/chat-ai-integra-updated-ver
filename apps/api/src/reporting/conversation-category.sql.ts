@@ -12,6 +12,7 @@
  *   1. the newest business category among its messages' current labels, manual labels included;
  *   2. the category whose checklist it is still collecting (SALES unless the intake says otherwise);
  *   3. otherwise OTHERS.
+ * A label from the second reading of OTHERS (others-recheck.service.ts) counts like a manual one here.
  * So relabelling a trailing "ok terima kasih" OTHERS/greeting leaves a Sales conversation SALES,
  * relabelling its only Sales message OTHERS/spam makes it OTHERS, and an undo restores the rule above.
  *
@@ -30,11 +31,11 @@
 export function conversationTeamSql(idExpr: string, category: string): string {
   return `(SELECT COALESCE(
       CASE WHEN tc.conversation_state->'matter'->>'category' = ${category} AND NOT EXISTS (
-        SELECT 1 FROM message_categorizations tl WHERE tl.conversation_id = tc.id AND tl.label_source = 'manual')
+        SELECT 1 FROM message_categorizations tl WHERE tl.conversation_id = tc.id AND tl.label_source IN ('manual', 'recheck'))
         THEN tc.conversation_state->'matter'->>'routing_key' END,
       (SELECT team.key FROM message_categorizations tx
         JOIN conversation_messages tm ON tm.id = tx.inbound_message_id
-        CROSS JOIN LATERAL (SELECT CASE WHEN tx.label_source = 'manual' THEN tx.category || COALESCE('_' || tx.product_category, '')
+        CROSS JOIN LATERAL (SELECT CASE WHEN tx.label_source IN ('manual', 'recheck') THEN tx.category || COALESCE('_' || tx.product_category, '')
           ELSE COALESCE(tx.routing_key, tx.category) END AS key) team
         WHERE tx.conversation_id = tc.id AND tx.category = ${category}
         ORDER BY (team.key = tx.category) ASC, tm.created_at DESC, tm.id DESC LIMIT 1),
@@ -45,7 +46,7 @@ export function conversationTeamSql(idExpr: string, category: string): string {
 export function conversationCategoryJoins(conversation: string): string {
   return `
     LEFT JOIN LATERAL (
-      SELECT bool_or(lx.label_source = 'manual') AS manual
+      SELECT bool_or(lx.label_source = 'manual') AS manual, bool_or(lx.label_source IN ('manual', 'recheck')) AS corrected
       FROM message_categorizations lx
       WHERE lx.conversation_id = ${conversation}.id
     ) labels ON true
@@ -59,13 +60,13 @@ export function conversationCategoryJoins(conversation: string): string {
     ) business ON true
     CROSS JOIN LATERAL (
       SELECT CASE
-        WHEN NOT COALESCE(labels.manual, false) THEN COALESCE(
+        WHEN NOT COALESCE(labels.corrected, false) THEN COALESCE(
           ${conversation}.conversation_state->'matter'->>'category',
           CASE WHEN ${conversation}.status = 'INTAKE' THEN COALESCE(${conversation}.conversation_state->'intake'->>'category', 'SALES') END,
           business.category,
           'OTHERS'
         )
-        -- A person labelled a message here: the matter may rest on the label they corrected.
+        -- A person, or the second reading, labelled a message here: the matter may rest on the label they corrected.
         ELSE COALESCE(
           business.category,
           CASE WHEN ${conversation}.status = 'INTAKE' THEN COALESCE(${conversation}.conversation_state->'intake'->>'category', 'SALES') END,

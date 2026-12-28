@@ -245,7 +245,7 @@ export function messageRows(messages: MessageRow[]): Array<Record<string, ExcelJ
       text: [media, content.text ?? ''].filter(Boolean).join(' '),
       type: content.type ?? message.message_type,
       category: message.category ?? '',
-      label_source: message.label_source === 'conversation' ? 'Percakapan' : message.label_source === 'manual' ? 'Manual' : message.categorized ? 'Classifier' : '',
+      label_source: message.label_source === 'conversation' ? 'Percakapan' : message.label_source === 'manual' ? 'Manual' : message.label_source === 'recheck' ? 'Dibaca ulang' : message.categorized ? 'Classifier' : '',
       reply: message.auto_reply_status ?? '',
       forward: message.forward_status ?? '',
       delivery: inbound ? '' : message.delivery_status ?? '',

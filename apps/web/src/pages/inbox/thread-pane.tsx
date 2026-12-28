@@ -545,7 +545,8 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
         </span></Detail>}
         {expert && <>
           <Detail label={t('Label source')}>{manual ? t('Manual · {0}, {1}', labellerName(manual), formatTime(manual.labelled_at))
-            : categorization.label_source === 'conversation' ? t('From the conversation') : t('Classifier')}</Detail>
+            : categorization.label_source === 'conversation' ? t('From the conversation')
+            : categorization.label_source === 'recheck' ? t('Read again, was OTHERS') : t('Classifier')}</Detail>
           <Detail label={t('Confidence')}><span className="capitalize">{t(categorization.confidence ?? '—')}</span></Detail>
           {manual && <Detail label={t('AI label')}>{aiLabelText(manual)} · {t('{0} confidence', t(manual.ai.confidence))}{manual.ai.label_source === 'conversation' ? t(' · from the conversation') : ''}</Detail>}
           {manual && <Detail label={t('Correction')}>{correctionStatusLabel(manual.status)}</Detail>}
