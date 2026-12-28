@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { promptForEmail } from '../email/email-text';
 import { requestContext } from '../observability/request-context';
+import { ReplyModelsService } from './reply-models.service';
 import { LlmCallRecorder } from './llm-call-recorder.service';
 import {
   CHAT_PROVIDER, EMBEDDING_PROVIDER,
@@ -29,10 +30,23 @@ export class LlmService {
     @Inject(CHAT_PROVIDER) private readonly chatProvider: ChatProvider,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddingProvider: EmbeddingProvider,
     @Optional() private readonly recorder?: LlmCallRecorder,
+    @Optional() private readonly models?: ReplyModelsService,
   ) {}
 
-  chat(messages: ChatMessage[], options: RecordedChatOptions) {
-    return this.recorded(options, process.env.ANTHROPIC_MODEL, () => this.chatProvider.chat(forChannel(messages), options));
+  /** Written with the model chosen for the channel; should Anthropic not know that one, with the server's. */
+  async chat(messages: ChatMessage[], options: RecordedChatOptions) {
+    const run = (model?: string) => {
+      const chosen = model ? { ...options, model } : options;
+      return this.recorded(chosen, process.env.ANTHROPIC_MODEL, () => this.chatProvider.chat(forChannel(messages), chosen));
+    };
+    const model = options.model ? undefined : await this.models?.modelFor(requestContext()?.channel);
+    if (!model || model === process.env.ANTHROPIC_MODEL) return run();
+    try {
+      return await run(model);
+    } catch (error) {
+      if (!process.env.ANTHROPIC_MODEL || !(error instanceof Error) || !error.message.startsWith('Anthropic 404')) throw error;
+      return run();
+    }
   }
 
   structuredChat<T>(messages: ChatMessage[], parse: (value: unknown) => T, options: RecordedChatOptions) {

@@ -21,7 +21,7 @@ const flag = (name: string) => {
 async function main() {
   for (const path of ['../../.env', '.env']) config({ path: resolve(process.cwd(), path), quiet: true });
   // Set before the application is loaded: the providers read them as they start.
-  if (flag('model')) process.env.ANTHROPIC_MODEL = flag('model');
+  if (flag('model')) { process.env.ANTHROPIC_MODEL = flag('model'); process.env.REPLY_MODEL_FROM_ENV = 'true'; }
   if (flag('classifier')) process.env.ANTHROPIC_CLASSIFIER_MODEL = flag('classifier');
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set: without a model every reply is the fallback text');
 

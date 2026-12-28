@@ -155,7 +155,7 @@ export function picLoginPatch(before: AdminAccount, form: AccountForm, access: P
  * same things; saying so on the row saves a round trip that can only fail.
  */
 export function disableBlocked(account: AdminAccount, me: string | undefined, accounts: readonly AdminAccount[]): string | null {
-  if (account.id === me) return t('You cannot disable your own account.');
+  if (account.id === me) return t('You cannot do this to your own account.');
   if (account.role === 'SUPER_ADMIN' && account.status === 'ACTIVE'
     && !accounts.some((other) => other.id !== account.id && other.role === 'SUPER_ADMIN' && other.status === 'ACTIVE')) {
     return t('At least one active super admin must remain.');

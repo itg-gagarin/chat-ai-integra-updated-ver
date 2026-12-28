@@ -11,6 +11,7 @@ import { api } from '../../lib';
 import { useToast } from '../../toast';
 import { useCategories } from '../../use-categories';
 import { EmailRulesCard, TryCard } from './email-rules-card';
+import { ReplyModelCard } from './reply-model-card';
 import {
   EMAIL_LEVELS, EMAIL_MODES, domainProblem, emailSetup, ignoredReason, normalizeDomain, sameForm, withLevel, type EmailChannelForm, type EmailLevel,
 } from './email-channel';
@@ -55,6 +56,7 @@ export function EmailChannelTab() {
       <SetupCard channel={channel}/>
       <MailboxCard channel={channel} canEdit={canEdit}/>
       <SendingCard channel={channel} canEdit={canEdit}/>
+      <ReplyModelCard channel="email"/>
     </>}
     {part === 'rules' && <EmailRulesCard levels={channel.categories}/>}
     {part === 'try' && <TryCard/>}

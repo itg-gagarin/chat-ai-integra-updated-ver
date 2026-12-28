@@ -9,6 +9,7 @@ import { AlertRecipientsCard } from './settings/alert-recipients-card';
 import { BulkExportsCard } from './settings/bulk-exports-card';
 import { CareerLinkCard } from './settings/career-link-card';
 import { SessionWindowsCard } from './settings/session-windows-card';
+import { ReplyModelCard } from './settings/reply-model-card';
 import { EmailChannelTab } from './settings/email-channel-card';
 import { ForwardRecipientsCard } from './settings/forward-recipients-card';
 import { GmailSenderCard } from './settings/gmail-sender-card';
@@ -92,6 +93,7 @@ export function SettingsPage() {
       <SettingsWarnings warnings={warnings.filter((warning) => warning.tab === tab)}/>
       {tab === 'general' && <>
         <TestingModeCard/>
+        <ReplyModelCard channel="whatsapp"/>
         <CareerLinkCard/>
         <SessionWindowsCard/>
         <RemindersCard/>

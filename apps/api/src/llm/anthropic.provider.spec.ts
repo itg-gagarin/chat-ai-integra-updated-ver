@@ -41,6 +41,15 @@ describe('AnthropicProvider', () => {
   afterEach(() => { process.env = { ...env }; });
 
   describe('chat', () => {
+    it('leaves room to think, at low effort, on a model that always does', async () => {
+      create.mockResolvedValue(reply('Ya.'));
+      const ask = async (options: object) => { await provider.chat([{ role: 'user', content: 'x' }], options); return create.mock.lastCall![0]; };
+      expect(await ask({ model: 'claude-sonnet-5-6', max_tokens: 180, temperature: 0 })).toEqual({
+        model: 'claude-sonnet-5-6', max_tokens: 1680, messages: [{ role: 'user', content: 'x' }], output_config: { effort: 'low' } });
+      expect(await ask({ model: 'claude-sonnet-5-6', max_tokens: 3000, thinking: true, effort: 'medium' })).toMatchObject({ max_tokens: 3000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } });
+      expect((await ask({ model: 'claude-sonnet-5', max_tokens: 180 })).max_tokens).toBe(180);
+    });
+
     it('lifts system messages into the system field and keeps the rest as messages', async () => {
       create.mockResolvedValue(reply('Terima kasih, tim kami menindaklanjuti.'));
       const response = await provider.chat([

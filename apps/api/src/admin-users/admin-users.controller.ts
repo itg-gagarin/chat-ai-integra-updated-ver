@@ -53,6 +53,11 @@ export class AdminUsersController {
     return { data: await this.users.disable(id, request.user) };
   }
 
+  @Post(':id/delete')
+  async remove(@Param('id') id: string, @Req() request: SuperAdminRequest) {
+    return { data: await this.users.remove(id, request.user) };
+  }
+
   @Post(':id/enable')
   async enable(@Param('id') id: string, @Req() request: SuperAdminRequest) {
     return { data: await this.users.enable(id, request.user) };

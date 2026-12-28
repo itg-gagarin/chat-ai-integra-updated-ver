@@ -80,7 +80,7 @@ validator menolak balasan `zh` yang tidak mengandung aksara Han.
 
 | Peran | Provider | Env |
 |---|---|---|
-| Auto-reply | Anthropic | `ANTHROPIC_MODEL` = `claude-sonnet-5` |
+| Auto-reply | Anthropic | Settings: AI model per channel (email starts on `claude-sonnet-5-6`), else `ANTHROPIC_MODEL` = `claude-sonnet-5` |
 | Klasifikasi | Anthropic | `ANTHROPIC_CLASSIFIER_MODEL` = `claude-haiku-4-5` |
 | Embedding | OpenRouter | `OPENROUTER_EMBEDDING_MODEL` |
 

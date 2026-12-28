@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, Search, UserCheck, UserX, UsersRound } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Search, Trash2, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useAuth } from '../../auth';
 import { Avatar, Button, Card, ConfirmDialog, DataTable, type DataTableColumn, DropdownMenu, Empty, Input, type MenuItem, StatusPill, TableToolbar, formatDateTime, formatRecent } from '../../components';
 import { api } from '../../lib';
@@ -31,6 +31,7 @@ export function UsersCard() {
   const [dialog, setDialog] = useState<UserDialogState | null>(null);
   const [resetting, setResetting] = useState<AdminAccount | null>(null);
   const [disabling, setDisabling] = useState<AdminAccount | null>(null);
+  const [deleting, setDeleting] = useState<AdminAccount | null>(null);
 
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ['admin-users'] }), client.invalidateQueries({ queryKey: ['pic'] })]);
 
@@ -48,6 +49,16 @@ export function UsersCard() {
     onError: (cause, { account }) => toast({ tone: 'error', title: t('Could not change {0}', account.display_name), body: message(cause) }),
   });
 
+  const remove = useMutation({
+    mutationFn: (account: AdminAccount) => api(`/admin-users/${account.id}/delete`, { method: 'POST', body: '{}' }),
+    onSuccess: async (_result, account) => {
+      setDeleting(null);
+      await refresh();
+      toast({ title: t('{0} deleted', account.display_name), body: t('They can no longer sign in.') });
+    },
+    onError: (cause, account) => toast({ tone: 'error', title: t('Could not delete {0}', account.display_name), body: message(cause) }),
+  });
+
   const actionsFor = (account: AdminAccount): MenuItem[] => {
     const blocked = disableBlocked(account, user?.id, accounts);
     return [
@@ -58,6 +69,7 @@ export function UsersCard() {
             onSelect: () => setDisabling(account) }
         : { label: t('Enable'), icon: UserCheck, disabled: setStatus.isPending, hint: t('Lets them sign in again'),
             onSelect: () => setStatus.mutate({ account, enable: true }) },
+      { label: t('Delete'), icon: Trash2, destructive: true, disabled: Boolean(blocked) || remove.isPending, hint: blocked ?? t('Removes the login for good'), onSelect: () => setDeleting(account) },
     ];
   };
 
@@ -131,6 +143,15 @@ export function UsersCard() {
         if (result.signedOut) logout();
         else void refresh();
       }}/>}
+
+    {deleting && <ConfirmDialog
+      title={t('Delete {0}?', deleting.display_name)}
+      confirmLabel={remove.isPending ? t('Deleting…') : t('Delete permanently')}
+      busy={remove.isPending}
+      onCancel={() => setDeleting(null)}
+      onConfirm={() => remove.mutate(deleting)}
+      body={<>{deleting.email}{' '}{t('is signed out and the login is gone. Conversations and history stay.')}
+        {deleting.pic_access && <>{' '}{t('They stay on as a PIC and keep getting messages.')}</>}</>}/>}
 
     {disabling && <ConfirmDialog
       title={t('Disable {0}?', disabling.display_name)}

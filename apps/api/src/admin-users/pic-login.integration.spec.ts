@@ -95,4 +95,27 @@ describe.skipIf(!DATABASE_URL)('a PIC who signs in', () => {
     expect(await users.update(made.id, { departments: ['HR'] }, actor)).toMatchObject({ teams: ['HR'] });
     expect(await users.update(made.id, { role: 'DEPARTMENT_ADMIN' }, actor)).toMatchObject({ teams: [] });
   });
+
+  it('is deleted for good, keeping the PIC, the audit and the log of what it exported', async () => {
+    const ids = await save(['SALES_DOORS']);
+    const login = await link(ids);
+    const chatbot = (await client.query(`INSERT INTO chatbots(code, name) VALUES ($1, 'x') RETURNING id`, [randomUUID()])).rows[0].id;
+    const contact = (await client.query(`INSERT INTO contacts(channel, external_id) VALUES ('whatsapp', $1) RETURNING id`, [randomUUID()])).rows[0].id;
+    const chat = (await client.query(`INSERT INTO conversations(chatbot_id, contact_id, channel, status, conversation_state) VALUES ($1, $2, 'whatsapp', 'AI_ACTIVE', '{}') RETURNING id`, [chatbot, contact])).rows[0].id;
+    await client.query('INSERT INTO conversation_exports(conversation_id, admin_id, admin_email, message_count) VALUES ($1, $2, $3, 1)', [chat, login.id, email]);
+    await users.remove(login.id, actor);
+    expect(await account(login.id)).toBeUndefined();
+    expect((await registry.list()).find((pic) => pic.id === ids[0])).toMatchObject({ login_id: null, active: true });
+    expect(await audits(login.id)).toEqual(['CREATE', 'DELETE']);
+    expect((await client.query('SELECT admin_id, admin_email FROM conversation_exports WHERE conversation_id = $1', [chat])).rows).toEqual([{ admin_id: null, admin_email: email }]);
+    expect((await link(ids)).id).not.toBe(login.id);
+  });
+
+  it('cannot delete itself or the last super admin', async () => {
+    await expect(users.remove(actor.sub, actor)).rejects.toThrow('sendiri');
+    await client.query(`UPDATE admin_users SET status = 'DISABLED' WHERE role = 'SUPER_ADMIN'`);
+    const boss = await users.create({ email, display_name: 'Boss', role: 'SUPER_ADMIN', departments: [], password: 'a-long-enough-password' }, actor);
+    await expect(users.remove(boss.id, actor)).rejects.toThrow();
+    expect(await account(boss.id)).toBeDefined();
+  });
 });

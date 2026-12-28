@@ -79,7 +79,7 @@ export interface AdminUserView {
 }
 
 const COLUMNS = 'id, email, display_name, role, status, departments, teams, pic_access, last_login_at, created_at, updated_at';
-type AuditAction = 'CREATE' | 'UPDATE' | 'DISABLE' | 'ENABLE' | 'RESET_PASSWORD';
+type AuditAction = 'CREATE' | 'UPDATE' | 'DISABLE' | 'ENABLE' | 'RESET_PASSWORD' | 'DELETE';
 type Actor = Pick<AuthPrincipal, 'sub' | 'email'>;
 
 const SUPER_ADMIN_UNSCOPED = 'Super admin selalu melihat semua department, jadi tidak bisa diberi department';
@@ -261,6 +261,22 @@ export class AdminUsersService {
       if (before.status === 'DISABLED') return before;
       if (before.role === 'SUPER_ADMIN') await this.assertAnotherSuperAdmin(client, id);
       return this.setStatus(client, actor, before, 'DISABLED', 'DISABLE');
+    });
+  }
+
+  /**
+   * For good. What the account did stays, under its email where that was recorded, and so does the
+   * PIC it belonged to, who can be given a login again. Its open sessions end with the next request.
+   */
+  async remove(id: string, actor: Actor): Promise<{ id: string }> {
+    if (id === actor.sub) throw new BadRequestException('Akun sendiri tidak bisa dihapus. Minta super admin lain.');
+    return this.database.transaction(async (client) => {
+      await this.lockSuperAdmins(client);
+      const before = await this.load(client, id);
+      if (before.role === 'SUPER_ADMIN') await this.assertAnotherSuperAdmin(client, id);
+      await client.query('DELETE FROM admin_users WHERE id = $1', [before.id]);
+      await this.audit(client, actor, before.id, 'DELETE', before, null);
+      return { id: before.id };
     });
   }
 

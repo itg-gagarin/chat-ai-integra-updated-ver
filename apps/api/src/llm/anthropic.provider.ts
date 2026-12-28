@@ -10,14 +10,21 @@ const DEFAULT_MAX_TOKENS = 1024;
 /**
  * Models that accept `thinking: { type: 'adaptive' }`. Opus 4.6 and Sonnet 4.6 belong here.
  */
-const ADAPTIVE_THINKING_MODEL = /^claude-(fable-5|mythos-5|opus-5|opus-4-6|opus-4-7|opus-4-8|sonnet-5|sonnet-4-6)\b/;
+const ADAPTIVE_THINKING_MODEL = /^claude-(fable-5|mythos-5|haiku-5|opus-5|opus-4-6|opus-4-7|opus-4-8|sonnet-5|sonnet-4-6)\b/;
 /**
  * Models that removed the sampling parameters — sending `temperature` to them returns 400.
  * This is a STRICT SUBSET of the adaptive-thinking set: Opus 4.6 and Sonnet 4.6 support adaptive
  * thinking and still accept `temperature`, so they must not appear here. Conflating the two sets
  * would silently drop `temperature: 0` from classification and cost it its determinism.
  */
-const NO_SAMPLING_MODEL = /^claude-(fable-5|mythos-5|opus-5|opus-4-7|opus-4-8|sonnet-5)\b/;
+const NO_SAMPLING_MODEL = /^claude-(fable-5|mythos-5|haiku-5|opus-5|opus-4-7|opus-4-8|sonnet-5)\b/;
+/**
+ * Models that think on every call, asked to or not (Haiku 5.5 unless told otherwise). Thinking counts
+ * against max_tokens, so a call written for an answer alone gets room for it, at low effort: a
+ * ceiling of 180 would otherwise be spent before the first word.
+ */
+const ALWAYS_THINKS_MODEL = /^claude-(fable-5|mythos-5|haiku-5-5|opus-5-[56]|sonnet-5-[56])\b/;
+const THINKING_ROOM = 1500;
 
 @Injectable()
 export class AnthropicProvider implements ChatProvider {
@@ -48,16 +55,28 @@ export class AnthropicProvider implements ChatProvider {
     throw lastError;
   }
 
+  /** Whether this server's key may use a model. Any other failure is thrown: it says nothing about the model. */
+  async hasModel(model: string): Promise<boolean> {
+    try {
+      await this.getClient().models.retrieve(model);
+      return true;
+    } catch (error) {
+      if (error instanceof Anthropic.NotFoundError || error instanceof Anthropic.PermissionDeniedError) return false;
+      throw this.toServiceUnavailable(error);
+    }
+  }
+
   private async createMessage(messages: ChatMessage[], model: string, options: ChatOptions, schema?: Record<string, unknown>): Promise<Anthropic.Message> {
     if (!model) throw new ServiceUnavailableException('Anthropic model is not configured');
     const { system, conversation } = this.splitSystem(messages);
     if (conversation.length === 0) throw new ServiceUnavailableException('Anthropic request has no user message');
+    const unasked = ALWAYS_THINKS_MODEL.test(model) && !options.thinking;
     const body: Anthropic.MessageCreateParamsNonStreaming = {
       model,
-      max_tokens: options.max_tokens ?? Number(process.env.ANTHROPIC_MAX_TOKENS || DEFAULT_MAX_TOKENS),
+      max_tokens: (options.max_tokens ?? Number(process.env.ANTHROPIC_MAX_TOKENS || DEFAULT_MAX_TOKENS)) + (unasked ? THINKING_ROOM : 0),
       messages: conversation,
       ...(this.hasSystem(system) ? { system } : {}),
-      ...(this.outputConfig(schema, options)),
+      ...(this.outputConfig(schema, unasked ? { effort: 'low', ...options } : options)),
       ...(options.thinking && ADAPTIVE_THINKING_MODEL.test(model) ? { thinking: { type: 'adaptive' as const } } : {}),
       ...(options.temperature !== undefined && !NO_SAMPLING_MODEL.test(model) ? { temperature: options.temperature } : {}),
     };
