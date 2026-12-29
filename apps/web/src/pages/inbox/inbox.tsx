@@ -109,8 +109,8 @@ export function Inbox() {
     onToggleDetails: () => setDetailsOpen(!detailsOpen),
     closeError: closeSession.error?.id === id ? closeSession.error.message : null,
     canAct, actorName: user?.display_name || user?.email || t('you'),
-    onRequestTakeOver: () => requestTakeOver(), takingOver: takeOver.pendingId === id,
-    takeOverError: takeOver.error?.id === id ? takeOver.error.message : null,
+    onRequestTakeOver: () => requestTakeOver(), onRequestHandBack: () => current && takeOver.request({ ...targetOf(current), back: true }), takingOver: takeOver.pendingId === id,
+    takeOverError: takeOver.error?.id === id ? takeOver.error : null,
     className: detailsOpen && !thread.isError ? 'hidden lg:flex' : 'flex',
   } : null;
   const requestClose = () => current && closeSession.request(targetOf(current));

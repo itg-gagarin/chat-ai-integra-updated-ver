@@ -26,7 +26,7 @@ import { t } from '../../i18n/t.ts';
  */
 export function MailPane({
   conversationId, query, modelCalls, backTo, alwaysBack, neighbours, linkTo, detailsOpen, onToggleDetails, closeError, className,
-  canAct, actorName, onRequestTakeOver, takingOver, takeOverError,
+  canAct, actorName, onRequestTakeOver, onRequestHandBack, takingOver, takeOverError,
 }: {
   conversationId: string;
   query: UseQueryResult<{ data: ConversationThread }, Error>;
@@ -44,14 +44,16 @@ export function MailPane({
   canAct: boolean;
   actorName: string;
   onRequestTakeOver(): void;
+  onRequestHandBack(): void;
   takingOver: boolean;
-  takeOverError?: string | null;
+  takeOverError?: { title: string; message: string } | null;
 }) {
   const thread = query.data?.data;
   const replies = useAgentReplies(conversationId);
   const category = thread && (newestCategorized(thread.messages)?.categorization?.category ?? null);
   const session = thread && sessionPresentation(thread.status);
   const takeOverAvailable = Boolean(thread && canAct && canTakeOver(thread.status));
+  const handBackAvailable = canAct && thread?.status === 'TAKEN_OVER';
 
   return <section aria-label={t('Conversation thread')} className={cn('min-w-0 flex-1 flex-col bg-card', className)}>
     <header className="flex h-12 flex-none items-center gap-1.5 border-b border-hairline px-3 sm:px-4">
@@ -61,6 +63,7 @@ export function MailPane({
         {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} disabled={takingOver} onClick={onRequestTakeOver}>
           {takingOver ? t('Taking over…') : t('Take over')}
         </Button>}
+        {handBackAvailable && <Button variant="outline" size="sm" icon={Bot} disabled={takingOver} onClick={onRequestHandBack}>{t('Hand back to AI')}</Button>}
         <IconButton icon={RefreshCw} label={t('Refresh')} variant="ghost" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
         <ExportConversationButton conversationId={thread.id} compact/>
         <IconButton icon={PanelRight} label={detailsOpen ? t('Hide details') : t('Show details')} variant="ghost" className="xl:hidden"
@@ -76,7 +79,7 @@ export function MailPane({
     <div className="scrollbar min-h-0 flex-1 overflow-y-auto">
       {(closeError || takeOverError) && <div className="flex flex-col gap-2 px-4 pt-4 sm:px-6">
         {closeError && <Alert tone="critical" title={t('Could not close this session')}>{closeError}</Alert>}
-        {takeOverError && <Alert tone="critical" title={t('Could not take over this conversation')}>{takeOverError}</Alert>}
+        {takeOverError && <Alert tone="critical" title={takeOverError.title}>{takeOverError.message}</Alert>}
       </div>}
       {!thread
         ? <div className="p-4 sm:p-6">{query.isError

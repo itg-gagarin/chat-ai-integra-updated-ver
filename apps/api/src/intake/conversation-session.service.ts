@@ -19,8 +19,8 @@ import type { IntakeState } from './sales-intake.service';
  *   TAKEN_OVER   an admin took it over from the dashboard (2026-10-23). The assistant answers
  *                nothing, forwards nothing and runs no intake; customer messages are still filed
  *                and classified under it, until a person closes it or nobody on staff has written
- *                in it for the take-over window (2026-12-22). There is no way back to the
- *                assistant: only CLOSED follows
+ *                in it for the take-over window (2026-12-22), or a person hands it back to the
+ *                assistant (2026-12-29), which puts it where statusAfterHandBack says
  *   CLOSED       archived. The next message from this contact starts a fresh conversation
  *
  * The column has no CHECK constraint, so these are conventions rather than schema — but every
@@ -39,6 +39,9 @@ export const SESSION_STATUS = {
 export const TAKEOVER_FROM_STATUSES: readonly string[] = [
   SESSION_STATUS.active, SESSION_STATUS.intake, SESSION_STATUS.handedOver, SESSION_STATUS.contactSent,
 ];
+
+/** The last time a person gave the conversation back to the assistant (2026-12-29). */
+export interface SessionRelease { by_admin_id: string; by_email: string; by_name: string; at: string }
 
 /** Who took the conversation over, kept in conversation_state.takeover and kept after it closes. */
 export interface SessionTakeover {
@@ -355,9 +358,16 @@ export interface StoredState {
   intake?: IntakeState | null;
   matter?: SessionMatter | null;
   takeover?: SessionTakeover | null;
+  released?: SessionRelease | null;
   refined?: SessionRefinement | null;
   escalated?: SessionEscalation | null;
   carried?: CarriedContext | null;
+}
+
+/** Where a conversation goes on when a person hands it back: where the assistant had left it. */
+export function statusAfterHandBack(state: StoredState): string {
+  if (state.matter) return state.matter.contact_closed ? SESSION_STATUS.contactSent : SESSION_STATUS.handedOver;
+  return state.intake ? SESSION_STATUS.intake : SESSION_STATUS.active;
 }
 
 /** Taking over: done now, already done (the first taker stays), or refused. */
@@ -498,6 +508,35 @@ export class ConversationSessionService {
       );
       logEvent(this.logger, 'info', 'conversation_taken_over', { conversation_id: conversationId, from: row.status, by: actor.id });
       return { outcome: 'taken_over', status: SESSION_STATUS.takenOver, takeover, previous_status: row.status };
+    });
+  }
+
+  /**
+   * A person hands the conversation back (2026-12-29). Nothing is sent now: the assistant goes on
+   * with the customer's next message. A checklist it was in the middle of continues with its clock
+   * started again, or the sweeper would end it at once for the time a person held it. A reply that
+   * was waiting to be sent again from before is dropped, because the person has answered since.
+   */
+  async handBack(
+    conversationId: string, actor: { id: string; email: string; name: string }, now = new Date(),
+  ): Promise<{ outcome: 'handed_back' | 'not_taken_over' | 'missing'; status: string | null }> {
+    return this.database.transaction(async (client) => {
+      const row = (await client.query<{ status: string; conversation_state: StoredState | null }>(
+        `SELECT status, conversation_state FROM conversations WHERE id = $1 FOR UPDATE`, [conversationId],
+      )).rows[0];
+      if (!row) return { outcome: 'missing', status: null };
+      if (row.status !== SESSION_STATUS.takenOver) return { outcome: 'not_taken_over', status: row.status };
+      const { takeover: _held, ...state } = row.conversation_state ?? {};
+      const status = statusAfterHandBack(state);
+      const at = now.toISOString();
+      const released: SessionRelease = { by_admin_id: actor.id, by_email: actor.email, by_name: actor.name, at };
+      const intake = state.intake && status === SESSION_STATUS.intake ? { intake: { ...state.intake, started_at: at, updated_at: at } } : {};
+      await client.query('UPDATE conversations SET status = $2, conversation_state = $3 WHERE id = $1',
+        [conversationId, status, JSON.stringify({ ...state, ...intake, released })]);
+      await client.query(`UPDATE message_categorizations SET pending_turn = NULL, pending_since = NULL, pending_tried_at = NULL
+        WHERE conversation_id = $1 AND pending_turn IS NOT NULL`, [conversationId]);
+      logEvent(this.logger, 'info', 'conversation_handed_back', { conversation_id: conversationId, to: status, by: actor.id });
+      return { outcome: 'handed_back', status };
     });
   }
 

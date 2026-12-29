@@ -39,7 +39,7 @@ type ThreadQuery = UseQueryResult<{ data: ConversationThread }, Error>;
  */
 export function ThreadPane({
   conversationId, query, modelCalls, backTo, detailsOpen, onToggleDetails, closeError, className,
-  canAct, actorName, onRequestTakeOver, takingOver, takeOverError, linkTo,
+  canAct, actorName, onRequestTakeOver, onRequestHandBack, takingOver, takeOverError, linkTo,
 }: {
   conversationId: string;
   query: ThreadQuery;
@@ -58,8 +58,9 @@ export function ThreadPane({
   /** Who a reply goes out as, for the composer's caption. */
   actorName: string;
   onRequestTakeOver(): void;
+  onRequestHandBack(): void;
   takingOver: boolean;
-  takeOverError?: string | null;
+  takeOverError?: { title: string; message: string } | null;
 }) {
   const thread = query.data?.data;
   const scroller = useRef<HTMLDivElement>(null);
@@ -104,6 +105,7 @@ export function ThreadPane({
   }, []);
 
   const takeOverAvailable = Boolean(thread && canAct && canTakeOver(thread.status));
+  const handBackAvailable = canAct && thread?.status === 'TAKEN_OVER';
 
   const back = <Link to={backTo} aria-label={t('Back to conversations')} title={t('Back to conversations')}
     className="grid h-8 w-8 shrink-0 place-items-center rounded-sm text-muted no-underline transition-colors duration-fast hover:bg-subtle hover:text-ink hover:no-underline focus-visible:shadow-focus focus-visible:outline-none lg:hidden">
@@ -125,9 +127,11 @@ export function ThreadPane({
         {takeOverAvailable && <Button variant="advance" size="sm" icon={Headset} className="max-sm:hidden" disabled={takingOver} onClick={onRequestTakeOver}>
           {takingOver ? t('Taking over…') : t('Take over')}
         </Button>}
+        {handBackAvailable && <Button variant="outline" size="sm" icon={Bot} className="max-sm:hidden" disabled={takingOver} onClick={onRequestHandBack}>{t('Hand back to AI')}</Button>}
         <IconButton icon={RefreshCw} label={t('Refresh')} variant="ghost" className="max-sm:hidden" loading={query.isFetching} disabled={query.isFetching} onClick={() => void query.refetch()}/>
         <span className="max-sm:hidden"><ExportConversationButton conversationId={thread.id} compact/></span>
         <span className="sm:hidden"><DropdownMenu label={t('More')} items={[
+          ...(handBackAvailable ? [{ label: t('Hand back to AI'), icon: Bot, disabled: takingOver, onSelect: onRequestHandBack }] : []),
           { label: t('Refresh'), icon: RefreshCw, disabled: query.isFetching, onSelect: () => void query.refetch() },
           { label: t('Export to Excel'), icon: FileSpreadsheet, disabled: exporting.busy, onSelect: () => void exporting.run(thread.id) },
         ]}/></span>
@@ -144,7 +148,7 @@ export function ThreadPane({
         atBottom.current = fromBottom.current < 80;
       }}>
       {closeError && <Alert tone="critical" title={t('Could not close this session')}>{closeError}</Alert>}
-      {takeOverError && <Alert tone="critical" title={t('Could not take over this conversation')}>{takeOverError}</Alert>}
+      {takeOverError && <Alert tone="critical" title={takeOverError.title}>{takeOverError.message}</Alert>}
       {query.isPending ? <LoadingState/>
         : query.isError ? <ErrorState error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} backTo={backTo}/>
         : thread && <>
@@ -668,7 +672,7 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
     };
     case 'TAKEN_OVER': return {
       icon: Headset, title: t('Taken over by {0} · {1}', takeoverName(thread), formatTime(thread.takeover?.at)),
-      body: t('The bot stays silent until this session closes. Unanswered messages then go to the PIC.'),
+      body: t('The bot stays silent until you hand it back or close the session. If it closes, unanswered messages go to the PIC.'),
     };
     case 'CLOSED': return {
       icon: CircleCheck, title: t('Session closed'),

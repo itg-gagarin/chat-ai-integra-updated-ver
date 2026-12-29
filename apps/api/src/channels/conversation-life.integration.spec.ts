@@ -8,6 +8,7 @@ import { ChannelMessageService } from './channel-message.service';
 import type { DataScope } from '../auth/departments';
 import { ReportingService } from '../reporting/reporting.service';
 import { ConversationResolutionService } from './conversation-resolution.service';
+import { UNANSWERED_UNCLEAR_SQL, notAnsweredSql } from './reply-recovery';
 import { ConversationHistoryService } from './conversation-history.service';
 
 /**
@@ -99,6 +100,22 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     expect(forwarding.forwardToCategory.mock.calls[0]![0]).toMatchObject({ inbound_message_id: waiting, preferred_pic_id: PIC, routing_key: 'SALES', text: 'Jadi bagaimana?\nHalo?' });
     expect(alerts.raise).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: id, reason: 'takeover_unanswered' }));
     expect((await client.query(`SELECT forward_status FROM message_categorizations WHERE inbound_message_id = $1`, [waiting])).rows[0]).toEqual({ forward_status: 'SENT' });
+  });
+
+  it('gives a conversation back to the assistant, which does not chase what the person handled', async () => {
+    const id = await conversation('TAKEN_OVER', { takeover: takeover(20) }, '10 hours');
+    const asked = await message(id, 'Bisa bantu?', '11 hours', { category: 'OTHERS', reason: 'unclear' });
+    await client.query(`UPDATE message_categorizations SET forward_status = 'WITHHELD', auto_reply_status = 'FAILED', classified_at = now() - interval '11 hours' WHERE inbound_message_id = $1`, [asked]);
+    await message(id, 'Sudah kami bantu', '10 hours', { agent: true });
+    const unanswered = async () => (await client.query(`SELECT ${notAnsweredSql('c')} AS open FROM conversations c WHERE id = $1`, [id])).rows[0].open;
+    const chased = async () => (await client.query(UNANSWERED_UNCLEAR_SQL, [4, true])).rows.some((row) => row.id === id);
+
+    await expect(service.handBackConversation(id, { id: 'a', email: 'a@example.test', name: 'Sari' })).resolves.toMatchObject({ status: 'AI_ACTIVE' });
+    expect([await status(id), await unanswered(), await chased()]).toEqual(['AI_ACTIVE', false, false]);
+    expect((await sessions.load(id))).toMatchObject({ status: 'AI_ACTIVE', takeover: null });
+    await client.query(`UPDATE conversations SET conversation_state = conversation_state - 'released' WHERE id = $1`, [id]);
+    expect([await unanswered(), await chased()]).toEqual([true, true]);
+    await expect(service.handBackConversation(id, { id: 'a', email: 'a@example.test', name: 'Sari' })).rejects.toThrow('not taken over');
   });
 
   it('closes quietly when nobody is waiting, and stays open when the forward fails or staff just wrote', async () => {

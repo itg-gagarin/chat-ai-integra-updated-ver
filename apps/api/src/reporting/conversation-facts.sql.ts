@@ -62,7 +62,7 @@ export function conversationFactsCte(start: string): string {
         -- A manual label changes the label only, so a follow-up keeps counting as one under it.
         bool_and(mc.forward_status = 'WITHHELD' OR (mc.label_source = 'conversation' AND mc.forward_status = 'SKIPPED')
           OR (lc.ai_label_source = 'conversation' AND mc.forward_status = 'SKIPPED')
-          OR (wc.conversation_state ? 'takeover' AND mc.forward_status = 'SKIPPED')) AS held_back,
+          OR ((wc.conversation_state ? 'takeover' OR wc.conversation_state ? 'released') AND mc.forward_status = 'SKIPPED')) AS held_back,
         min(mc.auto_replied_at) AS first_reply_at,
         min(mc.forwarded_at) AS first_forward_at
       FROM message_categorizations mc

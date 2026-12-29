@@ -136,6 +136,24 @@ describe('ConversationSessionService.takeOver', () => {
     expect(writes).toHaveLength(0);
   });
 
+  it.each([
+    ['AI_ACTIVE', {}], ['INTAKE', { intake: { fields: { items: 'lemari' }, started_at: 'x', updated_at: 'x' } }],
+    ['HANDED_OVER', { matter: { category: 'SALES' }, intake: { fields: {} } }], ['CONTACT_SENT', { matter: { category: 'SALES', contact_closed: true } }],
+  ])('hands back to %s, where the assistant had left it', async (status, state) => {
+    const { service, writes } = rowDatabase({ status: 'TAKEN_OVER', conversation_state: { ...state, takeover: TAKEOVER } });
+    await expect(service.handBack(CONVERSATION, ACTOR, new Date(TAKEOVER.at))).resolves.toEqual({ outcome: 'handed_back', status });
+    const saved = JSON.parse(String(writes[0]![2]));
+    expect(saved).not.toHaveProperty('takeover');
+    expect(saved.released).toEqual(TAKEOVER);
+    if (status === 'INTAKE') expect(saved.intake).toMatchObject({ fields: { items: 'lemari' }, started_at: TAKEOVER.at, updated_at: TAKEOVER.at });
+  });
+
+  it.each(['AI_ACTIVE', 'CLOSED'])('refuses to hand back a %s conversation', async (status) => {
+    const { service, writes } = rowDatabase({ status, conversation_state: { takeover: TAKEOVER } });
+    await expect(service.handBack(CONVERSATION, ACTOR)).resolves.toMatchObject({ outcome: 'not_taken_over' });
+    expect(writes).toHaveLength(0);
+  });
+
   it('reports a missing conversation', async () => {
     const { service } = rowDatabase(null);
     await expect(service.takeOver(CONVERSATION, ACTOR)).resolves.toMatchObject({ outcome: 'missing' });

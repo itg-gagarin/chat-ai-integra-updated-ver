@@ -240,7 +240,7 @@ export class ChannelsController {
     return { data: await this.resolutions!.review(id, actorOf(request)) };
   }
 
-  /** The bot stops replying and forwarding for this conversation until it is closed. */
+  /** The bot stops replying and forwarding for this conversation until it is closed or handed back. */
   @Post('conversations/:id/takeover')
   @HttpCode(200)
   @UseGuards(AdminGuard, RolesGuard)
@@ -248,6 +248,16 @@ export class ChannelsController {
   async takeOver(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
     await this.history.assertVisible(id, scopeOf(request.user));
     return { data: await this.messages.takeOverConversation(id, actorOf(request)) };
+  }
+
+  /** The assistant goes on with the customer's next message. */
+  @Post('conversations/:id/hand-back')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles(...CONVERSATION_ACTION_ROLES)
+  async handBack(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: { user?: AuthPrincipal }) {
+    await this.history.assertVisible(id, scopeOf(request.user));
+    return { data: await this.messages.handBackConversation(id, actorOf(request)) };
   }
 
   /** A reply typed in the dashboard, sent to the customer from the business WhatsApp number. */

@@ -95,6 +95,8 @@ export const UNANSWERED_UNCLEAR_SQL = `
   ) newest ON true
   WHERE c.status = 'AI_ACTIVE' AND ($2::boolean OR c.channel <> 'email')
     AND newest.category = 'OTHERS' AND newest.others_reason = 'unclear' AND newest.forward_status = 'WITHHELD' AND newest.pending_turn IS NULL
+    -- A person held it and gave it back: they have seen everything up to then.
+    AND COALESCE((c.conversation_state->'released'->>'at')::timestamptz < c.last_message_at, true)
     AND c.last_message_at < now() - make_interval(secs => $1::numeric * 3600)
     AND c.last_message_at > now() - make_interval(secs => ($1::numeric + 48) * 3600)
   ORDER BY c.last_message_at ASC LIMIT 50`;
@@ -107,6 +109,7 @@ export const notAnsweredSql = (alias: string) => `(
   ${alias}.status NOT IN ('CLOSED', 'TAKEN_OVER') AND ${alias}.resolved_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM message_categorizations f WHERE f.conversation_id = ${alias}.id AND f.forward_status = 'SENT')
   AND EXISTS (SELECT 1 FROM message_categorizations u WHERE u.conversation_id = ${alias}.id AND u.auto_reply_status = 'FAILED'
+    AND COALESCE((${alias}.conversation_state->'released'->>'at')::timestamptz < u.classified_at, true)
     AND NOT EXISTS (SELECT 1 FROM message_categorizations a WHERE a.conversation_id = ${alias}.id AND a.auto_replied_at > u.classified_at)))`;
 
 /** What the PIC reads above a customer whose answer never arrived. In Indonesian, like the rest of the email. */

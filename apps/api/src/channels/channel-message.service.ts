@@ -427,7 +427,7 @@ export class ChannelMessageService {
   /**
    * An admin takes the conversation over from the dashboard (2026-10-23). From here the assistant
    * sends nothing for it — no reply, no PIC forward, no intake question, no handover line — until
-   * a person closes it. There is no way back to the assistant.
+   * a person closes it or hands it back (handBackConversation).
    */
   async takeOverConversation(conversationId: string, actor: AgentActor) {
     if (!this.sessions) throw new ConflictException('Take over is not available on this server');
@@ -436,6 +436,15 @@ export class ChannelMessageService {
     if (result.outcome === 'closed') throw new ConflictException('This conversation is closed. A closed conversation cannot be taken over.');
     if (result.outcome === 'not_allowed') throw new ConflictException(`A ${result.status} conversation cannot be taken over`);
     return { id: conversationId, status: result.status, takeover: result.takeover, already: result.outcome === 'already' };
+  }
+
+  /** The assistant holds the conversation again, from the customer's next message (2026-12-29). Nothing is sent. */
+  async handBackConversation(conversationId: string, actor: AgentActor) {
+    if (!this.sessions) throw new ConflictException('Handing back is not available on this server');
+    const result = await this.sessions.handBack(conversationId, actor);
+    if (result.outcome === 'missing') throw new NotFoundException(`Conversation ${conversationId} not found`);
+    if (result.outcome === 'not_taken_over') throw new ConflictException('This conversation is not taken over, so there is nothing to hand back.');
+    return { id: conversationId, status: result.status, takeover: null };
   }
 
   /**
