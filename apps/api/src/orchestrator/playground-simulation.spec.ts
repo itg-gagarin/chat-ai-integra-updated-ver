@@ -377,6 +377,8 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
     const replies = sim.conversation(id).messages.filter((m) => m.kind === 'assistant').map((m) => m.text);
     expect(results.map((r) => r.auto_reply.status)).toEqual(['SENT', 'SENT', 'SENT', 'SKIPPED', 'SKIPPED', 'SKIPPED', 'SKIPPED']);
     expect(results.map((r) => r.forward.status)).toEqual(['SENT', 'SENT', 'SKIPPED', 'SKIPPED', 'SKIPPED', 'SKIPPED', 'SENT']);
+    // Silent or not, every message keeps the conversation's label.
+    expect(results.map((r) => r.category)).toEqual(Array(7).fill('JOB'));
     expect(results.map((r) => r.alert)).toEqual(Array(7).fill(null));
     expect(replies.filter((text) => text.includes('https://'))).toHaveLength(1);
     expect(replies[1]).not.toContain('628000000002');
