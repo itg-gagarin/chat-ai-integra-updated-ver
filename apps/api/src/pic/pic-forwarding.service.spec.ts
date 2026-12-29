@@ -109,7 +109,10 @@ describe('PicForwardingService', () => {
     it('marks the subject of a misconduct report as confidential, on the desk of record', async () => {
       const mailer = mailerOk();
       await service({ mailer }).forwardContent(pic(), message({ category: 'HR', routing_key: 'HR_MISCONDUCT' }), sender);
-      expect(sentMail(mailer).subject).toBe(`[Laporan pelanggaran – rahasia] [HR] WhatsApp dari Budi (${SENDER})`);
+      expect(sentMail(mailer).subject).toBe(`[CONFIDENTIAL] [HR] WhatsApp dari Budi (${SENDER})`);
+      const chased = mailerOk();
+      await service({ mailer: chased }).forwardContent(pic(), message({ urgent: true }), sender);
+      expect(sentMail(chased).subject).toBe(`[URGENT] [SALES] WhatsApp dari Budi (${SENDER})`);
       // An ordinary HR message keeps the old subject.
       const plain = mailerOk();
       await service({ mailer: plain }).forwardContent(pic(), message({ category: 'HR', routing_key: 'HR' }), sender);
@@ -347,7 +350,7 @@ describe('PicForwardingService', () => {
           await service({ mailer, recipients: recipients(), registry: registryByKey({ INTERNAL_AUDIT: [auditPic], HR: [hrPic], OTHERS: [general] }) }).forwardToCategory(toAudit, sender);
           const mail = sentMail(mailer);
           expect(mail).toMatchObject({ to: 'audit.pic@integra.test', cc: [], bcc: [] });
-          expect(mail.subject).toContain('[Laporan pelanggaran – rahasia] [INTERNAL_AUDIT]');
+          expect(mail.subject).toContain('[CONFIDENTIAL] [INTERNAL_AUDIT]');
           expect(mail.text).not.toContain('dialihkan dari tim');
         });
 

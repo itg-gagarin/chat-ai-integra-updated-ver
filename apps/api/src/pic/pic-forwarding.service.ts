@@ -187,7 +187,7 @@ export async function resolveForwardChain(
  * no label of its own, and the subject must stay the same for Gmail to keep the thread together.
  */
 export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routing_key' | 'urgent'>, from: string, byEmail = false): string {
-  const subject = `${message.urgent ? '[MENDESAK] ' : ''}[${message.category}] ${byEmail ? 'Email' : 'WhatsApp'} dari ${from}`;
+  const subject = `${message.urgent ? '[URGENT] ' : ''}[${message.category}] ${byEmail ? 'Email' : 'WhatsApp'} dari ${from}`;
   return isMisconductDesk(message.routing_key) ? `${MISCONDUCT_SUBJECT_MARKER} ${subject}` : subject;
 }
 

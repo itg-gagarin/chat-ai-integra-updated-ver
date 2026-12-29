@@ -86,7 +86,7 @@ export function misconductDeskFor(categoryPolicy: Parameters<typeof activeCatego
 }
 
 /** Put in front of the forward email's subject, so the PIC sees what it is before opening it. */
-export const MISCONDUCT_SUBJECT_MARKER = '[Laporan pelanggaran – rahasia]';
+export const MISCONDUCT_SUBJECT_MARKER = '[CONFIDENTIAL]';
 
 /** Nobody active staffs the desk: the ordinary HR desk takes an HR_MISCONDUCT report, nobody an Internal Audit one. */
 export type DeskFallbackReason = 'no_active_pic_in_misconduct_desk';
