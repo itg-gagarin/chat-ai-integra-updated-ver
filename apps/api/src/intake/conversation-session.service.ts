@@ -136,6 +136,8 @@ export interface TurnLabel {
   /** What the customer wrote in that burst. */
   text: string | null;
   at: string | Date | null;
+  /** The assistant's reply to it reached the customer. */
+  answered?: boolean;
 }
 
 /**
@@ -156,6 +158,8 @@ export interface SessionSnapshot {
   last_message_at: string | null;
   /** Set once an admin took the conversation over; kept after it closes. */
   takeover?: SessionTakeover | null;
+  /** Set when a person last handed it back to the assistant. */
+  released?: SessionRelease | null;
   /** Set once an OTHERS matter was clarified into a real one. */
   refined?: SessionRefinement | null;
   /** Set once the conversation went to the General PIC after its clarifying questions. */
@@ -432,6 +436,7 @@ export class ConversationSessionService {
       matter: state.matter ?? null,
       last_message_at: row.last_message_at ? new Date(row.last_message_at).toISOString() : null,
       takeover: state.takeover ?? null,
+      ...(state.released ? { released: state.released } : {}),
       refined: state.refined ?? null,
       escalated: state.escalated ?? null,
       carried: state.carried ?? null,
@@ -447,9 +452,9 @@ export class ConversationSessionService {
     const current = currentInboundId && UUID_PATTERN.test(currentInboundId) ? currentInboundId : null;
     const turns = (await this.database.query<{
       inbound_message_id: string; category: string; others_reason: string | null; label_source: string | null;
-      text: string | null; at: Date | string | null;
+      text: string | null; at: Date | string | null; auto_reply_status: string | null;
     }>(
-      `SELECT mc.inbound_message_id, mc.category, mc.others_reason, mc.label_source, m.created_at AS at,
+      `SELECT mc.inbound_message_id, mc.category, mc.others_reason, mc.label_source, mc.auto_reply_status, m.created_at AS at,
               (SELECT string_agg(b.content->>'text', E'\\n' ORDER BY b.created_at, b.id)
                  FROM conversation_messages b
                 WHERE b.conversation_id = mc.conversation_id AND b.direction = 'INBOUND'
@@ -472,7 +477,7 @@ export class ConversationSessionService {
     return {
       turns: turns.reverse().map((row) => ({
         inbound_message_id: row.inbound_message_id, category: row.category, others_reason: row.others_reason,
-        label_source: row.label_source, text: row.text, at: row.at,
+        label_source: row.label_source, text: row.text, at: row.at, answered: row.auto_reply_status === 'SENT',
       })),
       replies: replies.reverse().map((row) => row.text ?? '').filter(Boolean),
     };

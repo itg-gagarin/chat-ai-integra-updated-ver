@@ -631,6 +631,7 @@ export function earlierTurns(conversation: SimConversation, anchorId: string): E
         .sort((a, b) => (instant(a.at) ?? 0) - (instant(b.at) ?? 0))
         .map((bubble) => bubble.text).filter(Boolean).join('\n') || null,
       at: message.at,
+      answered: message.result!.auto_reply.status === 'SENT',
     }));
   const replies = conversation.messages
     // A dashboard reply is an ASSISTANT row in the real table too.

@@ -1356,6 +1356,54 @@ describe('OrchestratorService (single shot)', () => {
       expect(series.plan).toMatchObject({ auto_reply: { send: false, reason: 'closed_follow_up_acknowledged' }, forward: { send: true, pic_id: 'pic-1' } });
     });
 
+    describe('the answers end', () => {
+      const turn = (minutes: number, answered = true) => ({
+        inbound_message_id: `m-${minutes}`, category: 'SALES', others_reason: null, label_source: 'conversation', text: 'kok lama ya?',
+        at: new Date(Date.now() - minutes * 60_000), answered,
+      });
+      const ask = (message: string, turns: unknown[], replies: string[] = [], session = closed(), flags: string[] = ['repeated_chasing']) => harness({
+        classification: classification({ category: 'SALES', flags: flags as never }), session, earlier: { turns: turns as never, replies },
+      }).service.process({ message, conversation_id: 'c-1' });
+
+      it('gives the contact with the second answer, then stays silent while the PIC and the alert still get every message', async () => {
+        expect((await ask('Apakah bisa dikirim ke Bali?', [turn(9)], [], closed(), [])).plan.auto_reply).toMatchObject({ send: true, includes_pic_contact: true });
+        const third = await ask('Belum ada yang menghubungi saya', [turn(9), turn(5)]);
+        expect(third.plan).toMatchObject({ auto_reply: { send: false, reason: 'closed_follow_up_limit' }, forward: { send: true, pic_id: 'pic-1' } });
+        expect(third.conversation.alert).toBe('not_contacted');
+      });
+
+      it('still gives the contact to who asks for it, unless it was just given', async () => {
+        const turns = [turn(9), turn(5)];
+        expect((await ask('ada nomor yang bisa dihubungi?', turns, ['a', 'b'])).plan.auto_reply).toMatchObject({ send: true, includes_pic_contact: true });
+        expect((await ask('ada nomor yang bisa dihubungi?', turns, ['a', 'Kontak PIC kami: Budi Sales'])).plan.auto_reply.send).toBe(false);
+      });
+
+      it('does not count silent turns, or answers from before a person handed the chat back', async () => {
+        expect((await ask('kok lama ya?', [turn(9, false), turn(5, false)])).plan.auto_reply.send).toBe(true);
+        const released = { by_admin_id: 'a', by_email: 'a@example.test', by_name: 'Sari', at: new Date(Date.now() - 60_000).toISOString() };
+        expect((await ask('kok lama ya?', [turn(9), turn(5)], [], { ...closed(), released } as never)).plan.auto_reply.send).toBe(true);
+      });
+
+      it('ends a chase in a matter a PIC holds too', async () => {
+        const held = closed(1, { contact_closed: undefined }, 'HANDED_OVER');
+        expect((await ask('Belum ada yang menghubungi saya', [turn(9)], [], held)).plan.auto_reply.send).toBe(true);
+        expect((await ask('Belum ada yang menghubungi saya', [turn(9), turn(5)], [], held)).plan).toMatchObject({ auto_reply: { send: false }, forward: { send: true } });
+      });
+
+      it('never sends the opening template or an earlier reply again', async () => {
+        const text = 'Terima kasih, pesan Anda kami teruskan ke tim terkait dan mereka akan menghubungi Anda langsung.';
+        expect((await ask('kok lama ya?', [], [text])).plan.auto_reply).toMatchObject({ send: true, text: 'Baik, pesan ini sudah kami catat untuk tim terkait.' });
+      });
+
+      it('greets "halo" twice in one conversation', async () => {
+        const greet = (replies: string[]) => harness({ classification: classification({ category: 'OTHERS', others_reason: 'greeting' }), earlier: { turns: [], replies } })
+          .service.process({ message: 'halo', conversation_id: 'c-1' });
+        const text = (await greet([])).plan.auto_reply.text!;
+        expect((await greet([text])).plan.auto_reply.send).toBe(true);
+        expect((await greet([text, text])).plan.auto_reply).toMatchObject({ send: false, reason: 'greeted_enough' });
+      });
+    });
+
     it('says nothing and forwards nothing after a thank-you, and starts no intake', async () => {
       const { service, llm } = harness({ classification: classification({ category: 'OTHERS', others_reason: 'greeting' }), session: closed() });
       const result = await service.process({ message: 'Baik, terima kasih', conversation_id: 'c-1' });
@@ -1773,7 +1821,6 @@ describe('OrchestratorService (single shot)', () => {
       const { service, sessions } = harness({ classification: unclear({ others_reason: 'greeting' }), session: active });
       const result = await service.process({ message: 'Malam', conversation_id: 'c-1', message_id: 'inbound-1' });
       expect(result.plan.auto_reply.reason).toBe('others_salutation');
-      expect(sessions.earlierTurns).not.toHaveBeenCalled();
     });
 
     it('reads the earlier turns from the session the caller supplies, and never from the database', async () => {

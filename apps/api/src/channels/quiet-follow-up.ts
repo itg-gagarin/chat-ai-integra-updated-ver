@@ -32,6 +32,8 @@ const ASKS_CONTACT = [
   /\b(?:ada|minta|mnta|boleh|bisa|berapa|mohon|tolong|dapat|punya|info)\b[^.!?\n]{0,45}\b(?:nomor|nomer|nomo|no|kontak|contact|cp|wa|whatsapp|telepon|telp|tlp|email)(?:nya)?\b/i,
   /\b(?:nomor|nomer|no|kontak|contact)(?:nya)?\b[^.!?\n]{0,30}\b(?:hilang|berapa|mana|yang bisa)\b/i,
   /\b(?:siapa|kemana|ke mana)\b[^.!?\n]{0,25}\b(?:dihubungi|menghubungi|hubungi)\b|\b(?:hubungi|menghubungi)\s+(?:siapa|ke\s?mana)\b/i,
+  // "ada yang bisa dikontak kah kak", "siapa yang bisa saya hubungi"
+  /\byang\s+(?:bisa|dapat|boleh)\s+(?:saya\s+|kami\s+|aku\s+)?(?:di\s?)?(?:kontak|hubungi|telepon|telpon|telp)\b/i,
   /\b(?:any|have|has|share|give|send|need|get|what(?:'s| is)?|is there|may i|can i|could)\b[^.!?\n]{0,45}\b(?:phone|number|contact|whats\s?app|email address)\b/i,
   /\b(?:how|who|whom)\b[^.!?\n]{0,25}\bcontact\b/i,
   /(?:电话|号码|联系方式|微信|邮箱)/,
@@ -59,4 +61,27 @@ export function alreadyAcknowledged(message: string, earlier: readonly TurnLabel
     const at = instant(turn.at);
     return turn.label_source === 'conversation' && at !== null && at > now.getTime() - ACKNOWLEDGED_FOR_MS && !isBareAcknowledgement(turn.text);
   });
+}
+
+/**
+ * How often the assistant answers one matter after a PIC has it (2026-12-29). Every answer from here
+ * on can only say that the team has the message, so a customer who keeps writing got the same line
+ * without end. The second is the last: it points to the PIC. A person reads the rest.
+ */
+export const MAX_REPLIES_AFTER_HANDOVER = 2;
+/** "Halo" is greeted this often in one conversation. */
+export const MAX_GREETINGS = 2;
+
+/** Answers sent since the PIC got the matter, or since a person last gave the conversation back. */
+export function repliesAfterHandover(earlier: readonly TurnLabel[], releasedAt?: string | null): number {
+  const since = instant(releasedAt) ?? 0;
+  return earlier.filter((turn) => turn.label_source === 'conversation' && turn.answered && (instant(turn.at) ?? 0) >= since).length;
+}
+
+const ADDS = /[\d@\[]|https?:|\b(?:nama|posisi|melamar|lamar|sebagai|name|position|applied|apply)\b/i;
+const MAX_CHASE_WORDS = 12;
+
+/** "Gimana kok belum ada kabar?" once more: the PIC was sent the first one, and this adds nothing to it. */
+export function addsNothing(message: string): boolean {
+  return !ADDS.test(message) && message.trim().split(/\s+/).length <= MAX_CHASE_WORDS;
 }

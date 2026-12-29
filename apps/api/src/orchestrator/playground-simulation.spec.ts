@@ -353,6 +353,37 @@ describe('PlaygroundSimulationService — the WhatsApp path over a browser snaps
     assertNothingLeft();
   });
 
+  // Replay of a chat an admin tried on 2026-12-29: five answers with the same link, five emails.
+  it('stops answering an applicant who keeps chasing, and emails the PIC only about what is new', async () => {
+    const { sim } = harness({ classifier: () => ({
+      classifyMessage: vi.fn(async ({ message }: { message: string }) => classification({
+        category: 'JOB', confidence: 'high', others_reason: null, flags: /lowongan pekerjaan di/.test(message) ? [] : ['repeated_chasing'], summary: 'Pelamar.',
+      })),
+      classifyProduct: vi.fn(),
+    }) });
+    const said = [
+      'apakah ada lowongan pekerjaan di pt integra mohon izin bertanya', 'Saya sudah kirim gmail tpi masih belum ada respon kak',
+      'ada yang bisa dikontak kah kak untuk lowongan pekerjaannya', 'sudah saya kirim', 'gimana kok bleum ada kabar?', 'halo kok belum ada kabar??',
+      'nama saya Contoh, melamar posisi admin',
+    ];
+    let id = '';
+    const results = [];
+    for (const [index, text] of said.entries()) {
+      const opened = await sim.say(text, index);
+      id = opened.conversation_id;
+      await sim.process(id, opened.message_id, index + 0.5);
+      results.push(sim.conversation(id).messages.find((m) => m.id === opened.message_id)!.result!);
+    }
+    const replies = sim.conversation(id).messages.filter((m) => m.kind === 'assistant').map((m) => m.text);
+    expect(results.map((r) => r.auto_reply.status)).toEqual(['SENT', 'SENT', 'SENT', 'SKIPPED', 'SKIPPED', 'SKIPPED', 'SKIPPED']);
+    expect(results.map((r) => r.forward.status)).toEqual(['SENT', 'SENT', 'SKIPPED', 'SKIPPED', 'SKIPPED', 'SKIPPED', 'SENT']);
+    expect(results.map((r) => r.alert)).toEqual(Array(7).fill(null));
+    expect(replies.filter((text) => text.includes('https://'))).toHaveLength(1);
+    expect(replies[1]).not.toContain('628000000002');
+    expect(replies[2]).toContain('628000000002');
+    expect(new Set(replies).size).toBe(3);
+  });
+
   it('hands an abandoned intake over after "Advance time", then stays quiet in the window and starts afresh after it', async () => {
     const { sim, classifier, assertNothingLeft } = harness();
     const opened = await sim.say('Butuh 120 unit pintu kamar hotel', 0);

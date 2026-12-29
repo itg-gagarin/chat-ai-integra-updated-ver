@@ -24,6 +24,11 @@ export function saysNobodyContacted(message: string): boolean {
 /** An applicant or a vendor waiting for an answer is not a customer nobody called: forwarded as ever, not marked urgent. */
 const NOT_URGENT: readonly string[] = ['JOB', 'SUPPLIER'];
 
+/** An applicant or a vendor asking where their answer is, and nothing worse: no complaint, no other warning label. */
+export function waitsPatiently(category: string, read: { flags?: readonly string[] | null; is_complaint?: boolean }): boolean {
+  return NOT_URGENT.includes(category) && !read.is_complaint && Boolean(read.flags?.length) && read.flags!.every((flag) => flag === 'repeated_chasing');
+}
+
 /** What this message is about: the conversation's matter once it has one. */
 export function chasesUs(message: string, category: string, session: SessionSnapshot | null): boolean {
   return saysNobodyContacted(message) && !NOT_URGENT.includes(session?.matter?.category ?? category);

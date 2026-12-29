@@ -160,6 +160,9 @@ The exported conversations were answered again by this version, outside producti
 
 - The "we do not supply that item" line is only for people who want to buy something else. Students, clinics,
   vendors and long proposals reach a department or the General PIC (`quality-setup.ts`, `explainsItself`).
+- The answers end (2026-12-29): after a PIC has the matter the assistant answers twice at most, the second time with
+  the contact, then stays silent while messages still reach the PIC. The careers link goes out once, an applicant's or
+  vendor's repeated "belum ada kabar" is emailed to the PIC once, and "halo" is greeted twice per conversation.
 - In the quiet window after the PIC's contact (`channels/quiet-follow-up.ts`): "baik pak" is filed, a series of
   files is acknowledged once an hour, and a customer who asks for a number is given the same PIC's contact again.
 - "Loker", used heavy equipment, fuel, rented photocopiers and messages for a named employee have examples.

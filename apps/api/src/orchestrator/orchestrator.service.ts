@@ -20,8 +20,8 @@ import { RetrievalService } from '../rag/retrieval.service';
 import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
 import { EmailTurnService } from './email-turn.service';
-import { chasesUs, notContacted, notContactedNote } from './not-contacted';
-import { alreadyAcknowledged, asksForContact, isBareAcknowledgement } from '../channels/quiet-follow-up';
+import { chasesUs, notContacted, notContactedNote, waitsPatiently } from './not-contacted';
+import { MAX_GREETINGS, MAX_REPLIES_AFTER_HANDOVER, addsNothing, alreadyAcknowledged, asksForContact, isBareAcknowledgement, repliesAfterHandover } from '../channels/quiet-follow-up';
 import { AUDIT_CATEGORY, HR_MISCONDUCT_DESK, MISCONDUCT_FLAG, isMisconductDesk, misconductReplyProblems, reportQuestionProblems, reportsMisconduct, type MisconductDesk } from './misconduct-report';
 import { OutputValidatorService } from './output-validator.service';
 
@@ -321,7 +321,9 @@ export class OrchestratorService {
         : matterRoute;
       // The one message here that is answered: they wrote because nobody did. Email is left to the PIC's own mail.
       const report = isMisconductDesk(deskOfRecord.routing_key) || reportsMisconduct(labelled.flags);
-      const answer = !chasing || requestContext()?.channel === 'email' ? null
+      const told = !chasing || requestContext()?.channel === 'email'
+        || repliesAfterHandover((await this.earlierTurns(input)).turns, session.released?.at) >= MAX_REPLIES_AFTER_HANDOVER;
+      const answer = told ? null
         : report ? await this.misconductReply(labelled, input.message)
           : await this.autoReply(labelled, { ...deskOfRecord, include_pic_contact: false }, input.message, knowledge.context, { chasing: true });
       return this.assemble(input, labelled, deskOfRecord, started, knowledge.hits, {
@@ -371,7 +373,7 @@ export class OrchestratorService {
       }
     }
 
-    const salutation = this.salutationReply(classification, input.message);
+    const salutation = await this.salutationReply(classification, input);
 
     // A message nobody could place: asked about up to max_asks times, then handed to the General
     // PIC (2026-10-30). The count and the step are conversation-rules', shared with the simulation.
@@ -585,13 +587,21 @@ export class OrchestratorService {
    * the quiet period by the real question never reaches here on its own — the burst is merged and
    * classified as the question. The message is still forwarded, as every OTHERS message is.
    */
-  private salutationReply(classification: CategoryClassification, message: string): (DeliveryPlan['auto_reply'] & {
+  private async salutationReply(classification: CategoryClassification, input: ProcessInput): Promise<(DeliveryPlan['auto_reply'] & {
     validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined>;
-  }) | null {
+  }) | null> {
     if (classification.category !== 'OTHERS' || !this.router.salutationReplyEnabled()) return null;
-    if ((classification.flags ?? []).length || !(isPureSalutation(message) || asksWhoWeAre(message))) return null;
+    if ((classification.flags ?? []).length || !(isPureSalutation(input.message) || asksWhoWeAre(input.message))) return null;
+    const text = this.prompts.salutationReply(classification.language);
+    const greeted = (await this.earlierTurns(input)).replies.filter((reply) => reply === text).length;
+    if (greeted >= MAX_GREETINGS) {
+      return {
+        send: false, text: null, language: classification.language, includes_pic_contact: false, reason: 'greeted_enough',
+        validation: { valid: true, errors: [], warnings: [] },
+      };
+    }
     return {
-      send: true, text: this.prompts.salutationReply(classification.language), language: classification.language,
+      send: true, text, language: classification.language,
       includes_pic_contact: false, reason: 'others_salutation',
       validation: { valid: true, errors: [], warnings: [] },
     };
@@ -605,6 +615,10 @@ export class OrchestratorService {
    * detail or a question is answered and goes to the same PIC, a message the classifier could not
    * read goes to the PIC unanswered, and thanks, greetings and spam are filed. The label stays the conversation's, as with a
    * relayed follow-up, so one enquiry never counts as two.
+   *
+   * It ends (2026-12-29): MAX_REPLIES_AFTER_HANDOVER answers, the last one pointing to the PIC, then
+   * silence while the messages still reach the PIC. Past that only a request for the contact is
+   * answered, once it has scrolled away. An applicant's repeated "belum ada kabar" is forwarded once.
    */
   private async afterContact(
     input: ProcessInput, classified: CategoryClassification & { classification_failed?: boolean },
@@ -612,11 +626,14 @@ export class OrchestratorService {
   ): Promise<ProcessResult> {
     const matter = session.matter!;
     const chasing = chasesUs(input.message, matter.category, session);
-    const read = quietStep(classified);
+    const earlier = await this.earlierTurns(input);
+    const sent = repliesAfterHandover(earlier.turns, session.released?.at);
+    const patient = waitsPatiently(matter.category, classified);
+    const read = quietStep(patient ? { ...classified, flags: [] } : classified);
     const calm = read.action === 'answer' && !read.alert && !chasing;
     const step = calm && isBareAcknowledgement(input.message) ? { action: 'file' as const } : read;
     // Told "received" a moment ago, and asking nothing now: it still reaches the PIC.
-    const acknowledged = calm && step.action === 'answer' && alreadyAcknowledged(input.message, (await this.earlierTurns(input)).turns, input.now ?? new Date());
+    const acknowledged = calm && step.action === 'answer' && alreadyAcknowledged(input.message, earlier.turns, input.now ?? new Date());
     const labelled = this.labelFromConversation(classified, matter);
     const route = await this.router.route(matter.category, undefined, {
       flags: labelled.flags, is_complaint: labelled.is_complaint, others_reason: labelled.others_reason,
@@ -627,7 +644,7 @@ export class OrchestratorService {
     };
     const silent = {
       send: false, text: null, language: labelled.language, includes_pic_contact: false,
-      reason: step.action === 'forward' ? 'closed_follow_up_unread' : acknowledged ? 'closed_follow_up_acknowledged' : 'closed_follow_up_silent',
+      reason: step.action === 'forward' ? 'closed_follow_up_unread' : step.action === 'answer' && sent >= MAX_REPLIES_AFTER_HANDOVER ? 'closed_follow_up_limit' : acknowledged ? 'closed_follow_up_acknowledged' : 'closed_follow_up_silent',
     };
     // Filed, nobody is sent it, so no PIC is named on the record.
     const desk: CategoryRoute = { ...route, routing_key: matter.routing_key, ...(step.action === 'file' ? { pic: null } : {}) };
@@ -638,15 +655,22 @@ export class OrchestratorService {
       }, conversation);
     }
 
-    // They ask how to reach somebody: the contact they were given goes out again, the same PIC's.
-    const contact = step.action === 'answer' && desk.include_pic_contact && !desk.misconduct_reply && !desk.privacy_reply && asksForContact(input.message)
+    // They ask how to reach somebody, or this is the last answer: the contact they were given goes out
+    // again, the same PIC's.
+    const asked = asksForContact(input.message);
+    const last = sent === MAX_REPLIES_AFTER_HANDOVER - 1 && requestContext()?.channel !== 'email';
+    const contact = step.action === 'answer' && !acknowledged && desk.include_pic_contact && !desk.misconduct_reply && !desk.privacy_reply && (asked || last)
       ? await this.router.activePic(matter.pic_id) : null;
-    const reply = step.action === 'answer' && !acknowledged
-      ? await this.autoReply(labelled, { ...desk, pic: contact ?? desk.pic, include_pic_contact: Boolean(contact) }, input.message, knowledge.context, { contactAlreadySent: true, chasing })
+    const answers = sent < MAX_REPLIES_AFTER_HANDOVER
+      || Boolean(asked && contact && !earlier.replies.slice(-MAX_REPLIES_AFTER_HANDOVER).some((text) => text.includes(contact.name)));
+    const reply = step.action === 'answer' && !acknowledged && answers
+      ? await this.autoReply(labelled, { ...desk, pic: contact ?? desk.pic, include_pic_contact: Boolean(contact) }, input.message, knowledge.context, { contactAlreadySent: true, chasing, last, said: earlier.replies })
       : null;
     return this.assemble(input, labelled, desk, started, knowledge.hits, {
       auto_reply: reply ?? silent,
-      forward: {
+      forward: patient && sent > 0 && addsNothing(input.message) ? {
+        send: false, pic_id: null, pic_name: null, pic_wa_number: null, reason: 'chase_already_forwarded',
+      } : {
         send: true,
         pic_id: matter.pic_id ?? route.pic?.id ?? null,
         pic_name: matter.pic_name ?? route.pic?.name ?? null,
@@ -1168,7 +1192,7 @@ export class OrchestratorService {
     route: CategoryRoute,
     senderMessage: string,
     knowledge: string,
-    options: { contactAlreadySent?: boolean; background?: string | null; chasing?: boolean } = {},
+    options: { contactAlreadySent?: boolean; background?: string | null; chasing?: boolean; last?: boolean; said?: string[] } = {},
   ): Promise<DeliveryPlan['auto_reply'] & { validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined> }> {
     const language = classification.language;
     const empty = { valid: true, errors: [], warnings: [] };
@@ -1204,13 +1228,19 @@ export class OrchestratorService {
 
     const pic = route.include_pic_contact ? route.pic : null;
     // The category is set to send its approved text as written: nothing is generated.
+    const followUp = (validation: ProcessResult['validation'], reason = 'follow_up_fallback') => ({
+      send: true, text: this.prompts.withPicContact(this.prompts.followUpReply(language, Boolean(options.last), Boolean(pic)), language, pic), language,
+      includes_pic_contact: Boolean(pic), reason, validation,
+    });
+    if (route.reply_mode === 'exact' && options.contactAlreadySent) return followUp(empty, 'exact_template');
     if (route.reply_mode === 'exact') return this.templateReply(classification.category, language, pic, empty, 'exact_template');
 
     // The contact line is appended, not generated, so its length is reserved out of the budget
     // rather than left to chance.
     const contactLength = pic ? this.prompts.picContactLine(language, pic).length + 2 : 0;
     const maxLength = Math.max(120, Number(process.env.MAX_RESPONSE_LENGTH ?? 480) - contactLength);
-    const requiredLink = classification.category === 'JOB' ? this.prompts.careerLink() : undefined;
+    // Given once, with the first reply: repeated under every follow-up it is all the customer reads.
+    const requiredLink = classification.category === 'JOB' && !options.contactAlreadySent ? this.prompts.careerLink() : undefined;
 
     try {
       const response = await this.llm.chat(
@@ -1219,11 +1249,17 @@ export class OrchestratorService {
           isComplaint: classification.is_complaint,
           ...(options.contactAlreadySent ? { contactAlreadySent: true } : {}),
           ...(options.chasing ? { chasing: true } : {}),
+          ...(options.last ? { last: true } : {}),
+          ...(options.said?.length ? { said: options.said.slice(-3) } : {}),
           ...(options.background ? { background: options.background } : {}),
         }),
         { purpose: 'reply', max_tokens: AUTO_REPLY_MAX_TOKENS, thinking: true, effort: 'low' },
       );
       const validated = this.output.process(response.content, { expectedLanguage: language, maxLength, requiredLink });
+      if (validated.valid && options.said && repeatsReply(validated.text, options.said)) {
+        validated.valid = false;
+        validated.errors.push('repeats_earlier_reply');
+      }
       if (validated.valid) {
         return {
           send: true, text: this.prompts.withPicContact(validated.text, language, pic), language,
@@ -1233,10 +1269,12 @@ export class OrchestratorService {
         };
       }
       logEvent(this.logger, 'warn', 'auto_reply_rejected', { errors: validated.errors, fallback: 'template' });
-      return this.templateReply(classification.category, language, pic, { valid: false, errors: validated.errors, warnings: validated.warnings });
+      const rejected = { valid: false, errors: validated.errors, warnings: validated.warnings };
+      return options.contactAlreadySent ? followUp(rejected) : this.templateReply(classification.category, language, pic, rejected);
     } catch (error) {
       logEvent(this.logger, 'error', 'auto_reply_unavailable', { fallback: 'template', error: errorText(error) });
-      return this.templateReply(classification.category, language, pic, { valid: false, errors: ['generation_failed'], warnings: [] });
+      const failed = { valid: false, errors: ['generation_failed'], warnings: [] };
+      return options.contactAlreadySent ? followUp(failed) : this.templateReply(classification.category, language, pic, failed);
     }
   }
 

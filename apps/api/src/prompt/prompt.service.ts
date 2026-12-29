@@ -42,6 +42,10 @@ export interface AutoReplyContext {
   contactAlreadySent?: boolean;
   /** They wrote that nobody has contacted them yet. */
   chasing?: boolean;
+  /** The last automatic answer in this conversation. */
+  last?: boolean;
+  /** What was already sent in it, newest last: never said again. */
+  said?: string[];
 }
 
 /** One intake turn, as the model is asked to word it. The decision itself is already made. */
@@ -169,6 +173,24 @@ const DEFAULT_FOLLOW_UP_SENTENCE =
   'You are acknowledging the message, not answering it. Say the relevant Integra team has received it. Do not promise that anyone will contact, call or reply to the sender, even when the approved template says so.';
 const PROMISES_FOLLOW_UP = 'the_relevant_team_will_follow_up_manually';
 
+const FOLLOW_UP_REPLIES: Record<ReplyLanguage, { noted: string; contact: string; last: string }> = {
+  id: {
+    noted: 'Baik, pesan ini sudah kami catat untuk tim terkait.',
+    contact: 'Kami mengerti. Untuk pertanyaan selanjutnya, silakan hubungi langsung kontak di bawah ini.',
+    last: 'Kami mengerti. Semua pesan Anda sudah ada di tim terkait, yang menanganinya dari sini.',
+  },
+  en: {
+    noted: 'Thank you, this is noted for the relevant team.',
+    contact: 'We understand. For anything further, please write directly to the contact below.',
+    last: 'We understand. The relevant team has all your messages and takes it from here.',
+  },
+  zh: {
+    noted: '好的，我们已为相关团队记录此信息。',
+    contact: '我们理解。后续问题请直接联系以下对接人。',
+    last: '我们理解。相关团队已收到您的所有信息，并将由他们处理。',
+  },
+};
+
 /** How a reply treats what the sender actually wrote, whatever the category. */
 const TAKE_THEM_SERIOUSLY = [
   'Respond to what this sender wrote, naming their subject in their own terms, so the reply could not have been sent to anybody else.',
@@ -200,7 +222,7 @@ export class PromptService {
     return [
       {
         role: 'system',
-        content: this.systemPrompt(context.category, context.language, Boolean(context.pic), Boolean(context.isComplaint), Boolean(context.contactAlreadySent), Boolean(context.chasing)),
+        content: this.systemPrompt(context.category, context.language, Boolean(context.pic), Boolean(context.isComplaint), Boolean(context.contactAlreadySent), Boolean(context.chasing), Boolean(context.last)),
         cache: true,
       },
       { role: 'user', content: this.userPrompt(context) },
@@ -342,6 +364,11 @@ export class PromptService {
    * the template the model words from. The career link is filled in here, so the model copies the
    * link from Settings and the fallback sends that same link.
    */
+  /** A follow-up's answer when the generated one cannot be sent. Never the category's opening template again. */
+  followUpReply(language: ReplyLanguage, last: boolean, contact: boolean): string {
+    return FOLLOW_UP_REPLIES[language][contact ? 'contact' : last ? 'last' : 'noted'];
+  }
+
   templateReply(category: MessageCategory, language: ReplyLanguage): string | null {
     const messages = this.policy()?.categories?.[category]?.messages;
     const text = messages?.[language] ?? messages?.id ?? null;
@@ -389,7 +416,7 @@ export class PromptService {
   // --- prompt parts -----------------------------------------------------------------------
 
   /** Stable for a given category/language/complaint combination — nothing volatile enters it. */
-  private systemPrompt(category: MessageCategory, language: ReplyLanguage, appendsContact: boolean, isComplaint: boolean, contactAlreadySent = false, chasing = false): string {
+  private systemPrompt(category: MessageCategory, language: ReplyLanguage, appendsContact: boolean, isComplaint: boolean, contactAlreadySent = false, chasing = false, last = false): string {
     const policy = this.policy();
     const limits = policy?.limits;
     const maxSentences = limits?.max_sentences ?? 3;
@@ -419,13 +446,16 @@ export class PromptService {
       limits?.emoji === false ? 'Use no emoji.' : '',
       'Plain WhatsApp text only: no markdown, no headings, no bullet lists, no square-bracket placeholders, no em dash, no sign-off block.',
       'Return only the message to send. No preamble, no quotes around it, no explanation.',
-      template ? `Base your wording on this approved template. Keep its meaning and its promises exactly, and reproduce any URL in it character for character. Adjust only enough to sound natural for this sender.\n"""\n${template}\n"""` : '',
+      template && !contactAlreadySent ? `Base your wording on this approved template. Keep its meaning and its promises exactly, and reproduce any URL in it character for character. Adjust only enough to sound natural for this sender.\n"""\n${template}\n"""` : '',
       appendsContact
         ? 'Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name. The system appends the correct contact details after your message; anything you write yourself would be wrong.'
         : '',
       contactAlreadySent
         ? 'This customer already wrote earlier in this conversation and was given the contact of the person handling it. Respond to what they say now; do not greet them as a new customer. Never write a phone number, a WhatsApp number, an email address, or a contact person\'s name, and do not say that a contact will follow. When they ask who to write to or how to reach us, never say that a contact cannot be given.'
-          + (appendsContact ? ' They ask how to reach that person: the system adds the contact again below your message, so say in a few words that it is below.' : '')
+          + (appendsContact ? ' The system adds the contact again below your message, so say in a few words that it is below.' : '')
+          + ' Do not write any link: they already have it. Do not thank them for their message or tell them again in the same words that it was received and passed on: answer the point they make now, briefly.'
+          + ' When they say they already sent or applied, or still have no news, say that you understand they are waiting and that you cannot see the status of it from this chat.'
+          + (last ? ` This is the last automatic answer here: end by saying that ${appendsContact ? 'the contact below is the one to ask from now on' : 'the team has their messages and takes it from here'}. Ask nothing.` : '')
         : '',
       category === 'JOB'
         ? 'Do not promise an interview or assess the sender\'s suitability. A CV is not required to be forwarded.'
@@ -438,6 +468,7 @@ export class PromptService {
   private userPrompt(context: AutoReplyContext): string {
     const knowledge = (context.knowledgeContext ?? '').trim();
     const parts = [`SENDER MESSAGE:\n${context.senderMessage}`];
+    if (context.said?.length) parts.push(`YOU ALREADY SENT IN THIS CHAT (do not say it again):\n${context.said.map((text) => `- ${text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')}`);
     if (context.background) parts.push(earlierConversation(context.background));
     if (knowledge) {
       parts.push(
