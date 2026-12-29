@@ -4,7 +4,7 @@ import { AlertTriangle, BookOpenCheck, CornerDownRight, PlayCircle } from 'lucid
 import { Alert, Button, Card, CategoryPill, Collapsible, Field, Segmented, Select, StatusPill, Textarea, Toggle } from '../../components';
 import { useAuth } from '../../auth';
 import { api } from '../../lib';
-import { canLabelMessages } from '../inbox/manual-label';
+import { canReviewLabels } from '../inbox/manual-label';
 import { LabelledExamplesUsed } from '../inbox/parts';
 import {
   LANGUAGES, LANGUAGE_LABEL,
@@ -230,7 +230,7 @@ function SimulationReport({ result, staffing, label }: { result: SimulationResul
         {(result.classification?.labelled_examples?.length ?? 0) > 0 && <div>
           <div className="text-label text-muted">{t('Labelled examples')}</div>
           <p className="m-0 mt-1 text-body text-ink">
-            <LabelledExamplesUsed examples={result.classification!.labelled_examples!} linked={canLabelMessages(user?.role)}/>
+            <LabelledExamplesUsed examples={result.classification!.labelled_examples!} linked={canReviewLabels(user?.role)}/>
           </p>
         </div>}
         {product?.reason && <div>

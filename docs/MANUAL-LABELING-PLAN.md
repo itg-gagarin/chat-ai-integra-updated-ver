@@ -21,7 +21,7 @@ sudah terpasang (migrasi 001); embedding lewat `LlmService.embed` / `rag/embeddi
 | Topik | Keputusan |
 |---|---|
 | Efek ganti label | **Label saja**: label pesan dan laporan berubah. Tidak ada forward ulang, tidak mengubah routing/matter/status percakapan. |
-| Hak akses | **Super admin saja** (melabel, menyetujui, menjalankan evaluasi, menerapkan usulan). Peran lain hanya melihat label manual. |
+| Hak akses | Melabel dan membatalkan: semua peran kecuali Viewer, hanya pada percakapan yang boleh dilihatnya (2026-12-29; sebelumnya super admin saja). **Super admin saja**: menyetujui, menjalankan evaluasi, menerapkan usulan, mengubah koreksi yang sudah disetujui, dan memindahkan laporan rahasia ke departemen lain. |
 | Pemakaian sebagai contoh | **Setelah disetujui**: koreksi masuk antrean; hanya koreksi berstatus disetujui yang dipakai di prompt classifier. |
 | Cakupan | **Keempat lapis**: (1) label manual, (2) contoh dari koreksi, (3) set evaluasi, (4) usulan aturan. |
 

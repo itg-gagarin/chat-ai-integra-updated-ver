@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, Undo2 } from 'lucide-react';
 import { Alert, Button, Dialog, Select, Textarea, formatDateTime } from '../../components';
 import { categoryLabel, selectableCodes } from '../../categories';
+import { useAuth } from '../../auth';
+import { isLimited } from '../../departments';
 import { ApiError, api } from '../../lib';
 import { useToast } from '../../toast';
 import { useCategories } from '../../use-categories';
@@ -16,7 +19,7 @@ import { t } from '../../i18n/t.ts';
 const FORM_ID = 'correct-label-form';
 
 /**
- * "Correct label" (docs/MANUAL-LABELING-PLAN.md, 2026-11-04): a super admin puts a human label on
+ * "Correct label" (docs/MANUAL-LABELING-PLAN.md, 2026-11-04): a person puts a human label on
  * one customer message, or undoes the one they put there. The label is all that changes; the
  * dialog says so, because the obvious fear is that it re-sends or re-routes something.
  */
@@ -27,6 +30,9 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const { user } = useAuth();
   const categorization = message.categorization;
   const manual = categorization?.manual_label ?? null;
   const options = useQuery({
@@ -53,6 +59,15 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
     queryClient.invalidateQueries({ queryKey: ['conversation', conversationId] }),
     queryClient.invalidateQueries({ queryKey: ['conversations'] }),
   ]);
+  const finish = async (visible: boolean, title: string, body: string) => {
+    if (visible) { await refresh(); toast({ title, body }); onClose(); return; }
+    // The label moved it to a department this account does not see.
+    onClose();
+    navigate({ pathname: '/conversations', search });
+    queryClient.removeQueries({ queryKey: ['conversation', conversationId] });
+    await queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    toast({ title, body: t('The chat moved to another department and is no longer in your list.') });
+  };
   const failure = (cause: unknown) => setServerError(cause instanceof ApiError || cause instanceof Error ? cause.message : String(cause));
 
   const save = async (event: FormEvent) => {
@@ -61,20 +76,16 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
     if (Object.keys(problems).length) return;
     setBusy('save'); setServerError(null);
     try {
-      await api(`/channels/conversations/${conversationId}/messages/${message.id}/label`, { method: 'POST', body: JSON.stringify(labelPayload(form)) });
-      await refresh();
-      toast({ title: t('Label corrected'), body: t('This message is {0} now. Nothing was sent or forwarded.', form.category) });
-      onClose();
+      const { data } = await api<{ data: { visible: boolean } }>(`/channels/conversations/${conversationId}/messages/${message.id}/label`, { method: 'POST', body: JSON.stringify(labelPayload(form)) });
+      await finish(data.visible, t('Label corrected'), t('This message is {0} now. Nothing was sent or forwarded.', form.category));
     } catch (cause) { failure(cause); } finally { setBusy(null); }
   };
 
   const undo = async () => {
     setBusy('undo'); setServerError(null);
     try {
-      await api(`/channels/conversations/${conversationId}/messages/${message.id}/label/undo`, { method: 'POST' });
-      await refresh();
-      toast({ title: t('Correction undone'), body: manual ? t('The AI label {0} is back on this message.', manual.ai.category) : t('The AI label is back on this message.') });
-      onClose();
+      const { data } = await api<{ data: { visible: boolean } }>(`/channels/conversations/${conversationId}/messages/${message.id}/label/undo`, { method: 'POST' });
+      await finish(data.visible, t('Correction undone'), manual ? t('The AI label {0} is back on this message.', manual.ai.category) : t('The AI label is back on this message.'));
     } catch (cause) { failure(cause); } finally { setBusy(null); }
   };
 
@@ -107,6 +118,9 @@ export function CorrectLabelDialog({ conversationId, message, onClose }: {
       <Select label={t('Category')} value={form.category} error={shown('category')} placeholder={t('Choose a category')}
         options={categories.map((code) => ({ value: code, label: `${code} · ${categoryLabel(allCategories, code)}` }))}
         onChange={(event) => set({ category: event.target.value, others_reason: '', product_category: '' })}/>
+
+      {form.category && form.category !== categorization?.category && user && isLimited(user) && !(user.departments ?? []).includes(form.category)
+        && <Alert tone="warning" title={t('This chat may leave your list')}>{t('It can move to {0}. Their PIC is not emailed.', form.category)}</Alert>}
 
       {form.category === 'OTHERS' && <Select label={t('Why OTHERS')} value={form.others_reason} error={shown('others_reason')} placeholder={t('Choose a reason')}
         options={reasons}

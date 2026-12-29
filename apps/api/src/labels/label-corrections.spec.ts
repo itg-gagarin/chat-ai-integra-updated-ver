@@ -4,7 +4,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthPrincipal } from '../auth/auth-token.service';
-import { MANUAL_LABEL_ROLES, type AdminRole } from '../auth/roles.decorator';
+import { CONVERSATION_ACTION_ROLES, LABEL_MESSAGE_ROLES, MANUAL_LABEL_ROLES, type AdminRole } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ConversationHistoryService, buildThread, type ConversationRow, type MessageRow } from '../channels/conversation-history.service';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
@@ -23,7 +23,7 @@ import { LabelCorrectionSchema, LabelCorrectionsService, type LabelActor } from 
 const CONVERSATION = '11111111-1111-4111-8111-111111111111';
 const MESSAGE = '22222222-2222-4222-8222-222222222222';
 const MERGED = '33333333-3333-4333-8333-333333333333';
-const ACTOR: LabelActor = { id: '44444444-4444-4444-8444-444444444444', email: 'sari@example.test', name: 'Sari' };
+const ACTOR: LabelActor = { id: '44444444-4444-4444-8444-444444444444', email: 'sari@example.test', name: 'Sari', role: 'SUPER_ADMIN' };
 
 interface Categorization {
   category: string; others_reason: string | null; product_category: string | null; confidence: string;
@@ -48,6 +48,7 @@ const aiLabel = (patch: Partial<Categorization> = {}): Categorization => ({
 function model(options: {
   message?: { direction: string; role: string; processed_in_message_id: string | null } | null;
   categorization?: Categorization | null;
+  closed?: boolean;
   burst?: Array<{ id: string; created_at: string; message_type: string; content: unknown }>;
 } = {}) {
   const message = options.message === undefined ? { direction: 'INBOUND', role: 'USER', processed_in_message_id: MESSAGE } : options.message;
@@ -71,6 +72,7 @@ function model(options: {
       const row = active();
       return { rows: row ? [{ ...row }] : [] };
     }
+    if (sql.includes('AS closed')) return { rows: [{ closed: options.closed ?? false }] };
     if (sql.includes('(id = $1 OR processed_in_message_id = $1)')) {
       return { rows: options.burst ?? [{ id: MESSAGE, created_at: '2026-11-04T03:00:00Z', message_type: 'text', content: { type: 'text', text: 'halo' } }] };
     }
@@ -353,12 +355,13 @@ describe('who may label', () => {
     }
   };
 
-  it('is SUPER_ADMIN only', () => {
+  it('is for whoever may answer a conversation; what the AI learns stays SUPER_ADMIN only', () => {
+    expect(LABEL_MESSAGE_ROLES).toEqual(CONVERSATION_ACTION_ROLES);
     expect(MANUAL_LABEL_ROLES).toEqual(['SUPER_ADMIN']);
   });
 
-  it.each(['label', 'undo', 'options'] as const)('lets only a super admin reach %s, behind AdminGuard and RolesGuard', (method) => {
-    for (const role of ROLES) expect(allows(method, principal(role)), role).toBe(role === 'SUPER_ADMIN');
+  it.each(['label', 'undo', 'options'] as const)('lets everyone but a viewer reach %s, behind AdminGuard and RolesGuard', (method) => {
+    for (const role of ROLES) expect(allows(method, principal(role)), role).toBe(role !== 'VIEWER');
     expect(Reflect.getMetadata(GUARDS_METADATA, LabelCorrectionsController)).toContain(AdminGuard);
     expect(Reflect.getMetadata(GUARDS_METADATA, LabelCorrectionsController.prototype[method])).toContain(RolesGuard);
   });
@@ -386,13 +389,41 @@ describe('who may label', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, LabelCorrectionsController.prototype.manuallyLabelled)).toBeUndefined();
   });
 
-  it('passes the signed-in person to the service as the author', async () => {
+  it('passes the signed-in person to the service as the author, only for a conversation they can see', async () => {
     const labels = { label: vi.fn().mockResolvedValue({ category: 'HR' }), undo: vi.fn().mockResolvedValue({ category: 'OTHERS' }) };
-    const controller = new LabelCorrectionsController(labels as never, {} as never);
-    const user = principal('SUPER_ADMIN');
-    await expect(controller.label(CONVERSATION, MESSAGE, { user }, parse({ category: 'HR' }))).resolves.toEqual({ data: { category: 'HR' } });
-    expect(labels.label).toHaveBeenCalledWith(CONVERSATION, MESSAGE, { category: 'HR' }, { id: user.sub, email: user.email, name: 'SUPER_ADMIN' });
-    await expect(controller.undo(CONVERSATION, MESSAGE, {})).rejects.toBeInstanceOf(ForbiddenException);
+    const assertVisible = vi.fn().mockResolvedValue(undefined);
+    const controller = new LabelCorrectionsController(labels as never, { assertVisible } as never);
+    const user = { ...principal('ANALYST'), departments: ['SALES'] } as AuthPrincipal;
+    await expect(controller.label(CONVERSATION, MESSAGE, { user }, parse({ category: 'HR' }))).resolves.toEqual({ data: { category: 'HR', visible: true } });
+    expect(labels.label).toHaveBeenCalledWith(CONVERSATION, MESSAGE, { category: 'HR' }, { id: user.sub, email: user.email, name: 'ANALYST', role: 'ANALYST' });
+    expect(assertVisible).toHaveBeenCalledWith(CONVERSATION, { all: false, categories: ['SALES'] });
+
+    // The label moved it out of their department.
+    assertVisible.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new NotFoundException());
+    await expect(controller.label(CONVERSATION, MESSAGE, { user }, parse({ category: 'HR' }))).resolves.toEqual({ data: { category: 'HR', visible: false } });
+
+    // Another department's conversation is not touched.
+    labels.label.mockClear();
+    assertVisible.mockRejectedValue(new NotFoundException());
+    await expect(controller.label(CONVERSATION, MESSAGE, { user }, parse({ category: 'HR' }))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.undo(CONVERSATION, MESSAGE, { user })).rejects.toBeInstanceOf(NotFoundException);
+    expect(labels.label).not.toHaveBeenCalled();
+    expect(labels.undo).not.toHaveBeenCalled();
+  });
+
+  it('keeps an approved correction and a confidential report to a super admin', async () => {
+    const staff = { ...ACTOR, role: 'ANALYST' };
+    const approved = model();
+    await serviceFor(approved).label(CONVERSATION, MESSAGE, parse({ category: 'HR' }), staff);
+    approved.state.corrections[0]!.status = 'approved';
+    await expect(serviceFor(approved).undo(CONVERSATION, MESSAGE, staff)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(serviceFor(approved).label(CONVERSATION, MESSAGE, parse({ category: 'JOB' }), staff)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(serviceFor(approved).undo(CONVERSATION, MESSAGE, ACTOR)).resolves.toBeDefined();
+
+    const report = model({ closed: true });
+    await expect(serviceFor(report).label(CONVERSATION, MESSAGE, parse({ category: 'JOB' }), staff)).rejects.toThrow('confidential report');
+    expect(report.state.corrections).toHaveLength(0);
+    await expect(serviceFor(report).label(CONVERSATION, MESSAGE, parse({ category: 'JOB' }), ACTOR)).resolves.toMatchObject({ category: 'JOB' });
   });
 
   it('serves the list with the manual filter on', async () => {

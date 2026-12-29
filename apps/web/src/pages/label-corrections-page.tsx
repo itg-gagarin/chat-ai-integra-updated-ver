@@ -6,7 +6,7 @@ import { Button, Card, CategoryPill, Empty, IconButton, Locked, PageBar, Pager, 
 import { useAuth } from '../auth';
 import { api, cn } from '../lib';
 import { useToast } from '../toast';
-import { canLabelMessages, othersReasonName } from './inbox/manual-label';
+import { canReviewLabels, othersReasonName } from './inbox/manual-label';
 import {
   ACTION_LABEL, QUEUE_PAGE_SIZES, STATUS_LABEL, actionOutcome, inactiveLabel, notUsedReason, personName, queueSearch, queueView, reviewActions,
   statusTabs, statusTone, type CorrectionPage, type LabelCorrection, type ReviewAction,
@@ -29,7 +29,7 @@ const ACTION_ICON: Record<ReviewAction, LucideIcon> = { approve: Check, reject: 
  */
 export function LabelCorrections() {
   const { user } = useAuth();
-  if (!canLabelMessages(user?.role)) {
+  if (!canReviewLabels(user?.role)) {
     return <Locked>{t('Only a super admin can review label corrections.')}</Locked>;
   }
   return <CorrectionsTabs/>;

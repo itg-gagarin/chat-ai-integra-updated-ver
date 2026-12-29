@@ -17,7 +17,7 @@ import {
 import { placeModelCalls, type ConversationModelCalls, type ModelCallGroup } from '../model-usage';
 import { ModelUsagePanel } from './model-calls';
 import { CorrectLabelDialog } from './label-dialog';
-import { aiLabelText, canCorrect, canLabelMessages, correctionStatusLabel, labellerName } from './manual-label';
+import { aiLabelText, canCorrect, canLabelMessages, canReviewLabels, correctionStatusLabel, labellerName } from './manual-label';
 import { Bubble, BubbleText, DayDivider, Note, SessionNote, Ticks } from './bubble';
 import { ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed, ManualLabelMarker, ThreadDivider } from './parts';
 import { ReplyComposer, useAgentReplies } from './reply-composer';
@@ -560,7 +560,7 @@ export function Categorization({ message, conversationId, takenOver, heldByAgent
           {categorization.has_cv && <Detail label={t('CV signal')}>{t('CV detected')}</Detail>}
           {categorization.routing_key && categorization.routing_key !== categorization.category && <Detail label={t('Routing key')}><span className="font-mono text-[12px] font-medium">{categorization.routing_key}</span></Detail>}
           {(categorization.labelled_examples?.length ?? 0) > 0 && <Detail label={t('Labelled examples')} wide>
-            <LabelledExamplesUsed examples={categorization.labelled_examples!} linked={canLabelMessages(user?.role)}/>
+            <LabelledExamplesUsed examples={categorization.labelled_examples!} linked={canReviewLabels(user?.role)}/>
           </Detail>}
         </>}
       </dl>

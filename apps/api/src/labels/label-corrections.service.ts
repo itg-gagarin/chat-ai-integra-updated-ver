@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { MESSAGE_CATEGORIES, OTHERS_REASONS } from '@integra/shared';
@@ -15,7 +15,7 @@ import { ACTIVE_CORRECTION, MANUAL_LABEL_COLUMNS, toManualLabel, type ManualLabe
 import { maskContactDetails } from './text-mask';
 
 /**
- * Manual labels (docs/MANUAL-LABELING-PLAN.md, Tahap A, 2026-11-04): a super admin corrects the
+ * Manual labels (docs/MANUAL-LABELING-PLAN.md, Tahap A, 2026-11-04): a person corrects the
  * category of one customer message.
  *
  * The effect is the label and nothing else. The categorization takes the human label with
@@ -48,8 +48,8 @@ export const LabelCorrectionSchema = z.object({
 
 export type LabelCorrectionInput = z.infer<typeof LabelCorrectionSchema>;
 
-/** The signed-in super admin. The service token never gets here (RolesGuard). */
-export interface LabelActor { id: string; email: string; name: string }
+/** The signed-in person. The service token never gets here (RolesGuard). */
+export interface LabelActor { id: string; email: string; name: string; role?: string }
 
 interface TargetRow {
   id: string;
@@ -76,6 +76,7 @@ interface ActiveCorrectionRow {
   ai_confidence: string;
   ai_label_source: string;
   ai_needs_manual_review: boolean;
+  status: string;
 }
 
 export interface LabelResult {
@@ -124,6 +125,7 @@ export class LabelCorrectionsService {
     const result = await this.database.transaction(async (client) => {
       const categorization = await this.lockTarget(client, conversationId, messageId);
       const active = await this.activeCorrection(client, messageId);
+      await this.assertMayChange(client, conversationId, actor, active, categorization.category, input.category);
       // The AI's label: from the correction being replaced, or from the categorization itself.
       const ai = active
         ? {
@@ -184,9 +186,10 @@ export class LabelCorrectionsService {
   /** "Undo correction": the active correction stops applying and the AI label comes back as it was. */
   async undo(conversationId: string, messageId: string, actor: LabelActor): Promise<LabelResult> {
     const restored = await this.database.transaction(async (client) => {
-      await this.lockTarget(client, conversationId, messageId);
+      const categorization = await this.lockTarget(client, conversationId, messageId);
       const active = await this.activeCorrection(client, messageId);
       if (!active) throw new NotFoundException('This message has no manual label to undo');
+      await this.assertMayChange(client, conversationId, actor, active, categorization.category, active.ai_category);
       await client.query(
         `UPDATE label_corrections SET undone_at = now(), undone_by = ${knownAdmin('$2')}, undone_by_email = $3 WHERE id = $1`,
         [active.id, actor.id, actor.email],
@@ -234,9 +237,27 @@ export class LabelCorrectionsService {
     return categorization;
   }
 
+  /**
+   * What only a super admin may do (2026-12-29): change a correction the AI already learns from, and
+   * move a conversation with a report of misconduct or a confidential category to a department that
+   * is not confidential, whose people would then read the report.
+   */
+  private async assertMayChange(client: PoolClient, conversationId: string, actor: LabelActor, active: ActiveCorrectionRow | null, from: string, to: string): Promise<void> {
+    if (actor.role === 'SUPER_ADMIN') return;
+    if (active?.status === 'approved') throw new ForbiddenException('A super admin approved this label. Ask a super admin to change it.');
+    if (from === to) return;
+    const row = (await client.query<{ closed: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM message_categorizations mc LEFT JOIN message_categories cat ON cat.code = mc.category
+                WHERE mc.conversation_id = $1 AND (cat.confidential OR 'misconduct_report' = ANY(mc.flags)))
+              AND NOT EXISTS (SELECT 1 FROM message_categories cat WHERE cat.code = $2 AND cat.confidential) AS closed`,
+      [conversationId, to],
+    )).rows[0];
+    if (row?.closed) throw new ForbiddenException('This conversation holds a confidential report. Only a super admin can move it to another department.');
+  }
+
   private async activeCorrection(client: PoolClient, messageId: string): Promise<ActiveCorrectionRow | null> {
     return (await client.query<ActiveCorrectionRow>(
-      `SELECT lc.id, lc.ai_category, lc.ai_others_reason, lc.ai_product_category, lc.ai_confidence, lc.ai_label_source, lc.ai_needs_manual_review
+      `SELECT lc.id, lc.ai_category, lc.ai_others_reason, lc.ai_product_category, lc.ai_confidence, lc.ai_label_source, lc.ai_needs_manual_review, lc.status
        FROM label_corrections lc WHERE lc.inbound_message_id = $1 AND ${ACTIVE_CORRECTION} FOR UPDATE`,
       [messageId],
     )).rows[0] ?? null;

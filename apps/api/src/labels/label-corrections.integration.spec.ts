@@ -39,7 +39,7 @@ function databaseOn(client: PoolClient) {
   };
 }
 
-const ACTOR = { id: randomUUID(), email: 'label-test@example.test', name: 'Label Test' };
+const ACTOR = { id: randomUUID(), email: 'label-test@example.test', name: 'Label Test', role: 'SUPER_ADMIN' };
 const FACTS = `WITH ${conversationFactsCte("now() - interval '1 day'")} SELECT id, category, others_reason, needs_review, held_back FROM facts WHERE id = $1`;
 
 describe.skipIf(!DATABASE_URL)('manual labels in Postgres', () => {
@@ -142,6 +142,22 @@ describe.skipIf(!DATABASE_URL)('manual labels in Postgres', () => {
       category: 'SUPPLIER', label_source: 'manual', needs_manual_review: false,
       manual_label: { status: 'pending', labelled_by: { email: ACTOR.email, name: ACTOR.name }, ai: { category: 'OTHERS', others_reason: 'unclear', confidence: 'low' } },
     });
+  });
+
+  it('lets staff correct an ordinary conversation, and leaves a report of misconduct to a super admin', async () => {
+    const staff = { ...ACTOR, role: 'ANALYST' };
+    const hr = LabelCorrectionSchema.parse({ category: 'HR' });
+    const ordinary = await seed();
+    await expect(labels.label(ordinary.conversation, ordinary.unclear, hr, staff)).resolves.toMatchObject({ category: 'HR' });
+    await expect(labels.undo(ordinary.conversation, ordinary.unclear, staff)).resolves.toMatchObject({ category: 'OTHERS' });
+
+    // The report is another message of the same conversation: moving any of them could move it all.
+    const report = await seed();
+    await client.query(`UPDATE message_categorizations SET category = 'HR', others_reason = NULL, flags = '{misconduct_report}' WHERE inbound_message_id = $1`, [report.unclear]);
+    for (const message of [report.unclear, report.anchor]) {
+      await expect(labels.label(report.conversation, message, LabelCorrectionSchema.parse({ category: 'SALES' }), staff)).rejects.toThrow('confidential report');
+    }
+    await expect(labels.label(report.conversation, report.unclear, LabelCorrectionSchema.parse({ category: 'SALES' }), ACTOR)).resolves.toMatchObject({ category: 'SALES' });
   });
 
   /** The conversation's category as the reports count it, after checking the list says the same. */

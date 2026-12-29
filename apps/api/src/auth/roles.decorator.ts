@@ -34,9 +34,16 @@ export const RULE_POLICY_ACTIVATE_ROLES: readonly AdminRole[] = ['SUPER_ADMIN'];
 export const CONVERSATION_ACTION_ROLES: readonly AdminRole[] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST'];
 
 /**
- * Correcting a message's category by hand, undoing that, and the options for the dialog
- * (docs/MANUAL-LABELING-PLAN.md, decided 2026-11-04): super admin only. Every role can see a
- * manual label in the thread; the service token is refused by RolesGuard.
+ * Correcting a message's category by hand, undoing that, and the options for the dialog: whoever
+ * may answer the conversation (2026-12-29; super admin only before). Each only reaches the
+ * conversations it can see, and LabelCorrectionsService keeps reports of misconduct and approved
+ * corrections to a super admin. Every role can see a manual label in the thread.
+ */
+export const LABEL_MESSAGE_ROLES: readonly AdminRole[] = CONVERSATION_ACTION_ROLES;
+
+/**
+ * What the AI learns from those corrections: approving them, evaluations and rule suggestions
+ * (docs/MANUAL-LABELING-PLAN.md, decided 2026-11-04). Super admin only.
  */
 export const MANUAL_LABEL_ROLES: readonly AdminRole[] = ['SUPER_ADMIN'];
 

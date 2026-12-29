@@ -45,7 +45,7 @@ function fakeVector(text: string): number[] {
   return [0.577, 0.577, 0.577];
 }
 
-const ACTOR = { id: randomUUID(), email: 'review-test@example.test', name: 'Review Test' };
+const ACTOR = { id: randomUUID(), email: 'review-test@example.test', name: 'Review Test', role: 'SUPER_ADMIN' };
 const CONFIG = { enabled: true, max_examples: 5, min_similarity: 0.6 };
 
 describe.skipIf(!DATABASE_URL)('labelled examples in Postgres with pgvector', () => {

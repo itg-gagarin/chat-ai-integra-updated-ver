@@ -83,7 +83,7 @@ function Row({ conversation, selected, to }: { conversation: ConversationSummary
         {conversation.category && <CategoryPill code={conversation.category}/>}
         <StatusPill tone={session.tone} dot>{session.label}</StatusPill>
         {conversation.needs_manual_review && <StatusPill tone="amber">{t('Needs review')}</StatusPill>}
-        {conversation.manually_labelled && <span className="text-caption text-muted" title={t('A super admin corrected the label of at least one message')}>{t('Manual label')}</span>}
+        {conversation.manually_labelled && <span className="text-caption text-muted" title={t('Someone corrected the label of at least one message')}>{t('Manual label')}</span>}
         {conversation.unclassified_newer_inbound > 0 && <span className="text-caption text-muted" title={t('Newer inbound messages whose worker job is pending or failed')}>
           +{conversation.unclassified_newer_inbound}{' '}{t('not sorted')}</span>}
       </div>

@@ -7,7 +7,7 @@ import { cn } from '../../lib';
 import { clarifiedBy, escalatedBy, flagLabel, sessionPresentation } from '../conversation-thread';
 import { sessionBanner } from '../inbox/thread-pane';
 import { useAuth } from '../../auth';
-import { canLabelMessages } from '../inbox/manual-label';
+import { canReviewLabels } from '../inbox/manual-label';
 import { Bubble, BubbleText, MessageNotes, Note, SessionNote } from '../inbox/bubble';
 import { ClarifiedMarker, EscalatedMarker, LabelledExamplesUsed } from '../inbox/parts';
 import { placeMessages } from '../inbox/thread-layout';
@@ -210,7 +210,7 @@ function CustomerMessage({ message, stamp, name, clock, pending, clarified, esca
           <Detail label={t('Summary')} wide>{result.summary || t('No summary')}</Detail>
           {result.forward.summary && <Detail label={t('Forward summary')} wide><span className="whitespace-pre-wrap">{result.forward.summary}</span></Detail>}
           {(result.labelled_examples?.length ?? 0) > 0 && <Detail label={t('Labelled examples')} wide>
-            <LabelledExamplesUsed examples={result.labelled_examples!} linked={canLabelMessages(user?.role)}/>
+            <LabelledExamplesUsed examples={result.labelled_examples!} linked={canReviewLabels(user?.role)}/>
           </Detail>}
         </dl>
       </div>

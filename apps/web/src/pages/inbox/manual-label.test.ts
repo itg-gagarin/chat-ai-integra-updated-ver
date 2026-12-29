@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isQuietFollowUp, type ManualLabel } from '../conversation-thread.ts';
 import {
-  OTHERS_REASON_CHOICES, aiLabelText, aiSaid, canCorrect, canLabelMessages, correctionStatusLabel, initialLabelForm, labelFormProblems, labelPayload, labelledBy, labellerName, othersReasonName, labelText, examplesUsedLabel,
+  OTHERS_REASON_CHOICES, aiLabelText, aiSaid, canCorrect, canLabelMessages, canReviewLabels, correctionStatusLabel, initialLabelForm, labelFormProblems, labelPayload, labelledBy, labellerName, othersReasonName, labelText, examplesUsedLabel,
 } from './manual-label.ts';
 
 const manual = (patch: Partial<ManualLabel> = {}): ManualLabel => ({
@@ -15,7 +15,10 @@ const manual = (patch: Partial<ManualLabel> = {}): ManualLabel => ({
 describe('who may correct a label', () => {
   it('is a super admin only, as the API enforces', () => {
     assert.equal(canLabelMessages('SUPER_ADMIN'), true);
-    for (const role of ['RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER', undefined, null]) assert.equal(canLabelMessages(role), false);
+    for (const role of ['DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST']) assert.equal(canLabelMessages(role), true);
+    for (const role of ['VIEWER', undefined, null]) assert.equal(canLabelMessages(role), false);
+    for (const role of ['DEPARTMENT_ADMIN', 'ANALYST', 'VIEWER', undefined]) assert.equal(canReviewLabels(role), false);
+    assert.equal(canReviewLabels('SUPER_ADMIN'), true);
   });
 
   it('is offered on a classified customer message only', () => {

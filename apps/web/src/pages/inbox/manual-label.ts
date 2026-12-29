@@ -5,12 +5,14 @@
  */
 import type { ManualLabel, ThreadCategorization, ThreadMessage } from '../conversation-thread.ts';
 import { t } from '../../i18n/t.ts';
+import { canActOnConversations } from './takeover.ts';
 
-/** Only a super admin corrects labels. Mirrors MANUAL_LABEL_ROLES in the API, which enforces it. */
-export const MANUAL_LABEL_ROLES = ['SUPER_ADMIN'] as const;
+/** Whoever may answer a conversation corrects its labels. Mirrors LABEL_MESSAGE_ROLES in the API, which enforces it. */
+export const canLabelMessages = canActOnConversations;
 
-export function canLabelMessages(role: string | null | undefined): boolean {
-  return (MANUAL_LABEL_ROLES as ReadonlyArray<string>).includes(role ?? '');
+/** Only a super admin decides what the AI learns from them. Mirrors MANUAL_LABEL_ROLES in the API. */
+export function canReviewLabels(role: string | null | undefined): boolean {
+  return role === 'SUPER_ADMIN';
 }
 
 /** Only a categorized customer message, which in a burst is the anchor, has a label to correct. */
@@ -44,7 +46,6 @@ export type LabelOptions = {
 
 export type LabelForm = { category: string; others_reason: string; product_category: string; note: string };
 
-/** The dialog starts from the label the message has now. */
 /**
  * The dialog starts from the label the message has now. On a message already labelled by hand that
  * is the current manual label, note included, so saving it again does not drop the note.
@@ -88,12 +89,12 @@ export function labelPayload(form: LabelForm) {
   };
 }
 
-/** "Labelled by Sari", from the name, else the email, of the super admin who did it. */
+/** "Labelled by Sari", from the name, else the email, of the person who did it. */
 export function labelledBy(manual: Pick<ManualLabel, 'labelled_by'>): string {
   return t('Labelled by {0}', labellerName(manual));
 }
 
-/** The name, else the email, of the super admin who labelled the message. */
+/** The name, else the email, of the person who labelled the message. */
 export function labellerName(manual: Pick<ManualLabel, 'labelled_by'>): string {
   return manual.labelled_by.name || manual.labelled_by.email || t('an admin');
 }

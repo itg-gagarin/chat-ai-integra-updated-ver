@@ -45,7 +45,7 @@ function classification(message: string) {
   return { category, language: 'id', confidence: 'high', has_cv: false, needs_manual_review: false, summary: 'x', others_reason: category === 'OTHERS' ? 'unclear' : null, flags: [], is_complaint: false };
 }
 
-const ACTOR = { id: randomUUID(), email: 'evaluation-test@example.test', name: 'Evaluation Test' };
+const ACTOR = { id: randomUUID(), email: 'evaluation-test@example.test', name: 'Evaluation Test', role: 'SUPER_ADMIN' };
 
 describe.skipIf(!DATABASE_URL)('the evaluation set in Postgres', () => {
   let pool: Pool;
