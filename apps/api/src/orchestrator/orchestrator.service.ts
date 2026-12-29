@@ -5,7 +5,7 @@ import {
   type ConversationAlertReason, type EarlierTurns,
 } from '../channels/conversation-rules';
 import { ClassifierService, type MessageAttachment } from '../classifier/classifier.service';
-import { isPureSalutation } from '../classifier/salutation';
+import { asksSomething, asksWhoWeAre, isPureSalutation } from '../classifier/salutation';
 import { carriedBackground, withCarriedNote } from '../channels/carried-context';
 import { ConversationSessionService, SESSION_STATUS, isQuietWindow, type SessionSnapshot } from '../intake/conversation-session.service';
 import { BUYER_REQUEST_LABEL, SALES, SalesIntakeService, heldReportIsHr, contextOf, intakeCategory, reportNeedsPersonNow, type IntakeDecision, type IntakeHandoverReason, type IntakeState } from '../intake/sales-intake.service';
@@ -277,6 +277,8 @@ export class OrchestratorService {
     const read = chasing && !plain.flags?.includes('repeated_chasing') ? { ...plain, flags: [...(plain.flags ?? []), 'repeated_chasing' as const] } : plain;
     // The decline is one line about an item we do not sell. Who wrote a whole proposal gets a person instead.
     const placed = read.category === 'OTHERS' && read.others_reason === 'out_of_scope' && explainsItself(input.message)
+      // Nor is a question a greeting: filed as one it would never be answered (2026-12-29).
+      || read.category === 'OTHERS' && read.others_reason === 'greeting' && !session?.matter && asksSomething(input.message)
       ? { ...read, others_reason: 'unclear' as const } : read;
     const classified = filedAsReport(placed, this.router.reportDesk(placed.category));
 
@@ -578,7 +580,8 @@ export class OrchestratorService {
    * A bare salutation, left on its own for the whole quiet period, is greeted back (2026-10-14).
    *
    * Only a salutation: "halo", "selamat pagi kak", "您好". A thank-you or an "oke" shares the
-   * classifier's `greeting` reason but is not one, and stays silent. A salutation followed within
+   * classifier's `greeting` reason but is not one, and stays silent. Asking whether this is Integra
+   * is greeted back too (asksWhoWeAre). A salutation followed within
    * the quiet period by the real question never reaches here on its own — the burst is merged and
    * classified as the question. The message is still forwarded, as every OTHERS message is.
    */
@@ -586,7 +589,7 @@ export class OrchestratorService {
     validation: ProcessResult['validation']; model?: string; usage?: Record<string, number | undefined>;
   }) | null {
     if (classification.category !== 'OTHERS' || !this.router.salutationReplyEnabled()) return null;
-    if ((classification.flags ?? []).length || !isPureSalutation(message)) return null;
+    if ((classification.flags ?? []).length || !(isPureSalutation(message) || asksWhoWeAre(message))) return null;
     return {
       send: true, text: this.prompts.salutationReply(classification.language), language: classification.language,
       includes_pic_contact: false, reason: 'others_salutation',

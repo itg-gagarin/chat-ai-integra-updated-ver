@@ -1289,6 +1289,19 @@ describe('OrchestratorService (single shot)', () => {
       expect(llm.chat).not.toHaveBeenCalled();
     });
 
+    it.each(['selamat pagi, apa benar ini dengan PT Integra Indocabinet?', 'dgn integra group?'])('greets back "%s"', async (message) => {
+      const { service } = harness({ classification: greeting() });
+      const result = await service.process({ message, conversation_id: 'c-1' });
+      expect(result.plan.auto_reply).toMatchObject({ send: true, reason: 'others_salutation' });
+    });
+
+    it('answers a question that was filed as a greeting', async () => {
+      const { service } = harness({ classification: greeting() });
+      const result = await service.process({ message: 'Izin bertanya, ada nomor telepon lokal yang bisa dihubungi kak?', conversation_id: 'c-1' });
+      expect(result.plan.auto_reply.send).toBe(true);
+      expect(result.classification.others_reason).toBe('unclear');
+    });
+
     it('answers in the language of the greeting', async () => {
       const { service } = harness({ classification: { ...greeting(), language: 'en' } });
       const result = await service.process({ message: 'Good morning', conversation_id: 'c-1' });

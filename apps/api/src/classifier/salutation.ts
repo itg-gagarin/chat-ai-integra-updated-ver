@@ -30,6 +30,36 @@ const CHINESE_SALUTATION = /(你好|您好|大家好|早上好|上午好|中午�
 /** A greeting runs to a handful of words; anything longer is saying something. */
 const MAX_WORDS = 8;
 
+/** The names people use for us when they check whether they have the right number. */
+const OUR_NAMES = new Set(['integra', 'indocabinet', 'intertrend']);
+
+/** At least one of these makes "PT Integra" a question about who this is. */
+const CHECKS = new Set(['benar', 'bener', 'betul', 'apa', 'apakah', 'ini', 'dengan', 'dgn', 'dg', 'dng', 'is', 'this', 'correct', 'right']);
+
+/** What else such a question is made of. Never a word that names what the sender wants. */
+const CHECK_FILLERS = new Set([
+  'pt', 'tbk', 'utama', 'dari', 'di', 'nomor', 'nomer', 'no', 'wa', 'whatsapp', 'kontak', 'contact', 'number', 'the', 'company', 'of',
+  'maaf', 'mohon', 'sebelumnya', 'izin', 'ijin', 'mau', 'tanya', 'bertanya', 'ya', 'yah', 'kah', 'sorry', 'terima', 'terimakasih', 'kasih', 'thanks',
+]);
+const MAX_CHECK_WORDS = 16;
+
+/**
+ * "Selamat pagi, apa benar ini dengan PT Integra Indocabinet?": somebody making sure of the number
+ * before saying what they want (2026-12-29). The classifier files it as a greeting, and it is
+ * greeted back like one. By vocabulary too, so a message that goes on to say something is not one.
+ */
+export function asksWhoWeAre(message: string | null | undefined): boolean {
+  const words = (message ?? '').toLowerCase().replace(/['’`]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  return words.length <= MAX_CHECK_WORDS
+    && words.some((word) => OUR_NAMES.has(word)) && words.some((word) => CHECKS.has(word))
+    && words.every((word) => OUR_NAMES.has(word) || CHECKS.has(word) || CHECK_FILLERS.has(word) || SALUTATIONS.has(word) || FILLERS.has(word));
+}
+
+/** A question is waiting for an answer, so it is never just a greeting whatever it was filed as. */
+export function asksSomething(message: string | null | undefined): boolean {
+  return /\p{L}[^?？]*[?？]|\b(apakah|tanya|bertanya|nanya)\b/iu.test((message ?? '').replace(/\[[^\]]*\]|https?:\S+/g, ' '));
+}
+
 export function isPureSalutation(message: string | null | undefined): boolean {
   const text = (message ?? '').trim();
   if (!text) return false;

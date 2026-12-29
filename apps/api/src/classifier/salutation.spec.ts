@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPureSalutation } from './salutation';
+import { asksSomething, asksWhoWeAre, isPureSalutation } from './salutation';
 
 describe('isPureSalutation', () => {
   it.each([
@@ -20,4 +20,22 @@ describe('isPureSalutation', () => {
   ])('stays silent for "%s"', (message) => {
     expect(isPureSalutation(message)).toBe(false);
   });
+});
+
+describe('asksWhoWeAre', () => {
+  it.each([
+    'selamat pagi, apa benar ini dengan PT Integra Indocabinet?', 'Selamat siang dengan PT Integra group', 'dgn integra group?',
+    'Selamat siang, apakah benar ini nomor dari Integra Group?', 'Apakah ini PT intertrend utama?', 'Hello, is this Integra Group?',
+    'selamat pagi bapak/ibu.  dengan PT Integra Indocabinet Tbk?  terima kasih.',
+  ])('recognises "%s"', (message) => expect(asksWhoWeAre(message)).toBe(true));
+
+  it.each([
+    'Terima kasih Integra', 'Integra', 'Halo', 'Apakah ini benar?', 'apa benar PT Integra membuka lowongan?',
+    'Selamat siang, dengan PT Integra? Saya mau menawarkan cat', 'Is this Integra? I need doors', '', null,
+  ])('leaves "%s" to the classifier', (message) => expect(asksWhoWeAre(message)).toBe(false));
+});
+
+describe('asksSomething', () => {
+  it.each(['ada nomor telepon lokal yang bisa dihubungi kak?', 'saya mau bertanya', 'Are you there?'])('is a question: "%s"', (message) => expect(asksSomething(message)).toBe(true));
+  it.each(['Terima kasih', 'oke siap kak', '?', '[image: a?b.png]', 'https://a.id/x?y=1', null])('is not: "%s"', (message) => expect(asksSomething(message)).toBe(false));
 });
