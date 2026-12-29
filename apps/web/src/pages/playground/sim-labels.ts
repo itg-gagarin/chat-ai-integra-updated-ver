@@ -39,6 +39,7 @@ const REASON_LABEL: Record<string, string> = {
   handed_over_relay: t('a PIC already has this matter'),
   closed_follow_up_silent: t('the customer already has the PIC contact'),
   closed_after_contact: t('the customer already has the PIC contact'),
+  follow_up_nothing_new: t('a thank-you, a greeting or spam: nothing new for the PIC'),
   quiet_follow_up: t('a new detail after the PIC contact, for the same PIC'),
   closed_follow_up_unread: t('the AI could not read the message'),
   closed_follow_up_acknowledged: t('already acknowledged a moment ago'),

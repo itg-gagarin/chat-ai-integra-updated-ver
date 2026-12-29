@@ -714,6 +714,26 @@ describe('OrchestratorService (single shot)', () => {
       expect(llm.chat).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['thanks', 'ok terima kasih', {}, false],
+      ['a greeting', 'Selamat pagi kak', { others_reason: 'greeting' }, false],
+      ['spam', 'Promo pinjaman cepat cair', { others_reason: 'spam' }, false],
+      ['a question read as a greeting', 'Pagi, kapan bisa dikirim?', { others_reason: 'greeting' }, true],
+      ['a detail nobody could place', 'finishing walnut', { others_reason: 'unclear' }, true],
+      ['thanks with a warning label', 'ok', { others_reason: 'greeting', flags: ['legal_threat'] }, true],
+    ])('after the handover, %s: the PIC is mailed only when there is something new', async (_name, message, patch, send) => {
+      const { service } = harness({
+        classification: classification({ category: 'OTHERS', confidence: 'high', others_reason: 'greeting', ...patch } as never),
+        session: { status: 'HANDED_OVER', intake: null, matter: { category: 'SALES', routing_key: 'SALES', pic_id: 'pic-sales', pic_name: 'Sales PIC', handed_over_at: new Date().toISOString() } },
+      });
+      const result = await service.process({ message, conversation_id: 'c-1' });
+      expect(result.conversation.mode).toBe('relay');
+      expect(result.classification.category).toBe('SALES');
+      expect(result.plan.forward).toMatchObject(send ? { send: true, pic_id: 'pic-sales' } : { send: false, reason: 'follow_up_nothing_new' });
+      const withFile = await service.process({ message, conversation_id: 'c-1', attachment: { type: 'document', filename: 'po.pdf' } as never });
+      expect(withFile.plan.forward.send).toBe(true);
+    });
+
     it('relays to the desk that holds the matter, not the one this message implies', async () => {
       // "Oh ya, finishing walnut" classifies as OTHERS on its own. Routing it on that would send
       // a live enquiry's follow-up to the General PIC instead of the salesperson holding it.

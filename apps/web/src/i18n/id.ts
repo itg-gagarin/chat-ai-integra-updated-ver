@@ -984,6 +984,7 @@ export const ID: Readonly<Record<string, string>> = {
   'After the PIC contact': 'Setelah kontak PIC',
   'Held by a person': 'Dipegang staf',
   'a PIC already has this matter': 'sudah ada PIC yang menangani hal ini',
+  'a thank-you, a greeting or spam: nothing new for the PIC': 'ucapan terima kasih, salam, atau spam: tidak ada yang baru untuk PIC',
   'the customer already has the PIC contact': 'pelanggan sudah punya kontak PIC',
   'a new detail after the PIC contact, for the same PIC': 'ada detail baru setelah kontak PIC, untuk PIC yang sama',
   'the AI could not read the message': 'AI tidak bisa membaca pesan',

@@ -17,7 +17,7 @@ import { requestContext } from '../observability/request-context';
 import { errorText, logEvent } from '../observability/structured-log';
 import { PromptService, UNCLEAR_REPLY_MAX_CHARACTERS, type PicContactDetails, type ReplyLanguage } from '../prompt/prompt.service';
 import { RetrievalService } from '../rag/retrieval.service';
-import { OTHERS_NOT_FORWARDED, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
+import { OTHERS_NOT_FORWARDED, SILENT_OTHERS_REASONS, UNCLEAR_ESCALATED, type UnclearReplyMode } from '../rules/rule-policy.schema';
 import { CategoryRouterService, type CategoryRoute } from './category-router.service';
 import { EmailTurnService } from './email-turn.service';
 import { chasesUs, notContacted, notContactedNote, waitsPatiently } from './not-contacted';
@@ -326,9 +326,14 @@ export class OrchestratorService {
       const answer = told ? null
         : report ? await this.misconductReply(labelled, input.message)
           : await this.autoReply(labelled, { ...deskOfRecord, include_pic_contact: false }, input.message, knowledge.context, { chasing: true });
+      // Thanks, "ok", a greeting, spam: kept in the conversation, but no email for the PIC (2026-12-29).
+      // Only the bare thanks of somebody reporting misconduct: the rest of theirs a person reads.
+      const nothingNew = !chasing && !hasFile(input.attachment) && !classification.flags?.length && !classification.is_complaint && !classified.classification_failed
+        && (isBareAcknowledgement(input.message) || (!report && classification.category === 'OTHERS' && !classification.needs_manual_review && !asksSomething(input.message)
+          && (SILENT_OTHERS_REASONS as readonly string[]).includes(classification.others_reason ?? '')));
       return this.assemble(input, labelled, deskOfRecord, started, knowledge.hits, {
         auto_reply: answer ?? { send: false, text: null, language: labelled.language, includes_pic_contact: false, reason: 'handed_over_relay' },
-        forward: {
+        forward: nothingNew ? { send: false, pic_id: null, pic_name: null, pic_wa_number: null, reason: 'follow_up_nothing_new' } : {
           send: true,
           pic_id: session.matter?.pic_id ?? matterRoute.pic?.id ?? null,
           pic_name: session.matter?.pic_name ?? matterRoute.pic?.name ?? null,
