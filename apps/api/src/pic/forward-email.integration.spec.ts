@@ -56,6 +56,7 @@ describe.skipIf(!DATABASE_URL)('the conversation in a forward, from the database
     await service.forwardContent(pic, { ...base, inbound_message_id: later, text: 'Tolong jadi 150 unit ya', summary: 'Pelanggan mengubah jumlah menjadi 150 unit.' }, sender);
     const second = send.mock.calls[1]![0];
     expect(second.in_reply_to).toBe(first.message_id);
+    expect(first.subject).toBe('[SALES] Pintu kamar hotel, 120 unit – Budi Contoh');
     expect(second.subject).toBe(first.subject);
     expect(second.text).toContain('Pesan lanjutan dari Budi Contoh');
     expect(second.text).not.toContain('Berapa unit');

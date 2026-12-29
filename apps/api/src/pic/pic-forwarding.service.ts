@@ -11,7 +11,7 @@ import { ConversationAlertsService } from '../observability/conversation-alerts.
 import { logEvent } from '../observability/structured-log';
 import { deviceTokenHosts, downloadMedia, mediaAllowedHosts, mediaHost, type MediaDownload } from './media-download';
 import { PicRegistryService, type PicContactRecord } from './pic-registry.service';
-import { answerByEmailLink, forwardHtml, forwardText, readSummary, type ForwardContent, type ForwardLine } from './forward-email';
+import { answerByEmailLink, forwardHtml, forwardText, forwardTopic, readSummary, type ForwardContent, type ForwardLine } from './forward-email';
 import { AUDIT_MISCONDUCT_DESK, MISCONDUCT_SUBJECT_MARKER, isMisconductDesk } from '../orchestrator/misconduct-report';
 
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number];
@@ -182,14 +182,19 @@ export async function resolveForwardChain(
 }
 
 /**
- * The forward email's subject. A report of misconduct is marked in front (2026-12-11), so the PIC
- * knows before opening it that it is confidential. The mark follows the desk of record, not the
- * message's own labels: a follow-up the conversation relays to the same PIC ("ini fotonya") carries
+ * The forward email's subject: what it is about and who wrote, or the channel and the sender when
+ * there is no topic. A report of misconduct is marked in front (2026-12-11), so the PIC knows before
+ * opening it that it is confidential, and never has a topic. The mark follows the desk of record, not
+ * the message's own labels: a follow-up the conversation relays to the same PIC ("ini fotonya") carries
  * no label of its own, and the subject must stay the same for Gmail to keep the thread together.
  */
-export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routing_key' | 'urgent'>, from: string, byEmail = false): string {
-  const subject = `${message.urgent ? '[URGENT] ' : ''}[${message.category}] ${byEmail ? 'Email' : 'WhatsApp'} dari ${from}`;
-  return isMisconductDesk(message.routing_key) ? `${MISCONDUCT_SUBJECT_MARKER} ${subject}` : subject;
+export function forwardSubject(
+  message: Pick<ForwardMessage, 'category' | 'routing_key' | 'urgent'>, from: { name: string | null; contact: string }, byEmail = false, topic: string | null = null,
+): string {
+  const sender = from.name ? `${from.name} (${from.contact})` : from.contact;
+  const report = isMisconductDesk(message.routing_key);
+  const about = topic && !report ? `${topic} – ${from.name ?? from.contact}` : `${byEmail ? 'Email' : 'WhatsApp'} dari ${sender}`;
+  return `${report ? `${MISCONDUCT_SUBJECT_MARKER} ` : ''}${message.urgent ? '[URGENT] ' : ''}[${message.category}] ${about}`;
 }
 
 /** The size a file adds to the email once it is a base64 MIME part. */
@@ -298,15 +303,19 @@ export class PicForwardingService {
     // The Confidential switch keeps the sender's name and number out of the email as well.
     const hidden = await this.registry.isConfidential(message.category);
     const scrub = hidden ? identityScrubber({ display_name: sender.name ?? null, external_id: sender.wa_number }) : null;
-    const threadRoot = await this.threadRoot(message, pic);
-    const transcript = threadRoot ? NO_TRANSCRIPT : await this.transcript(message, hidden);
+    const root = await this.threadRoot(message, pic);
+    const transcript = root ? NO_TRANSCRIPT : await this.transcript(message, hidden);
+    // Nothing of a confidential matter shows in an inbox list. Later emails repeat the first one's subject.
+    const topic = hidden || confidential || isMisconductDesk(message.routing_key) ? null
+      : root ? root.topic
+        : forwardTopic(isEmailContact(this.displayNumber(sender.wa_number)), transcript.subject ?? SUBJECT_LINE.exec(message.text)?.[1] ?? null, message.summary);
     const mail = this.compose({
-      pic, message, sender, attachment, messageId, threadRoot, transcript, confidential, hidden,
+      pic, message, sender, attachment, messageId, threadRoot: root?.message_id ?? null, topic, transcript, confidential, hidden,
       mailbox: await this.inbox?.senderEmail() ?? null, scrub: scrub ?? ((text) => text),
     });
     try {
       const sent = await this.mailer.send(mail);
-      await this.record(key, kind, 'SENT', message.conversation_message_id, { responseCode: sent.response_code, gatewayMessageId: sent.message_id });
+      await this.record(key, kind, 'SENT', message.conversation_message_id, { responseCode: sent.response_code, gatewayMessageId: sent.message_id, topic });
       return { sent: true, pic, idempotency_key: key, kind, gateway_message_id: sent.message_id };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -341,10 +350,10 @@ export class PicForwardingService {
    * makes every later forward — the follow-ups relayed while the PIC holds the matter — land in
    * the same Gmail thread instead of a fresh email each time.
    */
-  private async threadRoot(message: ForwardMessage, pic: PicContactRecord): Promise<string | null> {
+  private async threadRoot(message: ForwardMessage, pic: PicContactRecord): Promise<{ message_id: string; topic: string | null } | null> {
     if (!message.conversation_id) return null;
-    const result = await this.database.query<{ gateway_message_id: string }>(
-      `SELECT da.gateway_message_id
+    const result = await this.database.query<{ gateway_message_id: string; topic: string | null }>(
+      `SELECT da.gateway_message_id, da.topic
        FROM conversation_messages m
        JOIN delivery_attempts da
          ON da.idempotency_key = 'forward-' || m.id::text || '-' || $2 AND da.kind = 'PIC_FORWARD'
@@ -354,27 +363,29 @@ export class PicForwardingService {
        LIMIT 1`,
       [message.conversation_id, pic.id, message.inbound_message_id],
     );
-    return result.rows[0]?.gateway_message_id ?? null;
+    const first = result.rows[0];
+    return first?.gateway_message_id ? { message_id: first.gateway_message_id, topic: first.topic ?? null } : null;
   }
 
   private async record(
     key: string, kind: DeliveryKind, status: 'SENT' | 'FAILED',
     conversationMessageId: string | null | undefined,
-    detail: { responseCode?: number | null; gatewayMessageId?: string | null; error?: string } = {},
+    detail: { responseCode?: number | null; gatewayMessageId?: string | null; error?: string; topic?: string | null } = {},
   ) {
     await this.database.query(
-      `INSERT INTO delivery_attempts(message_id, idempotency_key, endpoint, status, response_code, error_message, gateway_message_id, kind)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO delivery_attempts(message_id, idempotency_key, endpoint, status, response_code, error_message, gateway_message_id, kind, topic)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        ON CONFLICT (idempotency_key, kind) DO UPDATE SET
          endpoint = EXCLUDED.endpoint,
          status = EXCLUDED.status,
          response_code = EXCLUDED.response_code,
          error_message = EXCLUDED.error_message,
          gateway_message_id = COALESCE(EXCLUDED.gateway_message_id, delivery_attempts.gateway_message_id),
+         topic = COALESCE(EXCLUDED.topic, delivery_attempts.topic),
          attempted_at = now()`,
       [
         conversationMessageId ?? null, key, this.mailer.endpoint(), status,
-        detail.responseCode ?? null, detail.error ?? null, detail.gatewayMessageId ?? null, kind,
+        detail.responseCode ?? null, detail.error ?? null, detail.gatewayMessageId ?? null, kind, detail.topic ?? null,
       ],
     );
   }
@@ -450,7 +461,7 @@ export class PicForwardingService {
 
   private compose(input: {
     pic: PicContactRecord; message: ForwardMessage; sender: ForwardSender; attachment: AttachmentResult; messageId: string;
-    threadRoot: string | null; transcript: Transcript; confidential: boolean; hidden: boolean; mailbox: string | null; scrub: (text: string) => string;
+    threadRoot: string | null; topic: string | null; transcript: Transcript; confidential: boolean; hidden: boolean; mailbox: string | null; scrub: (text: string) => string;
   }): OutgoingMail {
     const { pic, message, sender, attachment, threadRoot, transcript, hidden, mailbox, scrub } = input;
     const number = this.displayNumber(sender.wa_number);
@@ -495,7 +506,7 @@ export class PicForwardingService {
       to,
       ...this.copies(to, message, input.confidential),
       // One subject for the whole conversation: Gmail threads on it together with In-Reply-To.
-      subject: forwardSubject(message, alias ?? (sender.name ? `${sender.name} (${number})` : number), byEmail),
+      subject: forwardSubject(message, alias ? { name: null, contact: alias } : { name: sender.name?.trim() || null, contact: number }, byEmail, input.topic),
       text: forwardText(content),
       html: forwardHtml(content),
       message_id: input.messageId,

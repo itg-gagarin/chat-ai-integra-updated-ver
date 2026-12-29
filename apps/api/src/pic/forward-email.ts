@@ -1,4 +1,5 @@
 import { replySubject } from '../email/email-text';
+import { bareSubject } from '../email/mail-message';
 
 /**
  * What a forward says and how it is laid out, for the plain and the HTML body. Pure: the service
@@ -76,6 +77,26 @@ function readQuoted(lines: string[], start: number): { texts: string[]; end: num
     at = end + 1;
   }
   return { texts, end: at };
+}
+
+const PRODUCT = /\b(?:produk|barang|item|products?|goods)\b/i;
+const QUANTITY = /\b(?:jumlah|kuantitas|quantity|qty)\b/i;
+const MAX_TOPIC = 80;
+
+/**
+ * What the conversation is about, for the subject line: the customer's own subject on email, the
+ * product and quantity from the Sales checklist on WhatsApp. Null when neither names anything. The
+ * answers are found by the label they carry in the summary, which Settings may reword.
+ */
+export function forwardTopic(byEmail: boolean, subject: string | null, summary: string | null | undefined): string | null {
+  const { fields } = readSummary(summary);
+  const answer = (label: RegExp) => fields.find(([name]) => label.test(name))?.[1].trim();
+  const product = answer(PRODUCT);
+  const words = byEmail ? bareSubject(subject ?? '') : product ? [product, answer(QUANTITY)].filter(Boolean).join(', ') : '';
+  const topic = words.replace(/\s+/g, ' ').trim();
+  if (!topic) return null;
+  const line = topic.length > MAX_TOPIC ? `${topic.slice(0, MAX_TOPIC - 1).trimEnd()}…` : topic;
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 export interface ForwardLine { from: 'customer' | 'assistant' | 'staff'; name: string; text: string; at: Date | null }

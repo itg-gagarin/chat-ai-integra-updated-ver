@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { answerByEmailLink, readSummary } from './forward-email';
+import { answerByEmailLink, forwardTopic, readSummary } from './forward-email';
 import { PicForwardingService, type ForwardMessage } from './pic-forwarding.service';
 
 const CHECKLIST = [
@@ -31,14 +31,25 @@ it('answers an email in the customer\'s own subject', () => {
   expect(answerByEmailLink('a@b.test', null, null)).toBe('mailto:a%40b.test');
 });
 
+it('names what it is about: the email subject, or the product and quantity', () => {
+  const sales = 'Ringkasan kebutuhan (2/7 terisi, lengkap)\n- Produk yang dibutuhkan: pintu kamar\n  hotel\n- Jumlah: 120 unit';
+  expect(forwardTopic(false, null, sales)).toBe('Pintu kamar');
+  expect(forwardTopic(false, null, sales.replace('\n  hotel', ' hotel'))).toBe('Pintu kamar hotel, 120 unit');
+  expect(forwardTopic(true, 'RE: Fwd: Penawaran  engsel', sales)).toBe('Penawaran engsel');
+  expect(forwardTopic(false, null, 'Ringkasan kebutuhan (1/7 terisi, lengkap)\n- Produk yang dibutuhkan: belum disebutkan\n- Jumlah: 5')).toBeNull();
+  expect(forwardTopic(false, null, 'Produk: pintu')).toBeNull();
+  expect(forwardTopic(true, null, null)).toBeNull();
+  expect(forwardTopic(true, 'x'.repeat(200), null)).toHaveLength(80);
+});
+
 describe('the conversation in a forward', () => {
   const row = (direction: string, text: string, patch: object = {}) => ({
     direction, text, type: 'text', filename: null, author: null, subject: null, created_at: '2026-12-29T03:00:00Z', category: null, routing_key: null, flags: null, ...patch,
   });
-  const forward = async (rows: object[], patch: Partial<ForwardMessage> = {}, options: { confidential?: string[]; earlier?: boolean } = {}) => {
+  const forward = async (rows: object[], patch: Partial<ForwardMessage> = {}, options: { confidential?: string[]; earlier?: boolean; topic?: string } = {}) => {
     const send = vi.fn(async (mail: { message_id: string; text: string; html: string; subject: string }) => ({ message_id: mail.message_id, response_code: 250 }));
     const query = async (sql: string) => {
-      const found = sql.includes('m.direction, m.content') ? rows : sql.includes('JOIN delivery_attempts da') && options.earlier ? [{ gateway_message_id: '<old@x.test>' }] : [];
+      const found = sql.includes('m.direction, m.content') ? rows : sql.includes('JOIN delivery_attempts da') && options.earlier ? [{ gateway_message_id: '<old@x.test>', topic: options.topic ?? null }] : [];
       return { rows: found, rowCount: found.length };
     };
     await new PicForwardingService(
@@ -64,6 +75,16 @@ describe('the conversation in a forward', () => {
     expect(mail.text).toContain('Pesan lanjutan dari Budi Contoh');
     expect(mail.text).toContain('ISI PESAN\ndi gudang 2');
     expect(mail.text).not.toMatch(/PERCAKAPAN|Berapa unit/);
+  });
+
+  it('puts the topic in the subject, keeps the first one\'s for the whole conversation, and names nothing confidential', async () => {
+    expect((await forward(talk)).subject).toBe('[SALES] Pintu kamar: jati, 120 unit – Budi Contoh');
+    expect((await forward(talk, { summary: 'Mau 150 unit.' }, { earlier: true, topic: 'Pintu, 120 unit' })).subject).toBe('[SALES] Pintu, 120 unit – Budi Contoh');
+    expect((await forward(talk, { urgent: true }, { earlier: true, topic: 'Pintu' })).subject).toBe('[URGENT] [SALES] Pintu – Budi Contoh');
+    // The first email went out before topics existed: its subject is repeated.
+    expect((await forward(talk, {}, { earlier: true })).subject).toBe('[SALES] WhatsApp dari Budi Contoh (628000000101)');
+    expect((await forward(talk, {}, { confidential: ['SALES'] })).subject).toBe('[SALES] WhatsApp dari Pelapor 0101');
+    expect((await forward(talk, { category: 'HR', routing_key: 'HR_MISCONDUCT' })).subject).toBe('[CONFIDENTIAL] [HR] WhatsApp dari Budi Contoh (628000000101)');
   });
 
   it('says how many older messages a long conversation leaves out, and keeps the newest', async () => {
