@@ -48,5 +48,5 @@ export function notContacted(message: string, read: { category: string; flags?: 
 export function notContactedNote(session: SessionSnapshot | null): string {
   const since = waitingSince(session);
   const date = since ? new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(since)) : null;
-  return `MENDESAK: pelanggan menyampaikan belum ada yang menghubungi.${date ? ` Diteruskan sebelumnya: ${date}.` : ''} Mohon dihubungi hari ini.`;
+  return `URGENT: pelanggan menyampaikan belum ada yang menghubungi.${date ? ` Diteruskan sebelumnya: ${date}.` : ''} Mohon dihubungi hari ini.`;
 }

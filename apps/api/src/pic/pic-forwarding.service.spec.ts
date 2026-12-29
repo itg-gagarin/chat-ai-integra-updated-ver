@@ -148,7 +148,7 @@ describe('PicForwardingService', () => {
     it('flags a message that needs manual review', async () => {
       const mailer = mailerOk();
       await service({ mailer }).forwardContent(pic({ category: 'OTHERS' }), message({ category: 'OTHERS', needs_manual_review: true }), sender);
-      expect(sentMail(mailer).text).toContain('Perlu tinjauan manual: ya');
+      expect(sentMail(mailer).text).toContain('Perlu tinjauan manual');
     });
 
     it('records a SENT delivery_attempts row against the SMTP endpoint', async () => {
@@ -469,7 +469,7 @@ describe('PicForwardingService', () => {
       expect(registry.resolveChainByKey).toHaveBeenCalledWith('SALES_DOORS');
       expect(mailer.send).toHaveBeenCalledTimes(1);
       expect(sentMail(mailer).to).toBe('doors@integra.test');
-      expect(sentMail(mailer).text).toContain('Tim: Pintu (SALES_DOORS)');
+      expect(sentMail(mailer).text).toMatch(/^Tim: Pintu$/m);
       expect(result.pic).toMatchObject({ id: 'pic-doors' });
     });
 
@@ -618,7 +618,7 @@ describe('PicForwardingService', () => {
       expect(file).toMatchObject({ filename: 'CV_Budi.pdf', contentType: 'application/pdf' });
       expect(Buffer.isBuffer(file!.content)).toBe(true);
       expect(file!.content).toHaveLength(3);
-      expect(sentMail(mailer).text).toContain('Lampiran: CV_Budi.pdf (terlampir)');
+      expect(sentMail(mailer).text).toContain('- CV_Budi.pdf (terlampir)');
     });
 
     it('gives a nameless file an extension the PIC can open', async () => {
@@ -698,7 +698,7 @@ describe('PicForwardingService', () => {
       expect(fetchMock).not.toHaveBeenCalled();
       expect(result.sent).toBe(true);
       expect(sentMail(mailer).attachments).toEqual([]);
-      expect(sentMail(mailer).text).toContain('Lampiran: image/jpeg (file tidak tersedia, minta ulang ke pengirim)');
+      expect(sentMail(mailer).text).toContain('- image/jpeg (file tidak tersedia, minta ulang ke pengirim)');
     });
 
     it('cannot be talked past 18 MB by FORWARD_ATTACHMENT_MAX_BYTES', async () => {
@@ -715,7 +715,7 @@ describe('PicForwardingService', () => {
     it('mentions a non-text attachment that arrived without a URL', async () => {
       const mailer = mailerOk();
       await service({ mailer }).forwardContent(pic(), message({ attachment: { type: 'image' } }), sender);
-      expect(sentMail(mailer).text).toContain('Lampiran: image (file tidak tersedia, minta ulang ke pengirim)');
+      expect(sentMail(mailer).text).toContain('- image (file tidak tersedia, minta ulang ke pengirim)');
     });
   });
 
@@ -786,8 +786,8 @@ describe('PicForwardingService', () => {
       // Same download rules as one file: the public gateway is fetched without the token.
       expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('https://chat.api.co.id/media/ignored.jpg');
       for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ headers: {}, redirect: 'manual' });
-      expect(mail.text).toContain('Diperjelas: Dikirim sebelumnya tanpa keterangan: 3 video.');
-      expect(mail.text).toContain('Lampiran: v1.mp4 (video, terlampir)\nv2.mp4 (video, terlampir)\nv3.mp4 (video, terlampir)\nnow.jpg (gambar, terlampir)');
+      expect(mail.text).toContain('Dikirim sebelumnya tanpa keterangan: 3 video.');
+      expect(mail.text).toContain('- v1.mp4 (video, terlampir)\n- v2.mp4 (video, terlampir)\n- v3.mp4 (video, terlampir)\n- now.jpg (gambar, terlampir)');
       expect(mail.html).toContain('Dikirim sebelumnya tanpa keterangan: 3 video.');
     });
 
@@ -805,7 +805,7 @@ describe('PicForwardingService', () => {
       expect(mail.attachments!.map((file) => file.filename)).toEqual(['v1.mp4', 'v3.mp4']);
       const total = mail.attachments!.reduce((sum, file) => sum + encodedAttachmentBytes(file.content.length), 0);
       expect(total).toBeLessThan(24_000_000);
-      expect(mail.text).toContain('v2.mp4 (video, tidak muat di email: https://chat.api.co.id/media/v2.mp4)');
+      expect(mail.text).toContain('v2.mp4 (video, tidak muat di email): https://chat.api.co.id/media/v2.mp4');
       expect(mail.html).toContain('<a href="https://chat.api.co.id/media/v2.mp4"');
     });
 
@@ -820,8 +820,8 @@ describe('PicForwardingService', () => {
       expect(result.sent).toBe(true);
       const mail = sentMail(mailer);
       expect(mail.attachments).toEqual([]);
-      expect(mail.text).toContain('v1.mp4 (video, gagal disalin: https://chat.api.co.id/media/v1.mp4)');
-      expect(mail.text).toContain('v2.mp4 (video, lebih dari 1 MB: https://chat.api.co.id/media/v2.mp4)');
+      expect(mail.text).toContain('v1.mp4 (video, gagal disalin): https://chat.api.co.id/media/v1.mp4');
+      expect(mail.text).toContain('v2.mp4 (video, lebih dari 1 MB): https://chat.api.co.id/media/v2.mp4');
     });
 
     it('treats a host off the allowlist as no file at all: not fetched, not linked, not named', async () => {
@@ -832,7 +832,7 @@ describe('PicForwardingService', () => {
       await svc.forwardContent(pic(), clarified([video(1, { media_url: 'https://elsewhere.example.test/secret-v.mp4' })]), sender);
       expect(fetchMock).not.toHaveBeenCalled();
       const mail = sentMail(mailer);
-      expect(mail.text).toContain('Lampiran: video/mp4 (video, file tidak tersedia, minta ulang ke pengirim)');
+      expect(mail.text).toContain('- video/mp4 (video, file tidak tersedia, minta ulang ke pengirim)');
       for (const body of [mail.text, mail.html]) {
         expect(body).not.toContain('elsewhere.example.test');
         expect(body).not.toContain('secret-v');

@@ -2,7 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DELIVERY_KINDS, type MessageCategory } from '@integra/shared';
 import { DatabaseService } from '../database/database.service';
 import { ForwardRecipientsService } from '../mail/forward-recipients.service';
-import { hiddenContact, identityScrubber } from '../channels/hidden-identity';
+import { hiddenContact, identityScrubber, namelessGreeting } from '../channels/hidden-identity';
 import { isEmailContact, displayNumber } from '../channels/wa-number-mask';
 import { GmailApiService, parseGmailFileUrl } from '../mail/gmail-api.service';
 import { GmailInboxConnection } from '../mail/gmail-inbox';
@@ -11,6 +11,7 @@ import { ConversationAlertsService } from '../observability/conversation-alerts.
 import { logEvent } from '../observability/structured-log';
 import { deviceTokenHosts, downloadMedia, mediaAllowedHosts, mediaHost, type MediaDownload } from './media-download';
 import { PicRegistryService, type PicContactRecord } from './pic-registry.service';
+import { answerByEmailLink, forwardHtml, forwardText, readSummary, type ForwardContent, type ForwardLine } from './forward-email';
 import { AUDIT_MISCONDUCT_DESK, MISCONDUCT_SUBJECT_MARKER, isMisconductDesk } from '../orchestrator/misconduct-report';
 
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number];
@@ -191,11 +192,6 @@ export function forwardSubject(message: Pick<ForwardMessage, 'category' | 'routi
   return isMisconductDesk(message.routing_key) ? `${MISCONDUCT_SUBJECT_MARKER} ${subject}` : subject;
 }
 
-/** Opens a mail to the customer with the customer mailbox in copy, which is how the platform learns of the answer. */
-function answerByEmailLink(address: string, mailbox: string | null): string {
-  return `mailto:${encodeURIComponent(address)}${mailbox ? `?cc=${encodeURIComponent(mailbox)}` : ''}`;
-}
-
 /** The size a file adds to the email once it is a base64 MIME part. */
 export function encodedAttachmentBytes(bytes: number): number {
   return Math.ceil((Math.ceil(bytes / 3) * 4) / 76) * 78 + MIME_PART_OVERHEAD_BYTES;
@@ -229,8 +225,16 @@ interface AttachmentLine { label: string; kind: string; status: string; link: st
  * forward with several files lists each one (`lines`) and says what was sent before (`earlier`).
  */
 interface AttachmentResult { files: ForwardFile[]; note: string | null; lines?: AttachmentLine[]; earlier?: string | null }
-/** A labelled fact above the message; the third value, when present, is its HTML. */
-type DetailRow = [string, string, string?];
+
+/** The stored conversation as a first forward shows it. */
+interface Transcript { lines: ForwardLine[]; omitted: number; subject: string | null; received_at: Date | null }
+const NO_TRANSCRIPT: Transcript = { lines: [], omitted: 0, subject: null, received_at: null };
+/** A long conversation keeps its newest messages; the rest is on the dashboard. */
+const MAX_TRANSCRIPT_MESSAGES = 30;
+/** The first message of an email is stored with its subject in front. */
+const SUBJECT_LINE = /^Subject: (.*)\n\n/;
+/** A message with no words of its own is stored as its type: "[image]". */
+const PLACEHOLDER = /^\[(\w+)\]$/;
 
 @Injectable()
 export class PicForwardingService {
@@ -294,8 +298,12 @@ export class PicForwardingService {
     // The Confidential switch keeps the sender's name and number out of the email as well.
     const hidden = await this.registry.isConfidential(message.category);
     const scrub = hidden ? identityScrubber({ display_name: sender.name ?? null, external_id: sender.wa_number }) : null;
-    const mail = this.compose(pic, scrub ? { ...message, text: scrub(message.text ?? ''), summary: message.summary && scrub(message.summary) } : message,
-      sender, attachment, messageId, await this.threadRoot(message, pic), confidential, await this.inbox?.senderEmail() ?? null, hidden);
+    const threadRoot = await this.threadRoot(message, pic);
+    const transcript = threadRoot ? NO_TRANSCRIPT : await this.transcript(message, hidden);
+    const mail = this.compose({
+      pic, message, sender, attachment, messageId, threadRoot, transcript, confidential, hidden,
+      mailbox: await this.inbox?.senderEmail() ?? null, scrub: scrub ?? ((text) => text),
+    });
     try {
       const sent = await this.mailer.send(mail);
       await this.record(key, kind, 'SENT', message.conversation_message_id, { responseCode: sent.response_code, gatewayMessageId: sent.message_id });
@@ -373,38 +381,124 @@ export class PicForwardingService {
 
   // --- the email -----------------------------------------------------------------------------
 
-  private compose(
-    pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender,
-    attachment: AttachmentResult, messageId: string, threadRoot: string | null, confidential: boolean, mailbox: string | null = null, hidden = false,
-  ): OutgoingMail {
+  /**
+   * The whole conversation so far, for the PIC's first email about it: the newest message alone may
+   * be no more than "di gudang 2". A reply that never reached the customer is left out.
+   *
+   * Empty, and the email carries the newest message alone, when it cannot be read or when part of it
+   * belongs to a confidential matter this desk was not chosen for.
+   */
+  private async transcript(message: ForwardMessage, hidden: boolean): Promise<Transcript> {
+    if (!message.conversation_id) return NO_TRANSCRIPT;
+    try {
+      const rows = (await this.database.query<{
+        direction: string; text: string | null; type: string | null; filename: string | null; author: { kind?: string; name?: string | null } | null;
+        subject: string | null; created_at: Date | string; category: MessageCategory | null; routing_key: string | null; flags: string[] | null;
+      }>(
+        `SELECT m.direction, m.content->>'text' AS text, COALESCE(m.content->>'type', m.message_type) AS type, m.content->>'filename' AS filename,
+                m.content->'author' AS author, m.content->'mail'->>'subject' AS subject, m.created_at, mc.category, mc.routing_key, mc.flags
+         FROM conversation_messages m
+         LEFT JOIN message_categorizations mc ON mc.inbound_message_id = COALESCE(m.processed_in_message_id, m.id)
+         WHERE m.conversation_id = $1 AND m.role IN ('USER','ASSISTANT')
+           AND NOT EXISTS (SELECT 1 FROM delivery_attempts da WHERE da.idempotency_key = m.external_message_id AND da.kind <> 'PIC_FORWARD' AND da.status = 'FAILED')
+         ORDER BY m.created_at ASC, m.id ASC`,
+        [message.conversation_id],
+      )).rows.filter((row) => row.direction && row.created_at);
+      if (!rows.length || await this.holdsAnotherSecret(rows, message)) return NO_TRANSCRIPT;
+      const lines = rows.flatMap((row): ForwardLine[] => {
+        const staff = row.author?.kind === 'agent';
+        const from = row.direction === 'INBOUND' ? 'customer' : staff ? 'staff' : 'assistant';
+        const text = (row.text ?? '').replace(SUBJECT_LINE, '').trim();
+        const file = row.type && row.type !== 'text' ? `[${FILE_KIND[row.type] ?? row.type}${row.filename ? `: ${row.filename}` : ''}]` : '';
+        const shown = [PLACEHOLDER.test(text) ? '' : text, file].filter(Boolean).join('\n');
+        if (!shown) return [];
+        return [{
+          from, at: new Date(row.created_at), name: from === 'staff' ? row.author?.name?.trim() || 'Staf' : 'ITG-Assistant',
+          text: this.truncate(hidden && from !== 'customer' ? namelessGreeting(shown) : shown),
+        }];
+      });
+      const newest = [...rows].reverse().find((row) => row.direction === 'INBOUND');
+      const kept: ForwardLine[] = [];
+      let room = MAX_FORWARDED_TEXT;
+      for (const line of [...lines].reverse()) {
+        room -= line.text.length;
+        if (kept.length && (kept.length >= MAX_TRANSCRIPT_MESSAGES || room < 0)) break;
+        kept.unshift(line);
+      }
+      return {
+        lines: kept, omitted: lines.length - kept.length,
+        subject: rows.find((row) => row.subject)?.subject ?? null, received_at: newest ? new Date(newest.created_at) : null,
+      };
+    } catch (error) {
+      logEvent(this.logger, 'warn', 'forward_transcript_unavailable', { inbound_message_id: message.inbound_message_id, error: error instanceof Error ? error.message : String(error) });
+      return NO_TRANSCRIPT;
+    }
+  }
+
+  /** Whether the conversation also holds a report, a question about an employee or a confidential matter of another desk. */
+  private async holdsAnotherSecret(
+    rows: ReadonlyArray<{ category: MessageCategory | null; routing_key: string | null; flags: string[] | null }>, message: ForwardMessage,
+  ): Promise<boolean> {
+    const own = message.routing_key?.trim() || message.category;
+    if (rows.some((row) => (isMisconductDesk(row.routing_key) && row.routing_key !== own)
+      || (row.flags?.includes('misconduct_report') && !isMisconductDesk(own))
+      || (row.flags?.includes('employee_inquiry') && row.category !== message.category))) return true;
+    const others = new Set(rows.flatMap((row) => (row.category && row.category !== message.category ? [row.category] : [])));
+    for (const category of others) if (await this.registry.isConfidential(category)) return true;
+    return false;
+  }
+
+  private compose(input: {
+    pic: PicContactRecord; message: ForwardMessage; sender: ForwardSender; attachment: AttachmentResult; messageId: string;
+    threadRoot: string | null; transcript: Transcript; confidential: boolean; hidden: boolean; mailbox: string | null; scrub: (text: string) => string;
+  }): OutgoingMail {
+    const { pic, message, sender, attachment, threadRoot, transcript, hidden, mailbox, scrub } = input;
     const number = this.displayNumber(sender.wa_number);
     const alias = hidden ? hiddenContact({ external_id: sender.wa_number }).display_name : null;
-    const details = this.details(pic, message, sender, attachment, alias);
-    const text = this.truncate(message.text);
     const byEmail = isEmailContact(number);
-    const chatLink = hidden ? null : byEmail ? answerByEmailLink(number, mailbox) : this.whatsAppWebLink(number);
-    const dashboardLink = this.dashboardLink(message);
-
-    const plain = [
-      `[${message.category}] Pesan diteruskan untuk ${pic.name}`,
-      ...details.map(([label, value]) => `${label}: ${value}`),
-      '---',
-      text,
-      '---',
-      ...(hidden ? [HIDDEN_NOTE] : []),
-      ...(chatLink ? [byEmail ? `Balas pelanggan lewat email: ${number}${mailbox ? `, dengan CC ${mailbox}` : ''}` : `Chat pelanggan di WhatsApp Web: ${chatLink}`] : []),
-      ...(dashboardLink ? [`Buka di dashboard: ${dashboardLink}`] : []),
-    ].join('\n');
-
+    const customer = alias ?? (sender.name?.trim() || number);
+    const text = this.truncate(message.text);
+    const subject = transcript.subject ?? SUBJECT_LINE.exec(text)?.[1] ?? null;
+    const summary = readSummary(message.summary && scrub(message.summary));
+    const lines = transcript.lines.map((line) => ({ ...line, text: scrub(line.text), name: line.from === 'customer' ? customer : line.name }));
+    const told = holds(transcript.lines, text);
+    // Only a narrowed desk is worth a line; the category above the heading already names the general one.
+    const key = forwardDesks(message)[0]!;
+    // Without the conversation, what they wrote before is known from the checklist alone.
+    const before: ForwardLine[] = lines.length || threadRoot ? [] : summary.said.map((said) => ({ from: 'customer', name: customer, text: said, at: null }));
+    const content: ForwardContent = {
+      category: message.category,
+      team: key === message.category ? null : message.routing_label ?? key,
+      pic_name: pic.name, customer,
+      contact: hidden ? null : PHONE_DIGITS.test(number) ? `+${number}` : number,
+      by_email: byEmail, follow_up: Boolean(threadRoot), received_at: transcript.received_at,
+      subject: subject && scrub(subject),
+      summary,
+      // A PIC from a wider desk must know the message was meant for someone else, or it is ignored.
+      // Internal Audit's reports are read by Internal Audit's PIC, so that one is no diversion.
+      diverted_from: pic.routing_key && pic.routing_key !== key && !(key === AUDIT_MISCONDUCT_DESK.routing_key && pic.routing_key === message.category)
+        ? message.routing_label ?? key : null,
+      needs_review: Boolean(message.needs_manual_review),
+      message: told ? null : scrub(wordsOf(text)),
+      conversation: before.length ? before : lines, omitted: transcript.omitted,
+      files: [
+        ...(attachment.note ? [{ text: attachment.note, link: null }] : []),
+        ...(attachment.lines ?? []).map((line) => ({ text: `${line.label} (${line.kind}, ${line.status})`, link: line.link })),
+      ],
+      // The files were already with the General PIC; this desk is hearing of them for the first time.
+      earlier_files: attachment.earlier ? `Dikirim sebelumnya tanpa keterangan: ${attachment.earlier}. Pengirim kini menjelaskan kebutuhannya.` : null,
+      chat_link: hidden ? null : byEmail ? answerByEmailLink(number, mailbox, subject) : this.whatsAppWebLink(number),
+      dashboard_link: this.dashboardLink(message), mailbox, hidden_note: hidden ? HIDDEN_NOTE : null,
+    };
     const to = pic.email!.trim();
     return {
       to,
-      ...this.copies(to, message, confidential),
+      ...this.copies(to, message, input.confidential),
       // One subject for the whole conversation: Gmail threads on it together with In-Reply-To.
       subject: forwardSubject(message, alias ?? (sender.name ? `${sender.name} (${number})` : number), byEmail),
-      text: plain,
-      html: this.html(pic, message, details, text, chatLink, dashboardLink, byEmail ? { mailbox } : null, hidden),
-      message_id: messageId,
+      text: forwardText(content),
+      html: forwardHtml(content),
+      message_id: input.messageId,
       in_reply_to: threadRoot,
       attachments: attachment.files,
     };
@@ -425,61 +519,6 @@ export class PicForwardingService {
     const { cc, bcc } = this.recipients.current();
     const self = to.toLowerCase();
     return { cc: cc.filter((address) => address !== self), bcc: bcc.filter((address) => address !== self) };
-  }
-
-  /** The labelled facts above the message, shared by the plain and the HTML body. */
-  private details(pic: PicContactRecord, message: ForwardMessage, sender: ForwardSender, attachment: AttachmentResult, alias: string | null = null): DetailRow[] {
-    const rows: DetailRow[] = [
-      ['Dari', alias ?? `${this.displayNumber(sender.wa_number)}${sender.name ? ` (${sender.name})` : ''}`],
-    ];
-    // Only a narrowed desk is worth a line; the category header already names the general one.
-    const key = forwardDesks(message)[0]!;
-    if (key !== message.category) rows.push(['Tim', message.routing_label ? `${message.routing_label} (${key})` : key]);
-    // A PIC from a wider desk must know the message was meant for someone else, or it is ignored.
-    // Internal Audit's reports are read by Internal Audit's PIC, so that one is no diversion.
-    if (pic.routing_key && pic.routing_key !== key && !(key === AUDIT_MISCONDUCT_DESK.routing_key && pic.routing_key === message.category)) {
-      rows.push(['Catatan', `dialihkan dari tim ${key} karena tidak ada PIC yang bisa dihubungi di sana`]);
-    }
-    if (message.summary) rows.push(['Ringkasan', message.summary]);
-    if (message.needs_manual_review) rows.push(['Perlu tinjauan manual', 'ya']);
-    if (attachment.note) rows.push(['Lampiran', attachment.note]);
-    // The files were already with the General PIC; this desk is hearing of them for the first time.
-    if (attachment.earlier) rows.push(['Diperjelas', `Dikirim sebelumnya tanpa keterangan: ${attachment.earlier}. Pengirim kini menjelaskan kebutuhannya.`]);
-    if (attachment.lines?.length) {
-      const lines = attachment.lines;
-      rows.push([
-        'Lampiran',
-        lines.map((line) => `${line.label} (${line.kind}, ${line.status}${line.link ? `: ${line.link}` : ''})`).join('\n'),
-        lines.map((line) => `${escapeHtml(line.label)} (${escapeHtml(line.kind)}, ${escapeHtml(line.status)}${line.link
-          ? `: <a href="${escapeHtml(line.link)}" target="_blank" style="color:#1d4ed8">buka file</a>` : ''})`).join('<br>'),
-      ]);
-    }
-    return rows;
-  }
-
-  private html(
-    pic: PicContactRecord, message: ForwardMessage, details: DetailRow[],
-    text: string, chatLink: string | null, dashboardLink: string | null, email: { mailbox: string | null } | null, hidden = false,
-  ): string {
-    const rows = details.map(([label, value, html]) =>
-      `<tr><td style="padding:4px 16px 4px 0;color:#6b7280;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td>`
-      + `<td style="padding:4px 0;white-space:pre-wrap">${html ?? escapeHtml(value)}</td></tr>`).join('');
-    const buttons = [
-      chatLink && `<td style="border-radius:6px;background:#128c7e"><a href="${escapeHtml(chatLink)}" target="_blank" style="display:inline-block;padding:11px 20px;color:#ffffff;font-weight:bold;text-decoration:none;border-radius:6px">${email ? 'Balas pelanggan lewat email' : 'Chat pelanggan di WhatsApp Web'}</a></td>`,
-      dashboardLink && `<td style="border-radius:6px;border:1px solid #d1d5db"><a href="${escapeHtml(dashboardLink)}" target="_blank" style="display:inline-block;padding:10px 18px;color:#374151;text-decoration:none;border-radius:6px">Buka di dashboard</a></td>`,
-    ].filter(Boolean).join('<td style="width:10px"></td>');
-    return [
-      '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2937;max-width:640px">',
-      `<p style="margin:0 0 4px;font-size:12px;font-weight:bold;letter-spacing:.06em;color:#6b7280">${escapeHtml(message.category)}</p>`,
-      `<h2 style="margin:0 0 16px;font-size:18px;color:#111827">${email ? 'Email pelanggan' : 'Pesan WhatsApp'} diteruskan untuk ${escapeHtml(pic.name)}</h2>`,
-      `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">${rows}</table>`,
-      `<div style="margin:0 0 20px;padding:12px 16px;background:#f3f4f6;border-left:3px solid #9ca3af;border-radius:4px;white-space:pre-wrap">${escapeHtml(text)}</div>`,
-      buttons ? `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr>${buttons}</tr></table>` : '',
-      `<p style="margin:24px 0 0;font-size:12px;color:#9ca3af">Email otomatis dari Integra AI Assistant. Balasan ke email ini tidak sampai ke pelanggan. ${hidden ? HIDDEN_NOTE : `${email
-        ? `Tulis langsung ke alamat pelanggan${email.mailbox ? ` dan tetap CC ${escapeHtml(email.mailbox)}, supaya asisten tahu Anda sudah menjawab` : ''}`
-        : 'Hubungi pelanggan lewat WhatsApp'}.`}</p>`,
-      '</div>',
-    ].join('');
   }
 
   /** WhatsApp Web opens a chat with this number, already logged in as the PIC's own account. */
@@ -670,6 +709,15 @@ function urlFilename(url: string): string {
   }
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+/** A stored text as the PIC reads it: without the subject, which has its own line, and with a file's kind in words. */
+function wordsOf(text: string): string {
+  const kind = PLACEHOLDER.exec(text.trim())?.[1];
+  return kind ? `[${FILE_KIND[kind] ?? kind}, tanpa keterangan]` : text.replace(SUBJECT_LINE, '');
+}
+
+/** Whether the conversation shown already holds every line of the message being forwarded. */
+function holds(lines: readonly ForwardLine[], text: string): boolean {
+  if (!lines.length) return false;
+  const written = new Set(lines.filter((line) => line.from === 'customer').flatMap((line) => line.text.split('\n').map((entry) => entry.trim())));
+  return text.replace(SUBJECT_LINE, '').split('\n').map((line) => line.trim()).every((line) => !line || PLACEHOLDER.test(line) || written.has(line));
 }
