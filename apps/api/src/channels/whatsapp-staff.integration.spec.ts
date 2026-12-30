@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationSessionService } from '../intake/conversation-session.service';
+import { STAFF_NUMBERS_KEY } from '../settings/staff-numbers.service';
 import { READS_A_MINUTE, resetGatewayReads } from './gateway-reads';
 import { gatewayMessage, sentByPerson } from './whatsapp-staff';
 import { WHATSAPP_STAFF_KEY, WhatsAppStaffService } from './whatsapp-staff.service';
@@ -57,7 +58,7 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string) => ({
       status: 200, ok: true,
-      json: async () => (url.includes('/messages?') ? { success: true, data: { messages } } : {
+      json: async () => (url.includes('/messages?') ? { success: true, data: { messages: url.includes('620000000000') ? [] : messages } } : {
         success: true, pagination: { has_more: false },
         data: [{ phone_number: number, last_message: { timestamp: ago(0) } }, { phone_number: '620000000000', last_message: { timestamp: ago(0) } }],
       }),
@@ -88,7 +89,7 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
   it('shows what staff wrote and hands them the conversation, once', async () => {
     const id = await conversation('AI_ACTIVE', 60, 10);
     messages = [outbound('b', 1), outbound('a', 2)];
-    expect(await service.run(NOW)).toEqual({ customers: 1, added: 2, taken_over: 1, own: 0 });
+    expect(await service.run(NOW)).toEqual({ customers: 2, added: 2, taken_over: 1, own: 0 });
     expect(await status(id)).toBe('TAKEN_OVER');
     expect(await stored(id)).toEqual([{ text: 'Pesan a', via: 'whatsapp', status: 'DELIVERED' }, { text: 'Pesan b', via: 'whatsapp', status: 'DELIVERED' }]);
     expect(await service.run(NOW)).toMatchObject({ added: 0, taken_over: 0 });
@@ -105,7 +106,7 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
     await reply('2', 'Jawaban kedua', 'g2');
     await reply('3', 'Jawaban ketiga', 'wamid.g3');
     messages = [outbound('x', 1, { content: 'Baik, mohon  ditunggu.' }), outbound('g2', 1, { content: 'lain' }), outbound('g3', 1, { content: 'lain' })];
-    expect(await service.run(NOW)).toEqual({ customers: 1, added: 0, taken_over: 0, own: 3 });
+    expect(await service.run(NOW)).toEqual({ customers: 2, added: 0, taken_over: 0, own: 3 });
     expect(await status(id)).toBe('AI_ACTIVE');
   });
 
@@ -135,6 +136,83 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
     fetchMock.mockRejectedValue(new Error('down'));
     await service.check(next, NOW);
     expect(await status(next)).toBe('TAKEN_OVER');
+  });
+
+  describe('a chat staff start', () => {
+    const stranger = `${number}77`;
+    const chats = async (external: string) => (await client.query<{ id: string; status: string; external_session_id: string }>(
+      `SELECT c.id, c.status, c.external_session_id FROM conversations c JOIN contacts ct ON ct.id = c.contact_id WHERE ct.external_id = $1 ORDER BY c.started_at`, [external])).rows;
+    const only = (external: string) => fetchMock.mockImplementation(async (url: string) => ({ status: 200, ok: true, json: async () => (url.includes('/messages?')
+      ? { data: { messages } } : { data: [{ phone_number: external, last_message: { timestamp: ago(2) } }] }) }));
+
+    it('is shown from their first message to a new number, taken over, on the line the answer will name', async () => {
+      only(stranger);
+      messages = [outbound('b', 2), outbound('a', 3)];
+      expect(await service.run(NOW)).toMatchObject({ added: 2, taken_over: 1 });
+      const [chat, ...more] = await chats(stranger);
+      expect(more).toEqual([]);
+      expect(chat).toMatchObject({ status: 'TAKEN_OVER', external_session_id: 'line-1' });
+      expect((await stored(chat!.id)).map((row) => row.text)).toEqual(['Pesan a', 'Pesan b']);
+      await service.run(NOW);
+      expect(await chats(stranger)).toHaveLength(1);
+    });
+
+    it('is not opened by another system, by a colleague\'s number or outside testing mode', async () => {
+      only(stranger);
+      messages = [outbound('a', 3, { source: 'API' })];
+      await service.run(NOW);
+      messages = [outbound('b', 3)];
+      testing.allows.mockResolvedValue({ allowed: false });
+      service = new WhatsAppStaffService(database as never, new ConversationSessionService(database as never), testing as never);
+      await service.run(NOW);
+      testing.allows.mockResolvedValue({ allowed: true });
+      await client.query(`INSERT INTO app_settings(key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [STAFF_NUMBERS_KEY, JSON.stringify({ digits: [stranger] })]);
+      service = new WhatsAppStaffService(database as never, new ConversationSessionService(database as never), testing as never);
+      await service.run(NOW);
+      expect(await chats(stranger)).toEqual([]);
+    });
+
+    const report = async (state: string, startedAgo: number, lastAgo: number) => {
+      const id = await conversation(state, startedAgo, lastAgo, { matter: { category: 'JOB' } });
+      await client.query(`UPDATE message_categories SET confidential = true WHERE code = 'JOB'`);
+      return id;
+    };
+
+    it('stays out of a closed confidential report, and goes to the customer\'s own chat', async () => {
+      only(number);
+      const normal = await conversation('CLOSED', 500, 400);
+      const closed = await report('CLOSED', 300, 120);
+      messages = [outbound('a', 3)];
+      expect(await service.run(NOW)).toMatchObject({ added: 1 });
+      expect(await stored(closed)).toEqual([]);
+      expect(await stored(normal)).toHaveLength(1);
+      const next = await conversation('AI_ACTIVE', 1, 1);
+      await service.check(next, NOW);
+      expect(await status(next)).toBe('TAKEN_OVER');
+    });
+
+    it('opens one when the report is all there was, once', async () => {
+      only(number);
+      const closed = await report('CLOSED', 300, 120);
+      messages = [outbound('a', 3)];
+      await service.run(NOW);
+      await service.check(closed, NOW);
+      expect(await stored(closed)).toEqual([]);
+      expect((await chats(number)).map((chat) => chat.status)).toEqual(['CLOSED', 'TAKEN_OVER']);
+    });
+
+    it('belongs to the report while that is open, or has only just ended', async () => {
+      only(number);
+      const open = await report('AI_ACTIVE', 300, 120);
+      messages = [outbound('a', 3)];
+      await service.run(NOW);
+      expect(await stored(open)).toHaveLength(1);
+      await client.query(`UPDATE conversations SET status = 'CLOSED' WHERE id = $1`, [open]);
+      messages = [outbound('b', 2), outbound('a', 3)];
+      await service.check(open, NOW);
+      expect(await stored(open)).toHaveLength(2);
+      expect(await chats(number)).toHaveLength(1);
+    });
   });
 
   it('takes the last words of a conversation that was then closed as its end', async () => {

@@ -2,7 +2,9 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { ConversationSessionService, SESSION_STATUS } from '../intake/conversation-session.service';
 import { errorText, logEvent } from '../observability/structured-log';
+import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import { sessionWindows } from '../settings/session-windows';
+import { isStaffNumberSql } from '../settings/staff-numbers.service';
 import { TestingModeService } from '../settings/testing-mode.service';
 import { GatewayBusy, readGateway, type ReadKind } from './gateway-reads';
 import { gatewayMessage, isOwnSend, sentByPerson, settling, type GatewayMessage } from './whatsapp-staff';
@@ -27,7 +29,9 @@ const SAME_TALK_MS = 10 * 60_000;
 
 /** `from`: nothing sent before this is brought in. `since`: up to where the chat list has been read. */
 interface Cursor { from: Date; since: Date }
-interface Contact { id: string; external_id: string }
+/** Without an id: a number the platform has never heard from. */
+interface Contact { id: string | null; external_id: string }
+interface Target { id: string; status: string; last_message_at: Date | string | null; released_at: string | null; confidential: boolean }
 type Counts = { added: number; taken_over: number; own: number };
 
 const staffKey = (message: GatewayMessage) => `wa-staff:${message.id}`;
@@ -38,14 +42,14 @@ const instant = (value: unknown): number => (typeof value === 'string' ? new Dat
  * assistant stops, exactly as when Take over is pressed. Read from the gateway every minute, and
  * for one customer again right before the assistant answers them.
  *
- * Only customers the platform already knows, and only from the moment this first ran. A PIC who
- * writes from their own number is not here: that message never passes the company's number.
+ * Only from the moment this first ran. A chat staff start with a new number is shown from their first
+ * message, unless it is a colleague's (Settings, staff numbers). A PIC who writes from their own number is not here: that message never passes the company's number.
  */
 @Injectable()
 export class WhatsAppStaffService {
   private readonly logger = new Logger(WhatsAppStaffService.name);
   private refusedUntil = 0;
-  /** The newest message of each chat already read, so an unchanged chat is not asked for again. */
+  /** By number, the newest message of each chat already read, so an unchanged chat is not asked for again. */
   private readonly seen = new Map<string, number>();
 
   constructor(
@@ -65,7 +69,7 @@ export class WhatsAppStaffService {
     const sources: Record<string, number> = {};
     try {
       const changed = await this.changedSince(cursor.since.getTime() - OVERLAP_MS);
-      const known = (await this.known(changed)).filter((entry) => this.seen.get(entry.contact.id) !== entry.at);
+      const known = (await this.known(changed)).filter((entry) => this.seen.get(entry.contact.external_id) !== entry.at);
       const batch = known.slice(0, PER_RUN);
       let failures = 0;
       let handled = 0;
@@ -74,7 +78,7 @@ export class WhatsAppStaffService {
           const counts = await this.read(entry.contact, cursor, now, RUN_TIMEOUT_MS, sources);
           total.customers += 1; total.added += counts.added; total.taken_over += counts.taken_over; total.own += counts.own;
           // A message this new may have been left for the next run.
-          if (now.getTime() - entry.at > OVERLAP_MS / 2) this.seen.set(entry.contact.id, entry.at);
+          if (now.getTime() - entry.at > OVERLAP_MS / 2) this.seen.set(entry.contact.external_id, entry.at);
         } catch (error) {
           if (error instanceof GatewayBusy) break;
           failures += 1;
@@ -108,7 +112,7 @@ export class WhatsAppStaffService {
       const cursor = await this.cursor();
       if (!cursor) return;
       // What is already stored counts even when the gateway does not answer now.
-      await this.heldSinceClosing(conversationId, row.id, now);
+      await this.heldSinceClosing(conversationId, row.id!, now);
       await this.read(row, cursor, now, CHECK_TIMEOUT_MS, {}, 'check');
     } catch (error) {
       logEvent(this.logger, 'warn', 'whatsapp_staff_check_failed', { conversation_id: conversationId, error: errorText(error) });
@@ -168,7 +172,9 @@ export class WhatsAppStaffService {
     const rows = (await this.database.query<Contact>(
       `SELECT id, external_id FROM contacts WHERE channel = 'whatsapp' AND external_id = ANY($1::text[])`,
       [changed.flatMap(({ digits }) => [digits, `+${digits}`])])).rows;
-    return rows.map((contact) => ({ contact, at: at.get(contact.external_id.replace(/\D/g, '')) ?? 0 })).sort((a, b) => a.at - b.at);
+    const met = new Set(rows.map((contact) => contact.external_id.replace(/\D/g, '')));
+    const strangers = changed.filter(({ digits }) => !met.has(digits) && digits.length >= 8).map(({ digits }) => ({ id: null, external_id: digits }));
+    return [...rows, ...strangers].map((contact) => ({ contact, at: at.get(contact.external_id.replace(/\D/g, '')) ?? 0 })).sort((a, b) => a.at - b.at);
   }
 
   private async read(contact: Contact, cursor: Cursor, now: Date, timeout: number, sources: Record<string, number> = {}, kind: ReadKind = 'live'): Promise<Counts> {
@@ -182,7 +188,7 @@ export class WhatsAppStaffService {
       .sort((a, b) => a.at.getTime() - b.at.getTime());
     if (!messages.length) return counts;
 
-    const own = await this.ownSends(contact.id, new Date(from - HOUR_MS));
+    const own = contact.id ? await this.ownSends(contact.id, new Date(from - HOUR_MS)) : { ids: new Set<string>(), texts: [] };
     for (const message of messages) {
       if (isOwnSend(message, own)) { counts.own += 1; continue; }
       const stored = await this.store(contact, message, now);
@@ -215,14 +221,19 @@ export class WhatsAppStaffService {
 
   /** Into the customer's latest conversation, at the time it was sent. Null: already there, or no conversation. */
   private async store(contact: Contact, message: GatewayMessage, now: Date): Promise<{ taken_over: boolean } | null> {
-    const conversation = (await this.database.query<{ id: string; status: string; last_message_at: Date | string | null; released_at: string | null }>(
-      `SELECT id, status, last_message_at, conversation_state->'released'->>'at' AS released_at
-       FROM conversations WHERE contact_id = $1 AND channel = 'whatsapp' ORDER BY started_at DESC LIMIT 1`, [contact.id])).rows[0];
-    if (!conversation) return null;
+    // Asked first, so that a message already kept never opens a conversation of its own.
+    if ((await this.database.query(`SELECT 1 FROM conversation_messages WHERE channel = 'whatsapp' AND external_message_id = $1`, [staffKey(message)])).rows[0]) return null;
     const person = sentByPerson(message);
+    let conversation = await this.latest(contact);
+    // A report that is closed is over: what staff write later starts something else, and the customer's
+    // answer would open a chat under their own name anyway.
+    if (person && conversation?.confidential && conversation.status === SESSION_STATUS.closed && this.sinceLast(conversation, message) > SAME_TALK_MS) {
+      conversation = await this.latest(contact, true);
+    }
+    if (!conversation && person) conversation = await this.open(contact, message, now);
+    if (!conversation) return null;
     const closed = conversation.status === SESSION_STATUS.closed;
-    const last = conversation.last_message_at ? new Date(conversation.last_message_at).getTime() : 0;
-    const afterClosing = person && closed && message.at.getTime() - last > SAME_TALK_MS;
+    const afterClosing = person && closed && this.sinceLast(conversation, message) > SAME_TALK_MS;
     const inserted = await this.insert(conversation.id, message, afterClosing);
     if (!inserted) return null;
     await this.database.query('UPDATE conversations SET last_message_at = GREATEST(last_message_at, $2::timestamptz) WHERE id = $1',
@@ -231,6 +242,46 @@ export class WhatsAppStaffService {
     const taken = person && !closed && this.holds(message.at, conversation.released_at, now) && await this.takeOver(conversation.id, now);
     logEvent(this.logger, 'info', 'whatsapp_staff_message', { conversation_id: conversation.id, message_id: inserted, source: message.source, taken_over: taken });
     return { taken_over: taken };
+  }
+
+  private sinceLast(conversation: Target, message: GatewayMessage): number {
+    return message.at.getTime() - (conversation.last_message_at ? new Date(conversation.last_message_at).getTime() : 0);
+  }
+
+  private async latest(contact: Contact, named = false, client: Pick<DatabaseService, 'query'> = this.database): Promise<Target | undefined> {
+    if (!contact.id) return undefined;
+    return (await client.query<Target>(
+      `SELECT * FROM (
+         SELECT c.id, c.status, c.started_at, c.last_message_at, c.conversation_state->'released'->>'at' AS released_at,
+                EXISTS (SELECT 1 FROM message_categories mc WHERE mc.code = labelled.category AND mc.confidential) AS confidential
+         FROM conversations c ${conversationCategoryJoins('c')}
+         WHERE c.contact_id = $1 AND c.channel = 'whatsapp') found
+       WHERE NOT ($2::boolean AND confidential) ORDER BY started_at DESC LIMIT 1`, [contact.id, named])).rows[0];
+  }
+
+  /**
+   * A conversation staff began. On the line the customer's answer will name, or that answer would open
+   * a second one. The contact is locked as an incoming message locks it, so both arriving together
+   * still make one. Not for a colleague's number.
+   */
+  private async open(contact: Contact, message: GatewayMessage, now: Date): Promise<Target | undefined> {
+    const line = message.number_id ?? process.env.WHATSAPP_PHONE_NUMBER_ID;
+    if (!line) return undefined;
+    return this.database.transaction(async (client) => {
+      if ((await client.query<{ staff: boolean }>(`SELECT ${isStaffNumberSql('$1::text')} AS staff`, [contact.external_id])).rows[0]?.staff) return undefined;
+      contact.id = (await client.query<{ id: string }>(
+        `INSERT INTO contacts(channel, external_id) VALUES ('whatsapp', $1)
+         ON CONFLICT (channel, external_id) DO UPDATE SET updated_at = now() RETURNING id`, [contact.external_id])).rows[0]!.id;
+      const existing = await this.latest(contact, true, client as unknown as Pick<DatabaseService, 'query'>);
+      if (existing) return existing;
+      // Too long ago to hold it: kept as a closed one, for the customer's next message to follow.
+      const status = this.holds(message.at, null, now) ? 'AI_ACTIVE' : SESSION_STATUS.closed;
+      return (await client.query<Target>(
+        `INSERT INTO conversations(chatbot_id, contact_id, channel, external_session_id, status, started_at, last_message_at)
+         SELECT id, $1, 'whatsapp', $2, $3, $4, $4 FROM chatbots WHERE code = 'INTEGRA_DEFAULT'
+         RETURNING id, status, NULL::timestamptz AS last_message_at, NULL::text AS released_at, false AS confidential`,
+        [contact.id, line, status, message.at.toISOString()])).rows[0];
+    });
   }
 
   /** The message at the time it was sent, with its delivery. Null when it is already there. */
