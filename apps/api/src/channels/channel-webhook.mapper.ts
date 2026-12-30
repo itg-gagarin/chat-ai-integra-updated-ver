@@ -126,8 +126,8 @@ export function parseChannelRequest(input: unknown): ParsedChannelRequest {
     }
     // The schema pins `direction` to inbound, so an echo of something we sent would fail validation
     // and be redelivered for ever. It is not malformed — it is a message this service has no use
-    // for. (It is also not a way to learn that a PIC answered: they reply from their own number,
-    // which never passes through this webhook at all.)
+    // for. What staff send from the company number is read from the gateway's chat list instead
+    // (whatsapp-staff.service.ts); a PIC's own number never passes through the gateway at all.
     const direction = (input as { data?: { direction?: unknown } }).data?.direction;
     if (direction !== undefined && direction !== 'inbound') {
       return { kind: 'unsupported', eventType: `message.received:${typeof direction === 'string' ? direction : 'unknown'}` };

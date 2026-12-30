@@ -13,6 +13,7 @@
  *   enquiry-reminders    asks PICs about enquiries nobody marked Resolved; asked every quarter of an
  *                        hour, the API does it once each working morning
  *   contact-names        asks the WhatsApp gateway for the names of contacts without one
+ *   whatsapp-staff       reads what staff sent from WhatsApp itself (WA_STAFF_SYNC_INTERVAL_MS)
  *   topic-sorting        gives conversations without a topic one, for the reports
  *   others-recheck       reads conversations left in OTHERS again and moves those that fit a department
  */
@@ -25,6 +26,7 @@ export const MAINTENANCE_PATHS = {
   'email-fetch': '/settings/email-channel/internal/sync',
   'enquiry-reminders': '/reminders/internal/run',
   'contact-names': '/channels/internal/names',
+  'whatsapp-staff': '/channels/internal/whatsapp-staff',
   'topic-sorting': '/reporting/internal/topics',
   'others-recheck': '/reporting/internal/others',
 } as const;
@@ -50,6 +52,7 @@ export function maintenanceSchedule(env: Record<string, string | undefined> = pr
     'email-fetch': interval(env.EMAIL_FETCH_INTERVAL_MS, 60_000),
     'enquiry-reminders': 15 * 60_000,
     'contact-names': 60_000,
+    'whatsapp-staff': interval(env.WA_STAFF_SYNC_INTERVAL_MS, 60_000),
     'topic-sorting': 60_000,
     'others-recheck': 60_000,
   };

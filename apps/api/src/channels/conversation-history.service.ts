@@ -166,7 +166,11 @@ export function toEscalation(value: unknown): ThreadEscalation | null {
 }
 
 /** Who wrote an outbound message, when it was not the assistant: an admin replying from the dashboard. */
-export interface MessageAuthor { kind: 'agent'; name: string | null; email: string | null }
+export interface MessageAuthor {
+  kind: 'agent'; name: string | null; email: string | null;
+  /** Sent from WhatsApp itself, or by another system on the same number; absent when sent from here. */
+  via?: 'whatsapp' | 'api';
+}
 
 export function authorOf(raw: unknown): MessageAuthor | null {
   const author = isRecord(raw) && isRecord(raw.author) ? raw.author : null;
@@ -175,6 +179,7 @@ export function authorOf(raw: unknown): MessageAuthor | null {
     kind: 'agent',
     name: typeof author.name === 'string' && author.name ? author.name : null,
     email: typeof author.email === 'string' && author.email ? author.email : null,
+    ...(author.via === 'whatsapp' || author.via === 'api' ? { via: author.via } : {}),
   };
 }
 

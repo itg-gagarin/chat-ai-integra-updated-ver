@@ -96,6 +96,8 @@ describe('dashboard replies in the thread', () => {
     assert.equal(agentByline({ kind: 'agent', name: 'Sari', email: 'sari@example.test' }), 'Sari (agent)');
     assert.equal(agentByline({ kind: 'agent', name: null, email: 'sari@example.test' }), 'sari@example.test (agent)');
     assert.equal(agentByline(null), 'Admin (agent)');
+    assert.equal(agentByline({ kind: 'agent', name: null, email: null, via: 'whatsapp' }), 'Staff, from WhatsApp');
+    assert.equal(agentByline({ kind: 'agent', name: null, email: null, via: 'api' }), 'Sent by another system');
   });
 
   it('drops a pending reply once the thread holds the stored message', () => {

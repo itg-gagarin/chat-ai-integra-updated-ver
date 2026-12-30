@@ -262,7 +262,7 @@ function Messages({ thread, conversationId, pending, modelCalls, canRetry, retry
   }))).byMessage, [modelCalls, thread.messages]);
   const labelled = useMemo(() => categoryChanges(thread.messages), [thread.messages]);
   const places = useMemo(() => placeMessages(thread.messages.map((message) => ({
-    id: message.id, at: message.created_at, sender: messageKind(message) === 'agent' ? t('agent {0}', message.author?.email ?? message.author?.name ?? '') : messageKind(message),
+    id: message.id, at: message.created_at, sender: messageKind(message) === 'agent' ? t('agent {0}', message.author?.via ?? message.author?.email ?? message.author?.name ?? '') : messageKind(message),
   }))), [thread.messages]);
   return <>
     {thread.meta.truncated && <Alert tone="info" title={t('Showing the most recent messages')}>{t('Only the latest')}{' '}{thread.meta.message_limit}{' '}{t('of')}{' '}{thread.meta.total_messages}{' '}{t('messages in this session are shown.')}</Alert>}
@@ -644,6 +644,7 @@ export function EventNote({ event }: { event: ThreadEvent }) {
 }
 
 function takeoverName(thread: BannerThread): string {
+  if (thread.takeover?.by_admin_id === 'whatsapp') return t('staff on WhatsApp');
   return thread.takeover?.by_name || thread.takeover?.by_email || t('an admin');
 }
 

@@ -9,6 +9,7 @@ import { AdminGuard } from '../rules/admin.guard';
 import { ZodBody } from '../rules/zod-body.pipe';
 import { ChannelMessageService, type AgentActor } from './channel-message.service';
 import { ContactNamesService } from './contact-names.service';
+import { WhatsAppStaffService } from './whatsapp-staff.service';
 import { ConversationExportService } from './conversation-export.service';
 import { EmailReplyService } from './email-reply.service';
 import { ConversationHistoryService } from './conversation-history.service';
@@ -46,6 +47,7 @@ export class ChannelsController {
     @Optional() private readonly resolutions?: ConversationResolutionService,
     @Optional() private readonly emailReplies?: EmailReplyService,
     @Optional() private readonly names?: ContactNamesService,
+    @Optional() private readonly staff?: WhatsAppStaffService,
   ) {}
 
   /** The old intake path, kept for the gateway's service token. A person tests through Playground. */
@@ -72,7 +74,9 @@ export class ChannelsController {
   @Post('internal/claim')
   @HttpCode(200)
   @UseGuards(ServiceTokenOnlyGuard)
-  claim(@Body() body: { conversation_id: string; message_id: string }) {
+  async claim(@Body() body: { conversation_id: string; message_id: string }) {
+    // Somebody may have answered from WhatsApp itself a moment ago; then the assistant stays out.
+    await this.staff?.check(body.conversation_id);
     return this.bursts.claim(body.conversation_id, body.message_id);
   }
 
@@ -98,6 +102,14 @@ export class ChannelsController {
   @UseGuards(ServiceTokenOnlyGuard)
   fillNames() {
     return this.names!.run();
+  }
+
+  /** What staff sent from WhatsApp itself, from the worker's maintenance queue. */
+  @Post('internal/whatsapp-staff')
+  @HttpCode(200)
+  @UseGuards(ServiceTokenOnlyGuard)
+  readStaffMessages() {
+    return this.staff!.run();
   }
 
   /** Whether the WhatsApp line is connected, from the latest gateway connection event. */

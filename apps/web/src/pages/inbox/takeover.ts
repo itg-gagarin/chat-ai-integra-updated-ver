@@ -85,6 +85,9 @@ export const AGENT_REPLY_LABEL: Record<AgentReplyState, string> = {
 
 /** "Sari (agent)". The name comes from the admin account; the email stands in when it has none. */
 export function agentByline(author: ThreadMessage['author']): string {
+  // The gateway says how it was sent, never who sent it.
+  if (author?.via === 'whatsapp') return t('Staff, from WhatsApp');
+  if (author?.via === 'api') return t('Sent by another system');
   const name = author?.name?.trim() || author?.email?.trim() || t('Admin');
   return t('{0} (agent)', name);
 }

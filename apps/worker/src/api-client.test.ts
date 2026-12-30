@@ -68,6 +68,7 @@ describe('maintenance queue', () => {
     assert.equal(maintenancePath('email-fetch'), '/settings/email-channel/internal/sync');
     assert.equal(maintenancePath('enquiry-reminders'), '/reminders/internal/run');
     assert.equal(maintenancePath('contact-names'), '/channels/internal/names');
+    assert.equal(maintenancePath('whatsapp-staff'), '/channels/internal/whatsapp-staff');
     assert.equal(maintenancePath('topic-sorting'), '/reporting/internal/topics');
     assert.equal(maintenancePath('others-recheck'), '/reporting/internal/others');
     assert.equal(maintenancePath('something-old'), '/channels/internal/intake/sweep');

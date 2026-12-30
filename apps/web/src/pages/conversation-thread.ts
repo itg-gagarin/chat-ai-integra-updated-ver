@@ -69,7 +69,8 @@ export type ThreadMessage = {
   client_message_id?: string | null;
 };
 
-export type MessageAuthor = { kind: 'agent'; name: string | null; email: string | null };
+/** `via`: sent from WhatsApp itself, or by another system on the same number; absent when sent from here. */
+export type MessageAuthor = { kind: 'agent'; name: string | null; email: string | null; via?: 'whatsapp' | 'api' };
 
 /** A label a super admin put on a customer message (2026-11-04), with the AI's own label it replaced. */
 export type ManualLabel = {
