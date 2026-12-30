@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { ConversationSessionService, SESSION_STATUS } from '../intake/conversation-session.service';
 import { errorText, logEvent } from '../observability/structured-log';
@@ -30,16 +30,15 @@ interface Contact { id: string; external_id: string }
 type Counts = { added: number; taken_over: number; own: number };
 
 /**
- * The one-time import of what staff sent before this was running. It starts by itself, once, and its
- * end is kept so it never starts again. `other` is what was sent through the API and is not ours:
- * counted, never brought in, because an old bot cannot be told from a person there.
+ * The one-time import of what staff sent before this was running. `check` counts and saves nothing.
+ * `other` is what was sent through the API and is not ours, brought in only when asked for.
  */
 export interface StaffImport {
-  status: 'running' | 'waiting' | 'done';
+  mode: 'check' | 'import'; include_other: boolean; status: 'running' | 'done' | 'stopped';
   /** The last contact read, so a restart goes on from there. */
   after: string | null;
-  customers: number; staff: number; other: number; own: number; no_conversation: number; unread: number;
-  oldest: string | null; error: string | null; started_at: string; finished_at: string | null;
+  customers: number; total: number; staff: number; other: number; own: number; no_conversation: number; not_allowed: number; unread: number;
+  oldest: string | null; error: string | null; started_at: string; finished_at: string | null; by: string;
 }
 const HISTORY_PAGES = 50;
 const IMPORT_BATCH = 30;
@@ -129,19 +128,29 @@ export class WhatsAppStaffService {
     return (await this.database.query<{ value: StaffImport }>('SELECT value FROM app_settings WHERE key = $1', [WHATSAPP_IMPORT_KEY])).rows[0]?.value ?? null;
   }
 
-  /**
-   * The next part of the import, or its start. Called by the worker every minute; idle once done.
-   * It waits for testing mode to be off, or every customer would be passed over for good.
-   */
-  async advanceImport(now = new Date(), budget = IMPORT_BUDGET_MS): Promise<StaffImport | null> {
-    const found = await this.importState();
-    if (found?.status === 'done' || !this.ready() || process.env.NODE_ENV !== 'production' || (await this.testing?.get())?.enabled) return found;
-    const cursor = await this.cursor();
-    const state: StaffImport = found ? { ...found, status: 'running', error: null } : {
-      status: 'running', after: null, customers: 0, staff: 0, other: 0, own: 0, no_conversation: 0, unread: 0,
-      oldest: null, error: null, started_at: now.toISOString(), finished_at: null,
+  /** Queued only: the worker does the reading, so a restart or a closed browser does not lose it. */
+  async startImport(input: { mode: 'check' | 'import'; include_other: boolean }, actor: { id: string; email: string }, now = new Date()): Promise<StaffImport> {
+    if (!this.ready()) throw new ConflictException('The WhatsApp gateway cannot be read now: it is not set up, switched off, or it refused the key');
+    const total = (await this.database.query<{ total: number }>(
+      `SELECT count(*)::int AS total FROM contacts ct WHERE ${WITH_CONVERSATION}`)).rows[0]!.total;
+    const state: StaffImport = {
+      ...input, status: 'running', after: null, customers: 0, total, staff: 0, other: 0, own: 0, no_conversation: 0, not_allowed: 0, unread: 0,
+      oldest: null, error: null, started_at: now.toISOString(), finished_at: null, by: actor.email,
     };
-    await this.saveImport(state);
+    const saved = await this.database.query(
+      `INSERT INTO app_settings(key, value, updated_by) VALUES ($1, $2, $3)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()
+         WHERE app_settings.value->>'status' <> 'running' RETURNING key`, [WHATSAPP_IMPORT_KEY, JSON.stringify(state), actor.id]);
+    if (!saved.rows[0]) throw new ConflictException('A check or an import is already running');
+    logEvent(this.logger, 'info', 'whatsapp_import_started', { mode: input.mode, include_other: input.include_other, by: actor.id, total });
+    return state;
+  }
+
+  /** The next part of a running check or import. Called by the worker every minute. */
+  async advanceImport(now = new Date(), budget = IMPORT_BUDGET_MS): Promise<StaffImport | null> {
+    const state = await this.importState();
+    if (state?.status !== 'running' || !this.ready()) return state;
+    const cursor = await this.cursor();
     // Later messages belong to the reading that runs every minute, which also takes conversations over.
     const until = new Date(cursor ? Math.max(cursor.from.getTime(), now.getTime() - LOOK_BACK_MS) : now.getTime());
     const deadline = Date.now() + budget;
@@ -152,8 +161,6 @@ export class WhatsAppStaffService {
         [state.after])).rows;
       if (!batch.length) { state.status = 'done'; break; }
       const waiting = [...batch];
-      const again = new Set<string>();
-      const before = { ...state };
       const lane = async () => {
         for (let contact = waiting.shift(); contact; contact = waiting.shift()) {
           try {
@@ -161,37 +168,33 @@ export class WhatsAppStaffService {
             failures = 0;
           } catch (error) {
             failures += 1;
+            state.unread += 1;
             state.error = errorText(error);
-            // One more try after the others: nobody comes back for this customer later.
-            if (!again.has(contact.id)) { again.add(contact.id); waiting.push(contact); state.customers -= 1; } else state.unread += 1;
           }
           state.customers += 1;
-          // Down or refused: the same customers are read again next time.
-          if (failures >= FAILURES * IMPORT_LANES || Date.now() < this.refusedUntil) { state.status = 'waiting'; return; }
+          if (failures >= FAILURES * IMPORT_LANES || Date.now() < this.refusedUntil) { state.status = 'stopped'; return; }
         }
       };
       await Promise.all(Array.from({ length: IMPORT_LANES }, lane));
       if (state.status === 'running') state.after = batch[batch.length - 1]!.id;
-      // What was saved stays counted; the rest of this batch is counted again next time.
-      else Object.assign(state, before, { status: state.status, staff: state.staff, error: state.error });
       await this.saveImport(state);
     }
     if (state.status !== 'running') {
-      if (state.status === 'done') state.finished_at = new Date().toISOString();
+      state.finished_at = new Date().toISOString();
       await this.saveImport(state);
-      const { after: _after, ...counts } = state;
-      logEvent(this.logger, state.status === 'done' ? 'info' : 'warn', state.status === 'done' ? 'whatsapp_import_finished' : 'whatsapp_import_waiting', counts);
+      const { by: _by, after: _after, ...counts } = state;
+      logEvent(this.logger, state.status === 'done' ? 'info' : 'warn', 'whatsapp_import_finished', counts);
     }
     return state;
   }
 
   private async saveImport(state: StaffImport): Promise<void> {
-    await this.database.query(
-      'INSERT INTO app_settings(key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', [WHATSAPP_IMPORT_KEY, JSON.stringify(state)]);
+    await this.database.query('UPDATE app_settings SET value = $2, updated_at = now() WHERE key = $1', [WHATSAPP_IMPORT_KEY, JSON.stringify(state)]);
   }
 
   /** One customer's whole history. Each message goes to the conversation that was the latest when it was sent. */
   private async importContact(contact: Contact, state: StaffImport, until: Date): Promise<void> {
+    if (!await this.mayRead(contact.external_id)) { state.not_allowed += 1; return; }
     const messages = (await this.history(contact.external_id)).filter((message) => message.at.getTime() <= until.getTime());
     if (!messages.length) return;
     const own = await this.ownSends(contact.id, new Date(0));
@@ -204,10 +207,10 @@ export class WhatsAppStaffService {
       if (stored.has(staffKey(message)) || isOwnSend(message, own)) { state.own += 1; continue; }
       const conversation = conversations.find((entry) => new Date(entry.started_at).getTime() <= message.at.getTime());
       if (!conversation) { state.no_conversation += 1; continue; }
-      if (!sentByPerson(message)) { state.other += 1; continue; }
+      const person = sentByPerson(message);
       // The conversation's status and last activity stay as they are: this is history, not news.
-      if (!await this.insert(conversation.id, message)) continue;
-      state.staff += 1;
+      if (state.mode === 'import' && (person || state.include_other) && !await this.insert(conversation.id, message)) continue;
+      if (person) state.staff += 1; else state.other += 1;
       if (!state.oldest || message.at.toISOString() < state.oldest) state.oldest = message.at.toISOString();
     }
   }
