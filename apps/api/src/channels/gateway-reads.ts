@@ -4,10 +4,10 @@
  * key: so the lookups together stay far below the limit, and all of them stop as soon as it is near.
  * One API process, so the count is kept in memory.
  */
-export type ReadKind = 'live' | 'import' | 'names' | 'check';
+export type ReadKind = 'live' | 'names' | 'check';
 
 /** Lookups a minute. `check` is one for each customer message, right before the answer to it. */
-export const READS_A_MINUTE: Record<ReadKind, number> = { live: 12, import: 10, names: 6, check: Infinity };
+export const READS_A_MINUTE: Record<ReadKind, number> = { live: 12, names: 6, check: Infinity };
 const MINUTE_MS = 60_000;
 const LONGEST_PAUSE_MS = 60 * MINUTE_MS;
 const LONGEST_GUESS_MS = 15 * MINUTE_MS;
@@ -17,7 +17,7 @@ const RESERVE = 5;
 /** Not now: nothing is wrong, the caller goes on next time. */
 export class GatewayBusy extends Error {}
 
-const taken: Record<ReadKind, number[]> = { live: [], import: [], names: [], check: [] };
+const taken: Record<ReadKind, number[]> = { live: [], names: [], check: [] };
 let pausedUntil = 0;
 let refusals = 0;
 
