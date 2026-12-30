@@ -25,6 +25,8 @@ export interface ModelUsage {
   by_purpose: Array<UsageFigures & { purpose: string }>;
   by_model: Array<UsageFigures & { model: string | null }>;
   by_source: Array<UsageFigures & { source: string }>;
+  /** Who used the playground; no name for a deleted account, '' as id where nobody was recorded. */
+  playground_by_user: Array<UsageFigures & { admin_id: string; name: string | null; email: string | null }>;
 }
 
 /** What those calls cost in US dollars, from /reporting/ai-cost: our token counts times the server's price list. */
@@ -35,6 +37,7 @@ export interface AiCost {
   by_purpose: Record<string, number>;
   by_model: Record<string, number>;
   by_source: Record<string, number>;
+  playground_by_user: Record<string, number>;
   unpriced_models: string[];
   /** Dollars per million tokens, for the models used in this window. */
   prices: ModelPrice[];

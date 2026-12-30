@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { AuthTokenService, type AuthPrincipal } from '../auth/auth-token.service';
 import { AuthService } from '../auth/auth.service';
 import { hasServiceToken } from '../auth/service-token';
+import { updateRequestContext } from '../observability/request-context';
 
 const ADMIN_ROLES: readonly AuthPrincipal['role'][] = ['SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'RULE_EDITOR', 'KNOWLEDGE_EDITOR', 'ANALYST', 'VIEWER'];
 
@@ -25,6 +26,8 @@ export class AdminGuard implements CanActivate {
     const principal = await this.accounts.activePrincipal(this.tokens.verify(bearer));
     if (!ADMIN_ROLES.includes(principal.role)) throw new UnauthorizedException('Admin role required');
     request.user = principal;
+    // So a model call made for this request says whose it was.
+    updateRequestContext({ admin_id: principal.sub });
     return true;
   }
 }

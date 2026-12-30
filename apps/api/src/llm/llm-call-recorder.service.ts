@@ -15,8 +15,8 @@ export interface LlmCallRecord {
 }
 
 const INSERT_SQL = `INSERT INTO llm_calls(correlation_id, purpose, conversation_id, inbound_message_id, source, model,
-    input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, latency_ms, status, error)
-  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`;
+    input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, latency_ms, status, error, admin_id)
+  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`;
 
 const tokens = (value: number | undefined) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null);
 
@@ -43,7 +43,7 @@ export class LlmCallRecorder {
         call.model || null,
         tokens(call.usage?.input_tokens), tokens(call.usage?.output_tokens),
         tokens(call.usage?.cache_read_input_tokens), tokens(call.usage?.cache_creation_input_tokens),
-        Math.max(0, Math.round(call.latency_ms)), call.status, call.error ? call.error.slice(0, 500) : null,
+        Math.max(0, Math.round(call.latency_ms)), call.status, call.error ? call.error.slice(0, 500) : null, contextUuid(context?.admin_id),
       ]).catch((error: unknown) => this.warn(call, error));
     } catch (error) {
       this.warn(call, error);

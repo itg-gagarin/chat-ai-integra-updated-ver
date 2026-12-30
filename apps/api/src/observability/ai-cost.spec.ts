@@ -3,6 +3,8 @@ import { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { REPLY_MODELS } from '../llm/reply-models.service';
 import { ModelUsageService } from '../reporting/model-usage.service';
+import { LlmCallRecorder } from '../llm/llm-call-recorder.service';
+import { runWithContext } from './request-context';
 import { LlmCallsService } from './llm-calls.service';
 import { AiCostService, costOf, priceOf } from './ai-cost.service';
 
@@ -31,11 +33,11 @@ describe('AI prices', () => {
 
 describe('AiCostService', () => {
   it('adds up per day, purpose, source and model, and names a model without a price', async () => {
-    const row = (over: object) => ({ day: '2026-12-01', purpose: 'reply', model: 'claude-sonnet-5-6', long: false, source: 'channel', input: '0', output: '0', cache_read: '0', cache_write: '0', ...over });
+    const row = (over: object) => ({ day: '2026-12-01', purpose: 'reply', model: 'claude-sonnet-5-6', long: false, source: 'channel', admin_id: '', input: '0', output: '0', cache_read: '0', cache_write: '0', ...over });
     const query = vi.fn(async (sql: string) => ({ rows: sql.includes('generate_series') ? [{ day: '2026-12-01' }, { day: '2026-12-02' }]
-      : [row({ input: '1000000' }), row({ purpose: 'classify_category', source: 'playground', model: 'claude-haiku-4-5-20251001', output: '1000000' }), row({ model: 'new-model', input: '10' }), row({ model: null })] }));
+      : [row({ input: '1000000' }), row({ purpose: 'classify_category', source: 'playground', admin_id: 'a', model: 'claude-haiku-4-5-20251001', output: '1000000' }), row({ model: 'new-model', input: '10' }), row({ model: null })] }));
     expect(await new AiCostService({ query } as never).cost(7)).toMatchObject({
-      total: 7, daily: [{ day: '2026-12-01', cost: 7 }, { day: '2026-12-02', cost: 0 }], by_purpose: { reply: 2, classify_category: 5 }, by_source: { channel: 2, playground: 5 },
+      total: 7, daily: [{ day: '2026-12-01', cost: 7 }, { day: '2026-12-02', cost: 0 }], by_purpose: { reply: 2, classify_category: 5 }, by_source: { channel: 2, playground: 5 }, playground_by_user: { a: 5 },
       by_model: { 'claude-sonnet-5-6': 2, 'claude-haiku-4-5-20251001': 5 }, unpriced_models: ['new-model'],
       prices: [{ model: 'claude-haiku-4-5', input: 1 }, { model: 'claude-sonnet-5-6', input: 2 }],
     });
@@ -56,6 +58,32 @@ describe('AiCostService', () => {
       expect(before.cost.playground).toBeCloseTo(0.008, 9);
       expect((await new LlmCallsService(database).purge(365)).deleted).toBe(3);
       expect((await seen()).calls).toEqual(before.calls);
+    } finally {
+      await client.query('ROLLBACK'); client.release(); await pool.end();
+    }
+  });
+
+  it.skipIf(!process.env.TEST_DATABASE_URL)('says which account used the playground, before and after the purge', async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM llm_calls'); await client.query('DELETE FROM llm_usage_daily');
+      const database = { query: (sql: string, values: unknown[]) => client.query(sql, values) } as never;
+      const sari = (await client.query<{ id: string }>(`INSERT INTO admin_users(email, password_hash, display_name, role) VALUES ($1, 'x', 'Sari', 'VIEWER') RETURNING id`, [`${randomUUID()}@example.test`])).rows[0]!.id;
+      const gone = randomUUID();
+      const recorder = new LlmCallRecorder(database);
+      const call = async (source: 'playground' | 'channel', admin_id: string | undefined, input_tokens: number) => {
+        runWithContext({ correlation_id: 'x', source, admin_id }, () => recorder.record({ purpose: 'reply', model: 'claude-sonnet-5-6', usage: { input_tokens, output_tokens: 0 } as never, latency_ms: 1, status: 'ok' }));
+      };
+      await call('playground', sari, 3000); await call('playground', gone, 2000); await call('playground', undefined, 1000); await call('channel', sari, 9000);
+      await client.query(`UPDATE llm_calls SET created_at = now() - interval '400 days'`);
+      const seen = async () => (await new ModelUsageService(database).usage('all')).playground_by_user.map((row) => [row.admin_id, row.name, row.input_tokens]);
+      const expected = [[sari, 'Sari', 3000], [gone, null, 2000], ['', null, 1000]];
+      expect(await seen()).toEqual(expected);
+      expect((await new AiCostService(database).cost('all')).playground_by_user[sari]).toBeCloseTo(0.006, 9);
+      expect((await new LlmCallsService(database).purge(365)).deleted).toBe(4);
+      expect(await seen()).toEqual(expected);
     } finally {
       await client.query('ROLLBACK'); client.release(); await pool.end();
     }

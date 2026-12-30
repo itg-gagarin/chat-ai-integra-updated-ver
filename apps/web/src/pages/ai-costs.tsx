@@ -55,6 +55,11 @@ export function AiCosts() {
     ? usage.by_source.map((entry) => ({ ...entry, key: entry.source, name: sourceLabel(entry.source), cost: money?.by_source[entry.source] ?? null }))
     : usage.by_model.map((entry) => ({ ...entry, key: entry.model ?? '', name: entry.model ?? t('Unknown model'), cost: money && !money.unpriced_models.includes(entry.model ?? '') ? money.by_model[entry.model ?? ''] ?? null : null }));
   if (money) rows.sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1));
+  const users: Row[] = (usage?.playground_by_user ?? []).map((entry) => ({
+    ...entry, key: entry.admin_id, name: entry.name || entry.email || (entry.admin_id ? t('Deleted user') : t('Not recorded')), title: entry.email ?? undefined,
+    cost: money?.playground_by_user[entry.admin_id] ?? null,
+  }));
+  if (money) users.sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1));
   const chart = usage && dailyTokenSeries(usage);
 
   return <div className="flex flex-col gap-6">
@@ -92,6 +97,13 @@ export function AiCosts() {
               columns={[{ key: 'name', label: BREAKDOWN_TEXT[breakdown].column, render: (row) => <span title={row.title}>{row.name}</span> }, ...COLUMNS.filter((column) => money || column.key !== 'cost')]}/>
           </div>
         </Card>
+
+        {users.length > 0 && <Card title={t('Playground by user')} subtitle={t('Rule tests included')} padding={0}>
+          <div className="mt-4 border-t border-hairline">
+            <DataTable rows={users} rowKey={(row) => row.key} minWidth={880} caption={t('Playground by user')}
+              columns={[{ key: 'name', label: t('User'), render: (row) => <span title={row.title}>{row.name}</span> }, ...COLUMNS.filter((column) => money || column.key !== 'cost')]}/>
+          </div>
+        </Card>}
 
         <Card title={t('Tokens per day')} subtitle={t('Input, output and cache')}>
           <LineChart height={220} data={chart!.rows} series={chart!.series} format={compactTokens} ariaLabel={t('Model tokens per day by purpose, last {0} days', usage.window_days)}/>

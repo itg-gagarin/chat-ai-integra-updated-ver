@@ -29,6 +29,8 @@ export interface ModelUsage {
   by_purpose: Array<UsageFigures & { purpose: string }>;
   by_model: Array<UsageFigures & { model: string | null }>;
   by_source: Array<UsageFigures & { source: string }>;
+  /** Who used the playground. An id without a name is a deleted account; '' is a call from before accounts were kept. */
+  playground_by_user: Array<UsageFigures & { admin_id: string; name: string | null; email: string | null }>;
 }
 
 const WINDOW = `at >= now() - make_interval(days => $1)`;
@@ -47,6 +49,10 @@ const TOTALS_SQL = `SELECT ${FIGURES} FROM llm_usage WHERE ${WINDOW}`;
 const BY_PURPOSE_SQL = `SELECT purpose, ${FIGURES} FROM llm_usage WHERE ${WINDOW} GROUP BY purpose`;
 const BY_MODEL_SQL = `SELECT model, ${FIGURES} FROM llm_usage WHERE ${WINDOW} GROUP BY model`;
 const BY_SOURCE_SQL = `SELECT source, ${FIGURES} FROM llm_usage WHERE ${WINDOW} GROUP BY source`;
+const PLAYGROUND_BY_USER_SQL = `
+  SELECT used.*, a.display_name AS name, a.email
+  FROM (SELECT admin_id, ${FIGURES} FROM llm_usage WHERE ${WINDOW} AND source = 'playground' GROUP BY admin_id) used
+  LEFT JOIN admin_users a ON a.id::text = used.admin_id`;
 
 const DAILY_SQL = `
   SELECT to_char(day, 'YYYY-MM-DD') AS day, purpose,
@@ -70,11 +76,12 @@ export class ModelUsageService {
 
   async usage(windowDays: number | 'all' = 30): Promise<ModelUsage> {
     const days = await usageDays(this.database, windowDays);
-    const [totals, byPurpose, byModel, bySource, daily, calendar] = await Promise.all([
+    const [totals, byPurpose, byModel, bySource, byUser, daily, calendar] = await Promise.all([
       this.database.query<FigureRow>(TOTALS_SQL, [days]),
       this.database.query<FigureRow & { purpose: string }>(BY_PURPOSE_SQL, [days]),
       this.database.query<FigureRow & { model: string | null }>(BY_MODEL_SQL, [days]),
       this.database.query<FigureRow & { source: string }>(BY_SOURCE_SQL, [days]),
+      this.database.query<FigureRow & { admin_id: string; name: string | null; email: string | null }>(PLAYGROUND_BY_USER_SQL, [days]),
       this.database.query<{ day: string; purpose: string; calls: number; failed: number; total_tokens: string }>(DAILY_SQL, [days]),
       this.database.query<{ day: string }>(DAYS_SQL, [days, OVERVIEW_TIMEZONE]),
     ]);
@@ -98,6 +105,7 @@ export class ModelUsageService {
       daily: [...byDay.values()],
       by_purpose: byPurpose.rows.map((row) => ({ purpose: row.purpose, ...this.figures(row) })).sort(byTokens),
       by_source: bySource.rows.map((row) => ({ source: row.source, ...this.figures(row) })).sort(byTokens),
+      playground_by_user: byUser.rows.map((row) => ({ admin_id: row.admin_id, name: row.name, email: row.email, ...this.figures(row) })).sort(byTokens),
       by_model: byModel.rows.map((row) => ({ model: row.model, ...this.figures(row) })).sort(byTokens),
     };
   }

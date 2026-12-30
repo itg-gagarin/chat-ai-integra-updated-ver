@@ -18,6 +18,8 @@ export interface AiCost {
   by_purpose: Record<string, number>;
   /** channel, playground, knowledge, system; unknown for daily totals from before migration 050. */
   by_source: Record<string, number>;
+  /** The playground's part, by account id; '' where no account was recorded. */
+  playground_by_user: Record<string, number>;
   /** By the name recorded with the call. A model without a price is not in it. */
   by_model: Record<string, number>;
   /** Models with tokens and no price: the total misses them. */
@@ -40,11 +42,11 @@ export function costOf(tokens: TokenRow, listed: ListedPrice, long = false): num
 }
 
 const SQL = `
-  SELECT to_char(day, 'YYYY-MM-DD') AS day, purpose, model, long_prompt AS long, source,
+  SELECT to_char(day, 'YYYY-MM-DD') AS day, purpose, model, long_prompt AS long, source, CASE WHEN source = 'playground' THEN admin_id ELSE '' END AS admin_id,
     COALESCE(sum(input_tokens), 0)::text AS input, COALESCE(sum(output_tokens), 0)::text AS output,
     COALESCE(sum(cache_read_input_tokens), 0)::text AS cache_read, COALESCE(sum(cache_creation_input_tokens), 0)::text AS cache_write
   FROM llm_usage WHERE at >= now() - make_interval(days => $1)
-  GROUP BY 1, 2, 3, 4, 5`;
+  GROUP BY 1, 2, 3, 4, 5, 6`;
 const DAYS_SQL = `
   SELECT to_char(day, 'YYYY-MM-DD') AS day
   FROM generate_series(((now() - make_interval(days => $1)) AT TIME ZONE $2::text)::date, (now() AT TIME ZONE $2::text)::date, interval '1 day') AS day`;
@@ -57,12 +59,13 @@ export class AiCostService {
   async cost(windowDays: number | 'all' = 30): Promise<AiCost> {
     const days = await usageDays(this.database, windowDays);
     const [calls, calendar] = await Promise.all([
-      this.database.query<{ day: string; purpose: string; model: string | null; long: boolean; source: string } & Record<keyof TokenRow, string>>(SQL, [days]),
+      this.database.query<{ day: string; purpose: string; model: string | null; long: boolean; source: string; admin_id: string } & Record<keyof TokenRow, string>>(SQL, [days]),
       this.database.query<{ day: string }>(DAYS_SQL, [days, OVERVIEW_TIMEZONE]),
     ]);
     const perDay = new Map<string, number>();
     const byPurpose: Record<string, number> = {};
     const bySource: Record<string, number> = {};
+    const byUser: Record<string, number> = {};
     const byModel: Record<string, number> = {};
     const unpriced = new Set<string>();
     const used = new Map<string, Price & { model: string }>();
@@ -79,10 +82,11 @@ export class AiCostService {
       perDay.set(row.day, (perDay.get(row.day) ?? 0) + cost);
       byPurpose[row.purpose] = (byPurpose[row.purpose] ?? 0) + cost;
       bySource[row.source] = (bySource[row.source] ?? 0) + cost;
+      if (row.source === 'playground') byUser[row.admin_id] = (byUser[row.admin_id] ?? 0) + cost;
       byModel[row.model!] = (byModel[row.model!] ?? 0) + cost;
     }
     return {
-      window_days: days, total, by_purpose: byPurpose, by_source: bySource, by_model: byModel,
+      window_days: days, total, by_purpose: byPurpose, by_source: bySource, playground_by_user: byUser, by_model: byModel,
       daily: calendar.rows.map(({ day }) => ({ day, cost: perDay.get(day) ?? 0 })),
       unpriced_models: [...unpriced],
       prices: [...used.values()].sort((a, b) => a.model.localeCompare(b.model)),
