@@ -24,6 +24,7 @@ export interface ModelUsage {
   daily: Array<{ day: string; calls: number; failed: number; total_tokens: number; by_purpose: Record<string, number> }>;
   by_purpose: Array<UsageFigures & { purpose: string }>;
   by_model: Array<UsageFigures & { model: string | null }>;
+  by_source: Array<UsageFigures & { source: string }>;
 }
 
 /** What those calls cost in US dollars, from /reporting/ai-cost: our token counts times the server's price list. */
@@ -33,6 +34,7 @@ export interface AiCost {
   daily: Array<{ day: string; cost: number }>;
   by_purpose: Record<string, number>;
   by_model: Record<string, number>;
+  by_source: Record<string, number>;
   unpriced_models: string[];
   /** Dollars per million tokens, for the models used in this window. */
   prices: ModelPrice[];
@@ -96,6 +98,17 @@ const PURPOSE_LABEL: Record<string, string> = {
 export function purposeLabel(purpose: string): string {
   return PURPOSE_LABEL[purpose] ?? purpose;
 }
+
+const SOURCE_LABEL: Record<string, string> = {
+  channel: t('Customer messages'),
+  playground: t('Playground and rule tests'),
+  knowledge: t('Knowledge base'),
+  system: t('Background work'),
+  unknown: t('Not recorded'),
+};
+
+/** Where the call came from, in words. */
+export const sourceLabel = (source: string): string => SOURCE_LABEL[source] ?? source;
 
 /** "12,345", "—" for a missing count. */
 export function formatTokens(value: number | null | undefined): string {

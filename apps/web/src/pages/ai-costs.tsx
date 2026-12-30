@@ -5,20 +5,26 @@ import {
 } from '../components';
 import { api } from '../lib';
 import {
-  compactTokens, dailyTokenSeries, formatLatency, formatTokens, formatUsd, formatPrice, purposeLabel,
+  compactTokens, dailyTokenSeries, formatLatency, formatTokens, formatUsd, formatPrice, purposeLabel, sourceLabel,
   type AiCost, type ModelPrice, type ModelUsage, type UsageFigures,
 } from './model-usage';
 import { t } from '../i18n/t.ts';
 
 const WINDOWS = ['7', '30', '90', 'all'] as const;
-type Breakdown = 'purpose' | 'model';
-const BREAKDOWNS: ReadonlyArray<{ id: Breakdown; label: string }> = [{ id: 'purpose', label: t('By purpose') }, { id: 'model', label: t('By model') }];
+type Breakdown = 'purpose' | 'source' | 'model';
+const BREAKDOWNS: ReadonlyArray<{ id: Breakdown; label: string }> = [{ id: 'purpose', label: t('By purpose') }, { id: 'source', label: t('By source') }, { id: 'model', label: t('By model') }];
 
 type Row = UsageFigures & { key: string; name: string; title?: string; cost: number | null };
 
+const BREAKDOWN_TEXT: Record<Breakdown, { column: string; caption: string }> = {
+  purpose: { column: t('Purpose'), caption: t('Model calls by purpose') },
+  source: { column: t('Source'), caption: t('Model calls by source') },
+  model: { column: t('Model'), caption: t('Model calls by model') },
+};
+
 const COLUMNS: ReadonlyArray<DataTableColumn<Row>> = [
-  { key: 'cost', label: t('Cost'), align: 'right', render: (row) => <span className="font-semibold">{formatUsd(row.cost)}</span> },
-  { key: 'calls', label: t('Calls'), align: 'right', phone: 'aside', render: (row) => formatTokens(row.calls) },
+  { key: 'cost', label: t('Cost'), align: 'right', phone: 'aside', render: (row) => <span className="font-semibold">{formatUsd(row.cost)}</span> },
+  { key: 'calls', label: t('Calls'), align: 'right', render: (row) => formatTokens(row.calls) },
   { key: 'failed', label: t('Failed'), align: 'right', render: (row) => row.failed > 0 ? <StatusPill plain tone="red">{formatTokens(row.failed)}</StatusPill> : <span className="text-muted">0</span> },
   { key: 'input_tokens', label: t('Input'), align: 'right', muted: true, render: (row) => formatTokens(row.input_tokens) },
   { key: 'output_tokens', label: t('Output'), align: 'right', muted: true, render: (row) => formatTokens(row.output_tokens) },
@@ -45,6 +51,8 @@ export function AiCosts() {
 
   const rows: Row[] = !usage ? [] : breakdown === 'purpose'
     ? usage.by_purpose.map((entry) => ({ ...entry, key: entry.purpose, name: purposeLabel(entry.purpose), title: entry.purpose, cost: money?.by_purpose[entry.purpose] ?? null }))
+    : breakdown === 'source'
+    ? usage.by_source.map((entry) => ({ ...entry, key: entry.source, name: sourceLabel(entry.source), cost: money?.by_source[entry.source] ?? null }))
     : usage.by_model.map((entry) => ({ ...entry, key: entry.model ?? '', name: entry.model ?? t('Unknown model'), cost: money && !money.unpriced_models.includes(entry.model ?? '') ? money.by_model[entry.model ?? ''] ?? null : null }));
   if (money) rows.sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1));
   const chart = usage && dailyTokenSeries(usage);
@@ -80,8 +88,8 @@ export function AiCosts() {
 
         <Card title={t('Where it goes')} padding={0} actions={<Segmented<Breakdown> size="sm" label={t('Break down model usage')} value={breakdown} onChange={setBreakdown} options={BREAKDOWNS}/>}>
           <div className="mt-4 border-t border-hairline">
-            <DataTable rows={rows} rowKey={(row) => row.key} phoneQuiet={(row) => !row.calls} minWidth={880} caption={breakdown === 'purpose' ? t('Model calls by purpose') : t('Model calls by model')}
-              columns={[{ key: 'name', label: breakdown === 'purpose' ? t('Purpose') : t('Model'), render: (row) => <span title={row.title}>{row.name}</span> }, ...COLUMNS.filter((column) => money || column.key !== 'cost')]}/>
+            <DataTable rows={rows} rowKey={(row) => row.key} phoneQuiet={(row) => !row.calls} minWidth={880} caption={BREAKDOWN_TEXT[breakdown].caption}
+              columns={[{ key: 'name', label: BREAKDOWN_TEXT[breakdown].column, render: (row) => <span title={row.title}>{row.name}</span> }, ...COLUMNS.filter((column) => money || column.key !== 'cost')]}/>
           </div>
         </Card>
 

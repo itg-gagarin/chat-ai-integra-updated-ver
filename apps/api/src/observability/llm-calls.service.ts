@@ -86,15 +86,15 @@ const PURGE_SQL = `
   WITH gone AS (
     DELETE FROM llm_calls WHERE created_at < now() - make_interval(days => $1) RETURNING id
   ), kept AS (
-    INSERT INTO llm_usage_daily AS d (day, purpose, model, long_prompt, calls, failed, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens)
-    SELECT day, purpose, COALESCE(model, ''), long_prompt, sum(calls), sum(failed), sum(input_tokens), sum(output_tokens), sum(cache_read_input_tokens), sum(cache_creation_input_tokens)
-    FROM (SELECT (created_at AT TIME ZONE 'Asia/Jakarta')::date AS day, purpose, model, 1 AS calls, (status = 'error')::int AS failed,
+    INSERT INTO llm_usage_daily AS d (day, purpose, model, long_prompt, source, calls, failed, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens)
+    SELECT day, purpose, COALESCE(model, ''), long_prompt, source, sum(calls), sum(failed), sum(input_tokens), sum(output_tokens), sum(cache_read_input_tokens), sum(cache_creation_input_tokens)
+    FROM (SELECT (created_at AT TIME ZONE 'Asia/Jakarta')::date AS day, purpose, model, source, 1 AS calls, (status = 'error')::int AS failed,
             COALESCE(input_tokens, 0)::bigint + COALESCE(cache_read_input_tokens, 0) + COALESCE(cache_creation_input_tokens, 0) > 100000 AS long_prompt,
             COALESCE(input_tokens, 0) AS input_tokens, COALESCE(output_tokens, 0) AS output_tokens,
             COALESCE(cache_read_input_tokens, 0) AS cache_read_input_tokens, COALESCE(cache_creation_input_tokens, 0) AS cache_creation_input_tokens
           FROM llm_calls WHERE id IN (SELECT id FROM gone)) calls
-    GROUP BY 1, 2, 3, 4
-    ON CONFLICT (day, purpose, model, long_prompt) DO UPDATE SET
+    GROUP BY 1, 2, 3, 4, 5
+    ON CONFLICT (day, purpose, model, long_prompt, source) DO UPDATE SET
       calls = d.calls + excluded.calls, failed = d.failed + excluded.failed,
       input_tokens = d.input_tokens + excluded.input_tokens, output_tokens = d.output_tokens + excluded.output_tokens,
       cache_read_input_tokens = d.cache_read_input_tokens + excluded.cache_read_input_tokens,

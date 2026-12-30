@@ -30,15 +30,35 @@ describe('AI prices', () => {
 });
 
 describe('AiCostService', () => {
-  it('adds up per day, purpose and model, and names a model without a price', async () => {
-    const row = (over: object) => ({ day: '2026-12-01', purpose: 'reply', model: 'claude-sonnet-5-6', long: false, input: '0', output: '0', cache_read: '0', cache_write: '0', ...over });
+  it('adds up per day, purpose, source and model, and names a model without a price', async () => {
+    const row = (over: object) => ({ day: '2026-12-01', purpose: 'reply', model: 'claude-sonnet-5-6', long: false, source: 'channel', input: '0', output: '0', cache_read: '0', cache_write: '0', ...over });
     const query = vi.fn(async (sql: string) => ({ rows: sql.includes('generate_series') ? [{ day: '2026-12-01' }, { day: '2026-12-02' }]
-      : [row({ input: '1000000' }), row({ purpose: 'classify_category', model: 'claude-haiku-4-5-20251001', output: '1000000' }), row({ model: 'new-model', input: '10' }), row({ model: null })] }));
+      : [row({ input: '1000000' }), row({ purpose: 'classify_category', source: 'playground', model: 'claude-haiku-4-5-20251001', output: '1000000' }), row({ model: 'new-model', input: '10' }), row({ model: null })] }));
     expect(await new AiCostService({ query } as never).cost(7)).toMatchObject({
-      total: 7, daily: [{ day: '2026-12-01', cost: 7 }, { day: '2026-12-02', cost: 0 }], by_purpose: { reply: 2, classify_category: 5 },
+      total: 7, daily: [{ day: '2026-12-01', cost: 7 }, { day: '2026-12-02', cost: 0 }], by_purpose: { reply: 2, classify_category: 5 }, by_source: { channel: 2, playground: 5 },
       by_model: { 'claude-sonnet-5-6': 2, 'claude-haiku-4-5-20251001': 5 }, unpriced_models: ['new-model'],
       prices: [{ model: 'claude-haiku-4-5', input: 1 }, { model: 'claude-sonnet-5-6', input: 2 }],
     });
+  });
+
+  it.skipIf(!process.env.TEST_DATABASE_URL)('keeps where a call came from, before and after its record is purged', async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM llm_calls'); await client.query('DELETE FROM llm_usage_daily');
+      const database = { query: (sql: string, values: unknown[]) => client.query(sql, values) } as never;
+      for (const [source, input] of [['channel', 1000], ['playground', 3000], ['playground', 1000]]) await client.query(
+        `INSERT INTO llm_calls(purpose, source, model, input_tokens, status, created_at) VALUES ('reply', $1, 'claude-sonnet-5-6', $2, 'ok', now() - interval '400 days')`, [source, input]);
+      const seen = async () => ({ cost: (await new AiCostService(database).cost('all')).by_source, calls: (await new ModelUsageService(database).usage('all')).by_source.map((row) => [row.source, row.calls, row.input_tokens]) });
+      const before = await seen();
+      expect(before.calls).toEqual([['playground', 2, 4000], ['channel', 1, 1000]]);
+      expect(before.cost.playground).toBeCloseTo(0.008, 9);
+      expect((await new LlmCallsService(database).purge(365)).deleted).toBe(3);
+      expect((await seen()).calls).toEqual(before.calls);
+    } finally {
+      await client.query('ROLLBACK'); client.release(); await pool.end();
+    }
   });
 
   it.skipIf(!process.env.TEST_DATABASE_URL)('tells long calls from many short ones in Postgres', async () => {

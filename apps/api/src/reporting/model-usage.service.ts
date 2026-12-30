@@ -28,6 +28,7 @@ export interface ModelUsage {
   daily: Array<{ day: string; calls: number; failed: number; total_tokens: number; by_purpose: Record<string, number> }>;
   by_purpose: Array<UsageFigures & { purpose: string }>;
   by_model: Array<UsageFigures & { model: string | null }>;
+  by_source: Array<UsageFigures & { source: string }>;
 }
 
 const WINDOW = `at >= now() - make_interval(days => $1)`;
@@ -45,6 +46,7 @@ const FIGURES = `
 const TOTALS_SQL = `SELECT ${FIGURES} FROM llm_usage WHERE ${WINDOW}`;
 const BY_PURPOSE_SQL = `SELECT purpose, ${FIGURES} FROM llm_usage WHERE ${WINDOW} GROUP BY purpose`;
 const BY_MODEL_SQL = `SELECT model, ${FIGURES} FROM llm_usage WHERE ${WINDOW} GROUP BY model`;
+const BY_SOURCE_SQL = `SELECT source, ${FIGURES} FROM llm_usage WHERE ${WINDOW} GROUP BY source`;
 
 const DAILY_SQL = `
   SELECT to_char(day, 'YYYY-MM-DD') AS day, purpose,
@@ -68,10 +70,11 @@ export class ModelUsageService {
 
   async usage(windowDays: number | 'all' = 30): Promise<ModelUsage> {
     const days = await usageDays(this.database, windowDays);
-    const [totals, byPurpose, byModel, daily, calendar] = await Promise.all([
+    const [totals, byPurpose, byModel, bySource, daily, calendar] = await Promise.all([
       this.database.query<FigureRow>(TOTALS_SQL, [days]),
       this.database.query<FigureRow & { purpose: string }>(BY_PURPOSE_SQL, [days]),
       this.database.query<FigureRow & { model: string | null }>(BY_MODEL_SQL, [days]),
+      this.database.query<FigureRow & { source: string }>(BY_SOURCE_SQL, [days]),
       this.database.query<{ day: string; purpose: string; calls: number; failed: number; total_tokens: string }>(DAILY_SQL, [days]),
       this.database.query<{ day: string }>(DAYS_SQL, [days, OVERVIEW_TIMEZONE]),
     ]);
@@ -94,6 +97,7 @@ export class ModelUsageService {
       totals: this.figures(totals.rows[0] ?? {}),
       daily: [...byDay.values()],
       by_purpose: byPurpose.rows.map((row) => ({ purpose: row.purpose, ...this.figures(row) })).sort(byTokens),
+      by_source: bySource.rows.map((row) => ({ source: row.source, ...this.figures(row) })).sort(byTokens),
       by_model: byModel.rows.map((row) => ({ model: row.model, ...this.figures(row) })).sort(byTokens),
     };
   }

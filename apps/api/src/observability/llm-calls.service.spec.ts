@@ -53,6 +53,7 @@ describe('ModelUsageService', () => {
         { day: '2026-10-29', purpose: 'reply', calls: 1, failed: 0, total_tokens: '700' },
         { day: '2026-10-29', purpose: 'classify_category', calls: 2, failed: 1, total_tokens: '230' },
       ] };
+      if (sql.includes('GROUP BY source')) return { rows: [{ source: 'playground', ...figures }] };
       if (sql.includes('GROUP BY purpose')) return { rows: [{ purpose: 'reply', ...figures }] };
       if (sql.includes('GROUP BY model')) return { rows: [{ model: 'claude-sonnet-5', ...figures }] };
       return { rows: [figures] };
