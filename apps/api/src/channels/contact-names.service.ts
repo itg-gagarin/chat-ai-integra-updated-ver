@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { errorText, logEvent } from '../observability/structured-log';
+import { READS_A_MINUTE, readGateway } from './gateway-reads';
 
-const PER_RUN = 40;
-const LANES = 5;
+/** As many as the gateway may be asked in a minute (gateway-reads.ts). */
+const PER_RUN = READS_A_MINUTE.names;
+const LANES = 2;
 const TIMEOUT_MS = 5_000;
 const LONGEST_NAME = 120;
 /** The key may not read customers: asking again every minute would not change that. */
@@ -70,11 +72,7 @@ export class ContactNamesService {
   }
 
   private async ask(number: string): Promise<string | null> {
-    const base = process.env.WA_GATEWAY_BASE_URL!.replace(/\/$/, '');
-    const response = await fetch(`${base}/public/customers/${number}`, {
-      headers: { Authorization: `Bearer ${process.env.WA_GATEWAY_SERVICE_TOKEN}` },
-      redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const response = await readGateway('names', `/public/customers/${number}`, TIMEOUT_MS);
     if (response.status === 404) return null;
     if (response.status === 401 || response.status === 403) this.refusedUntil = Date.now() + REFUSED_FOR_MS;
     if (!response.ok) throw new GatewayUnavailable(`The gateway answered ${response.status} to a customer lookup`);

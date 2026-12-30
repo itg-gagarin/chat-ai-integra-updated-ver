@@ -48,14 +48,14 @@ export function WhatsappImportCard() {
     ...(state.unread ? [[t('Customers that could not be read'), state.unread] as [string, number]] : []),
   ] : [];
 
-  return <Card title={t('Past WhatsApp messages')} subtitle={t('What staff sent from WhatsApp before the platform read it')}
+  return <Card title={t('Past WhatsApp messages')} subtitle={t('What staff sent from WhatsApp in the last 2 days')}
     actions={state ? <StatusPill dot tone={running ? 'amber' : state.status === 'done' ? 'emerald' : 'red'}>
       {running ? (state.mode === 'check' ? t('Checking') : t('Importing')) : state.status === 'done' ? (state.mode === 'check' ? t('Checked') : t('Imported')) : t('Stopped')}
     </StatusPill> : undefined}>
     <div className="flex flex-col gap-4">
       {state && <div className="flex max-w-xl flex-col gap-3">
         <span className="text-small text-muted tabular-nums">
-          {running ? t('{0} of {1} customers read. You can leave this page.', state.customers, state.total) : t('{0} customers read, {1}', state.customers, formatDateTime(state.finished_at))}
+          {running && !state.total ? t('Waiting for the chat list. This can take a minute.') : running ? t('{0} of {1} customers read, about 10 a minute. You can leave this page.', state.customers, state.total) : t('{0} customers read, {1}', state.customers, formatDateTime(state.finished_at))}
           {state.oldest ? ` · ${t('oldest message {0}', formatDate(state.oldest))}` : ''}
         </span>
         <dl className="m-0 divide-y divide-hairline rounded-md border border-hairline">

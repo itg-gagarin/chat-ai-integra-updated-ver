@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationSessionService } from '../intake/conversation-session.service';
+import { READS_A_MINUTE, resetGatewayReads } from './gateway-reads';
 import { gatewayMessage, sentByPerson } from './whatsapp-staff';
 import { WHATSAPP_STAFF_KEY, WhatsAppStaffService } from './whatsapp-staff.service';
 
@@ -44,6 +45,7 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
   afterAll(async () => { await pool?.end(); });
   beforeEach(async () => {
     vi.stubGlobal('fetch', fetchMock);
+    resetGatewayReads();
     vi.stubEnv('WA_GATEWAY_BASE_URL', 'https://gateway.test/api/v1');
     vi.stubEnv('WA_GATEWAY_SERVICE_TOKEN', 'token');
     vi.stubEnv('WHATSAPP_PHONE_NUMBER_ID', 'line-1');
@@ -178,6 +180,20 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
     expect(await service.run(NOW)).toMatchObject({ added: 0 });
   });
 
+  it('reads a few chats a minute, the longest waiting first, and an unchanged chat only once', async () => {
+    const numbers = Array.from({ length: 15 }, (_, index) => `${number}${String(index).padStart(2, '0')}`);
+    for (const value of numbers) await client.query(`INSERT INTO contacts(channel, external_id) VALUES ('whatsapp', $1)`, [value]);
+    const list = numbers.map((value, index) => ({ phone_number: value, last_message: { timestamp: ago(4 - index * 0.1) } }));
+    fetchMock.mockImplementation(async (url: string) => ({ status: 200, ok: true, json: async () => (url.includes('/messages?') ? { data: { messages: [] } } : { data: list }) }));
+    const read = () => fetchMock.mock.calls.map(([url]) => /conversations\/(\d+)/.exec(String(url))?.[1]).filter(Boolean);
+    await service.run(NOW);
+    expect(read()).toEqual(numbers.slice(0, READS_A_MINUTE.live - 1));
+    resetGatewayReads();
+    fetchMock.mockClear();
+    await service.run(NOW);
+    expect(read()).toEqual(numbers.slice(READS_A_MINUTE.live - 1));
+  });
+
   it('does not move on when the gateway is down, and leaves a refused key alone', async () => {
     const since = async () => (await client.query<{ since: string }>(`SELECT value->>'since' AS since FROM app_settings WHERE key = $1`, [WHATSAPP_STAFF_KEY])).rows[0]!.since;
     const before = await since();
@@ -195,15 +211,16 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
     const actor = async () => ({ id: (await client.query<{ id: string }>(
       `INSERT INTO admin_users(display_name, email, password_hash, role) VALUES ('x', $1, 'x', 'SUPER_ADMIN') RETURNING id`, [`${number}@example.test`])).rows[0]!.id, email: 'admin@example.test' });
     const DAY = 1440;
+    const H = 60;
     const finish = async () => { let state = await service.advanceImport(NOW); for (let i = 0; i < 5 && state?.status === 'running'; i += 1) state = await service.advanceImport(NOW); return state!; };
     // Only this test's customer: the shared test database may hold others.
     beforeEach(async () => { await client.query(`UPDATE contacts SET channel = 'x-' || channel WHERE channel = 'whatsapp' AND id <> $1`, [contact]); });
 
     it('counts first, saves nothing, then files each message where it belongs without touching the conversation', async () => {
-      const first = await conversation('CLOSED', 10 * DAY, 9 * DAY);
-      const second = await conversation('AI_ACTIVE', 5 * DAY, 4 * DAY);
+      const first = await conversation('CLOSED', 46 * H, 45 * H);
+      const second = await conversation('AI_ACTIVE', 36 * H, 35 * H);
       const before = (await client.query('SELECT id, status, last_message_at FROM conversations WHERE contact_id = $1 ORDER BY id', [contact])).rows;
-      messages = [outbound('two', 3 * DAY), outbound('one', 8 * DAY), outbound('early', 20 * DAY), outbound('sys', 3 * DAY, { source: 'API' }), outbound('live', 5)];
+      messages = [outbound('two', 30 * H), outbound('one', 40 * H), outbound('early', 47 * H), outbound('old', 3 * DAY), outbound('sys', 30 * H, { source: 'API' }), outbound('live', 5)];
       const by = await actor();
       await service.startImport({ mode: 'check', include_other: false }, by, NOW);
       await expect(service.startImport({ mode: 'import', include_other: false }, by, NOW)).rejects.toThrow('already running');
@@ -222,19 +239,40 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
     });
 
     it('reads every page, and stops where the cursor repeats', async () => {
-      await conversation('CLOSED', 10 * DAY, 9 * DAY);
-      fetchMock.mockImplementation(async (url: string) => ({ status: 200, ok: true, json: async () => ({
-        data: { messages: [outbound(url.includes('cursor=') ? 'p2' : 'p1', 8 * DAY)] }, pagination: { has_more: true, next_cursor: 'c1' } }) }));
+      await conversation('CLOSED', 46 * H, 45 * H);
+      fetchMock.mockImplementation(async (url: string) => ({ status: 200, ok: true, json: async () => (!url.includes('/messages?') ? { data: [{ phone_number: number, last_message: { timestamp: ago(0) } }] } : {
+        data: { messages: [outbound(url.includes('cursor=') ? 'p2' : 'p1', 40 * H)] }, pagination: { has_more: true, next_cursor: 'c1' } }) }));
       await service.startImport({ mode: 'check', include_other: false }, await actor(), NOW);
       expect(await finish()).toMatchObject({ status: 'done', staff: 2 });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('asks for no further page once it is past the two days', async () => {
+      await conversation('CLOSED', 46 * H, 45 * H);
+      fetchMock.mockImplementation(async (url: string) => ({ status: 200, ok: true, json: async () => (!url.includes('/messages?') ? { data: [{ phone_number: number, last_message: { timestamp: ago(0) } }] } : {
+        data: { messages: [outbound('new', 40 * H), outbound('old', 3 * DAY)] }, pagination: { has_more: true, next_cursor: 'c1' } }) }));
+      await service.startImport({ mode: 'check', include_other: false }, await actor(), NOW);
+      expect(await finish()).toMatchObject({ status: 'done', staff: 1 });
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it('waits when WhatsApp asks for a pause, and goes on where it was', async () => {
+      await conversation('CLOSED', 46 * H, 45 * H);
+      messages = [outbound('one', 40 * H)];
+      await service.startImport({ mode: 'check', include_other: false }, await actor(), NOW);
+      fetchMock.mockResolvedValueOnce({ status: 429, ok: false, headers: new Headers({ 'retry-after': '120' }) });
+      expect(await service.advanceImport(NOW)).toMatchObject({ status: 'running', customers: 0, unread: 0, error: null });
+      await service.advanceImport(NOW);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      resetGatewayReads();
+      expect(await finish()).toMatchObject({ status: 'done', customers: 1, staff: 1 });
+    });
+
     it('stops when the key is refused, and says why', async () => {
-      await conversation('CLOSED', 10 * DAY, 9 * DAY);
+      await conversation('CLOSED', 46 * H, 45 * H);
       fetchMock.mockResolvedValue({ status: 403, ok: false });
       await service.startImport({ mode: 'check', include_other: false }, await actor(), NOW);
-      expect(await finish()).toMatchObject({ status: 'stopped', unread: 1, error: expect.stringContaining('403') });
+      expect(await finish()).toMatchObject({ status: 'stopped', error: expect.stringContaining('403') });
       await expect(service.startImport({ mode: 'check', include_other: false }, { id: '', email: '' }, NOW)).rejects.toThrow('cannot be read');
     });
   });

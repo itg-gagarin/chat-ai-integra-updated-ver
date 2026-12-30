@@ -1,4 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { pauseGatewayReads } from './gateway-reads';
 
 /**
  * Outbound payload kinds. Only `text` is implemented: the installed gateway
@@ -82,6 +83,7 @@ export class GatewayClientService {
         if (response.ok) {
           lastError = new Error(`${contract.label} returned ${response.status} ${contract.unconfirmed}`);
         } else {
+          if (response.status === 429) pauseGatewayReads(response.headers?.get('retry-after'));
           if (!RETRYABLE_STATUS.includes(response.status)) throw new GatewayRejection(contract.label, response.status, this.detail(body));
           lastError = new Error(`${contract.label} transient error ${response.status}`);
         }

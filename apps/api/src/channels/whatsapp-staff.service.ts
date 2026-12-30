@@ -4,6 +4,7 @@ import { ConversationSessionService, SESSION_STATUS } from '../intake/conversati
 import { errorText, logEvent } from '../observability/structured-log';
 import { sessionWindows } from '../settings/session-windows';
 import { TestingModeService } from '../settings/testing-mode.service';
+import { GatewayBusy, readGateway, type ReadKind } from './gateway-reads';
 import { gatewayMessage, isOwnSend, sentByPerson, settling, type GatewayMessage } from './whatsapp-staff';
 
 export const WHATSAPP_STAFF_KEY = 'whatsapp_staff_sync';
@@ -21,6 +22,7 @@ const OVERLAP_MS = 2 * 60_000;
 const LOOK_BACK_MS = 24 * HOUR_MS;
 const REFUSED_FOR_MS = HOUR_MS;
 const FAILURES = 3;
+const SEEN = 5_000;
 /** Written this soon after the last message of a closed conversation, it is the end of that one. */
 const SAME_TALK_MS = 10 * 60_000;
 
@@ -35,20 +37,21 @@ type Counts = { added: number; taken_over: number; own: number };
  */
 export interface StaffImport {
   mode: 'check' | 'import'; include_other: boolean; status: 'running' | 'done' | 'stopped';
-  /** The last contact read, so a restart goes on from there. */
-  after: string | null;
+  /** Contacts still to read, so a restart goes on from there. Null until the chat list has been asked for. */
+  queue: string[] | null;
   customers: number; total: number; staff: number; other: number; own: number; no_conversation: number; not_allowed: number; unread: number;
   oldest: string | null; error: string | null; started_at: string; finished_at: string | null; by: string;
 }
 const HISTORY_PAGES = 50;
-const IMPORT_BATCH = 30;
-const IMPORT_LANES = 3;
+/** Only what was sent this long before it was started (decided 2026-12-30). */
+const IMPORT_BACK_MS = 48 * HOUR_MS;
+/** Between two lookups of the import, so they never come in a burst. */
+const IMPORT_PAUSE_MS = 1_000;
 /** The worker comes back every minute and waits two at most. */
 const IMPORT_BUDGET_MS = 40_000;
 
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 const staffKey = (message: GatewayMessage) => `wa-staff:${message.id}`;
-const WITH_CONVERSATION = `ct.channel = 'whatsapp' AND ct.external_id ~ '^\\+?[0-9]{6,20}$'
-  AND EXISTS (SELECT 1 FROM conversations c WHERE c.contact_id = ct.id AND c.channel = 'whatsapp')`;
 const instant = (value: unknown): number => (typeof value === 'string' ? new Date(value).getTime() : NaN);
 
 /**
@@ -63,6 +66,8 @@ const instant = (value: unknown): number => (typeof value === 'string' ? new Dat
 export class WhatsAppStaffService {
   private readonly logger = new Logger(WhatsAppStaffService.name);
   private refusedUntil = 0;
+  /** The newest message of each chat already read, so an unchanged chat is not asked for again. */
+  private readonly seen = new Map<string, number>();
 
   constructor(
     private readonly database: DatabaseService,
@@ -81,22 +86,29 @@ export class WhatsAppStaffService {
     const sources: Record<string, number> = {};
     try {
       const changed = await this.changedSince(cursor.since.getTime() - OVERLAP_MS);
-      const known = await this.known(changed);
+      const known = (await this.known(changed)).filter((entry) => this.seen.get(entry.contact.id) !== entry.at);
       const batch = known.slice(0, PER_RUN);
       let failures = 0;
+      let handled = 0;
       for (const entry of batch) {
         try {
           const counts = await this.read(entry.contact, cursor, now, RUN_TIMEOUT_MS, sources);
           total.customers += 1; total.added += counts.added; total.taken_over += counts.taken_over; total.own += counts.own;
+          // A message this new may have been left for the next run.
+          if (now.getTime() - entry.at > OVERLAP_MS / 2) this.seen.set(entry.contact.id, entry.at);
         } catch (error) {
+          if (error instanceof GatewayBusy) break;
           failures += 1;
           // One chat that cannot be read must not hold up the others; a gateway that is down stops the run.
           if (failures >= FAILURES || Date.now() < this.refusedUntil) throw error;
           logEvent(this.logger, 'warn', 'whatsapp_staff_chat_unread', { contact_id: entry.contact.id, error: errorText(error) });
         }
+        handled += 1;
       }
-      const last = batch[batch.length - 1];
-      await this.save({ from: cursor.from, since: known.length > batch.length && last ? new Date(last.at) : now });
+      // Whoever was not reached is still ahead of the cursor, and first in line next time.
+      const next = known[handled];
+      await this.save({ from: cursor.from, since: next ? new Date(Math.min(next.at, now.getTime())) : now });
+      if (this.seen.size > SEEN) this.seen.clear();
     } catch (error) {
       logEvent(this.logger, 'warn', 'whatsapp_staff_stopped', { ...total, error: errorText(error) });
       return total;
@@ -118,7 +130,7 @@ export class WhatsAppStaffService {
       if (!cursor) return;
       // What is already stored counts even when the gateway does not answer now.
       await this.heldSinceClosing(conversationId, row.id, now);
-      await this.read(row, cursor, now, CHECK_TIMEOUT_MS);
+      await this.read(row, cursor, now, CHECK_TIMEOUT_MS, {}, 'check');
     } catch (error) {
       logEvent(this.logger, 'warn', 'whatsapp_staff_check_failed', { conversation_id: conversationId, error: errorText(error) });
     }
@@ -131,10 +143,8 @@ export class WhatsAppStaffService {
   /** Queued only: the worker does the reading, so a restart or a closed browser does not lose it. */
   async startImport(input: { mode: 'check' | 'import'; include_other: boolean }, actor: { id: string; email: string }, now = new Date()): Promise<StaffImport> {
     if (!this.ready()) throw new ConflictException('The WhatsApp gateway cannot be read now: it is not set up, switched off, or it refused the key');
-    const total = (await this.database.query<{ total: number }>(
-      `SELECT count(*)::int AS total FROM contacts ct WHERE ${WITH_CONVERSATION}`)).rows[0]!.total;
     const state: StaffImport = {
-      ...input, status: 'running', after: null, customers: 0, total, staff: 0, other: 0, own: 0, no_conversation: 0, not_allowed: 0, unread: 0,
+      ...input, status: 'running', queue: null, customers: 0, total: 0, staff: 0, other: 0, own: 0, no_conversation: 0, not_allowed: 0, unread: 0,
       oldest: null, error: null, started_at: now.toISOString(), finished_at: null, by: actor.email,
     };
     const saved = await this.database.query(
@@ -142,7 +152,7 @@ export class WhatsAppStaffService {
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()
          WHERE app_settings.value->>'status' <> 'running' RETURNING key`, [WHATSAPP_IMPORT_KEY, JSON.stringify(state), actor.id]);
     if (!saved.rows[0]) throw new ConflictException('A check or an import is already running');
-    logEvent(this.logger, 'info', 'whatsapp_import_started', { mode: input.mode, include_other: input.include_other, by: actor.id, total });
+    logEvent(this.logger, 'info', 'whatsapp_import_started', { mode: input.mode, include_other: input.include_other, by: actor.id });
     return state;
   }
 
@@ -153,36 +163,42 @@ export class WhatsAppStaffService {
     const cursor = await this.cursor();
     // Later messages belong to the reading that runs every minute, which also takes conversations over.
     const until = new Date(cursor ? Math.max(cursor.from.getTime(), now.getTime() - LOOK_BACK_MS) : now.getTime());
+    const from = new Date(instant(state.started_at) - IMPORT_BACK_MS);
     const deadline = Date.now() + budget;
     let failures = 0;
-    while (state.status === 'running' && Date.now() < deadline) {
-      const batch = (await this.database.query<Contact>(
-        `SELECT ct.id, ct.external_id FROM contacts ct WHERE ${WITH_CONVERSATION} AND ($1::uuid IS NULL OR ct.id > $1::uuid) ORDER BY ct.id LIMIT ${IMPORT_BATCH}`,
-        [state.after])).rows;
-      if (!batch.length) { state.status = 'done'; break; }
-      const waiting = [...batch];
-      const lane = async () => {
-        for (let contact = waiting.shift(); contact; contact = waiting.shift()) {
-          try {
-            await this.importContact(contact, state, until);
-            failures = 0;
-          } catch (error) {
-            failures += 1;
-            state.unread += 1;
-            state.error = errorText(error);
-          }
-          state.customers += 1;
-          if (failures >= FAILURES * IMPORT_LANES || Date.now() < this.refusedUntil) { state.status = 'stopped'; return; }
+    try {
+      if (!state.queue) {
+        state.queue = (await this.known(await this.changedSince(from.getTime(), 'import'))).map((entry) => entry.contact.id);
+        state.total = state.queue.length;
+        await this.saveImport(state);
+      }
+      while (state.queue.length && Date.now() < deadline) {
+        const contact = (await this.database.query<Contact>('SELECT id, external_id FROM contacts WHERE id = $1', [state.queue[0]])).rows[0];
+        // Counted on a copy: a customer left halfway is read again whole.
+        const counted = { ...state };
+        try {
+          if (contact) await this.importContact(contact, counted, from, until);
+          failures = 0;
+        } catch (error) {
+          if (error instanceof GatewayBusy) throw error;
+          failures += 1;
+          counted.unread += 1;
+          counted.error = errorText(error);
         }
-      };
-      await Promise.all(Array.from({ length: IMPORT_LANES }, lane));
-      if (state.status === 'running') state.after = batch[batch.length - 1]!.id;
-      await this.saveImport(state);
+        Object.assign(state, counted, { customers: state.customers + 1, queue: state.queue.slice(1) });
+        if (failures >= FAILURES || Date.now() < this.refusedUntil) { state.status = 'stopped'; break; }
+        await this.saveImport(state);
+        await pause(IMPORT_PAUSE_MS);
+      }
+      if (state.status === 'running' && !state.queue.length) state.status = 'done';
+    } catch (error) {
+      // A pause the gateway asked for is nothing wrong: the rest follows in the next minutes.
+      if (!(error instanceof GatewayBusy)) { state.status = 'stopped'; state.error = errorText(error); }
     }
     if (state.status !== 'running') {
       state.finished_at = new Date().toISOString();
       await this.saveImport(state);
-      const { by: _by, after: _after, ...counts } = state;
+      const { by: _by, queue: _queue, ...counts } = state;
       logEvent(this.logger, state.status === 'done' ? 'info' : 'warn', 'whatsapp_import_finished', counts);
     }
     return state;
@@ -192,10 +208,10 @@ export class WhatsAppStaffService {
     await this.database.query('UPDATE app_settings SET value = $2, updated_at = now() WHERE key = $1', [WHATSAPP_IMPORT_KEY, JSON.stringify(state)]);
   }
 
-  /** One customer's whole history. Each message goes to the conversation that was the latest when it was sent. */
-  private async importContact(contact: Contact, state: StaffImport, until: Date): Promise<void> {
+  /** What one customer was sent in that time. Each message goes to the conversation that was the latest when it was sent. */
+  private async importContact(contact: Contact, state: StaffImport, from: Date, until: Date): Promise<void> {
     if (!await this.mayRead(contact.external_id)) { state.not_allowed += 1; return; }
-    const messages = (await this.history(contact.external_id)).filter((message) => message.at.getTime() <= until.getTime());
+    const messages = (await this.history(contact.external_id, from)).filter((message) => message.at.getTime() > from.getTime() && message.at.getTime() <= until.getTime());
     if (!messages.length) return;
     const own = await this.ownSends(contact.id, new Date(0));
     const stored = new Set((await this.database.query<{ key: string }>(
@@ -215,17 +231,20 @@ export class WhatsAppStaffService {
     }
   }
 
-  private async history(number: string): Promise<GatewayMessage[]> {
+  private async history(number: string, from: Date): Promise<GatewayMessage[]> {
     const found = new Map<string, GatewayMessage>();
     const asked = new Set<string>();
     let next = '';
     for (let page = 0; page < HISTORY_PAGES; page += 1) {
-      const body = await this.ask(`/public/conversations/${number.replace(/\D/g, '')}/messages?limit=${PAGE}&direction=outbound${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, RUN_TIMEOUT_MS);
+      if (page) await pause(IMPORT_PAUSE_MS);
+      const body = await this.ask('import', `/public/conversations/${number.replace(/\D/g, '')}/messages?limit=${PAGE}&direction=outbound${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, RUN_TIMEOUT_MS, page > 0);
       const data = body?.data as { messages?: unknown; pagination?: unknown } | undefined;
       for (const message of this.onOurLine(data?.messages)) found.set(message.id, message);
       const pagination = (body?.pagination ?? data?.pagination) as { has_more?: unknown; next_cursor?: unknown } | undefined;
       next = typeof pagination?.next_cursor === 'string' ? pagination.next_cursor : '';
-      if (pagination?.has_more !== true || !next || asked.has(next)) break;
+      // Newest first: a page that reaches back far enough is the last one needed.
+      const listed = Array.isArray(data?.messages) ? data.messages as Array<{ timestamp?: unknown } | null> : [];
+      if (pagination?.has_more !== true || !next || asked.has(next) || listed.some((message) => instant(message?.timestamp) < from.getTime())) break;
       asked.add(next);
     }
     return [...found.values()];
@@ -257,11 +276,11 @@ export class WhatsAppStaffService {
   }
 
   /** Numbers whose chat has something newer, oldest first. The list is taken to be newest first. */
-  private async changedSince(since: number): Promise<Array<{ digits: string; at: number }>> {
+  private async changedSince(since: number, kind: ReadKind = 'live'): Promise<Array<{ digits: string; at: number }>> {
     const changed = new Map<string, number>();
     let next = '';
     for (let page = 0; page < PAGES; page += 1) {
-      const body = await this.ask(`/public/conversations?limit=${PAGE}&channel=whatsapp${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, RUN_TIMEOUT_MS);
+      const body = await this.ask(kind, `/public/conversations?limit=${PAGE}&channel=whatsapp${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, RUN_TIMEOUT_MS, page > 0);
       const chats = Array.isArray(body?.data) ? body.data as Array<{ phone_number?: unknown; last_message?: { timestamp?: unknown } | null }> : [];
       let newer = 0;
       for (const chat of chats) {
@@ -287,10 +306,10 @@ export class WhatsAppStaffService {
     return rows.map((contact) => ({ contact, at: at.get(contact.external_id.replace(/\D/g, '')) ?? 0 })).sort((a, b) => a.at - b.at);
   }
 
-  private async read(contact: Contact, cursor: Cursor, now: Date, timeout: number, sources: Record<string, number> = {}): Promise<Counts> {
+  private async read(contact: Contact, cursor: Cursor, now: Date, timeout: number, sources: Record<string, number> = {}, kind: ReadKind = 'live'): Promise<Counts> {
     const counts: Counts = { added: 0, taken_over: 0, own: 0 };
     if (!await this.mayRead(contact.external_id)) return counts;
-    const body = await this.ask(`/public/conversations/${contact.external_id.replace(/\D/g, '')}/messages?limit=${MESSAGES}&direction=outbound`, timeout);
+    const body = await this.ask(kind, `/public/conversations/${contact.external_id.replace(/\D/g, '')}/messages?limit=${MESSAGES}&direction=outbound`, timeout);
     const listed = (body?.data as { messages?: unknown } | undefined)?.messages;
     const from = Math.max(cursor.from.getTime(), now.getTime() - LOOK_BACK_MS);
     const messages = this.onOurLine(listed)
@@ -396,10 +415,8 @@ export class WhatsAppStaffService {
     return result.outcome === 'taken_over';
   }
 
-  private async ask(path: string, timeout: number): Promise<Record<string, unknown> | null> {
-    const response = await fetch(`${process.env.WA_GATEWAY_BASE_URL!.replace(/\/$/, '')}${path}`, {
-      headers: { Authorization: `Bearer ${process.env.WA_GATEWAY_SERVICE_TOKEN}` }, redirect: 'error', signal: AbortSignal.timeout(timeout),
-    });
+  private async ask(kind: ReadKind, path: string, timeout: number, more = false): Promise<Record<string, unknown> | null> {
+    const response = await readGateway(kind, path, timeout, more);
     if (response.status === 404) return null;
     if (response.status === 401 || response.status === 403) this.refusedUntil = Date.now() + REFUSED_FOR_MS;
     if (!response.ok) throw new Error(`The gateway answered ${response.status} to a chat lookup`);

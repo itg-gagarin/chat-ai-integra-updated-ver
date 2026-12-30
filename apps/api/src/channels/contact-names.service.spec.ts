@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContactNamesService, customerName } from './contact-names.service';
+import { resetGatewayReads } from './gateway-reads';
 
 const answer = (status: number, body: unknown = {}) => ({ status, ok: status < 400, json: async () => body });
 
@@ -20,6 +21,7 @@ describe('customer names from the gateway', () => {
     vi.stubEnv('WA_GATEWAY_BASE_URL', 'https://gateway.test/api/v1/');
     vi.stubEnv('WA_GATEWAY_SERVICE_TOKEN', 'token');
     fetchMock.mockReset();
+    resetGatewayReads();
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
