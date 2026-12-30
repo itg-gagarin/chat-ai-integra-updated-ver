@@ -33,7 +33,7 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
   const NOW = new Date();
   const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
   const number = `6297${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`;
-  const testing = { listed: vi.fn(), allows: vi.fn() };
+  const testing = { listed: vi.fn(), allows: vi.fn(), get: vi.fn() };
   const fetchMock = vi.fn();
   const database = {
     query: (text: string, values: unknown[] = []) => client.query(text, values),
@@ -192,50 +192,47 @@ describe.skipIf(!DATABASE_URL)('staff messages from WhatsApp in Postgres', () =>
   });
 
   describe('the import of older messages', () => {
-    const actor = async () => ({ id: (await client.query<{ id: string }>(
-      `INSERT INTO admin_users(display_name, email, password_hash, role) VALUES ('x', $1, 'x', 'SUPER_ADMIN') RETURNING id`, [`${number}@example.test`])).rows[0]!.id, email: 'admin@example.test' });
     const DAY = 1440;
-    const finish = async () => { let state = await service.advanceImport(NOW); for (let i = 0; i < 5 && state?.status === 'running'; i += 1) state = await service.advanceImport(NOW); return state!; };
+    const conversations = async () => (await client.query('SELECT id, status, last_message_at FROM conversations WHERE contact_id = $1 ORDER BY id', [contact])).rows;
     // Only this test's customer: the shared test database may hold others.
-    beforeEach(async () => { await client.query(`UPDATE contacts SET channel = 'x-' || channel WHERE channel = 'whatsapp' AND id <> $1`, [contact]); });
+    beforeEach(async () => {
+      await client.query(`UPDATE contacts SET channel = 'x-' || channel WHERE channel = 'whatsapp' AND id <> $1`, [contact]);
+      await client.query(`DELETE FROM app_settings WHERE key = 'whatsapp_staff_import'`);
+      testing.get.mockResolvedValue({ enabled: false });
+    });
 
-    it('counts first, saves nothing, then files each message where it belongs without touching the conversation', async () => {
+    it('files each message where it belongs, without touching the conversation, and only once', async () => {
       const first = await conversation('CLOSED', 10 * DAY, 9 * DAY);
       const second = await conversation('AI_ACTIVE', 5 * DAY, 4 * DAY);
-      const before = (await client.query('SELECT id, status, last_message_at FROM conversations WHERE contact_id = $1 ORDER BY id', [contact])).rows;
+      const before = await conversations();
       messages = [outbound('two', 3 * DAY), outbound('one', 8 * DAY), outbound('early', 20 * DAY), outbound('sys', 3 * DAY, { source: 'API' }), outbound('live', 5)];
-      const by = await actor();
-      await service.startImport({ mode: 'check', include_other: false }, by, NOW);
-      await expect(service.startImport({ mode: 'import', include_other: false }, by, NOW)).rejects.toThrow('already running');
-      expect(await finish()).toMatchObject({ status: 'done', customers: 1, total: 1, staff: 2, other: 1, no_conversation: 1, own: 0 });
-      expect(await stored(first)).toEqual([]);
-
-      await service.startImport({ mode: 'import', include_other: false }, by, NOW);
-      expect(await finish()).toMatchObject({ mode: 'import', status: 'done', staff: 2 });
+      expect(await service.advanceImport(NOW)).toMatchObject({ status: 'done', customers: 1, staff: 2, other: 1, no_conversation: 1, own: 0 });
       expect((await stored(first)).map((row) => row.text)).toEqual(['Pesan one']);
       expect((await stored(second)).map((row) => row.text)).toEqual(['Pesan two']);
-      expect((await client.query('SELECT id, status, last_message_at FROM conversations WHERE contact_id = $1 ORDER BY id', [contact])).rows).toEqual(before);
-
-      await service.startImport({ mode: 'import', include_other: true }, by, NOW);
-      expect(await finish()).toMatchObject({ staff: 0, other: 1, own: 2 });
-      expect(await stored(second)).toHaveLength(2);
+      expect(await conversations()).toEqual(before);
+      fetchMock.mockClear();
+      expect(await service.advanceImport(NOW)).toMatchObject({ status: 'done', staff: 2 });
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('reads every page, and stops where the cursor repeats', async () => {
       await conversation('CLOSED', 10 * DAY, 9 * DAY);
       fetchMock.mockImplementation(async (url: string) => ({ status: 200, ok: true, json: async () => ({
         data: { messages: [outbound(url.includes('cursor=') ? 'p2' : 'p1', 8 * DAY)] }, pagination: { has_more: true, next_cursor: 'c1' } }) }));
-      await service.startImport({ mode: 'check', include_other: false }, await actor(), NOW);
-      expect(await finish()).toMatchObject({ status: 'done', staff: 2 });
+      expect(await service.advanceImport(NOW)).toMatchObject({ status: 'done', staff: 2 });
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('stops when the key is refused, and says why', async () => {
+    it('waits for testing mode and for a refused key, then goes on', async () => {
       await conversation('CLOSED', 10 * DAY, 9 * DAY);
-      fetchMock.mockResolvedValue({ status: 403, ok: false });
-      await service.startImport({ mode: 'check', include_other: false }, await actor(), NOW);
-      expect(await finish()).toMatchObject({ status: 'stopped', unread: 1, error: expect.stringContaining('403') });
-      await expect(service.startImport({ mode: 'check', include_other: false }, { id: '', email: '' }, NOW)).rejects.toThrow('cannot be read');
+      messages = [outbound('one', 8 * DAY)];
+      testing.get.mockResolvedValue({ enabled: true });
+      expect(await service.advanceImport(NOW)).toBeNull();
+      testing.get.mockResolvedValue({ enabled: false });
+      fetchMock.mockResolvedValueOnce({ status: 403, ok: false });
+      expect(await service.advanceImport(NOW)).toMatchObject({ status: 'waiting', error: expect.stringContaining('403') });
+      const restarted = new WhatsAppStaffService(database as never, new ConversationSessionService(database as never), testing as never);
+      expect(await restarted.advanceImport(NOW)).toMatchObject({ status: 'done', staff: 1, error: null });
     });
   });
 });
