@@ -7,7 +7,7 @@ import { openableMediaUrl } from '../pic/media-download';
 import { conversationCategoryJoins } from '../reporting/conversation-category.sql';
 import type { DataScope } from '../auth/departments';
 import type { CarriedContext } from './carried-context';
-import { markRead, unreadConversations, unreadMessages } from './conversation-reads';
+import { customerKeySql, markEarlierRead, markRead, unreadConversations, unreadMessages } from './conversation-reads';
 import { assertConversationVisible, teamInScope, categoryInScopeSql, scopeParameter } from './conversation-scope';
 import { notAnsweredSql } from './reply-recovery';
 import { emailLanguage, emailTeam } from '../email/email-rules';
@@ -230,6 +230,7 @@ interface ListRow {
   confidential?: boolean | null;
   mail_subject?: string | null; mail_count?: number | null; mail_files?: unknown;
   total_count?: string | number | null;
+  thread_ids?: string[];
 }
 
 /**
@@ -383,12 +384,12 @@ const DELIVERIES_SQL = `
  * newer inbound message whose worker job is pending or failed has no categorization yet; it is
  * counted in unclassified_newer_inbound rather than hidden.
  */
-interface ListOptions { manualOnly: boolean; notAnswered: boolean; channel: ListChannel | null }
+interface ListOptions { manualOnly: boolean; notAnswered: boolean; channel: ListChannel | null; perCustomer: boolean }
 
 function listCtes(options: ListOptions) {
   return `
   WITH summarized AS (
-    SELECT c.id, c.status, c.channel, c.started_at, c.last_message_at,
+    SELECT c.id, c.contact_id, c.status, c.channel, c.started_at, c.last_message_at,
            ct.external_id, ct.display_name,
            CASE WHEN agg.messages > 0 THEN labelled.category END AS category,
            CASE WHEN agg.messages > 0 THEN COALESCE(opening.needs_manual_review, false) END AS needs_manual_review,
@@ -448,18 +449,29 @@ function listCtes(options: ListOptions) {
       -- OTHERS one, is in no department, so only a caller without a limit sees it.
       AND ($5::text[] IS NULL OR ${categoryInScopeSql('s.category', '$5', 's.id')})${options.manualOnly ? `
       AND s.manually_labelled` : ''}
+  ),
+  -- A WhatsApp customer is one row, however often they came back (2026-12-30): their newest
+  -- conversation, with the earlier ones above it in the thread. A confidential one keeps its own row:
+  -- beside the others it would say who sent it. A filter looks for single conversations, so it lists those.
+  customers AS (${options.perCustomer ? `
+    SELECT * FROM (
+      SELECT m.*, row_number() OVER customer_order AS newest_first, array_agg(m.id) OVER (PARTITION BY ${customerKeySql('m', 'm.confidential')}) AS thread_ids
+      FROM matching m
+      WINDOW customer_order AS (PARTITION BY ${customerKeySql('m', 'm.confidential')} ORDER BY m.started_at DESC, m.id DESC)
+    ) ranked WHERE newest_first = 1` : `
+    SELECT m.*, ARRAY[m.id] AS thread_ids FROM matching m`}
   )`;
 }
 
 /** How many conversations match, for a page past the end, where the page query returns no row. */
 const countSql = (options: ListOptions) => `${listCtes(options)}
-  SELECT count(*)::int AS total FROM matching`;
+  SELECT count(*)::int AS total FROM customers`;
 
 const listSql = (options: ListOptions) => `${listCtes(options)},
   page AS (
-    SELECT matching.*, count(*) OVER () AS total_count
-    FROM matching
-    ORDER BY matching.last_message_at DESC, matching.id DESC
+    SELECT customers.*, count(*) OVER () AS total_count
+    FROM customers
+    ORDER BY customers.last_message_at DESC, customers.id DESC
     LIMIT $6 OFFSET $7
   )
   SELECT p.id, p.status, p.channel, p.started_at, p.last_message_at,
@@ -486,7 +498,7 @@ const listSql = (options: ListOptions) => `${listCtes(options)},
          p.takeover,
          p.manually_labelled, p.confidential,
          mail.subject AS mail_subject, mail.count AS mail_count, mail.files AS mail_files,
-         p.total_count
+         p.thread_ids, p.total_count
   FROM page p
   LEFT JOIN LATERAL (
     SELECT m.direction, m.role, m.message_type, m.content
@@ -569,15 +581,16 @@ export class ConversationHistoryService {
     ];
     // Both are fixed clauses rather than parameters, so the parameters are the same either way. The
     // channel comes out of the constant list, never from the request itself.
-    const options: ListOptions = { manualOnly: Boolean(query.manual_only), notAnswered: Boolean(query.not_answered), channel: LIST_CHANNELS.find((channel) => channel === query.channel) ?? null };
+    const options: ListOptions = { manualOnly: Boolean(query.manual_only), notAnswered: Boolean(query.not_answered), channel: LIST_CHANNELS.find((channel) => channel === query.channel) ?? null,
+      perCustomer: !query.status && !query.review_only && !query.manual_only && !query.not_answered };
     const result = await this.database.query<ListRow>(listSql(options), values);
     // A page past the end returns no row to carry the total, so it is counted on its own.
     const total = result.rows.length
       ? Number(result.rows[0]!.total_count ?? 0)
       : page > 1 ? Number((await this.database.query<{ total: number }>(countSql(options), values.slice(0, 5))).rows[0]?.total ?? 0) : 0;
-    const unread = query.reader && result.rows.length ? await unreadMessages(this.database, query.reader, result.rows.map((row) => row.id)) : null;
+    const unread = query.reader && result.rows.length ? await unreadMessages(this.database, query.reader, result.rows.flatMap(threadIds)) : null;
     return {
-      data: result.rows.map((row) => ({ ...toListItem(row), unread: unread?.get(row.id) ?? 0 })),
+      data: result.rows.map((row) => ({ ...toListItem(row), unread: threadIds(row).reduce((sum, id) => sum + (unread?.get(id) ?? 0), 0) })),
       meta: { page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize)), count: result.rows.length },
     };
   }
@@ -588,9 +601,10 @@ export class ConversationHistoryService {
     return { whatsapp: unread.get('whatsapp') ?? 0, email: unread.get('email') ?? 0 };
   }
 
-  /** The account has seen this conversation up to and including this message. */
-  async markRead(id: string, adminId: string, messageId: string) {
+  /** The account has seen this conversation up to and including this message, and the customer's earlier ones with it. */
+  async markRead(id: string, adminId: string, messageId: string, scope: DataScope = { all: true }) {
     await markRead(this.database, adminId, id, messageId);
+    await markEarlierRead(this.database, adminId, id, scope);
   }
 
   /** 404 unless the caller's departments include this conversation (Tahap 2). */
@@ -617,7 +631,8 @@ export class ConversationHistoryService {
     const messages = (await this.database.query<MessageRow>(MESSAGES_SQL, [id, THREAD_MESSAGE_LIMIT])).rows;
     // Another conversation of the same person would say who this is.
     const previous = conversation.confidential ? null : await this.previous(id, scope);
-    if (!messages.length) return { ...buildThread(conversation, [], [], scope), previous };
+    const next = conversation.confidential || conversation.channel !== 'whatsapp' ? null : await this.next(id, scope);
+    if (!messages.length) return { ...buildThread(conversation, [], [], scope), previous, next };
 
     const inboundIds = messages.filter((message) => message.direction === 'INBOUND').map((message) => message.id);
     const deliveries = (await this.database.query<DeliveryRow>(DELIVERIES_SQL, [
@@ -625,7 +640,7 @@ export class ConversationHistoryService {
       inboundIds.map((inboundId) => `reply-${inboundId}`),
       inboundIds.map((inboundId) => `forward-${inboundId}-%`),
     ])).rows;
-    return { ...buildThread(conversation, messages, deliveries, scope), previous };
+    return { ...buildThread(conversation, messages, deliveries, scope), previous, next };
   }
 
   /** Who wrote a confidential conversation. Kept on record with whoever asked, before it is shown. */
@@ -658,7 +673,26 @@ export class ConversationHistoryService {
       [id, scopeParameter(scope)],
     )).rows[0] ?? null;
   }
+
+  /** The customer's newest conversation, when it is not this one: the chat goes on there. Same limits as `previous`. */
+  private async next(id: string, scope: DataScope): Promise<{ id: string; started_at: Timestamp } | null> {
+    return (await this.database.query<{ id: string; started_at: Timestamp }>(
+      `SELECT c.id, c.started_at
+       FROM conversations self
+       JOIN conversations c ON c.contact_id = self.contact_id AND c.chatbot_id = self.chatbot_id AND c.channel = 'whatsapp'
+         AND (c.started_at, c.id) > (self.started_at, self.id)
+       ${conversationCategoryJoins('c')}
+       WHERE self.id = $1 AND ($2::text[] IS NULL OR ${categoryInScopeSql('labelled.category', '$2', 'c.id')})
+         AND NOT EXISTS (SELECT 1 FROM message_categories hidden WHERE hidden.code = labelled.category AND hidden.confidential)
+         AND EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversation_id = c.id)
+       ORDER BY c.started_at DESC, c.id DESC LIMIT 1`,
+      [id, scopeParameter(scope)],
+    )).rows[0] ?? null;
+  }
 }
+
+/** The conversations one row of the list stands for. */
+const threadIds = (row: Pick<ListRow, 'id' | 'thread_ids'>): string[] => row.thread_ids ?? [row.id];
 
 export interface PreviousConversation { id: string; status: string; started_at: Timestamp; last_message_at: Timestamp; category: string | null }
 

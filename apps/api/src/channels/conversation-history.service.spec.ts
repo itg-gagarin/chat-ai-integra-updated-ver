@@ -52,7 +52,7 @@ const inbound2 = message({
 function service(rows: { conversation?: ConversationRow[]; messages?: MessageRow[]; deliveries?: DeliveryRow[]; list?: unknown[]; total?: number; previous?: unknown[] }) {
   const query = vi.fn(async (sql: string, _values?: unknown[]) => {
     if (sql.includes('FROM conversations self')) return { rows: rows.previous ?? [] };
-    if (sql.includes('AS total FROM matching')) return { rows: [{ total: rows.total ?? 0 }] };
+    if (sql.includes('AS total FROM customers')) return { rows: [{ total: rows.total ?? 0 }] };
     if (sql.includes('WITH summarized AS')) return { rows: rows.list ?? [] };
     if (sql.includes('FROM delivery_attempts')) return { rows: rows.deliveries ?? [] };
     if (sql.includes('FROM conversation_messages m')) return { rows: rows.messages ?? [] };

@@ -280,6 +280,7 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     const first = await message(one, 'pintu', '60 minutes', { category: 'SALES' });
     const second = await message(one, 'dua', '50 minutes');
     await message(one, 'jawaban', '40 minutes', { agent: true });
+    contact = (await client.query<{ id: string }>(`INSERT INTO contacts(channel, external_id) VALUES ('whatsapp', $1) RETURNING id`, [`${number}9`])).rows[0]!.id;
     const other = await conversation('CLOSED', {}, '2 hours');
     await message(other, 'halo', '2 hours', { category: 'OTHERS', reason: 'greeting' });
     const unread = async (who: string | null) => (await history.list({ scope: all, search: number, reader: who })).data.find((row) => row.id === one)!.unread;
@@ -302,6 +303,44 @@ describe.skipIf(!DATABASE_URL)('conversation life in Postgres', () => {
     expect(await unread(reader)).toBe(0);
     expect((await history.unreadCounts(reader, all)).whatsapp).toBe(start.whatsapp + 1);
     expect(await unread(colleague)).toBe(2);
+  });
+
+  it('shows a returning WhatsApp customer as one row and one chat, a confidential report never with it', async () => {
+    const history = new ConversationHistoryService(database as never);
+    const all = { all: true } as DataScope;
+    const hr = { all: false, categories: ['HR'] } as DataScope;
+    const reader = (await client.query<{ id: string }>(
+      `INSERT INTO admin_users(email, password_hash, display_name, role, unread_since) VALUES ($1, 'x', 'x', 'VIEWER', now() - interval '99 days') RETURNING id`, [`${randomUUID()}@example.test`])).rows[0]!.id;
+    await client.query(`UPDATE message_categories SET confidential = true WHERE code = 'JOB'`);
+    const before = (await history.unreadCounts(reader, all)).whatsapp;
+    const sales = await conversation('CLOSED', { matter }, '20 days');
+    await message(sales, 'pintu', '20 days', { category: 'SALES' });
+    const report = await conversation('CLOSED', {}, '10 days');
+    await message(report, 'laporan', '10 days', { category: 'JOB' });
+    const staff = await conversation('CLOSED', {}, '5 days');
+    await message(staff, 'cuti', '5 days', { category: 'HR' });
+    const now = await conversation('CLOSED', {}, '1 hour');
+    const last = await message(now, 'halo lagi', '1 hour', { category: 'OTHERS', reason: 'unclear' });
+    const rows = async (query: object = {}) => (await history.list({ scope: all, reader, page_size: 100, ...query })).data
+      .filter((row) => [sales, report, staff, now].includes(row.id)).map((row) => [row.id, row.unread]);
+
+    expect(await rows()).toEqual([[now, 3], [report, 1]]);
+    expect((await history.list({ scope: all, search: number })).meta.total).toBe(1);
+    // A filter looks for single conversations, and a department only has its own.
+    expect((await rows({ status: 'CLOSED' })).map(([id]) => id)).toEqual([now, staff, report, sales]);
+    expect(await rows({ scope: hr })).toEqual([[staff, 1]]);
+    expect((await history.unreadCounts(reader, all)).whatsapp).toBe(before + 2);
+
+    expect(await history.detail(sales, all)).toMatchObject({ next: { id: now } });
+    expect(await history.detail(sales, { all: false, categories: ['SALES'] } as DataScope)).toMatchObject({ next: null });
+    expect(await history.detail(now, all)).toMatchObject({ next: null, previous: { id: staff } });
+    expect(await history.detail(report, all)).toMatchObject({ next: null, previous: null });
+
+    await history.markRead(now, reader, last, all);
+    expect(await rows()).toEqual([[now, 0], [report, 1]]);
+    expect((await history.unreadCounts(reader, all)).whatsapp).toBe(before + 1);
+    await history.markRead(report, reader, last, all);
+    expect((await rows())[1]).toEqual([report, 1]);
   });
 
   it('saves the windows and applies them at once', async () => {

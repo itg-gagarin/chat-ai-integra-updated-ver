@@ -166,7 +166,7 @@ export class ChannelsController {
     @Req() request: { user?: AuthPrincipal },
   ) {
     await this.history.assertVisible(id, scopeOf(request.user));
-    if (request.user) await this.history.markRead(id, request.user.sub, messageId);
+    if (request.user) await this.history.markRead(id, request.user.sub, messageId, scopeOf(request.user));
     return { data: { id } };
   }
 

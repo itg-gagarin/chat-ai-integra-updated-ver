@@ -120,7 +120,7 @@ export function ThreadPane({
         <div className="min-w-0 flex-1">
           <h2 className="m-0 truncate text-h4 text-ink">{thread.contact.display_name ?? thread.contact.external_id ?? t('Unknown contact')}</h2>
           <div className="truncate text-small text-muted tabular-nums">
-            {thread.contact.display_name && !thread.contact.hidden && `${thread.contact.external_id ?? t('No number')} · `}{thread.meta.total_messages} {thread.meta.total_messages === 1 ? t('message') : t('messages')}
+            {thread.contact.display_name && !thread.contact.hidden && `${thread.contact.external_id ?? t('No number')} · `}{thread.previous ? t('Returning customer') : <>{thread.meta.total_messages} {thread.meta.total_messages === 1 ? t('message') : t('messages')}</>}
           </div>
         </div>
         <StatusPill tone={sessionPresentation(thread.status).tone} dot className="hidden sm:inline-flex xl:hidden">{sessionPresentation(thread.status).label}</StatusPill>
@@ -162,6 +162,9 @@ export function ThreadPane({
           </>}
     </div>
 
+    {thread?.next && <div className="flex flex-none justify-center border-t border-hairline bg-card px-4 py-2 text-small">
+      <Link to={linkTo(thread.next.id)}>{t('Go to the newest messages')}</Link>
+    </div>}
     {thread && <SessionNote {...sessionBanner(thread)} className="border-t border-hairline bg-card px-5 py-2.5"/>}
     {/* On a phone the header has no room for it: it stands where the reply box will be. */}
     {takeOverAvailable && <div className="flex-none border-t border-hairline bg-card px-4 py-2.5 sm:hidden">
@@ -678,8 +681,8 @@ export function sessionBanner(thread: BannerThread): { icon: LucideIcon; title: 
     case 'CLOSED': return {
       icon: CircleCheck, title: t('Session closed'),
       body: thread.takeover
-        ? t('Taken over by {0} on {1}. The next message starts a new conversation.', takeoverName(thread), formatTime(thread.takeover.at))
-        : t('The next message starts a new conversation.'),
+        ? t('Taken over by {0} on {1}. If the customer writes again, the AI answers.', takeoverName(thread), formatTime(thread.takeover.at))
+        : t('If the customer writes again, the AI answers.'),
     };
     default: return { icon: Info, title: sessionPresentation(thread.status).label, body: '' };
   }

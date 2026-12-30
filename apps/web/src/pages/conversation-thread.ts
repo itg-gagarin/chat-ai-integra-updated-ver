@@ -162,6 +162,8 @@ export type ConversationThread = {
   contact: { display_name: string | null; external_id: string | null; hidden?: boolean };
   carried?: CarriedContext | null;
   previous?: PreviousConversation | null;
+  /** WhatsApp: the customer's newest conversation, when it is not this one. */
+  next?: { id: string; started_at: string } | null;
   /** Email: whom a reply typed here goes to, copies included. */
   reply_to?: { to: string; cc: string[] } | null;
   messages: ThreadMessage[];

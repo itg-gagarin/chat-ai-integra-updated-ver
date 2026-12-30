@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MessagesSquare } from 'lucide-react';
@@ -99,6 +99,16 @@ export function Inbox() {
   };
 
   const current = thread.data?.data;
+  // The customer wrote again while their chat is open: it goes on in the new conversation, so the page
+  // follows. One opened from further back stays where it is.
+  const newest = useRef<string | null>(null);
+  const shownId = current?.id;
+  const nextId = current?.next?.id;
+  useEffect(() => {
+    if (!shownId || shownId !== id) return;
+    if (!nextId) newest.current = shownId;
+    else if (newest.current === shownId) navigate(`/conversations/${nextId}${linkSearch}`, { replace: true });
+  }, [shownId, nextId, id, linkSearch, navigate]);
   const targetOf = (conversation: ConversationThread) => ({
     id: conversation.id, name: conversation.contact.display_name ?? conversation.contact.external_id ?? t('this customer'),
   });
