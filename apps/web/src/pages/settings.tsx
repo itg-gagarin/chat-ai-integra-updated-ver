@@ -19,6 +19,7 @@ import { PicDirectory } from './settings/pic-directory';
 import { RemindersCard } from './settings/reminders-card';
 import { StaffNumbersCard } from './settings/staff-numbers-card';
 import { SettingsWarnings, useSettingsWarnings } from './settings/settings-warnings-summary';
+import { WhatsappImportCard } from './settings/whatsapp-import-card';
 import { UsersCard } from './settings/users-card';
 import { TestingModeCard } from './testing-mode-card';
 import { t } from '../i18n/t.ts';
@@ -100,6 +101,7 @@ export function SettingsPage() {
         <SessionWindowsCard/>
         <RemindersCard/>
         <StaffNumbersCard/>
+        <WhatsappImportCard/>
       </>}
       {tab === 'pic' && <PicDirectory/>}
       {tab === 'email' && <>

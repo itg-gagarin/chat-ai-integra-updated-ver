@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { ConversationSessionService, SESSION_STATUS } from '../intake/conversation-session.service';
 import { errorText, logEvent } from '../observability/structured-log';
@@ -7,6 +7,7 @@ import { TestingModeService } from '../settings/testing-mode.service';
 import { gatewayMessage, isOwnSend, sentByPerson, settling, type GatewayMessage } from './whatsapp-staff';
 
 export const WHATSAPP_STAFF_KEY = 'whatsapp_staff_sync';
+export const WHATSAPP_IMPORT_KEY = 'whatsapp_staff_import';
 
 const HOUR_MS = 3_600_000;
 const PAGE = 200;
@@ -28,6 +29,26 @@ interface Cursor { from: Date; since: Date }
 interface Contact { id: string; external_id: string }
 type Counts = { added: number; taken_over: number; own: number };
 
+/**
+ * The one-time import of what staff sent before this was running. `check` counts and saves nothing.
+ * `other` is what was sent through the API and is not ours, brought in only when asked for.
+ */
+export interface StaffImport {
+  mode: 'check' | 'import'; include_other: boolean; status: 'running' | 'done' | 'stopped';
+  /** The last contact read, so a restart goes on from there. */
+  after: string | null;
+  customers: number; total: number; staff: number; other: number; own: number; no_conversation: number; not_allowed: number; unread: number;
+  oldest: string | null; error: string | null; started_at: string; finished_at: string | null; by: string;
+}
+const HISTORY_PAGES = 50;
+const IMPORT_BATCH = 30;
+const IMPORT_LANES = 3;
+/** The worker comes back every minute and waits two at most. */
+const IMPORT_BUDGET_MS = 40_000;
+
+const staffKey = (message: GatewayMessage) => `wa-staff:${message.id}`;
+const WITH_CONVERSATION = `ct.channel = 'whatsapp' AND ct.external_id ~ '^\\+?[0-9]{6,20}$'
+  AND EXISTS (SELECT 1 FROM conversations c WHERE c.contact_id = ct.id AND c.channel = 'whatsapp')`;
 const instant = (value: unknown): number => (typeof value === 'string' ? new Date(value).getTime() : NaN);
 
 /**
@@ -103,6 +124,119 @@ export class WhatsAppStaffService {
     }
   }
 
+  async importState(): Promise<StaffImport | null> {
+    return (await this.database.query<{ value: StaffImport }>('SELECT value FROM app_settings WHERE key = $1', [WHATSAPP_IMPORT_KEY])).rows[0]?.value ?? null;
+  }
+
+  /** Queued only: the worker does the reading, so a restart or a closed browser does not lose it. */
+  async startImport(input: { mode: 'check' | 'import'; include_other: boolean }, actor: { id: string; email: string }, now = new Date()): Promise<StaffImport> {
+    if (!this.ready()) throw new ConflictException('The WhatsApp gateway cannot be read now: it is not set up, switched off, or it refused the key');
+    const total = (await this.database.query<{ total: number }>(
+      `SELECT count(*)::int AS total FROM contacts ct WHERE ${WITH_CONVERSATION}`)).rows[0]!.total;
+    const state: StaffImport = {
+      ...input, status: 'running', after: null, customers: 0, total, staff: 0, other: 0, own: 0, no_conversation: 0, not_allowed: 0, unread: 0,
+      oldest: null, error: null, started_at: now.toISOString(), finished_at: null, by: actor.email,
+    };
+    const saved = await this.database.query(
+      `INSERT INTO app_settings(key, value, updated_by) VALUES ($1, $2, $3)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()
+         WHERE app_settings.value->>'status' <> 'running' RETURNING key`, [WHATSAPP_IMPORT_KEY, JSON.stringify(state), actor.id]);
+    if (!saved.rows[0]) throw new ConflictException('A check or an import is already running');
+    logEvent(this.logger, 'info', 'whatsapp_import_started', { mode: input.mode, include_other: input.include_other, by: actor.id, total });
+    return state;
+  }
+
+  /** The next part of a running check or import. Called by the worker every minute. */
+  async advanceImport(now = new Date(), budget = IMPORT_BUDGET_MS): Promise<StaffImport | null> {
+    const state = await this.importState();
+    if (state?.status !== 'running' || !this.ready()) return state;
+    const cursor = await this.cursor();
+    // Later messages belong to the reading that runs every minute, which also takes conversations over.
+    const until = new Date(cursor ? Math.max(cursor.from.getTime(), now.getTime() - LOOK_BACK_MS) : now.getTime());
+    const deadline = Date.now() + budget;
+    let failures = 0;
+    while (state.status === 'running' && Date.now() < deadline) {
+      const batch = (await this.database.query<Contact>(
+        `SELECT ct.id, ct.external_id FROM contacts ct WHERE ${WITH_CONVERSATION} AND ($1::uuid IS NULL OR ct.id > $1::uuid) ORDER BY ct.id LIMIT ${IMPORT_BATCH}`,
+        [state.after])).rows;
+      if (!batch.length) { state.status = 'done'; break; }
+      const waiting = [...batch];
+      const lane = async () => {
+        for (let contact = waiting.shift(); contact; contact = waiting.shift()) {
+          try {
+            await this.importContact(contact, state, until);
+            failures = 0;
+          } catch (error) {
+            failures += 1;
+            state.unread += 1;
+            state.error = errorText(error);
+          }
+          state.customers += 1;
+          if (failures >= FAILURES * IMPORT_LANES || Date.now() < this.refusedUntil) { state.status = 'stopped'; return; }
+        }
+      };
+      await Promise.all(Array.from({ length: IMPORT_LANES }, lane));
+      if (state.status === 'running') state.after = batch[batch.length - 1]!.id;
+      await this.saveImport(state);
+    }
+    if (state.status !== 'running') {
+      state.finished_at = new Date().toISOString();
+      await this.saveImport(state);
+      const { by: _by, after: _after, ...counts } = state;
+      logEvent(this.logger, state.status === 'done' ? 'info' : 'warn', 'whatsapp_import_finished', counts);
+    }
+    return state;
+  }
+
+  private async saveImport(state: StaffImport): Promise<void> {
+    await this.database.query('UPDATE app_settings SET value = $2, updated_at = now() WHERE key = $1', [WHATSAPP_IMPORT_KEY, JSON.stringify(state)]);
+  }
+
+  /** One customer's whole history. Each message goes to the conversation that was the latest when it was sent. */
+  private async importContact(contact: Contact, state: StaffImport, until: Date): Promise<void> {
+    if (!await this.mayRead(contact.external_id)) { state.not_allowed += 1; return; }
+    const messages = (await this.history(contact.external_id)).filter((message) => message.at.getTime() <= until.getTime());
+    if (!messages.length) return;
+    const own = await this.ownSends(contact.id, new Date(0));
+    const stored = new Set((await this.database.query<{ key: string }>(
+      `SELECT external_message_id AS key FROM conversation_messages WHERE channel = 'whatsapp' AND external_message_id = ANY($1::text[])`,
+      [messages.map((message) => staffKey(message))])).rows.map((row) => row.key));
+    const conversations = (await this.database.query<{ id: string; started_at: Date | string }>(
+      `SELECT id, started_at FROM conversations WHERE contact_id = $1 AND channel = 'whatsapp' ORDER BY started_at DESC`, [contact.id])).rows;
+    for (const message of messages) {
+      if (stored.has(staffKey(message)) || isOwnSend(message, own)) { state.own += 1; continue; }
+      const conversation = conversations.find((entry) => new Date(entry.started_at).getTime() <= message.at.getTime());
+      if (!conversation) { state.no_conversation += 1; continue; }
+      const person = sentByPerson(message);
+      // The conversation's status and last activity stay as they are: this is history, not news.
+      if (state.mode === 'import' && (person || state.include_other) && !await this.insert(conversation.id, message)) continue;
+      if (person) state.staff += 1; else state.other += 1;
+      if (!state.oldest || message.at.toISOString() < state.oldest) state.oldest = message.at.toISOString();
+    }
+  }
+
+  private async history(number: string): Promise<GatewayMessage[]> {
+    const found = new Map<string, GatewayMessage>();
+    const asked = new Set<string>();
+    let next = '';
+    for (let page = 0; page < HISTORY_PAGES; page += 1) {
+      const body = await this.ask(`/public/conversations/${number.replace(/\D/g, '')}/messages?limit=${PAGE}&direction=outbound${next ? `&cursor=${encodeURIComponent(next)}` : ''}`, RUN_TIMEOUT_MS);
+      const data = body?.data as { messages?: unknown; pagination?: unknown } | undefined;
+      for (const message of this.onOurLine(data?.messages)) found.set(message.id, message);
+      const pagination = (body?.pagination ?? data?.pagination) as { has_more?: unknown; next_cursor?: unknown } | undefined;
+      next = typeof pagination?.next_cursor === 'string' ? pagination.next_cursor : '';
+      if (pagination?.has_more !== true || !next || asked.has(next)) break;
+      asked.add(next);
+    }
+    return [...found.values()];
+  }
+
+  private onOurLine(listed: unknown): GatewayMessage[] {
+    const line = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    return (Array.isArray(listed) ? listed : []).map(gatewayMessage)
+      .filter((message): message is GatewayMessage => message !== null && (!line || !message.number_id || message.number_id === line));
+  }
+
   private ready(): boolean {
     return process.env.WA_STAFF_SYNC?.trim().toLowerCase() !== 'off'
       && Boolean(process.env.WA_GATEWAY_BASE_URL && process.env.WA_GATEWAY_SERVICE_TOKEN) && Date.now() >= this.refusedUntil;
@@ -159,10 +293,8 @@ export class WhatsAppStaffService {
     const body = await this.ask(`/public/conversations/${contact.external_id.replace(/\D/g, '')}/messages?limit=${MESSAGES}&direction=outbound`, timeout);
     const listed = (body?.data as { messages?: unknown } | undefined)?.messages;
     const from = Math.max(cursor.from.getTime(), now.getTime() - LOOK_BACK_MS);
-    const line = process.env.WHATSAPP_PHONE_NUMBER_ID;
-    const messages = (Array.isArray(listed) ? listed : []).map(gatewayMessage)
-      .filter((message): message is GatewayMessage => message !== null && message.at.getTime() > from
-        && (!line || !message.number_id || message.number_id === line) && !settling(message, now))
+    const messages = this.onOurLine(listed)
+      .filter((message) => message.at.getTime() > from && !settling(message, now))
       .sort((a, b) => a.at.getTime() - b.at.getTime());
     if (!messages.length) return counts;
 
@@ -207,14 +339,26 @@ export class WhatsAppStaffService {
     const closed = conversation.status === SESSION_STATUS.closed;
     const last = conversation.last_message_at ? new Date(conversation.last_message_at).getTime() : 0;
     const afterClosing = person && closed && message.at.getTime() - last > SAME_TALK_MS;
-    const key = `wa-staff:${message.id}`;
+    const inserted = await this.insert(conversation.id, message, afterClosing);
+    if (!inserted) return null;
+    await this.database.query('UPDATE conversations SET last_message_at = GREATEST(last_message_at, $2::timestamptz) WHERE id = $1',
+      [conversation.id, message.at.toISOString()]);
+
+    const taken = person && !closed && this.holds(message.at, conversation.released_at, now) && await this.takeOver(conversation.id, now);
+    logEvent(this.logger, 'info', 'whatsapp_staff_message', { conversation_id: conversation.id, message_id: inserted, source: message.source, taken_over: taken });
+    return { taken_over: taken };
+  }
+
+  /** The message at the time it was sent, with its delivery. Null when it is already there. */
+  private async insert(conversationId: string, message: GatewayMessage, afterClosing = false): Promise<string | null> {
+    const key = staffKey(message);
     const inserted = (await this.database.query<{ id: string }>(
       `INSERT INTO conversation_messages(conversation_id,channel,external_message_id,direction,role,message_type,content,created_at)
        VALUES($1,'whatsapp',$2,'OUTBOUND','ASSISTANT',$3,$4,$5)
        ON CONFLICT (channel, external_message_id) WHERE external_message_id IS NOT NULL DO NOTHING RETURNING id`,
-      [conversation.id, key, message.type, JSON.stringify({
+      [conversationId, key, message.type, JSON.stringify({
         type: message.type, ...(message.text ? { text: message.text } : {}), ...(message.media_url ? { media_url: message.media_url } : {}),
-        author: { kind: 'agent', admin_id: null, email: null, name: null, via: person ? 'whatsapp' : 'api' },
+        author: { kind: 'agent', admin_id: null, email: null, name: null, via: sentByPerson(message) ? 'whatsapp' : 'api' },
         ...(afterClosing ? { after_closing: true } : {}),
       }), message.at.toISOString()])).rows[0];
     if (!inserted) return null;
@@ -224,12 +368,7 @@ export class WhatsAppStaffService {
        VALUES ($1,$2,$3,$4,$5,'AGENT_REPLY',$6) ON CONFLICT (idempotency_key, kind) DO NOTHING`,
       [inserted.id, key, process.env.WA_GATEWAY_BASE_URL ?? '', ['DELIVERED', 'READ'].includes(message.status) ? message.status : 'SENT',
         message.wam_id ?? message.id, message.at.toISOString()]);
-    await this.database.query('UPDATE conversations SET last_message_at = GREATEST(last_message_at, $2::timestamptz) WHERE id = $1',
-      [conversation.id, message.at.toISOString()]);
-
-    const taken = person && !closed && this.holds(message.at, conversation.released_at, now) && await this.takeOver(conversation.id, now);
-    logEvent(this.logger, 'info', 'whatsapp_staff_message', { conversation_id: conversation.id, message_id: inserted.id, source: message.source, taken_over: taken });
-    return { taken_over: taken };
+    return inserted.id;
   }
 
   /** Not once somebody handed the conversation back after it, and not past the take-over window. */

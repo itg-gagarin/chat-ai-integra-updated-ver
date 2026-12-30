@@ -147,7 +147,8 @@ export class ConversationExportService {
       ['Komplain', categorized.some((message) => message.is_complaint) ? 'Ya' : 'Tidak'],
       ['Label peringatan', flags.length ? flags.map((flag) => FLAG_LABEL[flag] ?? flag).join(', ') : '-'],
       ['Jumlah pesan pelanggan', String(messages.filter((message) => message.direction === 'INBOUND').length)],
-      ['Jumlah balasan bot', String(messages.filter((message) => message.direction === 'OUTBOUND').length)],
+      ['Jumlah balasan bot', String(messages.filter((message) => message.direction === 'OUTBOUND' && !agentName(message.content)).length)],
+      ['Jumlah balasan staf', String(messages.filter((message) => message.direction === 'OUTBOUND' && agentName(message.content)).length)],
       ['Diekspor (WIB)', exportTime(now)],
       ['Diekspor oleh', actor.email],
     ];
@@ -280,5 +281,6 @@ const EXPORT_CLOCK = new Intl.DateTimeFormat('sv-SE', {
 /** A reply an admin sent from the dashboard is shown as "Name (agent)", not as the bot. */
 function agentName(content: unknown): string | null {
   const author = authorOf(content);
+  if (author?.via) return author.via === 'whatsapp' ? 'Staf (dari WhatsApp)' : 'Sistem lain';
   return author ? `${author.name ?? author.email ?? 'Admin'} (agent)` : null;
 }

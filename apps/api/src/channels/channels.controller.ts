@@ -31,6 +31,8 @@ export const AgentReplySchema = z.object({
 });
 
 /** RolesGuard has already refused a request without a person, so this only narrows the type. */
+const WhatsappImportSchema = z.object({ mode: z.enum(['check', 'import']), include_other: z.boolean().default(false) }).strict();
+
 function actorOf(request: { user?: AuthPrincipal }): AgentActor {
   const user = request.user;
   if (!user) throw new ForbiddenException('This action is for a signed-in user, not the service token');
@@ -108,8 +110,26 @@ export class ChannelsController {
   @Post('internal/whatsapp-staff')
   @HttpCode(200)
   @UseGuards(ServiceTokenOnlyGuard)
-  readStaffMessages() {
-    return this.staff!.run();
+  async readStaffMessages() {
+    const read = await this.staff!.run();
+    await this.staff!.advanceImport();
+    return read;
+  }
+
+  /** The import of what staff sent from WhatsApp before that was read: how far it is, or how it ended. */
+  @Get('whatsapp-import')
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles('SUPER_ADMIN')
+  async whatsappImport() {
+    return { data: await this.staff!.importState() };
+  }
+
+  @Post('whatsapp-import')
+  @HttpCode(200)
+  @UseGuards(AdminGuard, RolesGuard)
+  @Roles('SUPER_ADMIN')
+  async startWhatsappImport(@Req() request: { user?: AuthPrincipal }, @Body(new ZodBody(WhatsappImportSchema)) body: z.infer<typeof WhatsappImportSchema>) {
+    return { data: await this.staff!.startImport(body, actorOf(request)) };
   }
 
   /** Whether the WhatsApp line is connected, from the latest gateway connection event. */
